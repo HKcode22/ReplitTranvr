@@ -196,8 +196,12 @@ async function writeT24Witness({pool,claim,receipt,snapshot,w,reviewUntil,signal
 }
 // Backward compatible test and existing caller export; all PRE actors share receipt projection.
 export {captureReviewedPreSupplementalRows} from "./receipt.mjs";
+// The existing Phase7 reader is a direct restricted login (session_user =
+// current_user = P7), not necessarily a separate SET ROLE member. Accept
+// that exact identity on its separate port; checkedTransaction still
+// verifies the actual actor/login, read-only transaction and role flags.
 export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned,readFieldProofBatch,readReviewedSupplemental,prospectiveTiming}){
- need(typeof pool?.connect==="function"&&typeof fragmentReader?.connect==="function"&&typeof fragmentReaderLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(fragmentReaderLogin)&&fragmentReaderLogin!==P7&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof liveAdmission==="function"&&typeof signal?.aborted==="boolean","CONFIG");
+ need(typeof pool?.connect==="function"&&typeof fragmentReader?.connect==="function"&&typeof fragmentReaderLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(fragmentReaderLogin)&&(fragmentReaderLogin!==P7||fragmentReader!==pool)&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof liveAdmission==="function"&&typeof signal?.aborted==="boolean","CONFIG");
  need(readFieldProofBatch===undefined||typeof readFieldProofBatch==="function","FIELD_PROOF_READER");
  need(readReviewedSupplemental===undefined||typeof readReviewedSupplemental==="function","SUPPLEMENTAL_READER");
  const trust=structuredClone(scope),issued=new WeakMap(),readTrust=structuredClone(sourceReadTrust),profile=bindProspectiveExecutionProfile(prospectiveTiming,trust);

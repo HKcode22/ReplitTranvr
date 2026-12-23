@@ -1,1 +1,1 @@
-S098 actual automatic PREPARE/PRE failure: repair immutable original study identity versus current executable identity, bounded diagnostic labels and PRE fragment audit projection. Four exact-head offline jobs; no provider, SQL mutation or paid authorization.
+S101 exact deployed direct Phase7 PRE readback identity: native queue constructor compatibility, direct-login authentic PG16 readback/ACK-loss regression, no provider or production DB writes.

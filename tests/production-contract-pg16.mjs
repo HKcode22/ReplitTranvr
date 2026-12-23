@@ -1515,7 +1515,17 @@ try{
  const readProofBatch=createProductionPreProofBatchReader({...mailboxConfig,pool:proofBatchPool});
  const readLaneBatch=createProductionPreLaneBatchReader({...mailboxConfig,pool:proofBatchPool});
  const readProofPresence=createProductionPreProofPresenceReader({...mailboxConfig,pool:proofBatchPool});
- const queueConfig={pool:prePool,fragmentReader,fragmentReaderLogin:p7Login,scope:trust,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256),assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned:async()=>true,readFieldProofBatch:readProofBatch};
+ // Disposable PG16 only: reproduce the verified deployed direct Phase7
+ // reader login, while retaining the separate SET ROLE fixture for the
+ // older detached POST tests. No production role or grant is changed.
+ await q("ALTER ROLE "+p7Role+" LOGIN PASSWORD '"+password+"'");
+ const directP7Pool=new pg.Pool({...config,user:p7Role,password,max:2});pools.push(directP7Pool);
+ const directFragmentReader={connect:async()=>directP7Pool.connect()};
+ {const c=await directFragmentReader.connect();try{
+   const a=(await c.query("SELECT current_user actor,session_user login,has_table_privilege(current_user,'phase7_private.pre_fragment_v39','SELECT') can_read,has_any_column_privilege(current_user,'phase7_private.pre_fragment_v39','INSERT,UPDATE') can_write")).rows[0];
+   assert.deepEqual(a,{actor:p7Role,login:p7Role,can_read:true,can_write:false});
+ }finally{c.release(true)}}
+ const queueConfig={pool:prePool,fragmentReader:directFragmentReader,fragmentReaderLogin:p7Role,scope:trust,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256),assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned:async()=>true,readFieldProofBatch:readProofBatch};
  const queue=createProductionPreQueue({...queueConfig,prospectiveTiming});
  assert.equal(await readProof(reviewPermit),null);
  const nativeOnly=entries.filter(e=>JSON.parse(e.bytes.toString("utf8")).prePermit.flightInstanceId===reviewPermit.flightInstanceId);
@@ -1715,6 +1725,7 @@ try{
  console.log("UV022_AUTHENTIC_V0124_V0125_PROSPECTIVE_EXACT_PROFILE_CLAIM_STAGE14_WITNESS_PASS");
  assert.equal((await queue.preserve(nativeClaim)).status,"HOLD_NO_REPLAY");assert.equal(ackAttempts,1);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='VERIFIED_ON_TIME'"),1);
+ console.log("UV022_AUTHENTIC_S101_DIRECT_PHASE7_LOGIN_PRE_FRAGMENT_ON_TIME_READBACK_NO_REPLAY_PASS");
  console.log("UV022_AUTHENTIC_V0092_V0088_RESTRICTED_PRE_QUEUE_COMMITTED_ACK_LOSS_PRESERVES_SCIENCE_NO_REPLAY_PASS");
  assert.equal(hash(nativeOnly[0].bytes),nativeOnly[0].packetSha256);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE packet_sha256=$1 AND state='VERIFIED_ON_TIME'",[nativeOnly[0].packetSha256]),1);

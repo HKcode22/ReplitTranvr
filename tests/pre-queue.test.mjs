@@ -1279,3 +1279,16 @@ test("F026/S019: witness catalog discovery yields before an independent PRE writ
  await Promise.resolve();parent.abort();
  assert.equal(await pending,false);
 });
+
+
+test("S101: original direct Phase7 fragment reader is admitted on its distinct port, never substitutes the PRE writer",async()=>{
+ let calls=0;const make=()=>({connect:async()=>{calls++;throw Error("forbidden")}});
+ const pool=make(),fragmentReader=make(),fragmentReaderLogin="phase7_pre_reader_prod20261120";
+ const cfg={pool,fragmentReader,fragmentReaderLogin,scope:{},authenticatePacket:async()=>false,assertCommissioned:async()=>false,liveAdmission:async()=>false,signal:new AbortController().signal};
+ const queue=createProductionPreQueue(cfg);
+ assert.equal((await queue.claim([],{owner:"ci-owner",allowedHorizons:["T-6h"],limit:2,leaseSeconds:120})).status,"NO_DUE_WORK");
+ assert.equal(calls,0);
+ assert.throws(()=>createProductionPreQueue({...cfg,fragmentReader:pool}),/UV022_PRE_QUEUE_CONFIG/);
+ assert.throws(()=>createProductionPreQueue({...cfg,fragmentReaderLogin:"phase5_p30_pre_login_20261107"}),/UV022_PRE_QUEUE_CONFIG/);
+ assert.throws(()=>createProductionPreQueue({...cfg,fragmentReaderLogin:""}),/UV022_PRE_QUEUE_CONFIG/);
+});

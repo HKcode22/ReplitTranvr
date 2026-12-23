@@ -187,6 +187,8 @@ test("S098: independently authenticated ORIGINAL study SHA survives distinct exa
  assert.throws(()=>resolveUv022EnrollmentStudyScope(e,ctx,original.reviewedCodeSha),/OWNER_SCOPE/);
  assert.throws(()=>originalReviewedLaterScope({...a.trust,independentStudyTrustPinsApproved:false}),/STUDY_SCOPE/);
  assert.equal(safeLaterWorkerRefusal(Error("UV022_SIGNED_DAY_LATER_LANE_TRUST")),"UV022_SIGNED_DAY_LATER_LANE_TRUST");
+ assert.equal(safeLaterWorkerRefusal(Error("UV022_PRE_QUEUE_CONFIG")),"UV022_PRE_QUEUE_CONFIG");
+ assert.equal(safeLaterWorkerRefusal(Error("UV022_PRE_QUEUE_CONFIG secret")),"UNCLASSIFIED_REDACTED");
  for(const hostile of [Error("UV022_SIGNED_DAY_LATER_LANE_TRUST secret"),Error("postgresql://secret"),{get message(){throw Error("secret")}}])
   assert.equal(safeLaterWorkerRefusal(hostile),"UNCLASSIFIED_REDACTED");
 });
