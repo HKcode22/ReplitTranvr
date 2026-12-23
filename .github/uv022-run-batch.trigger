@@ -1,1 +1,1 @@
-S114 FINAL UV022-only four-job exact-head test after durable primary intent marker, 0700 ledger, start failfast and governed G06 historical closure. Parent=408473693a84406abaa946d0fa803ef6c8070c5e. No main UV020 paid, no protected activation, no Cron mutation.
+S115 one exact-head 4-job UV022-only regression: parent 28c6e251c48e9afc5852e6564870b857bd3c0bcd; prior new-code run #51281800355 failed two real source self-recursive ledger tests; S115 source fix lstat+realpath & static prevention test; branch-only; NO PROVIDER; NO MAIN UV020 PAID; NO CRON MUTATION.
