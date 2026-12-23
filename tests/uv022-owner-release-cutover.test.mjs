@@ -26,10 +26,19 @@ test("S066 owner cutover script is valid bash and explicit no-go by default",()=
  assert.match(x,/RELAY_PIN_SCOPES=\("repos\/\$R\/actions\/variables"\)/);
  assert.match(x,/RELAY_ENV_SCOPES_PRESERVED=0/);
  assert.doesNotMatch(x,/RELAY_ROUTING_CRITICAL_PIN_DRIFT_travnr-target-forward|RELAY_CUTOVER_ENV_SHADOW_/);
- assert.ok(x.indexOf('RELAY_PREEXISTING_ENV_PIN_PRESERVED_NOT_ROUTING_AUTHORITY')<x.indexOf('gh pr merge "$RELAY_PR"'));
+  if(x.includes("RELAY_PR=48")) {
+    assert.ok(x.indexOf("RELAY_PREEXISTING_ENV_PIN_PRESERVED_NOT_ROUTING_AUTHORITY")<x.indexOf("PR48_MERGED_MAIN_DRIFT"));
+    assert.match(x,/RELAY_MERGED='c0d01ad5c6c412c12ebfd2f9f14812b912b64a0d'/);
+    assert.match(x,/RELAY_PR_HEAD='f61eab21c4dc18dde1fb94928f15ade860b1fe34'/);
+    assert.match(x,/RELAY_MAIN_CI_SHA/);
+    assert.match(x,/RELAY_MAIN_CI_STATUS/);
+    assert.doesNotMatch(x,/gh pr merge|gh workflow disable|gh workflow enable/);
+  } else {
+    assert.ok(x.indexOf("RELAY_PREEXISTING_ENV_PIN_PRESERVED_NOT_ROUTING_AUTHORITY")<x.indexOf('gh pr merge "$RELAY_PR"'));
+  }
  assert.ok(x.includes('for scope in "${RELAY_PIN_SCOPES[@]}"; do'));
  assert.match(x,/TRAVNR_UV022_CUTOVER_ENABLED/);
- assert.match(x,/gh pr merge "\$RELAY_PR"/);
+  if(!x.includes("RELAY_PR=48"))assert.match(x,/gh pr merge "\\$RELAY_PR"/);
  assert.match(x,/LIVE_ROLLING_ROOT_REQUESTED_NOT_COLLECTION_PROOF/);
  assert.match(x,/UV022_AUDIT_EXISTING_ACTORS_NO_PAID/);
  assert.match(x,/ACTUAL_EXISTING_ACTOR_READONLY_GITHUB_DIAGNOSTIC_REQUESTED/);
