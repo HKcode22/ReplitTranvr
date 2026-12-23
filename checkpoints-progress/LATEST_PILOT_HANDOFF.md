@@ -1,5 +1,11 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+## Verified prior dropout failure; new large temporal weighting experiment
+
+The preceding dropout result is now independently verified: [audit #51241470706](https://github.com/HKcode22/ReplitTranvr/actions/runs/51241470706) SUCCESS job 158278705929, all 16 original pairs and six tamper regressions passed, aggregate artifact #17624511259. [Offline #51241469547](https://github.com/HKcode22/ReplitTranvr/actions/runs/51241469547) SUCCESS for exact parent 6668d2027ecb607acd2516751d66d8055c65a354. Do not promote the four dropout candidates.
+
+Implemented a new 21-month BTS temporal-distribution-shift experiment: six matched LightGBM fits (uniform, fixed 90-day and 180-day weighting for each cancellation/material60 head). All 2025 original fitting schedules retained, same 23 frozen history/static columns, same 2026Q1 intercept calibration, same exposed Q2 evaluation and all-scheduled review budget. Fixed policies are not tuned using evaluation. Report effective sample size, weight shares, Brier/AUC/AP/ECE, month-specific grades and captured/missed events. Actual new CI pending. [Protocol](../docs/PILOT_FIXED_TEMPORAL_RECENCY_EXPERIMENT_2026_12_22.md).
+
 ## Measured source-dropout result — negative/mixed; no promotion
 
 Actual source-dropout experiment finished: four additional real LightGBM fits; same 8,325 training / 2,173 validation / 4,266 exposed evaluation flights per model. Brier improved 6/16 and worsened 10/16; captures improved 5, worsened 8, tied 3. All validation Briers worsened and all dropout AUCs below 0.5. Primary T−2 material catches 24→17 at 428 slots. No promotion. Added independent pinned-aggregate audit and six adversarial tests; new audit CI pending. Exact source [#51077165484](https://github.com/HKcode22/ReplitTranvr/actions/runs/51077165484) SUCCESS and offline [#51077165670](https://github.com/HKcode22/ReplitTranvr/actions/runs/51077165670) SUCCESS 504 tests; original artifact #17555008273 independently downloaded and SHA verified. [All 16 actual results and method](../docs/PILOT_FIXED_TRAINING_SOURCE_DROPOUT_2026_12_22.md). No new customer qualification. New independent aggregate audit CI pending.

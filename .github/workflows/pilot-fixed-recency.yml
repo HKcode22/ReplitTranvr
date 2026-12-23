@@ -1,0 +1,82 @@
+name: Pilot — 21-month fixed recency-weighted LightGBM research
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-fixed-recency.yml'
+      - 'scripts/pilot_fixed_recency_experiment.py'
+      - 'scripts/test_pilot_fixed_recency_experiment.py'
+permissions:
+  contents: read
+jobs:
+  matched-recency:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+      - name: Source-free fixed weight and chronology regressions
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m py_compile scripts/pilot_fixed_recency_experiment.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_fixed_recency_experiment.py -v
+          node --test tests/large-priority.test.mjs
+      - name: Reacquire the same approved historical BTS source months only
+        run: |
+          python scripts/download_bts.py --start 2024-01 --end 2024-03 --out pilot-data
+          python scripts/download_bts.py --start 2025-01 --end 2026-06 --out pilot-data
+          node --max-old-space-size=4096 scripts/export-large-priority.mjs large-cohort pilot-data
+      - name: Fit six fixed candidate models on identical unique 2025 schedules
+        run: python scripts/pilot_fixed_recency_experiment.py large-cohort recency-results
+      - name: Verify matched cohorts, actual fits, ECE, monthly scores and all-scheduled review capacity
+        run: |
+          python - <<'PY'
+          import json,math,os
+          r=json.load(open('recency-results/report.json'))
+          assert r['source']['codeSha']==os.environ['GITHUB_SHA']
+          assert len(r['source']['months'])==21 and r['source']['holdoutExported'] is False
+          assert r['fitCount']==6 and set(r['heads'])=={'cancellation','material_60'}
+          assert not r['holdoutOutcomesRead'] and not r['evaluationUsedForSelection']
+          assert not r['customerReady'] and not r['modelPromotionAllowed']
+          assert not r['candidateWeightsUploaded'] and not r['originalAsOfReceiptsVerified']
+          for head,h in r['heads'].items():
+              assert h['knownRows']['train']==1142856
+              assert h['allComparisonSchedules']==285714
+              assert h['knownRows']['comparison']+h['unknownComparisonLabels']==285714
+              assert len(h['featureColumns'])==23
+              assert set(h['models'])=={'UNIFORM','HALF_LIFE_90D','HALF_LIFE_180D'}
+              for mode,m in h['models'].items():
+                  w=m['weightAudit']
+                  assert w['uniqueFitRows']==1142856 and math.isclose(w['weightMean'],1,abs_tol=1e-10)
+                  assert math.isclose(sum(w['monthlyWeightShares'].values()),1,abs_tol=1e-10)
+                  assert len(w['monthlyWeightShares'])==12
+                  assert m['comparisonCalibrated']['rows']==h['knownRows']['comparison']
+                  assert m['comparisonCalibrated']['positives']==h['events']['comparison']
+                  assert set(m['comparisonMonthlyCalibrated'])=={'2026-04','2026-05','2026-06'}
+                  assert sum(x['rows'] for x in m['comparisonMonthlyCalibrated'].values())==h['knownRows']['comparison']
+                  assert all(0<=m['comparisonCalibrated'][key]<=1 for key in ('brier','rocAuc','averagePrecision','ece'))
+              w=[h['models'][m]['weightAudit']['effectiveSampleSizeKish'] for m in ('HALF_LIFE_90D','HALF_LIFE_180D','UNIFORM')]
+              assert w[0]<w[1]<w[2]+1e-6
+              top=h['allScheduledDailyReview']['capacities']['0.1']
+              assert top['scheduledFlights']==285714 and top['unknownOutcomes']==h['unknownComparisonLabels']
+              assert top['knownPositiveEvents']==h['events']['comparison']
+              for m in top['models'].values():
+                  assert m['caughtKnownEvents']+m['knownFalseReviews']+m['unknownOutcomeReviews']==top['reviewSlots']
+          print('PILOT_REAL_FIXED_RECENCY_MATCHED_SIX_FITS_RESEARCH_ONLY')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-21month-fixed-recency-aggregate
+          path: recency-results/report.json
+          retention-days: 30
+          if-no-files-found: error
