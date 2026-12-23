@@ -1,4 +1,16 @@
-# Phase 6B automation and finite cycles — S105 implementation
+# Phase 6B automation and finite cycles — S106 source of code truth
+
+## S106 actual wiring and deployment prerequisites (latest)
+
+The nine-lane primary/backup/Cycle 1/Cycle 2 code inventory is now maintained in [automation-lanes.json](automation-lanes.json). Run `npm run phase6b:automation:audit` to verify every referenced current executable exists and the full original Cycle 1 31-day bytes and split still match the immutable index. Run `npm run test:cycle-automation` for positive/negative tests. **Neither command starts a scheduler nor proves protected GitHub runtime/managed Cron is enabled.** The data are original reviewed plan bytes; original 11-field signed scientific trust and per-child signed due authorization remain separately necessary.
+
+Retention is a real additional automation gap: the clean-branch primary retention entrypoint is currently **read-only inventory**; its `uv022-retention-runtime.mjs` requires the legacy main host identity. After disabling old main's primary FIDS expiry workflow, no proof of a substitute branch-owned independently guarded due-only APPLY job exists. Complete and verify one before calling Cron a functioning retention backup.
+
+Cron remains the independent backup. **Never re-run S102's Cron-disable helper or approve relay Cron admin disable run #51261770028.** Even if managed Cron calls reach GitHub, recent skipped relay jobs are not verified target execution. Reject pending disable, prove managed Cron service jobs are enabled, then fix routing to the one intended UV022 target only under exact-SHA, rights/budget, one-use and STOP gates. Preserve pilot automation. Do not route to disabled main.
+
+Cycle 2 **cannot start automatically at the end of Cycle 1** until a distinct approved/signed prospective calendar/manifest and its own run-day/epoch namespace, reviewed rights/budget and cutover are installed. `scripts/uv022-cycle2-proposal-preflight.mjs` is an unsigned structural preflight, not a new signing authority. See [S106 permanent checkpoint](../../checkpoints-progress/2026-12-22/2026-12-22_S106_FULL_CYCLE_WIRING_AND_CRON_BACKUP_RECOVERY.md).
+
+
 
 The baseline `phase6b/uv022-clean-restart` is a **stripped engineering collector** (13 root entries, no `.replit` and no published primary daemon) and its protected GitHub workflow uses **`workflow_dispatch` only**. This is a real automation/infrastructure integration gap, not evidence that schedules never existed. See [S105 checkpoint](../../checkpoints-progress/2026-12-22/2026-12-22_2223_PST_S105_PRIMARY_CYCLE_CONTROLLER_AND_CYCLE2_PREFLIGHT.md).
 
