@@ -222,7 +222,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       let pt = await readJson(store, p);
       if (!pt || T - pt.fetchedAt > HOUR) {
         const loc = known[iata]?.loc;
-        if (loc) { const f = await fetchPoint(loc, T, { fetch }); if (f) { pt = f; await writeJson(store, p, pt); } }
+        if (loc) { const f = await fetchPoint(loc, T, { fetch, receivedAt: now }); if (f) { pt = f; await writeJson(store, p, pt); } }
       }
       nws[iata] = pt;
     }
