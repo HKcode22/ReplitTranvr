@@ -26,6 +26,10 @@ Read [status](DOCUMENT_STATUS_MATRIX.md) and [precedence, including the scope-sp
 - [REFERENCE — actual scoped approvals, provider rights/budget, STOP, 16-field parity NO-GO and owner guides](REFERENCE/README.md). A dated prior approval is not proof of today's arm, remaining quota, or prospective new scope.
 - [HISTORY — Amendments A/B/C/D1/D2, old E drafts, old status snapshots and implementation log](HISTORY/README.md). Retained intact, **not competing active instructions**. B's precise correction of A's Gate 5 downgrade and the adopted C/D2 scope remain binding within their exact original scope; D1 is separate from physical outcomes.
 
+## The one FINAL remaining-work register — S110
+
+**[UV022 FINAL PREDEPLOYMENT CLOSURE](UV022_FINAL_PREDEPLOYMENT_CLOSURE.md)** is the **single current gate list**: G01–G13 under the five known P0 workstreams, with independently recorded CLOSED evidence and a no-reopen policy. It explicitly separates current original-Cycle-1 admission from later full POST/Cycle-2 continuity, engineering tests from protected runtime and future prospective science. Consult it **first before inventing new work, repeating an already verified approval, or claiming all engineering finished**. The tier registers stay authoritative for historical F/W/H/I/T/C/S evidence; the handoff and board link to this gate list rather than establish competing checklists.
+
 ## Current predeployment closure and evidence
 
 The [live UV022 closure board](../checkpoints-progress/PREDEPLOYMENT_CLOSURE_BOARD.md) classifies every release workstream as completed Stage A engineering, genuine actor-specific Stage B admission, separately unfinished POST Stage A, or post-deployment Stage C measurement. Preserve historical [62-family freeze](../checkpoints-progress/2026-12-21_S070_ENGINEERING_SCOPE_FREEZE_AND_PIN_DRIFT.md). Do not reopen a closed repair for a future field receipt or for an owner code pin that is rightfully held. The progress archive was renamed from `checkpoints/` to `checkpoints-progress/`; historical source bytes are preserved.
