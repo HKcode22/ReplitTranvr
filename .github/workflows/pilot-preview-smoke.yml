@@ -7,7 +7,22 @@ on:
       - '.replit'
       - '.github/workflows/pilot-preview-smoke.yml'
       - 'server/demo-server.mjs'
-      - 'server/demo/decision-lab.mjs'
+      - 'server/demo/**'
+      # Friday delivery must be exact-HEAD reproducible after model, source,
+      # teammate booking and package changes, not only old preview/UI edits.
+      - 'server/ml/**'
+      - 'server/live/**'
+      - 'server/booking/mailbox/**'
+      - 'server/booking/store.mjs'
+      - 'server/booking/parse-email.mjs'
+      - 'server/booking/advisor-trip-lookup.mjs'
+      - 'models/REGISTRY.json'
+      - 'scripts/pilot-travelplex-delivery-package.mjs'
+      - 'tests/pilot-travelplex-delivery-package.test.mjs'
+      - 'tests/live-weather-response-deadline.test.mjs'
+      - 'tests/live-aerodatabox-paid-response-timeout.test.mjs'
+      - 'examples/itinerary*.eml'
+      - 'examples/rules-check-synthetic.json'
       - 'server/booking/rules-engine.mjs'
       - 'server/booking/rules-routes.mjs'
       - 'server/ui/**'
@@ -37,6 +52,11 @@ jobs:
           node-version: '22'
       - name: Verify Replit root config and simulated preview
         run: node --test tests/preview-check.test.mjs
+      - name: Revalidate current HTTP source failure boundaries offline without contacting providers
+        run: |
+          node --test --test-reporter=tap \
+            tests/live-weather-response-deadline.test.mjs \
+            tests/live-aerodatabox-paid-response-timeout.test.mjs
       - name: Download verified historical reference weights and manifest
         env:
           GH_TOKEN: ${{ github.token }}
