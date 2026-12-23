@@ -1,3 +1,4 @@
+import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Protected, nonpaid, read-only recovery of EXISTING signed detached POST.
 // No provider, reservation, POST acquisition, signer, issuer, new scheduler,
 // physical label or raw lifetime extension. Signed custody is required.
@@ -18,7 +19,7 @@ const need=(x,c)=>{if(!x)throw Error("UV022_BRANCH_POST_RECOVER_"+c)};
 const bytes=(b,max)=>{need(typeof b==="string"&&b.length>=16&&b.length<=max*2&&/^[A-Za-z0-9+/]+={0,2}$/.test(b),"BYTES");const v=Buffer.from(b,"base64");need(v.length>12&&v.length<=max&&v.toString("base64")===b,"ENCODING");return v};
 export const protectedPostRecoveryHost=(e,code)=>!!e&&sha40(code)&&
  e.GITHUB_ACTIONS==="true"&&e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
- e.GITHUB_REF===REF&&e.GITHUB_WORKFLOW_REF===WF&&
+ e.GITHUB_REF===REF&&protectedUv022WorkflowRefApproved(e,WF)&&
  e.GITHUB_JOB==="protected-branch-detached-post-recovery"&&
  e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1"&&
  /^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")&&e.GITHUB_SHA===code&&
