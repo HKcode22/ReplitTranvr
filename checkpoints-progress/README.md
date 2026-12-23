@@ -418,4 +418,6 @@ One immutable Markdown checkpoint per substantive engineering commit, timestampe
 - [2026-12-19/2026-12-19T12-12-06-867Z-2c9c697c7517.md](2026-12-19/2026-12-19T12-12-06-867Z-2c9c697c7517.md)
 - [2026-12-19/2026-12-19T12-10-53-082Z-437207e69952.md](2026-12-19/2026-12-19T12-10-53-082Z-437207e69952.md)
 
-Old original index preserved byte-for-byte: [HISTORICAL_INDEX_PRE_REORGANIZATION.md](HISTORICAL_INDEX_PRE_REORGANIZATION.md). Older source paths mentioned inside original checkpoint bodies are historical, not permission to remove work; new checkpoint authoring uses npm run checkpoint:write with the code changes in one commit.
+Old original index preserved byte-for-byte: [HISTORICAL_INDEX_PRE_REORGANIZATION.md](HISTORICAL_INDEX_PRE_REORGANIZATION.md). Older source paths mentioned inside original checkpoint bodies are historical, not permission to remove work.
+
+New checkpoint authoring: npm run checkpoint:write -- --summary "Implementation" --change "scripts/file.mjs — implemented and tested ..." --ci 50484447159. Commit report, dated folder index, overall index, current handoff and actual engineering in one pilot-only commit.
