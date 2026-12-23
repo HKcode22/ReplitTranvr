@@ -1,1 +1,1 @@
-S112 explicit isolated only UV022 4-job exact-head; parent=6dbd1fb49855e3fc2b67d09e3346bebe132ab98a; previous CI #51278229656 red 2/4 repaired S111; S112 original no-provider legal retention helper+test; main paid remains STOP; no provider/db write
+S113 FINAL exact-head four jobs; parent=17248b4bdecac30baf7b90695e00a8f82322821f; real Cron G03 CLOSED on #51232842545 job158250199271; G04 still no target; S111 4/4 green #51279213253 prior SHA; S112 original no-provider retention helper and tests; no main paid, pilot or Cron service writes
