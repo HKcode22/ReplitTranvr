@@ -1,0 +1,20 @@
+# S112 — reuse original main legally independent retention without reactivating UV020 collection
+
+**Date:** December 22, 2026 PST / December 23 UTC. **Only code branch changed:** `phase6b/uv022-clean-restart`. No `main`, `pilot`, relay source, external Cron, SQL, or provider action was made in this batch.
+
+## New substantive engineering
+
+- Audited actual registered immutable main workflow [`phase5-primary-fids-expiry-no-provider.yml`](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/.github/workflows/phase5-primary-fids-expiry-no-provider.yml). Original main SHA `7c17d960b1188ae5ef48dc0cb3021007d9402016`; exact registered ID **420741885**; it has **only** two narrowly conditioned `primary-fids-expiry` and `phase7-expiry` jobs, 15-minute due schedule, shared provider env keys blank, source process owner flags `0`. Distinct original main paid-source ID 413126485, paid-post ID 413002093 and old scheduled controller ID 417935834 remain `disabled_manually` in authenticated GitHub readback.
+- Prepared [`scripts/uv022-owner-restore-independent-retention-only.sh`](../../scripts/uv022-owner-restore-independent-retention-only.sh). It refuses unknown workflow ID/path, altered main SHA, missing original reviewed expiry vars, missing no-provider flags or unsafe main paid workflow state. It alone can reenable ID **420741885**, preserves main paid-source/POST/CI stop, touches no source file/secret/variable/role and does no provider GET or SQL in the owner shell. The protected **original** already-reviewed due-only expiry code remains the only lawful executor. **The script HAS NOT run, and no live retention APPLY has been claimed.**
+- Added negative static/syntax test [`tests/uv022-owner-retention-only-workflow.test.mjs`](../../tests/uv022-owner-retention-only-workflow.test.mjs), now awaiting exact-head hosted test.
+- Corrected single [final governing closure register](../../CURRENT_GOVERNANCE/UV022_FINAL_PREDEPLOYMENT_CLOSURE.md) G01/G05: old **UV020 paid main** must stay off; original independent **no-provider legal deletion** is an allowed, strictly scoped exception. **Avoid duplicate retention SQL** or inventing new protected roles. G05 OPEN until actually approved/enabled and fresh protected due/private/research status readback.
+- The user clarified UV022 CI must be enabled and only old main paid/CI remain stopped. UV022 CI ID **454313106 is ACTIVE**; branch manual protected ID 418997269 is disabled pending final exact-head 4/4 test.
+
+## CI and next scope
+
+- First current-code attempt [#51278229656](https://github.com/HKcode22/ReplitTranvr/actions/runs/51278229656) was 2/4 (two successful PG16 jobs; failures from test scope misidentification). S111 repaired these from genuine runner logs.
+- Second intentional [#51279213253](https://github.com/HKcode22/ReplitTranvr/actions/runs/51279213253) at `69018d242bdedc9eda90321a0b0eab5b90faddcd` had regression, disposable PG16, complete-main passing while authentic PG16 was still in progress at last readback. **Do not call it full green unless it completes.** Subsequent S112 code means it would in any case be a *historical* tested SHA, so trigger exactly one further marker after all S112 code and docs are committed.
+- Existing [`scripts/uv022-owner-enable-manual-protected-probe.sh`](../../scripts/uv022-owner-enable-manual-protected-probe.sh) ALREADY implements the no-paid exact-4/4 guarded G07 startup. DO NOT rewrite/duplicate it. Its enabling action remains **owner-Replit Shell** because this connected GitHub API does not expose Actions workflow enable/dispatch mutation.
+- G04 Cron forwarding, G08 Replit persistent primary daemon, G09–G10 held protected SQL aliases, G11 independent Cycle 2 signed scope and G12–G13 protected release admission still genuinely need external evidence; **no false CLOSED**.
+
+**Single current gate ledger:** [UV022_FINAL_PREDEPLOYMENT_CLOSURE.md](../../CURRENT_GOVERNANCE/UV022_FINAL_PREDEPLOYMENT_CLOSURE.md). **No UV023 branch unless genuine UV022 operational failure after preserving the entire release.**
