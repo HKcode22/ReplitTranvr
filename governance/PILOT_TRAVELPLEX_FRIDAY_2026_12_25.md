@@ -1,5 +1,11 @@
 # Friday December 25 TravelPlex pilot — SINGLE CLOSEOUT / SHIP BOARD
 
+## Friday delivery package actual CI PROVEN — December 23 UTC
+
+**Synthetic-only SHIP P0 CLOSED.** Git source `387753cdab0ab7b98a7ecf35c15c72804342c58c`: [real registered historical BTS local HTTP + five fictional TravelPlex cases CI #51285712796](https://github.com/HKcode22/ReplitTranvr/actions/runs/51285712796) **SUCCESS**, seven package integrity/PII/human-only tamper tests, and exact-head [full offline CI #51285713000](https://github.com/HKcode22/ReplitTranvr/actions/runs/51285713000) **SUCCESS 621/0**. **Original downloadable [artifact #17642451463](https://github.com/HKcode22/ReplitTranvr/actions/runs/51285712796/artifacts/17642451463)** independently downloaded and inspected: ZIP SHA256 `af8e8cd3d80132e231a5f85bf924a34ef6e851e10f0194fa34cfa8c61b2fa912`; actual contained exact-SHA `TravelPlex-Friday-verified-status.json`, `TravelPlex-Friday-handoff.md`, local registered preview and synthetic advisor JSON. Verified 2 fictional itineraries, 3 legs, 5 advisor cases, one selected, 3 ticket-rule options, **zero customer messages/tickets**, `customerReady:false`, `VERIFIED_SYNTHETIC_DEMO_ONLY`. This is a finished internally downloadable research-demo packet, **not evidence that it was sent to or accepted by TravelPlex**.
+
+**Do not redo these verified steps**. Only real remaining external source rights/original flight-specific as-of receipt+durable, opt-in, privacy, human operational access, prospective model benefit and partner confirmation can upgrade from customer-live HOLD. Strict Friday Dec25 11:59PM California deadline remains; hand off the honest packet if those approvals cannot be proven.
+
 **Hard handoff:** **Friday 2026-12-25 11:59 PM America/Los_Angeles (PST)** (2026-12-26 07:59 UTC). **Owner priority:** finish valuable deliverable work, not create another prolonged audit project. Read with [AGENTS.md](../AGENTS.md) and [current evidence](../checkpoints-progress/LATEST_PILOT_HANDOFF.md). This board **supersedes earlier December 22–24 exploratory milestones** without deleting historical work.
 
 ## What is DONE and must not be repeated
@@ -17,7 +23,7 @@
 
 | Priority | Closure and success evidence | Current decision |
 |---|---|---|
-| **SHIP P0** | Actual saved historical model HTTP preview + fictional email import/dedupe + five advisor cases + human-only ticket rules + concise reproducible artifact, original exact pilot SHA | **IN PROGRESS** in new `scripts/pilot-travelplex-delivery-package.mjs` and existing preview CI; must run exact-head |
+| **SHIP P0** | Actual saved historical model HTTP preview + fictional email import/dedupe + five advisor cases + human-only ticket rules + concise reproducible artifact, original exact pilot SHA | **CLOSED — verified #51285712796** in new `scripts/pilot-travelplex-delivery-package.mjs` and existing preview CI; must run exact-head |
 | **SHIP P0** | One concise customer-readable packet: what it does, what it does not, sample workflow and result, decision/risks, support and demo instructions, sources/accuracy/limitations and zero false claims | **THIS board + CI artifact**, no new slide deck unless genuinely needed |
 | **SCIENCE P0** | Preserve current real BTS baseline, decide one well-supported *new* source-feature or prospective-target experiment only if original before-cutoff source and a fresh cohort already exist. Otherwise record data gap, freeze model | **NO proven new independent live model lift** |
 | **DATA P0** | Lawful original airline schedule/version, operator identity, assigned tail, FAA and TAF issue/receipt/durable clocks with reliable flight-level T−2/T−6 availability | **NOT VERIFIED**; public six-airport single snapshot insufficient |
