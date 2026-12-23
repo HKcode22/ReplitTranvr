@@ -54,6 +54,14 @@ export function decideWake(slots,nowMs,lastAttemptIds=new Set(),maxLatenessMs=12
   !lastAttemptIds.has(s.id));
  return candidates.length?candidates.at(-1):null;
 }
+// Fail immediately on unconfigured/insecure persistent runtime, even when
+// there is no eligible physical wake yet. Never give a false "running" state.
+export function verifyDurableIntentDirectory(directory){
+ if(typeof directory!=="string"||!isAbsolute(directory)||resolve(directory)!==directory)
+  fail("DURABLE_LEDGER_INVALID_PATH");
+ verifyDurableIntentDirectory(directory);
+ return true;
+}
 // S114: persistent owner-private atomic intent claim, NOT paid custody.
 // A process restart or second local instance MUST NOT redispatch a slot.
 // Existing restricted SQL one-use reservation is still the only paid barrier.
@@ -135,6 +143,7 @@ export async function runCycleOnePrimary({env=process.env,fetcher=fetch,now=()=>
  const ledgerDir=env.UV022_AUTO_INTENT_LEDGER_DIR;
  if(!SHA.test(code??"")||typeof token!=="string"||token.length<30||
     typeof ledgerDir!=="string"||!isAbsolute(ledgerDir))fail("MISSING_PINNED_AUTH");
+ verifyDurableIntentDirectory(ledgerDir);
  const audit=auditCycleOneFromRepo();
  const root=new URL("../config/phase6b/cycle-01/",import.meta.url);
  const slots=deriveCycleOneWakeSlots(audit,name=>readFileSync(new URL(name,root),"utf8"));
