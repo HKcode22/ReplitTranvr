@@ -73,14 +73,14 @@ export function claimDurableWakeSlot({directory,code,slot,nowMs=Date.now()}) {
     (typeof process.getuid==="function"&&d.uid!==process.getuid())||
     (d.mode&0o077)!==0||realpathSync(directory)!==directory)
   fail("DURABLE_LEDGER_INSECURE");
- const filename=createHash("sha256").update("UV022_C1_INTENT:"+code+":"+slot.id).digest("hex")+".json";
+ const filename=createHash("sha256").update("UV022_C1_INTENT:"+slot.id).digest("hex")+".json";
  const file=join(directory,filename);
  const marker={status:"INTENT_ATTEMPT_RECORDED_BEFORE_GITHUB_NETWORK",
   branch:BRANCH,code,slotId:slot.id,slotUtc:slot.utc,slotType:slot.type,
   paidGo:false,providerCalls:0,databaseWrites:0};
  let fd=null;
  try{
-  // O_EXCL is atomic on the existing host filesystem, before network I/O.
+  // Slot ID, not release SHA, is the marker key. Updated executable code\n  // must not redispatch a previously attempted ORIGINAL signed physical slot.\n  // O_EXCL is atomic on the existing host filesystem, before network I/O.
   // Ambiguous GitHub dispatch results never delete or retry this marker.
   fd=openSync(file,"wx",0o600);
   writeSync(fd,JSON.stringify(marker)+"\n");
@@ -95,7 +95,7 @@ export function claimDurableWakeSlot({directory,code,slot,nowMs=Date.now()}) {
      (typeof process.getuid==="function"&&meta.uid!==process.getuid())||
      (meta.mode&0o077)!==0||
      Object.keys(marker).length!==Object.keys(prior).length||
-     Object.entries(marker).some(([k,v])=>prior[k]!==v))
+     Object.entries(marker).some(([k,v])=>k==="code"?!SHA.test(prior[k]??""):prior[k]!==v))
    fail("DURABLE_PRIOR_UNVERIFIED");
   return false;
  }finally{if(fd!==null)closeSync(fd)}
