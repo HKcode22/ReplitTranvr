@@ -20,14 +20,18 @@ wf=$(gh api "repos/$R/actions/workflows/$ID" --jq .path)
 mainfile=$(gh api "repos/$R/contents/.github/workflows/$NAME?ref=main" --jq .content | tr -d '\r\n' | base64 --decode)
 branchfile=$(gh api "repos/$R/contents/.github/workflows/$NAME?ref=$B" --jq .content | tr -d '\r\n' | base64 --decode)
 # Both definitions are MANUAL ONLY. The main copy has no schedule.
+# Never pipe a large (1,216-line) registered branch workflow through
+# grep -q while pipefail is set: grep -q closes early; printf receives
+# SIGPIPE and the pipeline incorrectly reports HOLD_NO_MANUAL_DISPATCH.
+# Here-strings preserve the exact anchored match without a broken pipe.
 for source in "$mainfile" "$branchfile"; do
-  printf '%s\n' "$source" | grep -q '^  workflow_dispatch:' ||
+  grep -q '^  workflow_dispatch:' <<< "$source" ||
     { echo 'HOLD_NO_MANUAL_DISPATCH'; exit 2; }
-  if printf '%s\n' "$source" | grep -Eq '^  (schedule|push|pull_request|repository_dispatch|workflow_call):'; then
+  if grep -Eq '^  (schedule|push|pull_request|repository_dispatch|workflow_call):' <<< "$source"; then
     echo 'HOLD_MAIN_AUTOMATION_EVENT_CONFLICT';exit 2
   fi
 done
-printf '%s\n' "$branchfile" | grep -q 'UV022_BRANCH_ONLY_NO_MAIN_APPROVAL' ||
+grep -Fq 'UV022_BRANCH_ONLY_NO_MAIN_APPROVAL' <<< "$branchfile" ||
  { echo 'HOLD_BRANCH_INERT_INPUT_MISSING';exit 2; }
 HEAD=$(gh api "repos/$R/git/ref/heads/$B" --jq .object.sha)
 [[ "$HEAD" =~ ^[a-f0-9]{40}$ ]] || { echo 'HOLD_HEAD';exit 2; }
