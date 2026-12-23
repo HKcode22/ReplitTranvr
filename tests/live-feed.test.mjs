@@ -127,8 +127,10 @@ test('legs: departure state as of T counts only what was known by then', () => {
   assert.equal(lateReceipt.unknown,true); assert.equal(lateReceipt.bad,0);
   assert.equal(depStateAt({ ...stale, seenAt:0 }, l.schedDep + 30 * M).unknown,
     true); // first receipt before schedule cannot prove later delay
-  const merged = mergeLegs([{ ...l, seenAt: 1, actArr: 5 }], [{ ...l, seenAt: 2, actArr: null }]);
-  assert.equal(merged[0].actArr, 5);
+  const validArrival = l.schedArr + 5 * M;
+  const merged = mergeLegs([{ ...l, seenAt: validArrival + M, actArr: validArrival }],
+    [{ ...l, seenAt: validArrival + 2 * M, actArr: null }]);
+  assert.equal(merged[0].actArr, validArrival);
 });
 
 test('mergeLegs quarantines even minute-scale scheduled-departure revisions', () => {
@@ -147,9 +149,13 @@ test('mergeLegs quarantines even minute-scale scheduled-departure revisions', ()
   }
   // Exact same schedule is still safely mergeable: do not discard an
   // independently observed actual just because the newer response omits it.
-  const stable = mergeLegs([previouslyObserved], [{ ...l, seenAt: 20, actArr: null }])[0];
+  // Source actual event must already have occurred when the earlier
+  // response arrived; later receipt cannot launder a future event.
+  const validObserved = { ...previouslyObserved, seenAt: previouslyObserved.actArr + M };
+  const stable = mergeLegs([validObserved],
+    [{ ...l, seenAt: validObserved.seenAt + M, actArr: null }])[0];
   assert.notEqual(stable.identityConflict, true);
-  assert.equal(stable.actArr, previouslyObserved.actArr);
+  assert.equal(stable.actArr, validObserved.actArr);
 });
 
 test('mergeLegs refuses arrival-timetable revisions that would change DOT labels', () => {

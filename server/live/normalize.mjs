@@ -96,11 +96,29 @@ export function legsFromBoard(board, { airport, seenAt, known = {} } = {}) {
 // never evidence that an airport is in the United States.
 export const isDomestic = l => l?.originCountry === 'US' && l?.destCountry === 'US';
 
-/** Merges legs by key; the most recently seen copy wins, but an observed outcome is never dropped. */
+/**
+ * An actual event first supplied in a response BEFORE its own occurrence is
+ * not an observed event. In particular, never inherit that value into a
+ * *later* board's first-seen time and accidentally "prove" it was available.
+ * A later source must explicitly re-report the actual after its timestamp.
+ */
+function witnessedActual(leg, field) {
+  const t = leg?.[field];
+  return Number.isFinite(t) && Number.isFinite(leg?.seenAt) &&
+    t <= leg.seenAt ? t : null;
+}
+
+/** Merge same-identity source boards, preserving only witnessed actual events. */
 export function mergeLegs(...lists) {
   const m = new Map();
-  for (const leg of lists.flat()) {
-    if (!leg) continue;
+  for (const source of lists.flat()) {
+    if (!source) continue;
+    const actDep = witnessedActual(source, 'actDep');
+    const actArr = witnessedActual(source, 'actArr');
+    // This is a new immutable copy: do not mutate the original provider row.
+    // If departure was not observed, its derived taxi duration is also unsafe.
+    const leg = { ...source, actDep, actArr,
+      taxiOutMin: actDep === null ? null : (source.taxiOutMin ?? null) };
     const old = m.get(leg.key);
     // A provider's flight number + origin + day is NOT a unique immutable
     // operating leg when destination or scheduled-flight version conflicts.
