@@ -201,9 +201,10 @@ say 'LIVE_ROLLING_ROOT_REQUESTED_NOT_COLLECTION_PROOF'
 # protected role credentials, and does not require new role-plan secrets.
 # Its result is a lane-local diagnostic, not a clock release prerequisite.
 # A failed/unknown dispatch cannot undo or double-run the relay cutover.
-if gh workflow run phase6-autonomous-gh-controller-heartbeat-no-provider.yml \
+if gh workflow run phase6-private-transport-two-login-readonly-manual.yml \
   --repo "$T" --ref "$TARGET_BRANCH" \
-  -f confirm=UV022_AUDIT_EXISTING_ACTORS_NO_PAID >/dev/null; then
+  -f confirm=UV022_AUDIT_EXISTING_ACTORS_NO_PAID \
+  -f approved_main_sha=UV022_BRANCH_ONLY_NO_MAIN_APPROVAL >/dev/null; then
   say 'ACTUAL_EXISTING_ACTOR_READONLY_GITHUB_DIAGNOSTIC_REQUESTED'
 else
   say 'EXISTING_ACTOR_DIAGNOSTIC_REQUEST_UNKNOWN_NOT_PAID_GO'
