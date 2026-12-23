@@ -1,0 +1,54 @@
+name: Pilot — actual original BTS advisor utility and review-burden audit
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-original-bts-advisor-utility.yml'
+      - 'scripts/pilot_original_bts_advisor_utility.py'
+      - 'scripts/test_pilot_original_bts_advisor_utility.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source-verified-model-vs-random-advisor-workload:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check source-free negative and unknown-outcome reviewer tamper cases
+        run: PYTHONPATH=scripts python -m unittest scripts/test_pilot_original_bts_advisor_utility.py -v
+      - name: Download exact archived original BTS fitted results (no raw rows)
+        uses: actions/download-artifact@v4
+        with:
+          name: travnr-pilot-lagged-history-4fit-original-aggregate
+          run-id: 51270270816
+          github-token: ${{ github.token }}
+          repository: HKcode22/ReplitTranvr
+          path: original-lagged
+      - name: Actually measure all-scheduled baseline-versus-random advisor workload
+        run: |
+          python scripts/pilot_original_bts_advisor_utility.py original-lagged/report.json original-review-utility
+          python - <<'PY'
+          import json
+          r=json.load(open('original-review-utility/advisor-utility.json'))
+          assert r['customerReady'] is False and r['independentFutureTest'] is False
+          assert r['fourOriginalFittedModelsIndependentlyAudited'] is True
+          for h,actual in {'cancellation':(1126,1059),'material_60':(5350,5329)}.items():
+              c=r['heads'][h]['capacities']['0.1']
+              assert (c['baseline23']['caughtKnownEvents'],c['challenger34']['caughtKnownEvents'])==actual
+              assert c['baseline23']['captureVsRandomExpectedFactor']>1
+              assert c['challengerMinusBaselineKnownCaptured']<0
+          print('PILOT_GENUINE_BTS_5_10_20_PCT_ADVISOR_REVIEW_BASELINE_BEATS_RANDOM_NOT_CUSTOMER_READY')
+          PY
+          cat original-review-utility/advisor-utility.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-original-bts-advisor-review-utility-aggregate-only
+          path: original-review-utility/
+          retention-days: 30
+          if-no-files-found: error
