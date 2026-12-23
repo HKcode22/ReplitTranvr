@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Public NOAA source expanded to an actual six-hub receipt/TAF-validity experiment — December 22 Pacific
+
+First bounded 4-GET public NOAA AWC [#51280881526](https://github.com/HKcode22/ReplitTranvr/actions/runs/51280881526) **SUCCESS** 8/0: both `/api/site` and original pilot `/api/data` returned HTTP200 current KSTL METAR and TAF, so **no unjustified adapter switch**. [Exact-head offline #51280881467](https://github.com/HKcode22/ReplitTranvr/actions/runs/51280881467) **598/0**. Continued source data engineering with a new actual six-public-hub original station **METAR last-3h and issued TAF T+2/T+6 applicability coverage** workflow, seven negative/staleness/partial/DST-clock tests, aggregate receipt artifact, no paid provider or passenger. [Description](../docs/PILOT_AWC_SIX_HUB_CURRENT_RECEIPT_COVERAGE.md). New six-hub source CI PENDING. This does not replace flight-linked T−2 issuance/receive/durable/rights evidence or show new model lift; `customerReady=false`.
+
 ## First actual current NOAA AWC source compatibility probe — December 22 Pacific
 
 The official [current Aviation Weather Data API](https://aviationweather.gov/data/api/) documents `/api/site`, while the saved pilot weather adapter calls legacy `/api/data`. Implemented standalone **4 serial, strictly free public KSTL** METAR/TAF compatibility queries through GitHub Actions, real HTTP receipt clock/response SHA/issuer-age summary, plus eight adversarial source-time and no-provider tests. The existing team adapter remains untouched pending **actual** successful endpoint source evidence. New live smoke and exact-head CI pending. Source now fetched is not original 2025/2026 historical T−2/T−6, not partner airline tail, not licensed commercial customer data. No model lift/customerReady claim. [Source research](../docs/PILOT_AWC_API_ENDPOINT_COMPATIBILITY_2026_12_22.md).

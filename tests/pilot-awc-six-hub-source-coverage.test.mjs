@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {STATIONS,scoreHubCoverage,probeSixHub} from '../scripts/pilot_awc_six_hub_source_coverage.mjs';
+const H=3600_000,T=Date.parse('2026-12-22T16:00:00Z');
+const metar=icao=>({icaoId:icao,obsTime:(T-H)/1000,visib:'6+'});
+const taf=icao=>({icaoId:icao,issueTime:new Date(T-H).toISOString(),fcsts:[
+ {timeFrom:(T-H)/1000,timeTo:(T+8*H)/1000,fcstChange:'FM',visib:'6+'}]});
+test('six original public stations have explicit independent observation/issue coverage',()=>{
+ const input=Object.fromEntries(STATIONS.map(x=>[x,{metars:[metar(x)],tafs:[taf(x)]}]));
+ const c=scoreHubCoverage(input,T);
+ assert.equal(c.metarObserved3h,6);
+ assert.equal(c.tafValidTPlus2h,6);
+ assert.equal(c.tafValidTPlus6h,6);
+ assert.equal(c.perStation.KDEN.noHistoricalReceiptEvidence,true);
+});
+test('missing original station returns unknown, not a fabricated absence of weather hazard',()=>{
+ const c=scoreHubCoverage({},T);
+ assert.equal(c.metarObserved3h,0);
+ assert.equal(c.tafValidTPlus2h,0);
+ assert.equal(c.perStation.KLAX.metarState,'UNKNOWN');
+});
+test('stale observed weather and future-issued forecast fail as-of qualification',()=>{
+ const rows={KORD:{metars:[{...metar('KORD'),obsTime:(T-4*H)/1000}],
+  tafs:[{...taf('KORD'),issueTime:new Date(T+60000).toISOString()}]}};
+ const c=scoreHubCoverage(rows,T,{stations:['KORD']});
+ assert.equal(c.metarObserved3h,0);
+ assert.equal(c.tafValidTPlus2h,0);
+ assert.equal(c.tafValidTPlus6h,0);
+});
+test('expired original TAF cannot claim six-hour validity',()=>{
+ const r=taf('KATL');r.fcsts[0].timeTo=(T+3*H)/1000;
+ const c=scoreHubCoverage({KATL:{metars:[metar('KATL')],tafs:[r]}},T,{stations:['KATL']});
+ assert.equal(c.tafValidTPlus2h,1);
+ assert.equal(c.tafValidTPlus6h,0);
+});
+test('real fetch wrapper records source receipt, original rows and no future receiver claim',async()=>{
+ const calls=[];
+ const result=await probeSixHub({now:()=>T+1000,sleep:async()=>{},fetchImpl:async url=>{
+  calls.push(url);
+  return {status:200,ok:true,json:async()=>url.includes('/metar?')?
+   STATIONS.map(metar):STATIONS.map(taf)};
+ }});
+ assert.equal(calls.length,2);
+ assert.equal(result.coverage.metarObserved3h,6);
+ assert.equal(result.coverage.tafValidTPlus2h,6);
+ assert.equal(result.coverage.tafValidTPlus6h,6);
+ assert.equal(result.sourceAccessAtThisCurrentProbe,true);
+ assert.equal(result.historicalT2T6IssuedReceivedDurablyQualified,false);
+});
+test('malformed original provider response is partial, not zero hazard',async()=>{
+ const p=await probeSixHub({now:()=>T,sleep:async()=>{},fetchImpl:async url=>({
+  status:200,ok:true,json:async()=>url.includes('/metar?')?{}:STATIONS.map(taf)
+ })});
+ assert.equal(p.status,'PUBLIC_SOURCE_PARTIAL_OR_UNAVAILABLE');
+ assert.equal(p.coverage.metarObserved3h,0);
+ assert.equal(p.customerReady,false);
+});
+test('refuse out-of-scope airport or duplicate without external network',async()=>{
+ for(const stations of [['KMIA','KATL'],['KATL','KATL'],[]]){
+  await assert.rejects(()=>probeSixHub({stations}),/bounded known/);
+ }
+});
