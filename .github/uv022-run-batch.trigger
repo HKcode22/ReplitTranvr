@@ -1,1 +1,1 @@
-S111 explicit isolated UV022 4-job CI retest; parent=b9ede8b2ee6b39657a1b242765f8c8b7ba28b4eb; prior-red=51278229656; fix=workflow-identity-and-main-overlay-guards; no-paid no-main no-pilot no-cron-service-write
+S112 explicit isolated only UV022 4-job exact-head; parent=6dbd1fb49855e3fc2b67d09e3346bebe132ab98a; previous CI #51278229656 red 2/4 repaired S111; S112 original no-provider legal retention helper+test; main paid remains STOP; no provider/db write
