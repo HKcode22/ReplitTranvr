@@ -404,7 +404,16 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           typeof v.dest !== 'string' || !/^[A-Z]{3}$/.test(v.dest) ||
           T - v.schedArr < 3 * HOUR || v.finalPulled) continue;
       try {
-        const tz = known[v.dest]?.tz ?? (await airport(v.dest)).tz;
+        // Paid postflight board retrieval is not exempt from the original
+        // US-domestic source scope. Old persisted pending data and legacy
+        // inferred-US airport caches are NOT independent country evidence.
+        const destination = known[v.dest] ?? await airport(v.dest);
+        if (destination.countryVerified !== true || destination.country !== 'US') {
+          report.unqualifiedFinalScopeSkipped =
+            (report.unqualifiedFinalScopeSkipped ?? 0) + 1;
+          continue;
+        }
+        const tz = destination.tz;
         const date = localDate(v.schedArr, tz), half = halfOf(localMinutes(v.schedArr, tz));
         await pullBoard(v.dest, date, half, known, true);
         v.finalPulled = T;

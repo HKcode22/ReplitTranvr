@@ -326,3 +326,42 @@ test('conflicting frozen departure versions block paid idle outcome pull',async(
  assert.equal(pending[first.flightKey].conflict,true);
  assert.equal((await readJson(store,'grades/summary.json')).gradedFlights,0);
 });
+
+test('postflight final board fails closed on provider-verified non-US destination',async()=>{
+ const store=memoryStore();
+ const original={...matchedRecord,hash:'not-domestic-final',
+   input:{...matchedRecord.input,date:'2026-12-22'},
+   scheduledArrival:matchedRecord.departure+2*H};
+ await store.write('scores/2026-12-22.jsonl',JSON.stringify(original)+'\n');
+ const calls=[],adb={configured:true,
+   airport:async code=>{calls.push(['airport',code]);return {
+     iata:code,icao:'CYTZ',timeZone:'America/Toronto',
+     countryCode:'CA',location:{lat:43.6,lon:-79.4}}},
+   board:async()=>{calls.push(['board']);throw Error('forbidden non-US board')}};
+ const feed=createFeed({adb,store,now:()=>T+4*DAY,env:{},
+   fetch:async()=>{throw Error('no free source')},readTrips:()=>[]});
+ const out=await feed.runCycle();
+ assert.equal(out.graded,0);
+ assert.equal(out.unqualifiedFinalScopeSkipped,1);
+ assert.deepEqual(calls,[['airport','DEN']]);
+ assert.equal((await readJson(store,'grading/done.json'))[original.hash],'no-outcome');
+});
+
+test('old cache country US without provider verification cannot authorize final source',async()=>{
+ const store=memoryStore();
+ const original={...matchedRecord,hash:'unverified-domestic-final',
+   input:{...matchedRecord.input,date:'2026-12-22'},
+   scheduledArrival:matchedRecord.departure+2*H};
+ await store.write('scores/2026-12-22.jsonl',JSON.stringify(original)+'\n');
+ await writeJson(store,'cache/airports/DEN.json',{
+   iata:'DEN',icao:'KDEN',tz:'America/Denver',country:'US'});
+ const calls=[],adb={configured:true,
+   airport:async()=>{calls.push('airport');throw Error('no new metadata calls')},
+   board:async()=>{calls.push('board');throw Error('unverified board refused')}};
+ const feed=createFeed({adb,store,now:()=>T+4*DAY,readTrips:()=>[],env:{},
+   fetch:async()=>{throw Error('no free source')}});
+ const out=await feed.runCycle();
+ assert.equal(out.unqualifiedFinalScopeSkipped,1);
+ assert.deepEqual(calls,[]);
+ assert.equal((await readJson(store,'cache/airports/DEN.json')).countryVerified,undefined);
+});
