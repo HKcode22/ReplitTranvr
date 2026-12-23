@@ -1,1 +1,1 @@
-S109 UV022 only offline CI; parent=20c7ee32d348e5dc70a5a01ef8f084897260f74a; utc=2026-12-23T07:40:07Z
+S111 explicit isolated UV022 4-job CI retest; parent=b9ede8b2ee6b39657a1b242765f8c8b7ba28b4eb; prior-red=51278229656; fix=workflow-identity-and-main-overlay-guards; no-paid no-main no-pilot no-cron-service-write
