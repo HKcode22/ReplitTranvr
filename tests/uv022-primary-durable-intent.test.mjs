@@ -1,0 +1,71 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {mkdtempSync,chmodSync,rmSync,readdirSync,readFileSync,writeFileSync,symlinkSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join,resolve} from "node:path";
+import {claimDurableWakeSlot,runCycleOnePrimary} from "../scripts/uv022-primary-cycle-intent-scheduler.mjs";
+const a="a".repeat(40),b="b".repeat(40);
+const setup=()=>{const d=mkdtempSync(join(tmpdir(),"uv022-primary-ledger-"));chmodSync(d,0o700);return d};
+const slot=()=>{const t=Date.now()-2000;return {id:"0123456789abcdef",type:"DUE",atMs:t,utc:new Date(t).toISOString()}};
+test("S114 first primary physical-slot claim is atomic and restart cannot replay same code or new SHA",()=>{
+ const directory=setup();
+ try{
+  const s=slot();
+  assert.equal(claimDurableWakeSlot({directory,code:a,slot:s}),true);
+  assert.equal(claimDurableWakeSlot({directory,code:a,slot:s}),false);
+  // Code changes must NOT make previously attempted signed C1 instant new.
+  assert.equal(claimDurableWakeSlot({directory,code:b,slot:s}),false);
+  assert.equal(readdirSync(directory).length,1);
+  const v=JSON.parse(readFileSync(join(directory,readdirSync(directory)[0]),"utf8"));
+  assert.equal(v.code,a);assert.equal(v.slotId,s.id);
+  assert.equal(v.paidGo,false);assert.equal(v.providerCalls,0);
+  assert.equal(v.databaseWrites,0);
+ }finally{rmSync(directory,{recursive:true,force:true})}
+});
+test("S114 independent future physical slots can be claimed without unlock or replay",()=>{
+ const directory=setup();
+ try{
+  const s=slot();
+  assert.equal(claimDurableWakeSlot({directory,code:a,slot:s}),true);
+  const future={...s,id:"1111111111111111",type:"EARLY"};
+  assert.equal(claimDurableWakeSlot({directory,code:a,slot:future}),true);
+  assert.equal(readdirSync(directory).length,2);
+ }finally{rmSync(directory,{recursive:true,force:true})}
+});
+test("S114 incomplete, damaged or forged prior marker never silently permits dispatch",()=>{
+ const directory=setup();
+ try{
+  const s=slot();
+  assert.equal(claimDurableWakeSlot({directory,code:a,slot:s}),true);
+  const p=join(directory,readdirSync(directory)[0]);
+  writeFileSync(p,"{\"paidGo\":true}\n",{mode:0o600});
+  assert.throws(()=>claimDurableWakeSlot({directory,code:a,slot:s}),/DURABLE_PRIOR_UNVERIFIED/);
+ }finally{rmSync(directory,{recursive:true,force:true})}
+});
+test("S114 missing, relative, group-accessible or symlink ledger refuses before GitHub I/O",()=>{
+ const dir=setup(),s=slot(),linked=dir+"-symlink";
+ try{
+  assert.throws(()=>claimDurableWakeSlot({directory:"relative",code:a,slot:s}),/DURABLE_CLAIM_INVALID/);
+  assert.throws(()=>claimDurableWakeSlot({directory:dir+"-absent",code:a,slot:s}),/DURABLE_LEDGER_UNAVAILABLE/);
+  chmodSync(dir,0o750);
+  assert.throws(()=>claimDurableWakeSlot({directory:dir,code:a,slot:s}),/DURABLE_LEDGER_INSECURE/);
+  chmodSync(dir,0o700);
+  symlinkSync(dir,linked);
+  assert.throws(()=>claimDurableWakeSlot({directory:resolve(linked),code:a,slot:s}),/DURABLE_LEDGER_INSECURE/);
+  assert.deepEqual(readdirSync(dir),[]);
+ }finally{rmSync(linked,{force:true});rmSync(dir,{recursive:true,force:true})}
+});
+test("S114 elapsed windows, wrong slot UTC and unsafe code cannot be claimed",()=>{
+ const directory=setup(),s=slot();
+ try{
+  assert.throws(()=>claimDurableWakeSlot({directory,code:"invalid",slot:s}),/DURABLE_CLAIM_INVALID/);
+  assert.throws(()=>claimDurableWakeSlot({directory,code:a,slot:{...s,utc:"2026-01-01T00:00:00.000Z"}}),/DURABLE_CLAIM_INVALID/);
+  assert.throws(()=>claimDurableWakeSlot({directory,code:a,slot:s,nowMs:s.atMs+120001}),/DURABLE_CLAIM_INVALID/);
+  assert.deepEqual(readdirSync(directory),[]);
+ }finally{rmSync(directory,{recursive:true,force:true})}
+});
+test("S114 disarmed primary never touches ledger, network or provider",async()=>{
+ let fetchCalls=0;
+ await assert.rejects(runCycleOnePrimary({env:{UV022_AUTO_INTENTS_ARMED:"0"},fetcher:async()=>{fetchCalls++}}),/STOP_DEFAULT/);
+ assert.equal(fetchCalls,0);
+});
