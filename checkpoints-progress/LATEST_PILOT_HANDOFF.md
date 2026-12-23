@@ -1,5 +1,10 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+## CI readback and checkpoint format correction — December 23 Pacific
+
+Exact source commit `9ab649c279b3328411aaa1411ac3e4b7708a4fdb`: [combined model evidence #51348504427](https://github.com/HKcode22/ReplitTranvr/actions/runs/51348504427) SUCCESS, four new target-correct evaluator regression tests passed, existing V2 evidence also passed. [Offline #51348504430](https://github.com/HKcode22/ReplitTranvr/actions/runs/51348504430) 639/639 Node tests passed, but canonical checkpoint verification failed on missing literal required headings and CI state marker in this newly authored report. Corrected only its required template markers; no prior outcome, parent SHA, timestamp or original historic record changed. Do not manually improvise checkpoint header/section names; validate exact generator/validator contract before commit. Correction commit offline CI pending. Actual #51343849462 remains independent and not restarted.
+
+
 ## Target-correct combined evaluation and simplified scientific requirements — December 23 Pacific
 
 Implemented additive target-correct frozen prediction evaluation: distinct DOT/cancellation/Material60/departure15 labels, nullable outcomes, duplicate quarantine, explicit same-target vs cross-target rank-only, fixed horizon/fit/calibration dates, hashes, matched coverage and known missed events, train-prevalence comparator, Brier/log loss/ECE and all-scheduled common-support review. Original October predictions are not in current Git tree; no retrospective regrade or new accuracy claim. Updated one short 5B scientific reference and master continuation with owner delegated authority; no new governance gate. Corrected actual eight-fit #51343849462 passed BTS export and FAA join and is acquiring IEM; leave exact original run intact. [Dated checkpoint](2026-12-23/2026-12-23T13-46-00-000Z-3c2257555e1b.md).
