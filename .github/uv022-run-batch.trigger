@@ -1,1 +1,1 @@
-S101 exact deployed direct Phase7 PRE readback identity: native queue constructor compatibility, direct-login authentic PG16 readback/ACK-loss regression, no provider or production DB writes.
+S109 UV022 only offline CI; parent=20c7ee32d348e5dc70a5a01ef8f084897260f74a; utc=2026-12-23T07:40:07Z
