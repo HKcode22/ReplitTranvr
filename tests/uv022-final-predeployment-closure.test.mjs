@@ -47,8 +47,8 @@ test("all CLOSED gates must cite an append-only accepted closure row",()=>{
 });
 test("no new paid authorization from a five-bucket closure inventory",()=>{
  assert.match(doc,/Stage \*\*A\*\*/);
- assert.match(doc,/Stage \*\*B\*\*/);
- assert.match(doc,/Stage \*\*C\*\*/);
+ assert.match(doc,/\*\*B\*\* = current-code protected role/);
+ assert.match(doc,/\*\*C\*\* = provider-original receipt/);
  assert.match(doc,/G11 is an independently scoped/);
  assert.match(doc,/NOT REDEPLOYED/);
  assert.match(doc,/Do not create UV023 while UV022 is still staging/);
