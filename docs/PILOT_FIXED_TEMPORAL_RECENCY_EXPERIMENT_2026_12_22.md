@@ -1,5 +1,22 @@
 # Fixed temporal recency weighting — December 22, 2026 (Pacific)
 
+## Six real recency fits completed; postfit census failed (December 22 Pacific)
+
+[Original source CI #51242130269](https://github.com/HKcode22/ReplitTranvr/actions/runs/51242130269), triggering SHA `ce39d147e542378e5c327b4b3d7f9393efec0f01`, job 158280868729: source acquisition and all six fits SUCCESS; postfit verification FAILURE at line 10 (`knownRows.train == 1142856`); aggregate upload skipped, no artifact. The 1,142,856 is the schedule count, not a guaranteed known-label count for every head. Existing label contract explicitly excludes unknown cancellations/operated delays. The precise per-head unknown count is not recoverable from that failed report; do not guess.
+
+| Head | Weight | Logged calibrated Brier | Logged AUC | Fit seconds |
+|---|---|---:|---:|---:|
+| Cancellation | Uniform | .01145284 | .73999119 | 14.4511 |
+| Cancellation | 90d | .01148510 | .73148255 | 17.5833 |
+| Cancellation | 180d | .01143455 | .73643246 | 17.4295 |
+| Material60 | Uniform | .07950909 | .68398707 | 14.9018 |
+| Material60 | 90d | .07937411 | .68157882 | 16.9982 |
+| Material60 | 180d | .07939009 | .68320174 | 17.2727 |
+
+Logged results only, not independently verified artifact results; 98.6366 seconds total measured fitting; all weighted variants lower AUC; slight Brier improvement for 3/4 weighted variants, one worse. No AP/ECE/capture or uncertainty claims without artifact. No promotion, no new tuning on exposed 2026Q2. Repair adds independent CSV label/event census for all approved months/splits and fit/calibration/comparison metric reconciliation; preserves exact schedule cap, existing source/chronology checks, unknown outcomes and failure-only aggregate evidence. Two new source-free test methods (including tampering cases); exact new CI pending. A single unchanged-protocol rerun is justified to recover missing aggregate evidence, not a new optimization.
+
+Exact parent offline [#51242948064](https://github.com/HKcode22/ReplitTranvr/actions/runs/51242948064) SUCCESS; combined team synthetic [#51242948015](https://github.com/HKcode22/ReplitTranvr/actions/runs/51242948015) SUCCESS. No new pilot-targeted PRs found in latest search; no teammate source/weights altered. CustomerReady remains false; Stage A synthetic only, authentic operational/aircraft assignment receipts and independent outcomes still missing. 
+
 The preceding dropout result is now independently verified: [audit #51241470706](https://github.com/HKcode22/ReplitTranvr/actions/runs/51241470706) SUCCESS job 158278705929, all 16 original pairs and six tamper regressions passed, aggregate artifact #17624511259. [Offline #51241469547](https://github.com/HKcode22/ReplitTranvr/actions/runs/51241469547) SUCCESS for exact parent 6668d2027ecb607acd2516751d66d8055c65a354. Do not promote the four dropout candidates.
 
 ## Why this experiment

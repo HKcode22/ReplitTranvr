@@ -7,6 +7,7 @@ on:
       - '.github/workflows/pilot-fixed-recency.yml'
       - 'scripts/pilot_fixed_recency_experiment.py'
       - 'scripts/test_pilot_fixed_recency_experiment.py'
+      - 'scripts/pilot_recency_label_census.py'
 permissions:
   contents: read
 jobs:
@@ -28,7 +29,7 @@ jobs:
       - name: Source-free fixed weight and chronology regressions
         run: |
           python -m pip install -r scripts/requirements-research.txt
-          python -m py_compile scripts/pilot_fixed_recency_experiment.py
+          python -m py_compile scripts/pilot_fixed_recency_experiment.py scripts/pilot_recency_label_census.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_fixed_recency_experiment.py -v
           node --test tests/large-priority.test.mjs
       - name: Reacquire the same approved historical BTS source months only
@@ -40,9 +41,11 @@ jobs:
         run: python scripts/pilot_fixed_recency_experiment.py large-cohort recency-results
       - name: Verify matched cohorts, actual fits, ECE, monthly scores and all-scheduled review capacity
         run: |
+          python scripts/pilot_recency_label_census.py large-cohort recency-results/report.json recency-results/label-census.json
           python - <<'PY'
           import json,math,os
           r=json.load(open('recency-results/report.json'))
+          census=json.load(open('recency-results/label-census.json'))['partitions']
           assert r['source']['codeSha']==os.environ['GITHUB_SHA']
           assert len(r['source']['months'])==21 and r['source']['holdoutExported'] is False
           assert r['fitCount']==6 and set(r['heads'])=={'cancellation','material_60'}
@@ -50,14 +53,16 @@ jobs:
           assert not r['customerReady'] and not r['modelPromotionAllowed']
           assert not r['candidateWeightsUploaded'] and not r['originalAsOfReceiptsVerified']
           for head,h in r['heads'].items():
-              assert h['knownRows']['train']==1142856
+              assert census[head]['train']['scheduled']==1142856
+              assert h['knownRows']['train']==census[head]['train']['known']
+              assert h['knownRows']['train']+census[head]['train']['unknown']==1142856
               assert h['allComparisonSchedules']==285714
               assert h['knownRows']['comparison']+h['unknownComparisonLabels']==285714
               assert len(h['featureColumns'])==23
               assert set(h['models'])=={'UNIFORM','HALF_LIFE_90D','HALF_LIFE_180D'}
               for mode,m in h['models'].items():
                   w=m['weightAudit']
-                  assert w['uniqueFitRows']==1142856 and math.isclose(w['weightMean'],1,abs_tol=1e-10)
+                  assert w['uniqueFitRows']==h['knownRows']['train'] and math.isclose(w['weightMean'],1,abs_tol=1e-10)
                   assert math.isclose(sum(w['monthlyWeightShares'].values()),1,abs_tol=1e-10)
                   assert len(w['monthlyWeightShares'])==12
                   assert m['comparisonCalibrated']['rows']==h['knownRows']['comparison']
@@ -77,6 +82,18 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: travnr-pilot-21month-fixed-recency-aggregate
-          path: recency-results/report.json
+          path: |
+            recency-results/report.json
+            recency-results/label-census.json
           retention-days: 30
           if-no-files-found: error
+      - name: Preserve FAILED verification aggregate (unverified research only)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-21month-fixed-recency-UNVERIFIED-failure
+          path: |
+            recency-results/report.json
+            recency-results/label-census.json
+          retention-days: 30
+          if-no-files-found: warn
