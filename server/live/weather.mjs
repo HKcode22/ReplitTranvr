@@ -55,6 +55,14 @@ export function metarAt(metars, T) {
   const first = JSON.stringify(scored[0]);
   if (scored.some(s => JSON.stringify(s) !== first))
     return { ...UNKNOWN_NOW, known: false, obsTime: latest, sourceConflict: true };
+  // A parseable station and observation time are not enough. Without
+  // visibility OR a measured broken/overcast ceiling there is no decoded
+  // model flight category. The saved peer runtime expects a complete
+  // weather source (known=true), so abstain rather than supply unknown
+  // category paired with fabricated clear/no-hazard zeros.
+  if (scored[0].cat === 'UNKNOWN')
+    return { ...UNKNOWN_NOW, known: false, obsTime: latest,
+      unknownFlightCategory: true };
   return { ...scored[0], known: true, obsTime: latest };
 }
 
@@ -82,6 +90,14 @@ export function tafAt(tafs, T, X) {
     return {...unseen,issueTime:issue.it,unknownSegmentBounds:true};
   const atX=groups.filter(g=>g.from!==null&&g.to!==null&&
     g.from<=X&&X<g.to);
+  // The team's real TAF decoder has no prevailing BECMG transition rule.
+  // Previously any unrecognized group was silently treated as a temporary
+  // overlay and a VFR/IFR BASE carried on as if the transition did not
+  // exist. A forecast can be timely and correctly bounded yet semantically
+  // unsupported. Refuse it instead of inventing a stable prevailing state.
+  const isSupportedOverlay=g=>['TEMPO','PROB','PROB30','PROB40'].includes(g.fcstChange);
+  if (atX.some(g=>!isBase(g)&&!isSupportedOverlay(g)))
+    return {...unseen,issueTime:issue.it,unsupportedTransition:true};
   const candidates=atX.filter(isBase).sort((a,b)=>b.from-a.from);
   if(!candidates.length)return {...unseen,issueTime:issue.it};
   const latest=candidates[0].from;
@@ -89,6 +105,8 @@ export function tafAt(tafs, T, X) {
     JSON.stringify([g.visib,g.clouds,g.wxString,g.wspd,g.wgst]))).size>1)
     return {...unseen,issueTime:issue.it,sourceConflict:true};
   const out=scoreGroup(candidates[0]);
+  if (out.cat === 'UNKNOWN')
+    return {...unseen,issueTime:issue.it,unknownPrevailingCategory:true};
   let tts=0,tifr=0;
   for(const g of atX.filter(g=>!isBase(g))) {
     const s=scoreGroup(g);
