@@ -88,3 +88,12 @@ test("S114 exact private 0700 ledger is recognized and insecure 0750 is refused"
   assert.throws(()=>verifyDurableIntentDirectory(directory),/DURABLE_LEDGER_INSECURE/);
  }finally{rmSync(directory,{recursive:true,force:true})}
 });
+
+test("S115 exact ledger preflight must inspect filesystem, never call itself recursively",()=>{
+ const s=readFileSync("scripts/uv022-primary-cycle-intent-scheduler.mjs","utf8");
+ const fn=s.split("export function verifyDurableIntentDirectory(directory){")[1]?.split("\n}\n")[0];
+ assert.ok(fn,"missing exported private-ledger preflight");
+ assert.match(fn,/lstatSync\(directory\)/);
+ assert.match(fn,/realpathSync\(directory\)/);
+ assert.doesNotMatch(fn,/verifyDurableIntentDirectory\(directory\)/);
+});
