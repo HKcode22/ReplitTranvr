@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# UV022 S066 owner-operated protected relay cutover.
+# UV022 S120 owner-operated cutover after verified MERGED G04 relay PR48.
 # One existing relay, existing restricted Replit PostgreSQL, no new infra.
 # --audit: READ ONLY; --apply: owner's explicitly requested coordinated
 # historical-main paid fanout stop + relay PR promotion/repin + branch wake.
@@ -11,10 +11,13 @@ T='HKcode22/ReplitTranvr'
 R='HKcode22/TravnrClockRelay'
 TARGET_BRANCH='phase6b/uv022-clean-restart'
 RELAY_BASE='540fddfdee5615ea0348da5a4aa893482bfbd08e'
-RELAY_PR_HEAD='d7fa45a1fdcbea9af98d65997cd56bc080fce088'
-RELAY_PR=47
+RELAY_PREVIOUS_MAIN='3592253be2a1078f7369c9736353a03479bafd71'
+RELAY_MERGED='c0d01ad5c6c412c12ebfd2f9f14812b912b64a0d'
+RELAY_PR_HEAD='f61eab21c4dc18dde1fb94928f15ade860b1fe34'
+RELAY_PR=48
 MAIN_TARGET_SHA='7c17d960b1188ae5ef48dc0cb3021007d9402016'
-RELAY_CI=50802024125
+RELAY_CI=51292468646
+RELAY_PR_CI=51290477550
 NEED_TARGET_JOBS=(regression complete-main-offline pg16-disposable pg16-authentic-sql-contracts)
 stop(){ printf 'UV022_RELEASE_HOLD %s\n' "$1" >&2; exit 2; }
 say(){ printf 'UV022_RELEASE %s\n' "$1"; }
@@ -36,9 +39,13 @@ PR_HEAD="$(get "repos/$R/pulls/$RELAY_PR" '.head.sha')" || stop 'RELAY_PR_UNREAD
 [[ "$PR_HEAD" == "$RELAY_PR_HEAD" ]] || stop 'RELAY_PR_HEAD_DRIFT'
 PR_BASE="$(get "repos/$R/pulls/$RELAY_PR" '.base.ref')" || stop 'RELAY_PR_BASE_UNREADABLE'
 [[ "$PR_BASE" == main ]] || stop 'RELAY_PR_BASE_MISMATCH'
-RELAY_PR_CI_SHA="$(get "repos/$R/actions/runs/$RELAY_CI" '.head_sha')" || stop 'RELAY_CI_UNREADABLE'
-RELAY_PR_CI="$(get "repos/$R/actions/runs/$RELAY_CI" '.conclusion')" || stop 'RELAY_CI_UNREADABLE'
-[[ "$RELAY_PR_CI_SHA" == "$RELAY_PR_HEAD" && "$RELAY_PR_CI" == success ]] || stop 'RELAY_EXACT_HEAD_CI_NOT_GREEN'
+RELAY_PR_CI_SHA="$(get "repos/$R/actions/runs/$RELAY_PR_CI" '.head_sha')" || stop 'RELAY_PR_CI_UNREADABLE'
+RELAY_PR_CI_STATUS="$(get "repos/$R/actions/runs/$RELAY_PR_CI" '.conclusion')" || stop 'RELAY_PR_CI_UNREADABLE'
+RELAY_MAIN_CI_SHA="$(get "repos/$R/actions/runs/$RELAY_CI" '.head_sha')" || stop 'RELAY_MAIN_CI_UNREADABLE'
+RELAY_MAIN_CI_STATUS="$(get "repos/$R/actions/runs/$RELAY_CI" '.conclusion')" || stop 'RELAY_MAIN_CI_UNREADABLE'
+[[ "$RELAY_PR_CI_SHA" == "$RELAY_PR_HEAD" && "$RELAY_PR_CI_STATUS" == success &&
+   "$RELAY_MAIN_CI_SHA" == "$RELAY_MERGED" && "$RELAY_MAIN_CI_STATUS" == success ]] ||
+ stop 'RELAY_EXACT_HEAD_CI_NOT_GREEN'
 # Exact branch offline result must have FOUR distinct green jobs, never
 # rely on a green run from a previous source SHA or current head alone.
 runs="$(gh api --paginate "repos/$T/actions/runs?branch=$TARGET_BRANCH&per_page=100" --jq '.workflow_runs[] | select(.head_sha == "'"$BHEAD"'" and .name == "UV022 offline regression" and .conclusion == "success") | .id' 2>/dev/null)" || stop 'BRANCH_RUNS_UNAVAILABLE'
@@ -51,8 +58,10 @@ done
 say "UV022_OFFLINE_EXACT_HEAD_CI=$CID"
 # Read existing relay protected authority *names*, never secret values.
 pin="$(get "repos/$R/actions/variables/P6_RELAY_APPROVED_EXECUTABLE_SHA" '.value')" || stop 'RELAY_EXECUTABLE_PIN_UNAVAILABLE'
-[[ "$pin" == "$RHEAD" || "$pin" == "$RELAY_BASE" ]] || stop 'RELAY_EXECUTABLE_PIN_UNKNOWN'
-[[ "$RHEAD" == "$RELAY_BASE" || "$(get "repos/$R/pulls/$RELAY_PR" '.merge_commit_sha')" == "$RHEAD" ]] || stop 'UNEXPECTED_RELAY_MAIN'
+[[ "$pin" == "$RHEAD" || "$pin" == "$RELAY_BASE" || "$pin" == "$RELAY_PREVIOUS_MAIN" ]] || stop 'RELAY_EXECUTABLE_PIN_UNKNOWN'
+[[ "$RHEAD" == "$RELAY_MERGED" && "$(get "repos/$R/pulls/$RELAY_PR" '.merged')" == true &&
+   "$(get "repos/$R/pulls/$RELAY_PR" '.merge_commit_sha')" == "$RELAY_MERGED" ]] ||
+ stop 'UNEXPECTED_RELAY_MAIN'
 for pair in 'TRAVNR_RELAY_MODE:MULTI_LANE' 'TRAVNR_RELAY_ROLLING_ENABLED:1' 'TRAVNR_RELAY_ROLLING_ROUTE:INDEPENDENT_WAKE' "TRAVNR_APPROVED_TARGET_MAIN_SHA:$MAIN_TARGET_SHA"; do
  key="${pair%%:*}"; expected="${pair#*:}"
  [[ "$(get "repos/$R/actions/variables/$key" '.value')" == "$expected" ]] || stop "RELAY_SCOPE_$key"
@@ -79,7 +88,7 @@ say 'RELAY_ROUTING_PREFLIGHT_IS_NOT_PAID_ROLE_COMMISSIONING'
 # environment-level variables do not overwrite previously evaluated "vars"
 # or "env" contexts. The repository executable SHA is the active approval
 # binding. We have actual original-main relay independent-wake proof at
-# that SHA (run 50941734098, job 157259242297), and PR47 preserves the
+# that SHA (run 50941734098, job 157259242297), and PR48 preserves the
 # same job/step binding. A preexisting DIFFERENT environment variable is
 # *not* a second executable approval or a reason to stop this cutover.
 # Preserve EVERY existing environment-level variable unchanged; never
@@ -100,8 +109,8 @@ for named in "travnr-target-forward:repos/$R/environments/travnr-target-forward/
 done
 # No unreviewed executable pin gets promoted. The already checked
 # repository pin must still equal existing relay main or exact base, and
-# it alone will be repinned to the tested merge SHA after PR47 promotion.
-[[ "$pin" == "$RELAY_BASE" || "$pin" == "$RHEAD" ]] ||
+# it alone will be repinned to the tested merge SHA after PR48 already-merged source transition.
+[[ "$pin" == "$RELAY_BASE" || "$pin" == "$RELAY_PREVIOUS_MAIN" || "$pin" == "$RHEAD" ]] ||
  stop 'RELAY_ROUTING_REPOSITORY_PIN_DRIFT'
 say "RELAY_EXISTING_EXECUTABLE_PIN_SCOPES_PREFLIGHTED=${#RELAY_PIN_SCOPES[@]}"
 say "RELAY_PREEXISTING_ENV_PIN_SCOPES_PRESERVED=$RELAY_ENV_SCOPES_PRESERVED"
@@ -119,7 +128,7 @@ done
 # repository-only disable unsafe.
 target_env_vars="$(gh api --paginate "repos/$T/environments/phase6-protected-runtime/variables?per_page=30" --jq '.variables[].name' 2>/dev/null)" || stop 'TARGET_PROTECTED_ENV_VARIABLES_UNAVAILABLE'
 for name in P5_AUTO_SOURCE_DISPATCH_ENABLED P5_POST_AUTO_DISPATCH_ENABLED P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED P6_PRIVATE_POST_PARENT_ENABLED; do
- if printf '%s\n' "$target_env_vars" | grep -Fxq "$name"; then
+ if grep -Fxq "$name" <<< "$target_env_vars"; then
   value="$(get "repos/$T/environments/phase6-protected-runtime/variables/$name" '.value')" || stop 'TARGET_ENV_CONTROL_UNREADABLE'
   if [[ "$value" != false ]]; then
    say "MAIN_ENV_LEGACY_PAID_CONTROL_REQUIRES_FALSE=$name"
@@ -170,19 +179,18 @@ done
 # Update passive branch SHA before activation; code is still on old main.
 gh variable set TRAVNR_UV022_APPROVED_BRANCH_SHA --repo "$R" --body "$BHEAD" >/dev/null || stop 'BRANCH_PIN_WRITE_UNKNOWN'
 gh variable set TRAVNR_UV022_LEGACY_ROUTES_PAUSED --repo "$R" --body 1 >/dev/null || stop 'OLD_PAID_ROUTE_STOP_WRITE_UNKNOWN'
-# Promote existing reviewed relay PR. A commit pin mismatch could suspend
-# scheduled wake briefly; every affected SHA/variable is read back before
-# proceeding, and the original main retention code is not changed.
-if [[ "$RHEAD" == "$RELAY_BASE" ]]; then
- gh pr merge "$RELAY_PR" --repo "$R" --merge --match-head-commit "$RELAY_PR_HEAD" >/dev/null || stop 'MERGE_UNCERTAIN_INSPECT_PR_BEFORE_RETRY'
-fi
-MERGED="$(get "repos/$R/pulls/$RELAY_PR" '.merge_commit_sha')" || stop 'MERGE_SHA_UNREADABLE'
-[[ "$(get "repos/$R/pulls/$RELAY_PR" '.merged')" == true ]] || stop 'PR_NOT_MERGED'
-[[ "$MERGED" == "$(get "repos/$R/git/ref/heads/main" '.object.sha')" ]] || stop 'PR_MERGE_MAIN_DRIFT'
+# G04 PR48 is ALREADY MERGED at exact tested main executable.
+# Do not re-merge historical PR47 or mutate a source branch here.
+MERGED="$RELAY_MERGED"
+[[ "$(get "repos/$R/pulls/$RELAY_PR" '.merged')" == true &&
+   "$(get "repos/$R/pulls/$RELAY_PR" '.merge_commit_sha')" == "$MERGED" &&
+   "$(get "repos/$R/git/ref/heads/main" '.object.sha')" == "$MERGED" ]] ||
+ stop 'PR48_MERGED_MAIN_DRIFT'
 # Update every existing approved executable pin scope, never create roles.
 for scope in "${RELAY_PIN_SCOPES[@]}"; do
  prior="$(get "$scope/P6_RELAY_APPROVED_EXECUTABLE_SHA" '.value')" || stop 'RELAY_PIN_READBACK_PRE_UPDATE_UNAVAILABLE'
- [[ "$prior" == "$RELAY_BASE" || "$prior" == "$MERGED" ]] || stop 'EXECUTABLE_PIN_SCOPE_DRIFT'
+ [[ "$prior" == "$RELAY_BASE" || "$prior" == "$RELAY_PREVIOUS_MAIN" ||
+   "$prior" == "$MERGED" ]] || stop 'EXECUTABLE_PIN_SCOPE_DRIFT'
  if [[ "$prior" != "$MERGED" ]]; then
    gh api --method PATCH "$scope/P6_RELAY_APPROVED_EXECUTABLE_SHA" -f "name=P6_RELAY_APPROVED_EXECUTABLE_SHA" -f "value=$MERGED" >/dev/null || stop 'RELAY_PIN_UPDATE_UNKNOWN'
  fi
