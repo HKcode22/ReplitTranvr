@@ -1,5 +1,10 @@
 # Pilot branch instructions
 
+## Owner-delegated engineering direction — December 23 Pacific
+
+The owner authorizes autonomous senior-level pilot engineering decisions: choose and implement meaningful model/feature/data/software changes, test them and commit without routine additional approval; explain why and what evidence says so the owner can learn. Keep existing spending, privacy, source rights and live-customer boundaries. [Practical scientific requirements / 5B](governance/scientific-requirements/README.md) consolidates essential correctness checks, not a new approval system. Use the new target-aware evaluator for future frozen team exports; legacy historical reports remain immutable and cross-target grades must not imply calibrated probabilities. Check actual current CI status and fix the real root cause before rerunning expensive sources. Do not restart the already active eight-fit workflow simply for independent work.
+
+
 **ML CI failure follow-up:** #51342756840 stopped before network at the new original FAA preflight (remaining stale path in pilot-bts-taf-join.yml). All 68 pilot YAML workflows were subsequently inspected and last path corrected. Keep fail-fast behavior; never weaken source checks. Original V3 production weights fit Oct 2025–Aug 2026; April/June archived DOT comparisons use separately fitted chronological variants (queue_v3.sh), not those packaged weights. Do not score the packaged production weights on its training period and call that independent.
 
 

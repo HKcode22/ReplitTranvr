@@ -1,5 +1,10 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Target-correct combined evaluation and simplified scientific requirements — December 23 Pacific
+
+Implemented additive target-correct frozen prediction evaluation: distinct DOT/cancellation/Material60/departure15 labels, nullable outcomes, duplicate quarantine, explicit same-target vs cross-target rank-only, fixed horizon/fit/calibration dates, hashes, matched coverage and known missed events, train-prevalence comparator, Brier/log loss/ECE and all-scheduled common-support review. Original October predictions are not in current Git tree; no retrospective regrade or new accuracy claim. Updated one short 5B scientific reference and master continuation with owner delegated authority; no new governance gate. Corrected actual eight-fit #51343849462 passed BTS export and FAA join and is acquiring IEM; leave exact original run intact. [Dated checkpoint](2026-12-23/2026-12-23T13-46-00-000Z-3c2257555e1b.md).
+
+
 ## Full fit/report preflight and restart of real source training
 
 Added a complete end-to-end source-free execution test of the actual eight model fit APIs, all scheduled review budget, ensemble calculations and final JSON/Markdown report before any expensive source download. This checks the postfit path that previously caused wasted runner time; generated fixture scores are strictly software tests, not model evidence. Each completed actual candidate now writes a partial-only fit receipt atomically, so a later failure cannot erase already completed fit timing/hash evidence. The training workflow now uploads those receipts even after failure and tracks actual source-builder dependencies. Push of these actual changes restarts the same eight-fit experiment at the corrected HEAD (not a rerun of either old SHA). [Dated checkpoint](2026-12-23/2026-12-23T13-26-31-987Z-a731361ba596.md).

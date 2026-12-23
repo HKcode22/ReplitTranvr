@@ -1,5 +1,8 @@
 **Canonical owner continuation (December 22):** [LATEST_PILOT_HANDOFF.md](../checkpoints-progress/LATEST_PILOT_HANDOFF.md) → [measured 5-day+ progress and TravelPlex readiness](../checkpoints-progress/CURRENT_STATUS.md) → [daily timestamped checkpoint folders](../checkpoints-progress/README.md). Every original checkpoint remains byte-preserved and source-SHA accounted. Research and original teammate files are not deleted.
 
+**Practical [scientific requirements / 5B quick reference](scientific-requirements/README.md)** — essential leakage, target, missing-label, valid evaluation and rights protections; no additional approval gate.
+
+
 ## CURRENT FOUR-STEP TRAVELPLEX IMPLEMENTATION PLAN — READ FIRST
 
 **[Practical owner-facing pilot research and TravelPlex shadow execution, December 21–23](PILOT_FOUR_STEP_TRAVELPLEX_EXECUTION.md)**. No new bureaucracy or UV022 governance. (1) Qualify [original 163 peer feature NAMES and real source coverage](../docs/PILOT_163_FEATURE_SOURCE_QUALIFICATION.md); (2) fit two distinct targets on actual 21m/34m source and old calendar + real IEM weather where qualified; (3) compare as-of-aware predictions on same flights and true advisor review errors; (4) keep synthetic human-only TravelPlex workflow safe pending independently authorized data. Every new substantive change has its own [time-stamped pilot checkpoint](../checkpoints-progress/README.md). Owner/partner action only for genuinely external authorizations.

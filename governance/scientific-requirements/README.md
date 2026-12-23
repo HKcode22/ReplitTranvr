@@ -1,0 +1,19 @@
+# Pilot scientific requirements — practical 5B quick reference
+
+This is a short navigation/checklist for the existing [Pilot 5B](../5B.md), [Scientific Data & ML Standard](../SCIENTIFIC_DATA_AND_ML_STANDARD.md) and [Scientific Risks](../SCIENTIFIC_RISKS.md). It creates **no new approval, tier, closure ledger or release ceremony**. Apply checks that affect correctness, not optional perfection. Continue useful research even if another source is absent.
+
+| Keep essential | Practical implementation |
+|---|---|
+| No data leakage | Chronological training, calibration, evaluation; train-only encoders, genuine input availability by cutoff, no future labels or final tail hindsight. |
+| Correct target and lineage | Cancellation, Material60 departure, DOT arrival/disruption and severity are distinct. Cross-target ranking may be exploratory; never grade its probability as a calibrated different outcome. Check actual weight training dates, not earlier version's reported dates. |
+| Missing outcomes | Unknown is not negative; preserve schedule census, duplicate conflicts, scored/unscored coverage and unknown reviews. |
+| Honest comparisons | Same identities, target, horizon and role; AUC/AP, Brier/log loss, ECE and reliability, missed/false reviews at fixed capacity, subgroup/paired uncertainty when supported. Train prevalence baseline, never evaluation prevalence as a deployable baseline. A metric gain with material harm elsewhere is mixed. |
+| Honest generalization | Exposed historical cohort = development. Freeze before independent future evaluation. Explicitly label archived issued/observed proxies, not certified receiver evidence. |
+| Real source rights and customer protection | No unapproved spend, PNR, outbound traveler messages, booking actions, or unauthorized live use. Research can progress with lawfully accessible data without partner authorization for offline non-customer experiments. |
+| Reproducible engineering | Resolve actual paths and schemas, run cheap full fit/predict/report preflight before heavy work; retain failed-run and partial-fit evidence. |
+
+**Concrete findings:** archived October DOT scores on cancellation/Material60 can measure cross-target ranking only; the historical evaluator filled missing outcomes with zero and used evaluation prevalence for its default constant comparator. Original historical V3 evaluation versus later packaged V3 weights must not be conflated. The apparent tail contribution cannot establish real T−2 predictive skill without original cutoff-qualified assignment. Preserve all original artifacts. New [target-aware evaluator](../../scripts/pilot_combined_target_evaluation.py) handles these cases without rewriting old research. Its prediction input requires original normalized key + frozen prediction hash and explicit target/horizon/date lineage; the date manifest is not proof of source availability.
+
+**Decision evidence:** FAA + METAR historical joint T−2 ranking improved vs static but calibration worsened; only +1 cancellation and +42 Material60 captures vs FAA at the same 8,035 slots. Favor informative source/feature experiments and compare against strongest eligible baseline, not just static. Do not require every metric to improve numerically or chase more features indefinitely. Decide based on use case and explain tradeoffs. No 163-feature completeness prerequisite for a valid smaller offline study.
+
+**Deadline:** Friday Dec 25 2026 11:59 PM PST. Owner delegates routine senior engineering decisions; do actual implementation/CI/research, not duplicate governance. Existing [Friday board](../PILOT_TRAVELPLEX_FRIDAY_2026_12_25.md) and [checkpoint handoff](../../checkpoints-progress/LATEST_PILOT_HANDOFF.md) remain the status authorities. Customer-live evidence must be true; deadline is not permission to fake it.

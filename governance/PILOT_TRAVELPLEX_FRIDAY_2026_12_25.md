@@ -1,5 +1,10 @@
 # Friday December 25 TravelPlex pilot — SINGLE CLOSEOUT / SHIP BOARD
 
+## Target-correct combined evaluation and simplified scientific requirements — December 23 Pacific
+
+Implemented additive target-correct frozen prediction evaluation: distinct DOT/cancellation/Material60/departure15 labels, nullable outcomes, duplicate quarantine, explicit same-target vs cross-target rank-only, fixed horizon/fit/calibration dates, hashes, matched coverage and known missed events, train-prevalence comparator, Brier/log loss/ECE and all-scheduled common-support review. Original October predictions are not in current Git tree; no retrospective regrade or new accuracy claim. Updated one short 5B scientific reference and master continuation with owner delegated authority; no new governance gate. Corrected actual eight-fit #51343849462 passed BTS export and FAA join and is acquiring IEM; leave exact original run intact. [Dated checkpoint](../checkpoints-progress/2026-12-23/2026-12-23T13-46-00-000Z-3c2257555e1b.md).
+
+
 ## Real ML failure repair and combined-model scientific results — December 23 Pacific
 
 Corrected repeated stale-path failure in real eight-fit CI #51337706260 (job 158600766744): source-free tests passed and ten original BTS months exported 263,176 rows (104,438 train, 78,004 original calibration, 80,734 original comparison), then old FAA paths failed; zero fits ran. Actual preserved FAA blobs at data/ verified against relocation manifest. Fixed all four pilot workflow references, cheap mandatory source preflight before downloads, actual tiny two-library fit/serialization test, fixed 50/50 LightGBM/CatBoost ensembles and train-prevalence baseline, per-carrier metrics. Independent original 18-fit ZIP #17514845541 hash verified: joint FAA/METAR T2 cancellation AUC .829847 vs static .602681, Brier .014676 vs .016062, ECE .017166 vs .007491; fixed 8035 reviews caught 637 vs 241, only one more than FAA alone (636). Material60 T2 joint AUC .739898 vs .648171, Brier .080713 vs .090725, ECE .030274 vs .007112, catches 2428 vs 1631 (FAA 2386). These are exposed historical comparisons, not independent live results; no new real fitting result yet.
