@@ -9,7 +9,13 @@
     "backupClockWorkflowsMayNotBeDisabled": true,
     "existingProtectedWorkflow": ".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml",
     "workflowTrigger": "workflow_dispatch",
-    "directProviderAccessFromControllers": false
+    "directProviderAccessFromControllers": false,
+    "registeredManualWorkflow": ".github/workflows/phase6-private-transport-two-login-readonly-manual.yml",
+    "registeredManualWorkflowId": 418997269,
+    "legacyScheduledControllerMustRemainDisabled": true,
+    "offlineBranchOnlyWorkflow": ".github/workflows/uv022-offline.yml",
+    "offlineBranchOnlyWorkflowId": 454313106,
+    "oldControllerWorkflowId": 417935834
   },
   "cycles": [
     {
