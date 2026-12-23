@@ -12,7 +12,7 @@
     "phase6b:cycle1:audit": "node scripts/uv022-cycle-plan-audit.mjs",
     "phase6b:cycle2:preflight": "node scripts/uv022-cycle2-proposal-preflight.mjs",
     "phase6b:primary:intent": "node scripts/uv022-primary-cycle-intent-scheduler.mjs",
-    "test:cycle-automation": "node --test tests/uv022-cycle-plan-audit.test.mjs tests/uv022-cycle2-proposal-preflight.test.mjs tests/uv022-primary-cycle-intent-scheduler.test.mjs tests/uv022-automation-wiring-audit.test.mjs tests/uv022-branch-workflow-identity.test.mjs tests/uv022-manual-registered-workflow.test.mjs",
+    "test:cycle-automation": "node --test tests/uv022-cycle-plan-audit.test.mjs tests/uv022-cycle2-proposal-preflight.test.mjs tests/uv022-primary-cycle-intent-scheduler.test.mjs tests/uv022-primary-durable-intent.test.mjs tests/uv022-automation-wiring-audit.test.mjs tests/uv022-branch-workflow-identity.test.mjs tests/uv022-manual-registered-workflow.test.mjs",
     "phase6b:automation:audit": "node scripts/uv022-automation-wiring-audit.mjs",
     "test:automation-release": "node --test tests/uv022-branch-workflow-identity.test.mjs tests/uv022-manual-registered-workflow.test.mjs tests/uv022-branch-relay-wake.test.mjs tests/uv022-branch-source-batch.test.mjs tests/uv022-branch-existing-actors-readonly.test.mjs tests/uv022-branch-prepare-runtime.test.mjs tests/uv022-branch-pre-runtime.test.mjs tests/uv022-branch-post-acquire.test.mjs tests/uv022-branch-post-signed-review.test.mjs tests/uv022-branch-post-settlement.test.mjs"
   },
