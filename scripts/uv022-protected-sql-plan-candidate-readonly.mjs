@@ -1,3 +1,4 @@
+import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Owner-facing S090 precommissioning candidate: actual protected PG16 actor catalog.
 // NO independent approval, provider, DB writes, role grant, new key or scheduler.
 // Review candidate before installation; never print credential URL or signed trust.
@@ -33,7 +34,7 @@ function host(e){
  const workflow="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+ref;
  const actual=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
  if(!sha40(actual)||e.GITHUB_ACTIONS!=="true"||e.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
- e.GITHUB_REF!==ref||e.GITHUB_WORKFLOW_REF!==workflow||e.GITHUB_JOB!==job||
+ e.GITHUB_REF!==ref||!protectedUv022WorkflowRefApproved(e,workflow)||e.GITHUB_JOB!==job||
  e.GITHUB_EVENT_NAME!=="workflow_dispatch"||e.UV022_EXISTING_ACTORS_CONFIRM!=="UV022_AUDIT_EXISTING_ACTORS_NO_PAID"||
  e.GITHUB_RUN_ATTEMPT!=="1"||e.GITHUB_SHA!==actual||
  e.V39_P5_APPROVED_CODE_SHA!==actual||e.P5_CD_GH_PRE_APPROVED_CODE_SHA!==actual||
