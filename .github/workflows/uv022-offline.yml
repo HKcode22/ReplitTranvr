@@ -176,12 +176,12 @@ jobs:
           test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = 0:0:0
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git -C .uv022-main rev-parse HEAD)" = 7c17d960b1188ae5ef48dc0cb3021007d9402016
-          mapfile -t source_paths < <(git ls-tree -r --name-only HEAD -- server/collection tests scripts migrations GOVERNANCE.md CURRENT_GOVERNANCE)
+          mapfile -t source_paths < <(git ls-tree -r --name-only HEAD -- server/collection tests scripts migrations config/phase6b/cycle-01 GOVERNANCE.md CURRENT_GOVERNANCE)
           added=()
           test_paths=()
           for p in "${source_paths[@]}"; do
             case "$p" in
-              server/collection/*.mjs|server/collection/original-lanes.d.mts|server/collection/pre-queue.d.mts|server/collection/packet.d.mts|server/collection/review-wake.d.mts|server/collection/pre.d.mts|server/collection/post.d.mts|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/disposable/uv022_supplemental.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
+              server/collection/*.mjs|server/collection/original-lanes.d.mts|server/collection/pre-queue.d.mts|server/collection/packet.d.mts|server/collection/review-wake.d.mts|server/collection/pre.d.mts|server/collection/post.d.mts|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/disposable/uv022_supplemental.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|config/phase6b/cycle-01/index.json|config/phase6b/cycle-01/phase6-source-day-[0-9][0-9].json|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
               *) continue ;;
             esac
             test -f "$p" && test ! -L "$p"
@@ -198,6 +198,8 @@ jobs:
           test "${#added[@]}" -gt 0 && test "${#test_paths[@]}" -gt 0
           git -C .uv022-main add -- "${added[@]}"
           bash scripts/uv022-integration-plan.sh --verify-staged-governance .uv022-main
+          # Verify packaged original study inputs before building or running the suite.
+          node .uv022-main/scripts/uv022-cycle-plan-audit.mjs
           test -z "$(git -C .uv022-main diff --cached --name-only --diff-filter=CDMRTUXB)"
           bash scripts/uv022-integration-plan.sh --connect-source .uv022-main
           bash scripts/uv022-integration-plan.sh --connect-retention .uv022-main
