@@ -1,3 +1,4 @@
+import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Protected clean-branch one-wake detached POST acquisition. No new cron,
 // signer, grant, reviewer, provider or database; reuses the original V0083
 // independently signed route archive and one-use physical reservation ledger.
@@ -24,7 +25,7 @@ const forbidden=["DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_WEBHOOK_
  "P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64","P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64"];
 export function protectedPostAcquireHost(e,code){
  return !!e&&sha40(code)&&e.GITHUB_ACTIONS==="true"&&e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
- e.GITHUB_REF===REF&&e.GITHUB_WORKFLOW_REF===WF&&
+ e.GITHUB_REF===REF&&protectedUv022WorkflowRefApproved(e,WF)&&
  e.GITHUB_JOB==="protected-branch-detached-post-acquire"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&
  e.GITHUB_RUN_ATTEMPT==="1"&&/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")&&
  e.GITHUB_SHA===code&&e.V39_P5_POST_APPROVED_CODE_SHA===code&&
