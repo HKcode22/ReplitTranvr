@@ -303,9 +303,10 @@ test('inbound plane: late, landed and cancelled buckets as in the training code'
   const T = Date.parse('2026-12-22T16:10:00Z');
   const late = inboundState(target, [prev, target], T);
   assert.equal(late.inboundBucket, 'late_30_60'); assert.equal(late.inboundDelayMin, 40); assert.equal(late.slackBucket, '30_60'); assert.equal(late.legsToday, 2);
-  const left = inboundState(target, [{ ...prev, actDep: prev.schedDep + 20 * M }, target], T);
+  const left = inboundState(target, [{ ...prev, actDep: prev.schedDep + 20 * M, seenAt: T }, target], T);
   assert.equal(left.inboundBucket, 'left_15_30');
-  const landed = inboundState(target, [{ ...prev, actDep: prev.schedDep + 20 * M, actArr: prev.schedArr + 70 * M }, target], prev.schedArr + 80 * M);
+  const landed = inboundState(target, [{ ...prev, actDep: prev.schedDep + 20 * M, actArr: prev.schedArr + 70 * M,
+    seenAt: prev.schedArr + 80 * M }, target], prev.schedArr + 80 * M);
   assert.equal(landed.inboundBucket, 'landed_60p'); assert.equal(landed.slackBucket, '0_15');
   assert.equal(inboundState(target, [{ ...prev, cancelled: true }, target], T).inboundBucket, 'prev_cancelled');
   assert.equal(inboundState(target, [{ ...prev, dest: 'ORD' }, target], T).inboundBucket, 'none_known');

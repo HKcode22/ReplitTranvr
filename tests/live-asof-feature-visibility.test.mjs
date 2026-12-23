@@ -126,3 +126,39 @@ test('yesterday aircraft previous arrival delay requires receiver receipt after 
   const later=eveningBefore(target,T,[{...last,seenAt:Date.parse('2026-12-21T07:30:00Z')}]);
   assert.equal(later.z_prev_last_arrdelay,60);
 });
+
+test('airport departed and arrived states reject future-to-receipt actual events',()=>{
+  const sched=T-40*M,act=T-39*M,earlyReceipt=T-50*M,lateReceipt=T-M;
+  const source={key:'WN456|STL|2026-12-22',flight:'WN456',carrier:'WN',
+    origin:'STL',dest:'DEN',schedDep:sched,schedArr:sched,
+    actDep:act,actArr:act,cancelled:false,status:'Arrived',seenAt:earlyReceipt};
+  // The receiver only saw the schedule before the event happened. At T an
+  // overdue/unknown state must not be rewritten to a punctual observed event.
+  assert.equal(depStateAt(source,T).bad,1);
+  assert.equal(arrStateAt(source,T).bad,1);
+  const witnessed={...source,seenAt:lateReceipt};
+  assert.equal(depStateAt(witnessed,T).bad,0);
+  assert.equal(arrStateAt(witnessed,T).bad,0);
+});
+
+test('previous aircraft cannot claim landed before its actual-arrival receipt',()=>{
+  const p={...predecessor,schedArr:T-20*M,
+    actDep:T-60*M,actArr:T-5*M,seenAt:T-30*M};
+  const before=inboundState(target,[p,target],T);
+  assert.match(before.inboundBucket,/^left_/);
+  assert.notEqual(before.inboundBucket,'landed_15_30');
+  const received=inboundState(target,[{...p,seenAt:T-M},target],T);
+  assert.equal(received.inboundBucket,'landed_15_30');
+  assert.equal(received.inboundDelayMin,15);
+});
+
+test('aircraft upstream chain delay refuses departure event later than source receipt',()=>{
+  const p={...predecessor,actDep:T-55*M,seenAt:T-65*M,
+    schedArr:T+5*M};
+  const hidden=inboundState(target,[p,target],T);
+  assert.equal(hidden.chainDelayMin,0);
+  assert.match(hidden.inboundBucket,/late_/);
+  const seen=inboundState(target,[{...p,seenAt:T-10*M},target],T);
+  assert.equal(seen.chainDelayMin,15);
+  assert.match(seen.inboundBucket,/left_/);
+});

@@ -42,7 +42,8 @@ export function inboundState(target, planeLegs, T) {
   if (!p || p.dest !== target.origin || p.schedArr === null || p.schedArr > target.schedDep) return { ...res, known: true };
   if (p.status === 'CanceledUncertain') return { ...res, known: true, sourceUncertain: true };
   const pCanc = p.cancelled && p.seenAt <= T;
-  const left = !pCanc && p.actDep !== null && p.actDep <= T;
+  const left = !pCanc && Number.isFinite(p.actDep) &&
+    p.actDep <= p.seenAt && p.actDep <= T;
   const waiting = !pCanc && !left && p.schedDep <= T;
   const knownCanc = pCanc && p.schedDep <= T;
   const est = left ? Math.max(0, (p.actDep - p.schedDep) / MIN) : waiting ? Math.max(0, (T - p.schedDep) / MIN) : 0;
@@ -55,7 +56,8 @@ export function inboundState(target, planeLegs, T) {
   let slack = (left || waiting) && est > 0 ? slackOf(turn - est) : 'unknown';
   let delay = est;
   // landed: use the actual arrival delay (TRAVNR_LANDED)
-  if (!pCanc && p.actArr !== null && p.actArr <= T) {
+  if (!pCanc && Number.isFinite(p.actArr) &&
+      p.actArr <= p.seenAt && p.actArr <= T) {
     const d = Math.max(0, (p.actArr - p.schedArr) / MIN);
     bucket = d <= 0 ? 'landed_0' : d < 15 ? 'landed_1_15' : d < 30 ? 'landed_15_30' : d < 60 ? 'landed_30_60' : 'landed_60p';
     delay = d; slack = d > 0 ? slackOf(turn - d) : 'unknown';
@@ -67,7 +69,10 @@ export function inboundState(target, planeLegs, T) {
     if (e.dest !== next.origin) break;
     const eCanc = e.cancelled && e.seenAt <= T;
     if (eCanc && e.schedDep <= T) chainCanc = true;
-    if (!took && !eCanc && e.actDep !== null && e.actDep <= T) { chainDelay = Math.max(0, (e.actDep - e.schedDep) / MIN); took = true; }
+    if (!took && !eCanc && Number.isFinite(e.actDep) &&
+        e.actDep <= e.seenAt && e.actDep <= T) {
+      chainDelay = Math.max(0, (e.actDep - e.schedDep) / MIN); took = true;
+    }
     next = e;
   }
   return { ...res, inboundBucket: bucket, inboundDelayMin: delay, slackBucket: slack, chainDelayMin: chainDelay, chainCancelled: chainCanc, prevLeg: p, known: true };

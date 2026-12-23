@@ -231,7 +231,8 @@ export function depStateAt(leg, T) {
   if (!legSeenBy(leg,T) || leg.identityConflict || leg.status === 'CanceledUncertain') return { due: false, bad: 0, unknown: true };
   if (leg.schedDep > T) return { due: false, bad: 0 };
   if (leg.cancelled && leg.seenAt <= T) return { due: true, bad: 1, cancelled: 1 };
-  if (leg.actDep !== null && leg.actDep <= T) return { due: true, bad: leg.actDep - leg.schedDep >= 15 * MIN ? 1 : 0, cancelled: 0 };
+  if (Number.isFinite(leg.actDep) && leg.actDep <= leg.seenAt && leg.actDep <= T)
+    return { due: true, bad: leg.actDep - leg.schedDep >= 15 * MIN ? 1 : 0, cancelled: 0 };
   return { due: true, bad: T - leg.schedDep >= 15 * MIN ? 1 : 0, cancelled: 0 };
 }
 
@@ -240,6 +241,7 @@ export function arrStateAt(leg, T) {
   if (!legSeenBy(leg,T) || leg.identityConflict || leg.status === 'CanceledUncertain') return { due: false, bad: 0, unknown: true };
   if (leg.schedArr === null || leg.schedArr > T) return { due: false, bad: 0 };
   if ((leg.cancelled || leg.diverted) && leg.seenAt <= T) return { due: true, bad: 1 };
-  if (leg.actArr !== null && leg.actArr <= T) return { due: true, bad: leg.actArr - leg.schedArr >= 15 * MIN ? 1 : 0 };
+  if (Number.isFinite(leg.actArr) && leg.actArr <= leg.seenAt && leg.actArr <= T)
+    return { due: true, bad: leg.actArr - leg.schedArr >= 15 * MIN ? 1 : 0 };
   return { due: true, bad: T - leg.schedArr >= 15 * MIN ? 1 : 0 };
 }
