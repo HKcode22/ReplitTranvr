@@ -78,6 +78,22 @@ test('rotation evidence requires exact watched flight and timely same-registrati
  assert.equal(consistentRotationRows([{...l,reg:'N4CD'}],target,T,{requireTarget:false}),null);
 });
 
+test('rotation rejects arrival revision and overlapping tail assignments in either source order',()=>{
+ const target={...l,key:'WN777|DEN|2026-12-22',flight:'WN777',origin:'DEN',
+    dest:'STL',schedDep:T+120*M,schedArr:T+240*M};
+ const overlap={...l,schedArr:target.schedDep+M};
+ const sameDeparture={...l,schedDep:target.schedDep,schedArr:null};
+ for(const rows of [[overlap,target],[target,overlap],[target,sameDeparture],
+   [sameDeparture,target],[l,{...target,schedArr:target.schedArr+M}],
+   [{...l,schedArr:l.schedDep-M},target]])
+   assert.equal(consistentRotationRows(rows,target,T),null);
+ const canceled={...overlap,status:'Canceled',cancelled:true,actDep:null,actArr:null};
+ assert.deepEqual(consistentRotationRows([canceled,target],target,T),[canceled,target]);
+ const uncertain={...canceled,status:'CanceledUncertain',cancelUncertain:true};
+ assert.equal(consistentRotationRows([uncertain,target],target,T),null);
+ assert.deepEqual(consistentRotationRows([l,target],target,T),[l,target]);
+});
+
 test('quarantined identities cannot inflate airport bank or cancellation rate features',()=>{
  const target={...l,key:'WN777|STL|2026-12-22',flight:'WN777',
    schedDep:T+120*M,schedArr:T+240*M,seenAt:T};

@@ -233,11 +233,30 @@ export function consistentRotationRows(rows, target, cutoff, { requireTarget = t
     keys.add(row.key);
     if (row.key === target.key) {
       if (row.flight !== target.flight || row.origin !== target.origin ||
-          row.dest !== target.dest || row.schedDep !== target.schedDep) return null;
+          row.dest !== target.dest || row.schedDep !== target.schedDep ||
+          (Number.isFinite(row.schedArr) && Number.isFinite(target.schedArr) &&
+           row.schedArr !== target.schedArr)) return null;
       exact = true;
     }
   }
-  return !requireTarget || exact ? rows : null;
+  if (requireTarget && !exact) return null;
+  // The same registration on two distinct overlapping scheduled legs is
+  // ambiguous assignment evidence, not a verified physical rotation.
+  // Canceled legs do not occupy the aircraft; an uncertain cancellation
+  // is not enough to remove an overlap. Missing arrival is unknown, not
+  // an invented block duration. Reject contradictory known schedules.
+  const ordered = rows.filter(r=>!(r.cancelled === true &&
+    r.status === 'Canceled' && r.cancelUncertain !== true))
+    .slice().sort((a,b)=>a.schedDep-b.schedDep);
+  let latestEnd = -Infinity, previousDeparture = -Infinity;
+  for (const row of ordered) {
+    if (row.schedDep === previousDeparture || row.schedDep < latestEnd ||
+        (Number.isFinite(row.schedArr) && row.schedArr <= row.schedDep))
+      return null;
+    previousDeparture = row.schedDep;
+    if (Number.isFinite(row.schedArr)) latestEnd = Math.max(latestEnd,row.schedArr);
+  }
+  return rows;
 }
 
 /** Outcome labels once a leg is over, matching the model heads. null while still unknown. */

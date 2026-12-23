@@ -1,5 +1,9 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+## Aircraft rotation consistency and original NOAA readback — December 23 Pacific
+
+Weather receipt contract correction passed offline #51370083398, registered preview #51370083339, combined advisor #51370083261. Real NOAA probe #51370083255 passed all nine offline source tests, then actual live retrieval returned partial (METAR 6/6, TAF +2h 0/6, +6h 0/6); original aggregate artifact #17676774745 preserved with digest sha256:77dd820bc3657a39f0e85ebb45b23ae3f05299c664e830e8f80ae04708884e46. Do not treat partial as a green acquisition or repeat public requests just for green. New aircraft defect: registration response could contain different arrival version or physically overlapping scheduled assignments while passing exact-target verification. Reject known contradictory arrival versions, overlapping non-confirmed-canceled schedule intervals, equal departure clocks and inverted intervals, independent of row order. Confirmed canceled schedules may overlap; unknown arrival is not fabricated. This improves assignment consistency, not authentic airline assignment rights or ML lift. Existing saved weights and eight-fit results unchanged. [Checkpoint](2026-12-23/2026-12-23T15-39-19-000Z-4c72899c08bf.md). New CI pending.
+
 ## Weather receiver contract CI repair — December 23 Pacific
 
 Read actual failed jobs 158709898173 and 158709898207. Weather change caused five unique regressions: three deadline fixtures expected untagged provider rows and two six-hub probe fixtures decoded against a simulated clock while acquisition used real wall time. Preserve receiver checks, inject the same clock through probe and acquisition, assert full stamped row equality and both before/at-receipt behavior, add advancing-clock regression. Team integration #51369354243 succeeded. No rerun of old SHA, source downloads or ML fits. New CI pending. [Checkpoint](2026-12-23/2026-12-23T15-32-13-000Z-770d7f90cefc.md).
