@@ -98,7 +98,7 @@ while IFS=$'\t' read -r id path state; do
   fi
 done < <(gh api --paginate "repos/$C/actions/workflows?per_page=100" --jq '.workflows[] | [.id,.path,.state] | @tsv')
 say '4/4 REAL READ-ONLY SQL DUE AUDIT AND FINAL WORKFLOW STATES'
-if [[ -n "$DATABASE_URL" ]]; then
+if [[ -n "${DATABASE_URL:-}" ]]; then
 node --input-type=module <<'NODE'
 import pg from 'pg';
 const c=new pg.Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:10000});
