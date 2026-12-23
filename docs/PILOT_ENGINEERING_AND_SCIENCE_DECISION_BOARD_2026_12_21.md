@@ -1,5 +1,13 @@
 # Travnr pilot — actual verified engineering and scientific decision board
 
+## Aircraft assignment and rotation consistency — December 22 Pacific
+
+Exact parent [offline #51249341427](https://github.com/HKcode22/ReplitTranvr/actions/runs/51249341427) SUCCESS, job 158304611016 (checkpoint and tier verification also passed). The corrected [recency #51249341377](https://github.com/HKcode22/ReplitTranvr/actions/runs/51249341377) is still executing at inspection; its new source-free label census tests passed, and original BTS reacquisition is ongoing. Do not restart or claim complete aggregate results.
+
+Inspection of Mahid's existing v2 runtime found two concrete aircraft-feature risks: merged board rows silently inherited an older registration when the latest observation omitted it, and the rotation query could pass unrelated or revised flight rows directly into predecessor/plane features. New code treats the most recent missing assignment as unknown, masks equally timed conflicting registrations, and requires a timely same-registration rotation with the exact operating flight, route and departure version. If this fails, today/yesterday rotation and current plane facts are withheld; unrelated FAA/weather/history feature families remain available. The existing V2 runtime and all original saved V3 weights remain unchanged; this is a prerequisite to any V3 dynamic feature evaluation, not a V3 deployment. No new provider calls, no new training, no proof of independent original assignment, no measured uplift. Three synthetic regression tests added; new exact-head CI pending. No new pilot-targeted teammate PRs returned. Stage A remains synthetic-only; Stage B source/independent outcome qualification remains open.
+
+[Aircraft model audit](PILOT_COMBINED_V3_INBOUND_AUDIT.md). Existing research score outputs and implicit-default warnings remain research-only. Existing historical cache rows created before this change are not independently authenticated; the consistency test cannot establish airline assignment authenticity. No customer promotion.
+
 ## Six real recency fits completed; postfit census failed (December 22 Pacific)
 
 [Original source CI #51242130269](https://github.com/HKcode22/ReplitTranvr/actions/runs/51242130269), triggering SHA `ce39d147e542378e5c327b4b3d7f9393efec0f01`, job 158280868729: source acquisition and all six fits SUCCESS; postfit verification FAILURE at line 10 (`knownRows.train == 1142856`); aggregate upload skipped, no artifact. The 1,142,856 is the schedule count, not a guaranteed known-label count for every head. Existing label contract explicitly excludes unknown cancellations/operated delays. The precise per-head unknown count is not recoverable from that failed report; do not guess.

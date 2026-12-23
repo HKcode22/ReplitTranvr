@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mergeLegs,depStateAt,arrStateAt,outcomeOf} from '../server/live/normalize.mjs';
+import {mergeLegs,depStateAt,arrStateAt,outcomeOf,consistentRotationRows} from '../server/live/normalize.mjs';
 import {flightHistory,inboundState} from '../server/live/inputs.mjs';
 const T=Date.parse('2026-12-22T16:00:00Z'),M=60000;
 const l={key:'WN333|STL|2026-12-22',flight:'WN333',carrier:'WN',origin:'STL',
@@ -42,4 +42,38 @@ test('quarantined tail identity cannot leak into historical recent record or pre
  const inbound=inboundState(today,[z,today],T);
  assert.equal(inbound.prevLeg,undefined);
  assert.equal(inbound.inboundBucket,'none_known');
+});
+
+test('new board observation without an assigned tail never inherits an old registration',()=>{
+ const missing={...l,reg:null,model:null,seenAt:T};
+ for(const rows of [[l,missing],[missing,l]]){
+   const z=mergeLegs(rows)[0];
+   assert.equal(z.reg,null);
+   assert.equal(z.actArr,l.actArr);
+ }
+ const replacement={...l,reg:'N4CD',model:'new',seenAt:T};
+ for(const rows of [[l,replacement],[replacement,l]])
+   assert.equal(mergeLegs(rows)[0].reg,'N4CD');
+});
+
+test('equally timed disagreeing aircraft registrations do not become a known assignment',()=>{
+ const other={...l,reg:'N4CD',model:'new'};
+ for(const rows of [[l,other],[other,l],[l,other,l]])
+   assert.equal(mergeLegs(rows)[0].reg,null);
+});
+
+test('rotation evidence requires exact watched flight and timely same-registration rows',()=>{
+ const target={...l,key:'WN777|DEN|2026-12-22',flight:'WN777',origin:'DEN',
+    dest:'STL',schedDep:T+120*M,schedArr:T+240*M};
+ const good=[l,target];
+ assert.equal(consistentRotationRows(good,target,T),good);
+ for(const rows of [[l],[l,{...target,reg:'N4CD'}],[{...l,reg:null},target],
+    [{...l,seenAt:T+1},target],[{...l,reg:'N4CD'},target],
+    [l,{...target,schedDep:target.schedDep+M}],[l,{...target,dest:'LAS'}],
+    [l,target,target],[l,{...target,identityConflict:true}]])
+    assert.equal(consistentRotationRows(rows,target,T),null);
+ assert.equal(consistentRotationRows(good,{...target,reg:null},T),null);
+ assert.equal(consistentRotationRows(good,{...target,seenAt:T+1},T),null);
+ assert.equal(consistentRotationRows([l],target,T,{requireTarget:false})[0],l);
+ assert.equal(consistentRotationRows([{...l,reg:'N4CD'}],target,T,{requireTarget:false}),null);
 });

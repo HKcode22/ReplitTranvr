@@ -1,5 +1,13 @@
 # Travnr pilot — NEW combined v3 inbound-plane original model safety audit
 
+## Aircraft assignment and rotation consistency — December 22 Pacific
+
+Exact parent [offline #51249341427](https://github.com/HKcode22/ReplitTranvr/actions/runs/51249341427) SUCCESS, job 158304611016 (checkpoint and tier verification also passed). The corrected [recency #51249341377](https://github.com/HKcode22/ReplitTranvr/actions/runs/51249341377) is still executing at inspection; its new source-free label census tests passed, and original BTS reacquisition is ongoing. Do not restart or claim complete aggregate results.
+
+Inspection of Mahid's existing v2 runtime found two concrete aircraft-feature risks: merged board rows silently inherited an older registration when the latest observation omitted it, and the rotation query could pass unrelated or revised flight rows directly into predecessor/plane features. New code treats the most recent missing assignment as unknown, masks equally timed conflicting registrations, and requires a timely same-registration rotation with the exact operating flight, route and departure version. If this fails, today/yesterday rotation and current plane facts are withheld; unrelated FAA/weather/history feature families remain available. The existing V2 runtime and all original saved V3 weights remain unchanged; this is a prerequisite to any V3 dynamic feature evaluation, not a V3 deployment. No new provider calls, no new training, no proof of independent original assignment, no measured uplift. Three synthetic regression tests added; new exact-head CI pending. No new pilot-targeted teammate PRs returned. Stage A remains synthetic-only; Stage B source/independent outcome qualification remains open.
+
+Existing research score outputs and implicit-default warnings remain research-only. Existing historical cache rows created before this change are not independently authenticated; the consistency test cannot establish airline assignment authenticity. No customer promotion.
+
 **Research-only engineering, December 20, 2026 PST.** The newly merged teammate [PR #1102](https://github.com/HKcode22/ReplitTranvr/pull/1102) provides a new combined-v3 bundle; it is part of our single Travnr team, not a competitor or a replacement for separately admissible historical/static baselines. Preserves v1/v2, original FAA/TAF/BTS source materials and original external peer training scripts. Read with [scientific data standard](../governance/SCIENTIFIC_DATA_AND_ML_STANDARD.md), [v3 original source-input definition](../research/round2-v3-inputs.md), [v3 frozen candidate](../research/round2-final-candidate-r3.md), and [one-team model directions](../governance/TEAM_COMBINED_MODEL_DIRECTION.md).
 
 ## What genuine model was merged

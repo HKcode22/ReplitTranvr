@@ -4,7 +4,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { localDate, localMinutes, addDays, zonedToUtc, MIN, HOUR, DAY } from './util.mjs';
-import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf } from './normalize.mjs';
+import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationRows } from './normalize.mjs';
 import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
 import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
@@ -245,8 +245,18 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         }
         // Evaluate all source availability at the per-flight instant AFTER
         // network responses, never the earlier cycle start.
-        const { input, missing } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, planeLegs, planeLegsYesterday,
-          aircraft, history, aircraftByReg, weather, faa, nws });
+        // The original saved v2/v3 aircraft features are sensitive to assignment
+        // errors. A registration-query row can refer to another plane or stale
+        // flight version; never pass those rows as known predecessor features.
+        // Preserve the other independent feature families and research-only mode.
+        const matchedToday = consistentRotationRows(planeLegs, leg, capturedAt);
+        const matchedYesterday = matchedToday
+          ? consistentRotationRows(planeLegsYesterday, leg, capturedAt, { requireTarget: false }) : null;
+        if (planeLegs && !matchedToday)
+          report.unqualifiedRotationResponses = (report.unqualifiedRotationResponses ?? 0) + 1;
+        const { input, missing } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered,
+          planeLegs: matchedToday, planeLegsYesterday: matchedYesterday,
+          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws });
         const s = score(bundle, input, leadAtCapture);
         report.scored++;
         if (due) {

@@ -113,20 +113,54 @@ export function mergeLegs(...lists) {
         taxiOutMin:null,reg:null});
       continue;
     }
+    // Aircraft assignment is mutable. Never fill a newer missing registration
+    // from an older board, and never choose one of two equally timed conflicting
+    // assignments. Preserve flight outcome history separately.
+    const sameTime = old && leg.seenAt === old.seenAt;
+    const ambiguousTail = sameTime && (leg.reg ?? null) !== (old.reg ?? null);
     if (!old || leg.seenAt >= old.seenAt) {
       m.set(leg.key, old ? {
         ...leg,
         actDep: leg.actDep ?? old.actDep, actArr: leg.actArr ?? old.actArr,
-        reg: leg.reg ?? old.reg, model: leg.model ?? old.model,
+        reg: ambiguousTail ? null : (leg.reg ?? null),
+        model: ambiguousTail || !leg.reg ? null : (leg.model ?? null),
         distanceMiles: leg.distanceMiles ?? old.distanceMiles,
         originLoc: leg.originLoc ?? old.originLoc, destLoc: leg.destLoc ?? old.destLoc,
         originTz: leg.originTz ?? old.originTz, destTz: leg.destTz ?? old.destTz,
       } : leg);
     } else {
-      m.set(leg.key, { ...old, actDep: old.actDep ?? leg.actDep, actArr: old.actArr ?? leg.actArr, reg: old.reg ?? leg.reg });
+      m.set(leg.key, { ...old, actDep: old.actDep ?? leg.actDep, actArr: old.actArr ?? leg.actArr });
     }
   }
   return [...m.values()];
+}
+
+/**
+ * Research-only aircraft rotation consistency. A registration endpoint is
+ * not an airline-authenticated assignment. Do not use a response to that
+ * endpoint as proof of a particular aircraft unless every row is timely,
+ * explicit about the requested registration, and (for today's rotation)
+ * contains the exact watched route and schedule version.
+ * No source call or paid authorization is performed here.
+ */
+export function consistentRotationRows(rows, target, cutoff, { requireTarget = true } = {}) {
+  if (!Array.isArray(rows) || !rows.length || !target || target.identityConflict ||
+      !legSeenBy(target, cutoff) || typeof target.reg !== 'string' || !target.reg ||
+      !Number.isFinite(target.schedDep)) return null;
+  const keys = new Set();
+  let exact = false;
+  for (const row of rows) {
+    if (!row || row.identityConflict || !legSeenBy(row, cutoff) ||
+        row.reg !== target.reg || typeof row.key !== 'string' || !row.key ||
+        !Number.isFinite(row.schedDep) || keys.has(row.key)) return null;
+    keys.add(row.key);
+    if (row.key === target.key) {
+      if (row.flight !== target.flight || row.origin !== target.origin ||
+          row.dest !== target.dest || row.schedDep !== target.schedDep) return null;
+      exact = true;
+    }
+  }
+  return !requireTarget || exact ? rows : null;
 }
 
 /** Outcome labels once a leg is over, matching the model heads. null while still unknown. */
