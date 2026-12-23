@@ -222,3 +222,12 @@ test("I442/T439: duplicate child run ID readback cannot masquerade as two indepe
  assert.deepEqual(r.childRunIds,[600001]);
  assert.equal(sourceBatchExitCode(r),2);
 });
+
+
+test("S109 registered manual-only workflow preserves signed SOURCE batch actor boundaries",()=>{
+ const e=env();
+ e.GITHUB_WORKFLOW_REF="HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart";
+ assert.equal(protectedBranchSourceBatchHostApproved(e,code),true);
+ assert.equal(protectedBranchSourceBatchHostApproved({...e,GITHUB_REF:"refs/heads/main"},code),false);
+ assert.equal(protectedBranchSourceBatchHostApproved({...e,V39_P5_SEVEN_REST_BUDGET_SIGNED:"0"},code),false);
+});
