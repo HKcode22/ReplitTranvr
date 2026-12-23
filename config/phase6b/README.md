@@ -1,4 +1,20 @@
-# Phase 6B automation and finite cycles — S106 source of code truth
+# Phase 6B automation and finite cycles — S109 clean release truth
+
+## S109 — ACTUAL REGISTERED MANUAL-ONLY EXECUTION PATH ON THIS CLEAN BRANCH
+
+The 31 genuine original Cycle 1 day-plan JSON files remain at `cycle-01/`, and nine real execution/expiry lanes are listed in [automation-lanes.json](automation-lanes.json), including the actual new registered manual-only workflow ID **418997269** and UV022-only offline CI ID **454313106**. The old protected workflow ID **417935834** has a native main schedule and MUST remain **disabled**.
+
+The full exact protected workflow, all jobs, auth/rights/STOP checks and original role controls have been copied without any `schedule` trigger to `.github/workflows/phase6-private-transport-two-login-readonly-manual.yml` on the same canonical `phase6b/uv022-clean-restart` branch. Its registered identity is present on main only as a manual-only workflow; main's copy has no native schedule. All outbound UV022 primary/root/SOURCE_BATCH dispatches use only this manual registration and send a deliberately inert `approved_main_sha=UV022_BRANCH_ONLY_NO_MAIN_APPROVAL`, not a real main approval. The original code-host identity remains accepted for prior regression evidence but its workflow stays disabled. Both manual workflow and UV022-only offline CI are **not enabled yet**, so this is code ready for a protected nonpaid test, NOT a deployed daemon or paid original.
+
+The owner shell helper `scripts/uv022-owner-enable-branch-only-offline-ci.sh` checks main lacks `uv022-offline.yml`, enables only its ID 454313106 and commits one explicit marker to initiate the four real offline jobs. After exact-head 4/4 success, `scripts/uv022-owner-enable-manual-protected-probe.sh` can enable **only** registered manual ID 418997269 and request a nonpaid branch probe. Never enable old shared ID 417935834 to wake `main`.
+
+The actual Cron admin disable request #51261770028 was REJECTED: GitHub readback is `completed/failure`, no pending environment approvals. The previous Replit Shell displayed a wrong response-shape jq error **after** the rejection. Its corrected helper is `scripts/uv022-owner-reject-pending-cron-disable.sh`; no further rejection needed if that result is unchanged. Keep the original Cron service managed jobs as backup; independently verify their actual enabled/lease flags and target delivery. Main retention APPLY is disabled and UV022 has only observational retention, so legal independent primary/private due-only APPLY remains an unresolved P0.
+
+Cycle 2 remains a **prospective unsigned candidate only**. Do not fabricate a second signed manifest, inherit Cycle 1 study scope, or launch C2 until independent reviewed original scientific and rights/budget, 31-day prospective day plans and distinct cycle ledger/retention identity are in place.
+
+See [S109 immutable checkpoint](../../checkpoints-progress/2026-12-22/2026-12-22_2317_PST_S109_DIRECT_CLEAN_BRANCH_AUTOMATION_CI_RECOVERY.md). All ongoing UV022 engineering is committed **directly** on the clean branch; UV023 is only a genuine later release-failure successor, never a routine coding branch.
+
+
 
 ## S106 actual wiring and deployment prerequisites (latest)
 
