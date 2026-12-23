@@ -6,7 +6,7 @@
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {pathToFileURL} from "node:url";
-import {protectedUv022WorkflowRefApproved,registeredUv022ManualDispatchPath} from "./uv022-branch-workflow-identity.mjs";
+import {protectedUv022WorkflowRefApproved,registeredUv022ManualDispatchPath,UV022_INERT_MAIN_APPROVAL_INPUT} from "./uv022-branch-workflow-identity.mjs";
 import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
 import {readProductionDueSourceCandidates} from "../server/collection/production.mjs";
 import {readBranchPinnedSignedSourceTrust,selectEarliestDueSignedQuery} from "./uv022-branch-source-runtime.mjs";
@@ -81,7 +81,7 @@ export async function requestSourceChildrenOnce({token,code,digests,fetcher=fetc
    const res=await req(root+"/actions/workflows/"+registeredUv022ManualDispatchPath()+"/dispatches",{
     method:"POST",headers:{...headers(token),"Content-Type":"application/json"},
     body:JSON.stringify({ref:REF,return_run_details:true,inputs:{
-     confirm:"UV022_ONE_SIGNED_SOURCE_"+digest}})
+     confirm:"UV022_ONE_SIGNED_SOURCE_"+digest,approved_main_sha:UV022_INERT_MAIN_APPROVAL_INPUT}})
    });
    if(res.status!==200)return null;
    const j=await res.json(),n=j?.workflow_run_id;
