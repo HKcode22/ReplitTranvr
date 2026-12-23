@@ -13,6 +13,7 @@ import { buildInput, bookingDeparture } from './inputs.mjs';
 import { loadModel, score, dueHorizon, missedHorizons, freeze } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
 import { gradeRows, frozenOutcomeCoverage } from './grading.mjs';
+import { frozenReviewCapacity } from './frozen-review-capacity.mjs';
 
 const HALVES = [['00:00', '11:59', 0], ['12:00', '23:59', 720]];
 const LOOKAHEAD_H = 26, KEEP_AFTER_H = 12;
@@ -393,7 +394,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const all=[];
     for(const f of (await store.list('grades/')).filter(x=>x.endsWith('.jsonl'))) all.push(...(await readJsonl(store,f)));
     const summary={
-      ...gradeRows(all),frozenOutcomeCoverage:frozenOutcomeCoverage(rows,graded)
+      ...gradeRows(all),frozenOutcomeCoverage:frozenOutcomeCoverage(rows,graded),
+      frozenReviewCapacity:frozenReviewCapacity(rows,all,graded)
     };
     await writeJson(store, 'grading/done.json', graded);
     await writeJson(store, 'grading/pending.json', pending);

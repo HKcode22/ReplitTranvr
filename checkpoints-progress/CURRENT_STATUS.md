@@ -1,5 +1,13 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## All-frozen fixed-capacity advisor evaluation — December 22 Pacific
+
+Exact parent `ed8478dea435adacb861413ac625e1642a5ebb52`: [offline #51251415888](https://github.com/HKcode22/ReplitTranvr/actions/runs/51251415888) SUCCESS, job 158311473824, **513 tests/0 failures**; [combined-team #51251415950](https://github.com/HKcode22/ReplitTranvr/actions/runs/51251415950) SUCCESS, job 158311474115, **64 tests/0 failures**. Previous operational denominator repairs are verified. Corrected [recency #51249341377](https://github.com/HKcode22/ReplitTranvr/actions/runs/51249341377) still running at inspection; no complete aggregate. Do not duplicate it.
+
+Existing shadow top-decile grades used known-label records only, which cannot measure real review burden when unknown outcomes occupy slots. New additive research evaluator partitions frozen scores by exact model version and horizon, uses dated frozen-flight denominator (UTC departure-day proxy), fixes 5/10/20% daily capacity before ranking, counts caught/missed known events, known false reviews, unknown-outcome reviews and unfilled slots separately. Exact hash/flight/horizon/version/departure/score receipt linkage required; conflicting duplicate scores unrankable, conflicting departure groups and unversioned legacy records disclosed, no silent cross-version pooling. The existing descriptive metrics are preserved. Four new synthetic regression methods pending CI. No real customer observations, new training, or measured predictive improvement. This does not claim all-eligible-flight coverage, verified physical gate-out, independent source authenticity, or actual advisor benefits.
+
+Example: ten dated frozen scores, one review slot at 10%, top-ranked outcome unknown, second-ranked known disruption: zero known catches, one unknown review, one missed known event; the old known-only ranking could overstate performance. No model promotion. No change to original teammate artifacts.
+
 ## Operational feature denominator consistency — December 22 Pacific
 
 Exact parent `58d2cce2b2cd74618d0b632008db8a853a21c9ec`: [offline #51250896364](https://github.com/HKcode22/ReplitTranvr/actions/runs/51250896364) and [combined-team synthetic #51250896329](https://github.com/HKcode22/ReplitTranvr/actions/runs/51250896329) both SUCCESS. The prior aircraft assignment consistency repair is now exact-head tested. Corrected [recency #51249341377](https://github.com/HKcode22/ReplitTranvr/actions/runs/51249341377) was still acquiring approved BTS sources; new census regressions passed; no aggregate yet. Do not restart it.

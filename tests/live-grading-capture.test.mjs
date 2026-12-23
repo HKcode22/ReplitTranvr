@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {frozenOutcomeCoverage} from '../server/live/grading.mjs';
+import {frozenReviewCapacity} from '../server/live/frozen-review-capacity.mjs';
 import {memoryStore,writeJson,readJson} from '../server/live/store.mjs';
 import {createFeed,matchedFrozenOutcome} from '../server/live/feed.mjs';
 const H=3_600_000,DAY=24*H,T=Date.parse('2026-12-22T16:10:00.000Z');
@@ -128,4 +129,50 @@ test('all-closed pass repairs missing or stale summary from existing durable rec
  const bytes=await store.read('grades/summary.json');
  await feed.gradeAll();
  assert.equal(await store.read('grades/summary.json'),bytes);
+});
+
+const reviewed=(id,p,v='v2')=>({...row(id,id,2),modelVersion:v,scoredAt:T-2*H,
+  score:{cancel:p,material:p,dot:p}});
+const receipt=(s,y)=>({...s,outcome:{cancel:y,material:y,dot:y}});
+test('fixed review slots include unknown outcomes; never rank only known labels',()=>{
+ const scores=Array.from({length:10},(_,i)=>reviewed('id'+i,1-i/10));
+ const grades=[receipt(scores[1],1),receipt(scores[2],0)];
+ const statuses={id1:'graded',id2:'graded'};
+ const r=frozenReviewCapacity(scores,grades,statuses).partitions[0].byHead.cancel;
+ assert.equal(r.knownEvents,1);assert.equal(r.unknownOutcomes,8);
+ assert.deepEqual(r.capacities['0.1'],{reviewSlots:1,caughtKnownEvents:0,
+   knownFalseReviews:0,unknownOutcomeReviews:1,unfilledSlots:0,
+   missedKnownEvents:1,knownEventRecall:0});
+ assert.equal(r.capacities['0.2'].caughtKnownEvents,1);
+});
+test('review metrics stay separate by model version and conflicting copies cannot fill slots',()=>{
+ const a=reviewed('a',.9), b=reviewed('b',.8,'v3');
+ const duplicate={...a,hash:'copy',score:{...a.score,cancel:.1}};
+ const result=frozenReviewCapacity([a,duplicate,b],[receipt(a,1),receipt(b,0)],
+   {a:'graded',b:'graded'});
+ assert.equal(result.partitions.length,2);
+ const v2=result.partitions[0];
+ assert.equal(v2.distinctFrozenFlights,1);assert.equal(v2.conflictingGroups,1);
+ assert.equal(v2.byHead.cancel.capacities['0.1'].unfilledSlots,1);
+ assert.equal(v2.byHead.cancel.unknownOutcomes,1);
+ assert.equal(result.partitions[1].byHead.cancel.capacities['0.1'].knownFalseReviews,1);
+});
+test('unmatched receipt cannot create known outcomes; ambiguous departure is disclosed',()=>{
+ const a=reviewed('a',.9), b=reviewed('b',.7), c={...b,hash:'b-copy',departure:T+H};
+ const mismatched={...receipt(a,1),departure:T+H};
+ const result=frozenReviewCapacity([a,b,c,reviewed('legacy',.5,null)],[mismatched],{a:'graded'});
+ assert.equal(result.unmatchedGradeReceipts,1);assert.equal(result.unversionedFrozenRows,1);
+ const p=result.partitions[0];assert.equal(p.ambiguousDepartureGroups,1);
+ assert.equal(p.datedFrozenFlights,1);assert.equal(p.byHead.cancel.knownEvents,0);
+ assert.equal(p.byHead.cancel.capacities['0.1'].unknownOutcomeReviews,1);
+});
+test('derived review capacity is published alongside frozen outcome summary',async()=>{
+ const store=memoryStore(),s=reviewed('pending-v2',.9);
+ await store.write('scores/2026-12-22.jsonl',JSON.stringify(s)+'\n');
+ const feed=createFeed({adb:{configured:true},store,now:()=>T+H,readTrips:()=>[],
+  env:{},fetch:async()=>{throw Error('no network allowed')}});
+ await feed.gradeAll();
+ const summary=await readJson(store,'grades/summary.json');
+ assert.equal(summary.frozenReviewCapacity.partitions[0].byHead.cancel.capacities['0.1'].unknownOutcomeReviews,1);
+ assert.equal(summary.frozenReviewCapacity.customerReady,false);
 });

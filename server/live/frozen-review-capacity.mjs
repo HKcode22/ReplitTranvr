@@ -1,0 +1,94 @@
+// Research-only all-frozen advisor capacity accounting. Never rank using labels.
+// UTC departure dates are explicit proxy review-day buckets, not agency shifts.
+const HEADS=['cancel','material','dot'];
+const validP=p=>Number.isFinite(p)&&p>=0&&p<=1;
+const knownY=y=>y===0||y===1;
+const version=r=>typeof r.modelVersion==='string'&&r.modelVersion?r.modelVersion:null;
+const probabilities=r=>HEADS.map(h=>validP(r.score?.[h])?r.score[h]:null);
+const labels=r=>HEADS.map(h=>knownY(r.outcome?.[h])?r.outcome[h]:null);
+const scoreSignature=r=>JSON.stringify([Boolean(r.score?.abstain),...probabilities(r)]);
+const gradeSignature=r=>JSON.stringify(labels(r));
+
+export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
+ if(!Array.isArray(scoreRows)||!Array.isArray(gradeRows)||!statusByHash||typeof statusByHash!=='object')
+   throw Error('Invalid frozen review inputs');
+ const grades=new Map();
+ for(const g of gradeRows){
+   if(typeof g?.hash!=='string'||!g.hash)continue;
+   if(!grades.has(g.hash))grades.set(g.hash,[]);
+   grades.get(g.hash).push(g);
+ }
+ const groups=new Map();
+ let invalidFrozenRows=0,unversionedFrozenRows=0,unmatchedGradeReceipts=0;
+ for(const s of scoreRows){
+   if(typeof s?.flightKey!=='string'||!s.flightKey||typeof s.hash!=='string'||!s.hash||
+      ![2,6,24].includes(s.horizon)||!Number.isFinite(s.departure)||
+      Math.abs(s.departure)>8.64e15){invalidFrozenRows++;continue;}
+   const v=version(s);
+   if(v===null){unversionedFrozenRows++;continue;}
+   const key=JSON.stringify([v,s.horizon,s.flightKey]);
+   if(!groups.has(key))groups.set(key,[]);
+   const receipts=grades.get(s.hash)??[];
+   const matching=receipts.filter(g=>g.flightKey===s.flightKey&&g.horizon===s.horizon&&
+     g.departure===s.departure&&version(g)===v&&g.scoredAt===s.scoredAt&&
+     scoreSignature(g)===scoreSignature(s));
+   const valid=statusByHash[s.hash]==='graded'&&matching.length>0&&
+     matching.length===receipts.length&&matching.every(g=>gradeSignature(g)===gradeSignature(matching[0]));
+   if(statusByHash[s.hash]==='graded'&&!valid)unmatchedGradeReceipts++;
+   groups.get(key).push({s,y:valid?labels(matching[0]):HEADS.map(()=>null)});
+ }
+ const partitions=new Map();
+ for(const copies of groups.values()){
+   const {s,y}=copies[0],v=version(s);
+   const partitionKey=JSON.stringify([v,s.horizon]);
+   if(!partitions.has(partitionKey))partitions.set(partitionKey,{modelVersion:v,horizon:s.horizon,rows:[]});
+   // Conflicting departure versions cannot be assigned a review day. Preserve
+   // the conflict count but exclude from daily capacity, never choose a version.
+   const sameDeparture=copies.every(x=>x.s.departure===s.departure);
+   const sameScore=copies.every(x=>scoreSignature(x.s)===scoreSignature(s));
+   const sameLabel=copies.every(x=>JSON.stringify(x.y)===JSON.stringify(y));
+   partitions.get(partitionKey).rows.push({id:s.flightKey,
+     day:sameDeparture?new Date(s.departure).toISOString().slice(0,10):null,
+     p:sameScore&&!s.score?.abstain?probabilities(s):HEADS.map(()=>null),
+     y:sameLabel&&sameDeparture?y:HEADS.map(()=>null),
+     conflict:!sameDeparture||!sameScore||!sameLabel});
+ }
+ const result=[];
+ for(const part of [...partitions.values()].sort((a,b)=>a.modelVersion.localeCompare(b.modelVersion)||a.horizon-b.horizon)){
+   const eligible=part.rows.filter(r=>r.day!==null),days=new Map();
+   for(const r of eligible){if(!days.has(r.day))days.set(r.day,[]);days.get(r.day).push(r);}
+   const byHead={};
+   HEADS.forEach((head,i)=>{
+     const events=eligible.filter(r=>r.y[i]===1).length;
+     const unknown=eligible.filter(r=>r.y[i]===null).length;
+     const rankable=eligible.filter(r=>r.p[i]!==null).length;
+     const capacities={};
+     for(const rate of [.05,.1,.2]){
+       let slots=0,caught=0,falseReviews=0,unknownReviews=0,unfilled=0;
+       for(const day of days.values()){
+         const k=Math.ceil(day.length*rate);slots+=k;
+         const selected=day.filter(r=>r.p[i]!==null)
+           .sort((a,b)=>b.p[i]-a.p[i]||a.id.localeCompare(b.id)).slice(0,k);
+         unfilled+=k-selected.length;
+         for(const r of selected){if(r.y[i]===1)caught++;else if(r.y[i]===0)falseReviews++;else unknownReviews++;}
+       }
+       capacities[String(rate)]={reviewSlots:slots,caughtKnownEvents:caught,
+         knownFalseReviews:falseReviews,unknownOutcomeReviews:unknownReviews,
+         unfilledSlots:unfilled,missedKnownEvents:events-caught,
+         knownEventRecall:events?caught/events:null};
+     }
+     byHead[head]={knownEvents:events,unknownOutcomes:unknown,rankableFlights:rankable,
+       unrankableFlights:eligible.length-rankable,capacities};
+   });
+   result.push({modelVersion:part.modelVersion,horizon:part.horizon,
+     distinctFrozenFlights:part.rows.length,datedFrozenFlights:eligible.length,
+     ambiguousDepartureGroups:part.rows.length-eligible.length,
+     conflictingGroups:part.rows.filter(r=>r.conflict).length,byHead});
+ }
+ return {schema:'travnr-pilot-frozen-review-capacity-v1',
+   denominator:'DATED_FROZEN_FLIGHT_HORIZON_PER_MODEL_VERSION_NOT_ALL_ELIGIBLE_FLIGHTS',
+   reviewDay:'UTC_SCHEDULED_DEPARTURE_DATE_PROXY',selectedUsingLabels:false,
+   invalidFrozenRows,unversionedFrozenRows,unmatchedGradeReceipts,
+   partitions:result,customerReady:false,qualifiedGateOutTruth:false,
+   note:'Descriptive research only; distinct model versions may have different cohorts. Pending/censored labels remain unknown; invalid scores cannot fill slots. No advisor intervention benefit inferred.'};
+}
