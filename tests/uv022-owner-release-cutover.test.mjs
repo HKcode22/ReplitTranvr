@@ -38,7 +38,7 @@ test("S066 owner cutover script is valid bash and explicit no-go by default",()=
   }
  assert.ok(x.includes('for scope in "${RELAY_PIN_SCOPES[@]}"; do'));
  assert.match(x,/TRAVNR_UV022_CUTOVER_ENABLED/);
-  if(!x.includes("RELAY_PR=48"))assert.match(x,/gh pr merge "\\$RELAY_PR"/);
+  if(!x.includes("RELAY_PR=48"))assert.match(x,/gh pr merge "\$RELAY_PR"/);
  assert.match(x,/LIVE_ROLLING_ROOT_REQUESTED_NOT_COLLECTION_PROOF/);
  assert.match(x,/UV022_AUDIT_EXISTING_ACTORS_NO_PAID/);
  assert.match(x,/ACTUAL_EXISTING_ACTOR_READONLY_GITHUB_DIAGNOSTIC_REQUESTED/);
