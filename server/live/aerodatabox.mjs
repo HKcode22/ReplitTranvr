@@ -5,6 +5,8 @@
 // Unit costs follow the api.market listing (Dec 2026): flight status and airport board calls 2 units, airport info 1.
 // Aircraft lookups are counted as 2 to stay on the safe side (not confirmed).
 
+import { readBoundedOriginal } from './source-receipt.mjs';
+
 const PROVIDERS = {
   apimarket: { base: 'https://prod.api.market/api/v1/aedbx/aerodatabox', headers: key => ({ 'x-api-market-key': key }) },
   rapidapi: { base: 'https://aerodatabox.p.rapidapi.com', headers: key => ({ 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' }) },
@@ -21,7 +23,8 @@ export class MissingKey extends Error {}
 export function createAeroDataBox(opts = {}) {
   const env = opts.env ?? process.env;
   const key = env.AERODATABOX_API_KEY || '';
-  const provider = PROVIDERS[(env.AERODATABOX_PROVIDER || 'apimarket').toLowerCase()];
+  const providerName = (env.AERODATABOX_PROVIDER || 'apimarket').toLowerCase();
+  const provider = PROVIDERS[providerName];
   if (!provider) throw Error('AERODATABOX_PROVIDER must be apimarket or rapidapi');
   const cap = Number(env.AERODATABOX_DAILY_UNIT_CAP ?? 1200);
   if (!Number.isSafeInteger(cap) || cap < 0) throw Error('AERODATABOX_DAILY_UNIT_CAP must be a nonnegative safe integer');
@@ -34,6 +37,8 @@ export function createAeroDataBox(opts = {}) {
   const sleep = opts.sleep ?? (ms => new Promise(r => setTimeout(r, ms)));
   const now = opts.now ?? (() => Date.now());
   const ledger = opts.ledger ?? memoryLedger();
+  const originalReceipt = opts.originalReceipt;
+  if (originalReceipt !== undefined && typeof originalReceipt !== 'function') throw Error('Invalid original receipt writer');
 
   // Reserve before dispatch, including uncertain transport failures and each retry.
   // Serialize reservations within this client; this is NOT a shared cross-process/provider quota.
@@ -60,16 +65,27 @@ export function createAeroDataBox(opts = {}) {
       // a total deadline must nevertheless resolve the calling worker.
       return await Promise.race([
         (async () => {
+          const requestedAt = now();
           const res = await doFetch(provider.base + path, {
             headers: { accept: 'application/json', ...provider.headers(key) },
-            signal: controller.signal
+            signal: controller.signal,
+            ...(originalReceipt ? { redirect: 'error' } : {})
           });
+          // A paid original is admitted only after the exact returned body is
+          // locally persisted and read back. Never replay a custody failure.
+          let retained;
+          if (originalReceipt) {
+            retained = await readBoundedOriginal(res, controller.signal);
+            if (controller.signal.aborted) throw Error('Provider original receipt aborted');
+            const receivedAt = now();
+            originalReceipt({provider:providerName, kind, path, status:res.status, requestedAt, receivedAt, body:retained});
+          }
           // Only an actual HTTP 429 or 5xx response is eligible for the
           // pre-existing, separately charged bounded retry policy.
           if (res.status === 429 || res.status >= 500) return { retry: true };
           if (res.status === 204 || res.status === 404) return { value: null };
           if (!res.ok) throw Error(`AeroDataBox ${kind} call failed with HTTP ${res.status}`);
-          const body = await res.text();
+          const body = retained === undefined ? await res.text() : new TextDecoder('utf-8',{fatal:true}).decode(retained);
           return { value: body ? JSON.parse(body) : null };
         })(),
         new Promise((_, reject) => {

@@ -12,6 +12,7 @@ import { createFeed } from '../server/live/feed.mjs';
 import { verifyChain } from '../server/live/scoring.mjs';
 import { readTrips } from '../server/booking/store.mjs';
 import { acquirePilotFeedLease } from '../server/live/lease.mjs';
+import { createOriginalReceiptWriter } from '../server/live/source-receipt.mjs';
 
 const args = process.argv.slice(2);
 const say = (...a) => console.log(new Date().toISOString(), ...a);
@@ -43,6 +44,11 @@ if (!args.includes('--dry-run') && !args.includes('--status') && !args.includes(
     process.exit(2);
   }
 }
+// Existing source rights must cover original-body retention before any paid acquisition.
+if (!args.includes('--status') && !args.includes('--grade') && process.env.PILOT_ADB_ORIGINAL_RETENTION_AUTHORIZED !== 'YES') {
+  console.error('PILOT_ADB_RETENTION_NOT_AUTHORIZED: no paid acquisition until the approved source scope permits original receipt retention.');
+  process.exit(2);
+}
 const store = await openStore();
 if (args.includes('--status')) {
   const day = new Date().toISOString().slice(0, 10);
@@ -63,7 +69,8 @@ let releasePilotLease;
 try { releasePilotLease=acquirePilotFeedLease(store.root); }
 catch(e) {console.error(e.message);process.exit(2);}
 process.once('exit',()=>releasePilotLease());
-const adb = createAeroDataBox({ ledger: storeLedger(store) });
+const originalReceipt = args.includes('--grade') ? undefined : createOriginalReceiptWriter(store.root);
+const adb = createAeroDataBox({ ledger: storeLedger(store), originalReceipt });
 if (!adb.configured) { console.error('AERODATABOX_API_KEY is not set. Add it in Replit: Tools > Secrets. (Try --dry-run to see the pipeline without a key.)'); process.exit(2); }
 const feed = createFeed({ adb, store, readTrips, log: say });
 if (args.includes('--grade')) { await feed.gradeAll(); process.exit(0); }

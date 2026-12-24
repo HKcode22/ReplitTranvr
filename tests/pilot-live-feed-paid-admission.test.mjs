@@ -29,3 +29,8 @@ test('fully fake dry run remains safely usable',()=>{
  assert.equal(r.status,0,r.stderr);
  assert.match(r.stdout,/SYNTHETIC dry run/);
 });
+
+test('paid admission without original retention rights fails before opening storage',()=>{
+ const r=invoke([],{PILOT_LIVE_PAID_AUTHORIZED:'YES',PILOT_ADB_ORIGINAL_RETENTION_AUTHORIZED:''});
+ assert.equal(r.status,2,r.stderr);assert.match(r.stderr,/PILOT_ADB_RETENTION_NOT_AUTHORIZED/);
+});
