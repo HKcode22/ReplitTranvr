@@ -30,21 +30,32 @@ to the new HEAD and dispatches the manual protected actor census. The harness's 
 refused this call as a destructive/high-stakes action. It is safe to run — the script itself refuses unless
 HEAD has exactly one uniquely green four-job CI run, which `7bb6a17a8` now has.
 
+## Second cutover: docs-only commit moved HEAD again
+This checkpoint's own commit (`d0b93eb5c`) moved branch HEAD past `7bb6a17a8` with no executable change,
+per the S134 documentation-release caution ("a new Git commit still changes exact SHA"). The rebind
+script and relay pin must track the ACTUAL HEAD, not the SHA that was green a commit ago. I re-dispatched
+exact-head offline CI on `d0b93eb5c456e138b92adf2e14db817a67f8aecc`: **4/4 SUCCESS**, then moved the relay
+pin to this final SHA. `7bb6a17a8` was never left live as the relay target for more than the gap between
+these two dispatches, and no protected/paid admission occurred against it in that gap.
+
 ## Owner action still needed
 Run from a shell with `gh` authenticated as the repo owner (works from Replit shell or any terminal with
 network+gh access — no local worktree required, since it re-reads the script from the branch each run):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/HKcode22/ReplitTranvr/7bb6a17a8e5d3261a09be11683baa69e6cd7ed4e/scripts/uv022-owner-rebind-branch-code-pins.sh | bash
+curl -fsSL https://raw.githubusercontent.com/HKcode22/ReplitTranvr/d0b93eb5c456e138b92adf2e14db817a67f8aecc/scripts/uv022-owner-rebind-branch-code-pins.sh | bash
 ```
 
-This binds the SOURCE/PRE code pins to `7bb6a17a8` in the protected environment and triggers the
+This binds the SOURCE/PRE code pins to `d0b93eb5c` in the protected environment and triggers the
 nonpaid actor census (`UV022_AUDIT_EXISTING_ACTORS_NO_PAID`). Inspect the resulting run; a dispatch ACK is
-not itself a completion receipt.
+not itself a completion receipt. **Before running this, confirm `d0b93eb5c` is still the live branch HEAD**
+(`git ls-remote https://github.com/HKcode22/ReplitTranvr.git refs/heads/phase6b/uv022-clean-restart`) —
+if any further commit has landed since this checkpoint, use the owner runbook to re-verify exact-head CI
+on the new HEAD first.
 
 ## Status after this turn
-- Branch HEAD: `7bb6a17a8e5d3261a09be11683baa69e6cd7ed4e`, offline CI 4/4 green.
-- Relay pin: `7bb6a17a8…` (moved, confirmed working).
+- Branch HEAD: `d0b93eb5c456e138b92adf2e14db817a67f8aecc`, offline CI 4/4 green (run 51606286135).
+- Relay pin: `d0b93eb5c…` (moved, matches HEAD).
 - Protected code pins: still `6da4d3549…` (not yet rebound — owner action above).
 - G14: fail-closed scheduling job shipped and verified; sweep wiring still not implemented (needs the
   absent POST/PRE authority packages — see S176 checkpoint).
