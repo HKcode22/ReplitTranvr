@@ -128,7 +128,16 @@ def cohort(root):
  for airport,count in manifest['airportTotals'].items():
   need(int(d.origin.eq(airport).sum())==count,'Airport census mismatch')
  return d,manifest
-def audit_source(df,manifest,out):
+def destination_weather(indexes, service_month, dest, scheduled_departure, horizon):
+ # Destination observations are selected at the ORIGIN departure cutoff,
+ # never at actual or scheduled destination arrival. Unsupported airports
+ # remain unknown and the same 60 original station-months are reused.
+ idx=indexes.get((service_month,dest))
+ if idx is None:
+  return [math.nan]*len(COLUMNS),'DESTINATION_SOURCE_UNAVAILABLE'
+ return weather_features(idx,scheduled_departure,horizon)
+
+def audit_source(df,manifest,out,*,include_destination=False):
  need(not out.exists(),'Original feature output must be fresh')
  out.mkdir()
  indexes={};receipts=[]
@@ -139,12 +148,18 @@ def audit_source(df,manifest,out):
   print('SIX_HUB_ORIGINAL_WEATHER_ARCHIVE_MONTH',mo,flush=True)
  values={h:np.full((len(df),len(COLUMNS)),np.nan,dtype=np.float32)
   for h in HORIZONS}
+ destination=np.full((len(df),len(COLUMNS)),np.nan,dtype=np.float32) if include_destination else None
+ destination_counts={k:Counter() for k in manifest['parts']}
  cover={str(h):{'roles':{k:Counter() for k in manifest['parts']},
   'airports':{k:Counter() for k in HUBS}} for h in HORIZONS}
  for i,row in enumerate(df.itertuples(index=False)):
   minute=int(row.localMinute)
   schedule=source_local_to_utc(row.date,f'{minute//60:02d}{minute%60:02d}',row.origin)
   idx=indexes[row.date[:7],row.origin]
+  if include_destination:
+   dv,ds=destination_weather(indexes,row.date[:7],row.dest,schedule,120)
+   destination[i,:]=dv
+   destination_counts[row.split][ds]+=1
   for h in HORIZONS:
    v,status=weather_features(idx,schedule,h)
    values[h][i,:]=v
@@ -179,6 +194,15 @@ def audit_source(df,manifest,out):
   'noOutputFlightIdentitiesOrRawWeatherRecords':True,
   'modelTrainedAtAuditStage':False,
   'customerReady':False}
+ if include_destination:
+  dp=out/'destination-weather-private.npz'
+  np.savez_compressed(dp,**{'120':destination})
+  need(all(sum(destination_counts[k].values())==n for k,n in manifest['parts'].items()),'Destination coverage denominator drift')
+  source_audit['destinationT2']={'columns':['dest_'+k for k in COLUMNS],
+   'privateVectorSha256':hashlib.sha256(dp.read_bytes()).hexdigest(),
+   'coverageByOriginalRole':{k:dict(v) for k,v in destination_counts.items()},
+   'sameOriginalStationMonthSources':True,'cutoffRelativeToOriginScheduledDeparture':True,
+   'additionalSourceRequests':0}
  (out/'source-feature-audit.json').write_text(json.dumps(
   source_audit,indent=2,sort_keys=True,allow_nan=False)+'\n')
  print('PILOT_SIX_HUB_ORIGINAL_METAR_SAME_FLIGHT_SOURCE_COVERAGE_PASS',
@@ -298,13 +322,14 @@ def main():
  p.add_argument('cohort',type=Path)
  p.add_argument('--source-dir',type=Path,required=True)
  p.add_argument('--audit-only',action='store_true')
+ p.add_argument('--include-destination',action='store_true')
  p.add_argument('--fit-out',type=Path)
  a=p.parse_args()
  df,m=cohort(a.cohort)
  if a.audit_only:
   need(a.fit_out is None,'Do not fit models before feature QA')
-  audit_source(df,m,a.source_dir)
+  audit_source(df,m,a.source_dir,include_destination=a.include_destination)
  else:
-  need(a.fit_out is not None,'Actual model output required')
+  need(a.fit_out is not None and not a.include_destination,'Actual model output required; destination capture requires audit-only')
   fit_models(df,m,a.source_dir,a.fit_out)
 if __name__=='__main__':main()
