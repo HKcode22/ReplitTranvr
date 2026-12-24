@@ -72,3 +72,17 @@ test('invalid numeric coverage cannot pass as complete historical model inputs',
  assert.equal(make({...s,coverageByHead:by(1)}).lowData,false);
  assert.equal(make({...s,coverage:{share:1}}).lowData,false);
 });
+
+test('benign archived source-free headline stays unchanged and idempotent despite strict claim filtering',()=>{
+ const old={id:'fictional',level:'act',headline:'old model result',
+  rulesCheck:{tripId:'fictional',check:{affectedFlight:2,
+    disruption:{kind:'cancellation',status:'confirmed',cause:'airline_controllable'}}}};
+ const first=researchOnlyAdvisorCard(old);
+ assert.equal(first.headline,'old model result');
+ assert.deepEqual(researchOnlyAdvisorCard(first),first);
+ for(const unsafe of ['86% model probability','Airline confirmed cancellation',
+   'Guaranteed safe flight','Verified live cancellation']){
+   const a=researchOnlyAdvisorCard({...old,headline:unsafe});
+   assert.match(a.headline,/Archived unqualified model alert/);
+ }
+});

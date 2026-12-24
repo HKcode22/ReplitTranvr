@@ -109,9 +109,14 @@ export function researchOnlyAdvisorCard(alert) {
   // presented a historical score or inferred cause as a live probability.
   // Re-label on READ only: retain the immutable stored record and its original
   // hash, but never republish an unqualified old headline to an advisor.
-  const safeHeadline = typeof alert.headline === 'string' && (
+  // Preserve benign legacy research notes exactly (including idempotence of
+  // old cached readback). Redact only demonstrably unsupported certainty:
+  // nonempty pre-qualification percentage/probability, confirmation or
+  // asserted live status. Source flags and policy causes still always downgrade.
+  const safeHeadline = typeof alert.headline === 'string' && alert.headline.trim().length > 0 && (
     alert.headline.startsWith('Historical research model scores only—not validated live flight probabilities:') ||
-    alert.headline.startsWith('Not scored:'));
+    alert.headline.startsWith('Not scored:') ||
+    !/(%|\bconfirmed\b|\bguaranteed\b|\bverified live\b|\breal.time forecast\b|\bcertain cancellation\b)/i.test(alert.headline));
   const level = Object.hasOwn(LEVELS, alert.level) ? alert.level : 'unscored';
   return {...alert,
     level,
