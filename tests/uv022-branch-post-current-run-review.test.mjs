@@ -23,19 +23,19 @@ const host=()=>({
  P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",P6_PRIVATE_POST_STORED_REVIEW_APPROVED:"1",
  P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED:"1",ADB_AUTO_COLLECT:"0"
 });
-function fixture(){
+function fixture({airportIcao="KSFO",hardLatest="2026-12-22T15:35:00.000Z"}={}){
  const {privateKey,publicKey}=generateKeyPairSync("ed25519");
  const pem=publicKey.export({format:"pem",type:"spki"});
  const fingerprint=digest(publicKey.export({format:"der",type:"spki"}));
  const contract=h("5"),route={
   schema:"v39.phase6.conditional-physical-post-route-projection.v1",
   manifestSha256:trust.manifestSha256,reviewedProviderContractSha256:contract,
-  airportIcao:"KSFO",plannedSourceFromUtc:"2026-12-22T15:00:00.000Z",
+  airportIcao,plannedSourceFromUtc:"2026-12-22T15:00:00.000Z",
   plannedSourceToUtc:"2026-12-22T15:20:00.000Z",
   fromLocal:"2026-12-22T15:00",toLocal:"2026-12-22T15:20",
   airportIanaTimezone:"Etc/UTC",
   postDispatchEarliestUtc:"2026-12-22T15:30:00.000Z",
-  postDispatchHardLatestUtc:"2026-12-22T15:35:00.000Z"
+  postDispatchHardLatestUtc:hardLatest
  };
  route.requestSha256=existingPostRequestSha({
   manifestSha256:route.manifestSha256,providerContractSha256:contract,
@@ -191,6 +191,11 @@ test("S141 bounded reviewed route inventory authenticates each entry, counts ter
  assert.throws(()=>inspectReviewedPostRouteInventory(catalog([first,second]),sha,trust,clock),/INVENTORY_DUPLICATE/);
  const e=catalog([first]);
  const r=inspectReviewedPostRouteInventory(e,sha,trust,clock);
+ const peer=fixture({airportIcao:"KSEA",hardLatest:"2026-12-22T15:34:00.000Z"});
+ const both=catalog([first,peer]),two=inspectReviewedPostRouteInventory(both,sha,trust,clock);
+ assert.equal(two.due,2);assert.equal(two.privateDue[0].index,1);
+ const remaining=inspectReviewedPostRouteInventory(both,sha,trust,clock,[peer.route.requestSha256]);
+ assert.equal(remaining.terminal,1);assert.equal(remaining.privateDue[0].index,0);
  assert.equal(r.due,1);assert.equal(r.privateDue.length,1);assert.equal(r.paidGo,false);assert.equal(r.providerCalls,0);
  assert.equal(Object.keys(r).includes("privateDue"),false);
  assert.equal(inspectReviewedPostRouteInventory(e,sha,trust,clock,[first.route.requestSha256]).terminal,1);
@@ -199,5 +204,6 @@ test("S141 bounded reviewed route inventory authenticates each entry, counts ter
  assert.equal(inspectReviewedPostRouteInventory(e,sha,trust,"2026-12-22T15:46:00.000Z").expired,1);
  const bad=structuredClone(first);bad.wire.signatureBase64=Buffer.alloc(64,1).toString("base64");
  assert.equal(inspectReviewedPostRouteInventory(catalog([bad]),sha,trust,clock).unverified,1);
+ assert.equal(inspectReviewedPostRouteInventory(catalog([bad]),sha,trust,"2026-12-22T15:46:00.000Z").unverified,1);
  assert.throws(()=>inspectReviewedPostRouteInventory({...e,UV022_POST_REVIEWED_ROUTE_SHA256:h("0")},sha,trust,clock),/INVENTORY_DIGEST/);
 });

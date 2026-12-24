@@ -112,8 +112,14 @@ export function inspectReviewedPostRouteInventory(e,code,sourceTrust,observedAtU
   catch{
    // No expired or malformed signature becomes authority. Count all
    // unverifiable entries separately; a peer cannot erase this evidence.
-   if(Number.isFinite(Date.parse(item.wire?.review?.validUntilUtc))&&at>=Date.parse(item.wire.review.validUntilUtc))expired++;
-   else unverified++;
+   const reviewAt=item.wire?.review?.reviewedAtUtc,validUntil=item.wire?.review?.validUntilUtc;
+   // Authenticate the historical signature at its own signed clock only
+   // to classify expired metadata. Never expose a live reference from it.
+   if(Number.isFinite(Date.parse(validUntil))&&at>=Date.parse(validUntil)){
+    try{need(Date.parse(reviewAt)<Date.parse(validUntil),"INVENTORY_HISTORICAL_CLOCK");
+     readCurrentRunSignedPostPackage(one,code,sourceTrust,reviewAt);expired++;
+    }catch{unverified++}
+   }else unverified++;
    continue;
   }
   const entry=Object.freeze({index,reference:p.reference,input:p.input,publisherTrust:p.publisherTrust,
