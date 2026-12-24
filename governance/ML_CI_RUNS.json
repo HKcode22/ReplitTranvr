@@ -2,9 +2,39 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-24T04:27:28Z",
-  "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Exact current pilot HEAD cc02d08b7f625da207360c814d6a907e96342679 passed offline and immutable evidence trace through 2026-12-24T04:27:28Z.",
+  "verifiedThroughUtc": "2026-12-24T04:44:36Z",
+  "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview through 2026-12-24T04:44:36Z.",
   "runs": [
+    {
+      "runId": 51511477086,
+      "sha": "eb133cdd4c038ee5f24cc334937471c81b63549f",
+      "conclusion": "success",
+      "stage": "current_pushed_head_offline_regression",
+      "what": "Pushed exact-head offline syntax, model/demo regression and checkpoint/TIERS gates completed successfully",
+      "how": "GitHub Actions run readback confirmed completed success and exact triggering SHA; no model weights or live sources changed",
+      "why": "Verify the pushed owner-progress and checkpoint batch at the exact pilot source head",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51511477064,
+      "sha": "eb133cdd4c038ee5f24cc334937471c81b63549f",
+      "conclusion": "success",
+      "stage": "current_pushed_head_immutable_ml_evidence_trace",
+      "what": "Pushed exact-head ML evidence catalog links and pinned historical run conclusions rechecked successfully",
+      "how": "GitHub Actions API readback confirmed completed success and exact triggering SHA; no model promotion",
+      "why": "Verify the evidence publication at the pushed source head without converting research into customer readiness",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51511477082,
+      "sha": "eb133cdd4c038ee5f24cc334937471c81b63549f",
+      "conclusion": "success",
+      "stage": "current_pushed_head_registered_synthetic_preview",
+      "what": "Pushed exact-head registered historical-model HTTP and fictional TravelPlex advisor preview completed successfully",
+      "how": "GitHub Actions loaded the registered historical weights, exercised anonymous HTTP/scoring and synthetic advisor cases, and recorded no live provider or traveler action",
+      "why": "Verify the software/demo delivery path while preserving VERIFIED_SYNTHETIC_DEMO_ONLY and customerReady=false",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
     {
       "runId": 51509005815,
       "sha": "cc02d08b7f625da207360c814d6a907e96342679",
