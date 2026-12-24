@@ -18,11 +18,30 @@ PARAMS=dict(iterations=240,depth=6,learning_rate=0.06,l2_leaf_reg=6,
   allow_writing_files=False)
 def require(ok,reason):
  if not ok: raise ValueError("CATBOOST_COHORT_REFUSED: "+reason)
+def binary_labels(values):
+ y=np.asarray(values)
+ # Validate BEFORE narrowing: 0.9, 256 and other invalid values can
+ # become apparently legitimate 0/1 labels in an int8 cast.
+ require(y.ndim==1 and y.size>0 and y.dtype.kind in "biuf" and
+         np.isin(y,[0,1]).all(),"unknown labels")
+ return y.astype(np.int8,copy=False)
+
+def probability_vector(values):
+ p=np.asarray(values)
+ require(p.ndim==1 and p.size>0 and p.dtype.kind in "biuf" and
+         np.isfinite(p).all() and ((p>=0)&(p<=1)).all(),"invalid scores")
+ return p.astype(float,copy=False)
+
+def matched_binary_scores(y,p):
+ y=binary_labels(y);p=probability_vector(p)
+ require(p.shape==y.shape,"unmatched scores and labels")
+ return y,p
+
 def metrics(y,p):
- y=np.asarray(y,dtype=np.int8);p=np.asarray(p,dtype=float)
- require(len(y)>0 and np.isin(y,[0,1]).all(),"unknown labels")
- require(p.shape==y.shape and np.isfinite(p).all() and ((p>=0)&(p<=1)).all(),"invalid scores")
- p=np.clip(p,1e-8,1-1e-8)
+ y,p=matched_binary_scores(y,p)
+ # Only logarithms require clipping; Brier, ranking and reliability
+ # should retain exact probabilities, including legitimate 0 and 1.
+ logp=np.clip(p,1e-8,1-1e-8)
  n=len(y);count=int(y.sum());ece=0.0;bins=[]
  for k in range(10):
   mask=(p>=k/10)&(p<(k+1)/10) if k<9 else (p>=k/10)&(p<=1)
@@ -33,17 +52,18 @@ def metrics(y,p):
    bins.append(dict(bin=k,rows=m,predicted=predicted,observed=observed))
  return dict(rows=n,positives=count,prevalence=count/n,
   brier=float(np.mean((p-y)**2)),
-  logLoss=float(np.mean(-y*np.log(p)-(1-y)*np.log1p(-p))),
+  logLoss=float(np.mean(-y*np.log(logp)-(1-y)*np.log1p(-logp))),
   rocAuc=float(roc_auc_score(y,p)) if 0<count<n else None,
   averagePrecision=float(average_precision_score(y,p)) if count else None,
   ece=float(ece),reliabilityBins=bins)
 def calibrate(calprob,caly,comparisonprob):
- cp=np.clip(np.asarray(calprob,dtype=float),1e-6,1-1e-6)
- dp=np.clip(np.asarray(comparisonprob,dtype=float),1e-6,1-1e-6)
+ y,cp=matched_binary_scores(caly,calprob)
+ dp=probability_vector(comparisonprob)
+ cp=np.clip(cp,1e-6,1-1e-6);dp=np.clip(dp,1e-6,1-1e-6)
  # Native Python sum(np.int8) can overflow at 128 events: use an int64 accumulator.
- require(len(calprob)>=10 and 0<int(np.sum(caly,dtype=np.int64))<len(caly),
+ require(len(y)>=10 and 0<int(np.sum(y,dtype=np.int64))<len(y),
   "calibration classes missing")
- logs=logit(cp);target=float(np.mean(caly))
+ logs=logit(cp);target=float(np.mean(y))
  lo,hi=-20.,20.
  for _ in range(64):
   m=(lo+hi)/2.
@@ -52,8 +72,9 @@ def calibrate(calprob,caly,comparisonprob):
  shift=(lo+hi)/2.
  return expit(logit(dp)+shift),float(shift)
 def review(dates,identities,labels,node,cat):
- dates=np.asarray(dates);ids=np.asarray(identities);y=np.asarray(labels,dtype=np.int8)
- require(len(dates)==len(ids)==len(y)==len(node)==len(cat),"ranking vectors unmatched")
+ dates=np.asarray(dates);ids=np.asarray(identities)
+ y,node=matched_binary_scores(labels,node);_,cat=matched_binary_scores(y,cat)
+ require(dates.shape==ids.shape==y.shape and len(set(ids.tolist()))==len(y),"ranking vectors unmatched or duplicated")
  outcome=[]
  for frac in (.05,.1,.2):
   reviewed=captured_node=captured_cat=0;expected=0.;days=0
@@ -66,11 +87,17 @@ def review(dates,identities,labels,node,cat):
    reviewed+=k;expected+=k*float(y[ix].mean());days+=1
   outcome.append(dict(capacityFraction=frac,comparisonRows=len(y),materialEvents=int(y.sum()),
    calendarDays=days,reviewed=reviewed,nodeCaptured=captured_node,catboostCaptured=captured_cat,
-   nodeRecall=captured_node/int(y.sum()),catboostRecall=captured_cat/int(y.sum()),
+   nodeRecall=captured_node/int(y.sum()) if y.sum() else None,
+   catboostRecall=captured_cat/int(y.sum()) if y.sum() else None,
    catboostFalseReviews=reviewed-captured_cat,uniformRandomExpectedCaptured=expected,
    noPromotion=True))
  return outcome
 def paired_day_ci(dates,y,node,cat,replicates=320):
+ y,node=matched_binary_scores(y,node);_,cat=matched_binary_scores(y,cat)
+ dates=np.asarray(dates)
+ require(dates.shape==y.shape and type(replicates) is int and replicates>0,
+         "paired date blocks unmatched or invalid replicates")
+ # Do not let zip silently truncate a candidate or date vector.
  blocks=defaultdict(lambda:[0,0.0])
  for date,t,p,q in zip(dates,y,node,cat):
   v=blocks[date];v[0]+=1;v[1]+=(float(q)-t)**2-(float(p)-t)**2
