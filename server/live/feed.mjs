@@ -180,12 +180,17 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   }
 
   async function runCycle() {
-    // Verify immutable original score custody before any paid source calls or
-    // model grading. Recover a head-only crash gap but never alter score rows.
-    const chainHead = await reconcileFrozenChainHead(store);
     const T = now();
     const today = new Date(T).toISOString().slice(0, 10);
     const watch = await loadWatchlist({ readTrips, watchlistFile: cfg.watchlistFile });
+    // An idle grade-only cycle can inspect old research/legacy frozen rows
+    // without authoring ANY new immutable prediction. Its separate scope
+    // checks must still run even if legacy rows have unverified hashes.
+    // Before any provider request for a WATCHED flight, repair only a
+    // verified append-before-head crash gap; never rewrite original rows.
+    const chainHead = watch.length
+      ? await reconcileFrozenChainHead(store)
+      : { recovered: false };
     const known = {};
     const report = { at: T, watched: 0, scored: 0, frozen: 0, alerts: 0, graded: 0, errors: [] };
     if (chainHead.recovered) report.recoveredVerifiedFrozenScoreHead = {
