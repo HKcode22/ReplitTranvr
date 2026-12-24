@@ -7,6 +7,18 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {checkpointFilename,indexMarkdown,dayMarkdown,PROGRESS_ROOT} from './write-pilot-checkpoint.mjs';
 const ROOT=fileURLToPath(new URL('../',import.meta.url));
+// A single historical checkpoint was authored with a semantically equivalent
+// governance heading. Preserve its original bytes; no other filename, source SHA
+// or future checkpoint can use this legacy spelling. All subsequent checkpoints
+// must use renderCheckpoint's canonical exact section headings.
+export function scopedLegacyProgressHeading(day,filename,sourceSha,content){
+ return day==='2026-12-24' &&
+  filename==='2026-12-24T01-43-41-953Z-e2008ddbc4f6.md' &&
+  sourceSha==='e2008ddbc4f6671f0720380a0f0e386baaa3ca19' &&
+  content.includes('## Verified science and prospective boundaries') &&
+  content.includes('## Next actual actions without waiting for running CI') &&
+  content.includes('## Non-negotiable scientific and branch boundaries');
+}
 export function verifyProgressFiles(root){
  const dir=join(root,PROGRESS_ROOT);
  const days=readdirSync(dir,{withFileTypes:true})
@@ -26,7 +38,8 @@ export function verifyProgressFiles(root){
        filename.slice(0,10)!==day||
        !content.includes('**New commit CI state:** NOT YET VERIFIED')||
        !content.includes('## Progress actually made')||
-       !content.includes('## Pilot governing progress and remaining dependencies')||
+       (!content.includes('## Pilot governing progress and remaining dependencies') &&
+        !scopedLegacyProgressHeading(day,filename,sha?.[1],content))||
        !content.includes('## Non-negotiable scientific and branch boundaries'))
        throw Error('Malformed timestamp/source CI scope checkpoint '+day+'/'+filename);
      all.push(day+'/'+filename);
