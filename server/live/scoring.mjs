@@ -172,6 +172,12 @@ export async function restoreFrozenHorizonManifest(store, verifiedHorizonIndex,
   if (!(originalReceipts instanceof Set) ||
       [...originalReceipts].some(h => !HORIZONS.includes(h)))
     throw Error('PILOT_FROZEN_VERIFIED_INDEX_INVALID');
+  // A mutable frozen manifest is only a cache. An extra horizon without a
+  // same-flight/version receipt in the verified immutable score chain can
+  // falsely suppress due scoring. Refuse forged/legacy unproved horizons
+  // rather than treating them as a successful frozen prediction.
+  if (original.horizons.some(h=>!originalReceipts.has(h)))
+    throw Error('PILOT_FROZEN_MANIFEST_UNVERIFIED_HORIZON_REFUSED');
   const missing = [...originalReceipts].filter(h=>!original.horizons.includes(h));
   if (!missing.length) return {manifest:original,restored:0};
   const manifest={...original,

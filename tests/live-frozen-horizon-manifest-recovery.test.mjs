@@ -63,6 +63,27 @@ test('a missing mutable manifest cannot hide an old version during a same-day re
  assert.equal(await store.read(day),original);
 });
 
+test('an extra mutable horizon without an immutable score cannot be trusted',async()=>{
+ const store=memoryStore();await feed(store).runCycle();
+ const verified=await reconcileFrozenChainHead(store,{includeHorizonIndex:true});
+ const row=(await readJsonl(store,day))[0];
+ const stored=await store.read(day);
+ await writeJson(store,manifestPath,{horizons:[24,2]});
+ await assert.rejects(()=>restoreFrozenHorizonManifest(store,verified.verifiedHorizonIndex,{
+  tripId:trip.id,flightIndex:0,departure:row.departure,serviceDate:flight.date
+ }),/PILOT_FROZEN_MANIFEST_UNVERIFIED_HORIZON_REFUSED/);
+ // Not silently cleaned or represented as valid; original score immutable.
+ assert.deepEqual((await readJson(store,manifestPath)).horizons,[24,2]);
+ assert.equal(await store.read(day),stored);
+});
+test('a missing immutable score cannot bless a forged mutable horizon at all',async()=>{
+ const store=memoryStore();
+ await writeJson(store,manifestPath,{horizons:[2]});
+ await assert.rejects(()=>restoreFrozenHorizonManifest(store,new Map(),{
+   tripId:trip.id,flightIndex:0,departure:Date.parse('2026-12-22T16:00:00Z'),
+   serviceDate:flight.date
+ }),/PILOT_FROZEN_MANIFEST_UNVERIFIED_HORIZON_REFUSED/);
+});
 test('tampered original score log cannot be reconciled or used to restore mutable index',async()=>{
  const store=memoryStore();await feed(store).runCycle();store.files.delete(manifestPath);
  store.files.set(day,(await store.read(day)).replace('"dot":0.2','"dot":0.9'));
