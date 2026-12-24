@@ -1,6 +1,6 @@
-import {readFileSync,writeFileSync,mkdirSync,renameSync,chmodSync,lstatSync} from 'node:fs';
-import {dirname,resolve} from 'node:path';
-import {randomBytes} from 'node:crypto';
+import {resolve} from 'node:path';
+import {readBoundedAuditFile,parseAuditJson} from '../../scripts/read-bounded-audit-file.mjs';
+import {withBookingIndexWrite,replaceBookingIndex} from './booking-index-transaction.mjs';
 import {parseBookingEmail} from './parse-email.mjs';
 const MAX_TRIPS=200;
 const IATA=/^[A-Z]{3}$/,CLOCK=/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
@@ -45,30 +45,26 @@ function sanitizeTrip(t){
 
 export function storePath(){return resolve(process.env.PILOT_BOOKING_INDEX||'pilot-private/booking-index.json');}
 export function readTrips(path=storePath()){
- try{
-  const stat=lstatSync(path);
-  if(!stat.isFile()||(stat.mode&0o077)!==0)
-   throw Error('Refusing symlink or non-private booking index');
-  const data=JSON.parse(readFileSync(path,'utf8'));
-  if(data.schema!=='travnr-private-trip-index-v1'||!Array.isArray(data.trips)||
-     data.trips.length>MAX_TRIPS)
-   throw Error('Unsupported booking index');
-  return data.trips.map(sanitizeTrip);
- }catch(e){if(e.code==='ENOENT')return [];throw e;}
+ let bytes;
+ try{bytes=readBoundedAuditFile(path,4*1024*1024,{privateOnly:true})}
+ catch(e){if(e.code==='ENOENT')return [];throw Error('Refusing symlink or non-private booking index or invalid bounded input')}
+ const data=parseAuditJson(bytes);
+ if(data?.schema!=='travnr-private-trip-index-v1'||!Array.isArray(data.trips)||
+    data.trips.length>MAX_TRIPS)throw Error('Unsupported booking index');
+ const trips=data.trips.map(sanitizeTrip);
+ if(new Set(trips.map(t=>t.id)).size!==trips.length)throw Error('Duplicate private booking index identity');
+ return trips;
 }
 export function importEmail(data,{secret,path=storePath(),source='operator-file'}={}){
  const trip=parseBookingEmail(data,{secret,source});
- const trips=readTrips(path);
- const found=trips.find(x=>x.id===trip.id);
- if(found)return {duplicate:true,trip:found,total:trips.length};
- if(trips.length>=MAX_TRIPS)throw Error('Trip index capacity exceeded');
- const stamped={...trip,importedUtc:new Date().toISOString()};
- const updated=[stamped,...trips];
- const dir=dirname(path);mkdirSync(dir,{recursive:true,mode:0o700});
- const tmp=path+'.'+randomBytes(6).toString('hex')+'.part';
- try{
-  writeFileSync(tmp,JSON.stringify({schema:'travnr-private-trip-index-v1',trips:updated},null,2)+'\n',{mode:0o600,flag:'wx'});
-  chmodSync(tmp,0o600);renameSync(tmp,path);
- }catch(e){throw e}
- return {duplicate:false,trip:stamped,total:updated.length};
+ return withBookingIndexWrite(path,()=>{
+  const trips=readTrips(path);
+  const found=trips.find(x=>x.id===trip.id);
+  if(found)return {duplicate:true,trip:found,total:trips.length};
+  if(trips.length>=MAX_TRIPS)throw Error('Trip index capacity exceeded');
+  const stamped=sanitizeTrip({...trip,importedUtc:new Date().toISOString()});
+  const updated=[stamped,...trips];
+  replaceBookingIndex(path,JSON.stringify({schema:'travnr-private-trip-index-v1',trips:updated},null,2)+'\n');
+  return {duplicate:false,trip:stamped,total:updated.length};
+ });
 }

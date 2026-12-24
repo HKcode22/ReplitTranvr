@@ -34,7 +34,11 @@ const app=createServer(async(req,res)=>{
  if(req.method==='GET'&&req.url==='/'){reply(res,200,'text/html; charset=utf-8',page);return;}
  if(req.method==='GET'&&req.url==='/dashboard.js'){reply(res,200,'text/javascript; charset=utf-8',script);return;}
  if(req.method==='GET'&&req.url==='/booking.css'){reply(res,200,'text/css; charset=utf-8',css);return;}
- if(req.method==='GET'&&req.url==='/api/private-trips'){reply(res,200,'application/json; charset=utf-8',JSON.stringify({status:'LOCAL_OPERATOR_IMPORT_ONLY',trips:readTrips()}));return;}
+ if(req.method==='GET'&&req.url==='/api/private-trips'){
+  try{reply(res,200,'application/json; charset=utf-8',JSON.stringify({status:'LOCAL_OPERATOR_IMPORT_ONLY',trips:readTrips()}));}
+  catch{reply(res,503,'application/json',JSON.stringify({error:'Private booking index unavailable; preserve and inspect locally.'}));}
+  return;
+ }
  if(req.method==='POST'&&req.url==='/api/private-import'){
   if(importSecret.length<32){reply(res,503,'application/json',JSON.stringify({error:'Import key not configured'}));return;}
   const own='http://127.0.0.1:'+port;
