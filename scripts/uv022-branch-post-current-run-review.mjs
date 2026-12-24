@@ -17,7 +17,7 @@ const exact=(x,keys)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.getProto
 const keys=["schema","reviewedCodeSha","manifestSha256","rightsSha256","runDayIndex",
  "route","wire","routeTrust","expectedPublisherSessionLogin"];
 export const currentRunRoutePackageKeys=Object.freeze([...keys]);
-export function readCurrentRunSignedPostReview(e,code,sourceTrust,observedAtUtc=new Date().toISOString()){
+function readCurrentRunSignedPostPackage(e,code,sourceTrust,observedAtUtc){
  need(e&&sha40(code)&&e.GITHUB_SHA===code&&runId(e.GITHUB_RUN_ID)&&e.GITHUB_REF==="refs/heads/phase6b/uv022-clean-restart"&&
   e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1","HOST");
  const encoded=e.UV022_POST_REVIEWED_ROUTE_BASE64,digest=e.UV022_POST_REVIEWED_ROUTE_SHA256;
@@ -53,8 +53,7 @@ export function readCurrentRunSignedPostReview(e,code,sourceTrust,observedAtUtc=
  // original stored publisher and paid consumer repeat signature/expiry/
  // geometry/rights checks against their respective restricted DB clocks.
  const proof=inspectDetachedPostReviewForCustody(input,reviewed.routeTrust,observedAtUtc);
- need(proof.status==="DETACHED_POST_CUSTODY_REVIEW_VERIFIED_NO_GO"&&
- proof.withinSignedDispatchWindow===true,"SIGNED_REVIEW_OR_CUTOFF");
+ need(proof.status==="DETACHED_POST_CUSTODY_REVIEW_VERIFIED_NO_GO","SIGNED_REVIEW_OR_CUTOFF");
  const reference={runDayIndex:reviewed.runDayIndex,requestSha256:r.requestSha256,
   githubRunId:e.GITHUB_RUN_ID,trust:reviewed.routeTrust};
  return Object.freeze({
@@ -62,6 +61,24 @@ export function readCurrentRunSignedPostReview(e,code,sourceTrust,observedAtUtc=
   input:Object.freeze(structuredClone(input)),
   publisherTrust:Object.freeze({...structuredClone(sourceTrust),
    expectedPublisherSessionLogin:reviewed.expectedPublisherSessionLogin}),
-  reviewedPackageSha256:digest,providerCalls:0,paidGo:false
+  reviewedPackageSha256:digest,providerCalls:0,paidGo:false,
+  withinSignedDispatchWindow:proof.withinSignedDispatchWindow,dispatchWindowClosed:proof.dispatchWindowClosed
  });
+}
+// Preserve the original strict paid-path boundary; only read-only preflight
+// and actual same-run custody may inspect a closed, still-valid route.
+export function readCurrentRunSignedPostReview(e,code,sourceTrust,observedAtUtc=new Date().toISOString()){
+ const p=readCurrentRunSignedPostPackage(e,code,sourceTrust,observedAtUtc);
+ need(p.withinSignedDispatchWindow===true,"SIGNED_REVIEW_OR_CUTOFF");
+ return Object.freeze({reference:p.reference,input:p.input,publisherTrust:p.publisherTrust,reviewedPackageSha256:p.reviewedPackageSha256,providerCalls:0,paidGo:false});
+}
+export function inspectCurrentRunSignedPostLifecycle(e,code,trust,observedAtUtc=new Date().toISOString()){
+ const p=readCurrentRunSignedPostPackage(e,code,trust,observedAtUtc);
+ return Object.freeze({status:p.withinSignedDispatchWindow===true?"REVIEWED_POST_DUE_INTENT_ONLY":p.dispatchWindowClosed===true?"REVIEWED_POST_WINDOW_CLOSED_NO_REPLAY":"REVIEWED_POST_NOT_DUE",due:p.withinSignedDispatchWindow===true,providerCalls:0,databaseWrites:0,paidGo:false});
+}
+// Locator only. Existing archive/capture reader MUST prove actual custody.
+export function readCurrentRunSignedPostRecoveryReference(e,code,trust,observedAtUtc=new Date().toISOString()){
+ const p=readCurrentRunSignedPostPackage(e,code,trust,observedAtUtc);
+ need(p.withinSignedDispatchWindow===true||p.dispatchWindowClosed===true,"RECOVERY_BEFORE_DISPATCH");
+ return structuredClone(p.reference);
 }

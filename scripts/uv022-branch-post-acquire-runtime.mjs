@@ -4,6 +4,7 @@ import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identit
 // independently signed route archive and one-use physical reservation ledger.
 // Configuring a locator NEVER authorizes a paid GET by itself.
 import {createHash} from "node:crypto";
+import {appendFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
 import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
@@ -115,6 +116,10 @@ export const postAcquireExitCode=r=>{
  }
  return 0;
 };
+// Only a NEW independently verified original advances automatic settlement.
+export function postAcquireSettlementCandidate(r){
+ return postAcquireExitCode(r)===0&&r.status==="POST_ACQUISITION_TICK_COMPLETE"&&r.selected===1&&r.processed===1&&r.captured===1&&r.http200Observed===1&&r.recoveredCaptures===0;
+}
 export async function runProtectedBranchPostAcquire(e=process.env){
  need(e===process.env,"PROCESS");
  const code=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
@@ -184,6 +189,10 @@ async function main(){
   if(Number.isSafeInteger(result[k])&&result[k]>=0)out[k]=result[k];
  console.log(JSON.stringify({...out,scientificAcceptance:false}));
  process.exitCode=postAcquireExitCode(result);
+ if(process.env.UV022_POST_SAME_RUN_LIFECYCLE==="1"&&process.exitCode===0){
+  need(typeof process.env.GITHUB_OUTPUT==="string"&&process.env.GITHUB_OUTPUT.length>0,"LIFECYCLE_OUTPUT");
+  appendFileSync(process.env.GITHUB_OUTPUT,"settlement_candidate="+postAcquireSettlementCandidate(result)+"\n");
+ }
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)
  main().catch(()=>{console.error("UV022_BRANCH_POST_ACQUIRE_HELD_NO_REPLAY");process.exitCode=2});

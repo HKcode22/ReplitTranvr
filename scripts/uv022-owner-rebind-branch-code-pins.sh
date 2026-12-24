@@ -41,21 +41,17 @@ for job in regression pg16-disposable pg16-authentic-sql-contracts complete-main
 done
 echo "S136_EXACT_HEAD_FOUR_JOB_GREEN run=$CI_RUN"
 
-# These names are intentionally branch-only.  The repository copies keep
-# non-environment branch jobs deterministic; the environment copies are the
-# values consumed by every protected actor job in the current workflow.
+# Both registered protected workflows consume these branch pins in the
+# existing environment. Do not create an unused repository PRE secret.
 for name in UV022_APPROVED_SOURCE_CODE_SHA UV022_APPROVED_PRE_CODE_SHA; do
   gh secret set "$name" --repo "$R" --env "$ENVIRONMENT" --body "$HEAD" >/dev/null
 done
-for name in UV022_APPROVED_SOURCE_CODE_SHA UV022_APPROVED_PRE_CODE_SHA; do
-  gh secret set "$name" --repo "$R" --body "$HEAD" >/dev/null
-done
-echo 'S136_BRANCH_CODE_PINS_BOUND_REPOSITORY_AND_PROTECTED_ENVIRONMENT'
+echo 'UV022_BRANCH_CODE_PINS_BOUND_PROTECTED_ENVIRONMENT'
 
 # Re-run only the existing read-only actor census.  A dispatch acknowledgement
 # is not a deployment receipt; the caller must inspect the completed run.
 gh workflow run "$MANUAL" -R "$R" --ref "$B" \
-  -f confirm="$AUDIT_CONFIRM"
+  -f confirm="$AUDIT_CONFIRM" -f approved_main_sha=UV022_BRANCH_ONLY_NO_MAIN_APPROVAL
 echo 'S136_NONPAID_ACTOR_AUDIT_REQUESTED_NOT_LIVE_GO'
 gh run list -R "$R" -w "$MANUAL" --branch "$B" --limit 6 \
   --json databaseId,headSha,status,conclusion,createdAt

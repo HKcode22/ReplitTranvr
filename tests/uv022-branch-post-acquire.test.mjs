@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
-import {POST_ACQUIRE_CONFIRM,protectedPostAcquireHost,readPostAcquireReferences,postAcquireExitCode}
+import {POST_ACQUIRE_CONFIRM,protectedPostAcquireHost,readPostAcquireReferences,postAcquireExitCode,postAcquireSettlementCandidate}
  from "../scripts/uv022-branch-post-acquire-runtime.mjs";
 const SHA=b=>createHash("sha256").update(b).digest("hex");
 const sha="a".repeat(40),h=s=>s.repeat(64);
@@ -103,4 +103,10 @@ test("S079 actual processed POST cannot return green unless every attempt has ve
  ])assert.equal(postAcquireExitCode({...base,...changes}),2,JSON.stringify(changes));
  assert.equal(postAcquireExitCode({status:"NO_DUE_WORK",selected:1,processed:0}),2);
  assert.equal(postAcquireExitCode({status:"POST_ACQUISITION_AWAITING_DUE",selected:1,processed:1}),2);
+});
+
+test("same-run settlement trigger refuses recovery, no-due, unknown and incomplete custody",()=>{
+ const good={status:"POST_ACQUISITION_TICK_COMPLETE",selected:1,processed:1,captured:1,http200Observed:1,recoveredCaptures:0,rejected:0,unverified:0,conflicts:0,unacknowledgedOutcomes:0};
+ assert.equal(postAcquireSettlementCandidate(good),true);
+ for(const bad of [{...good,captured:0,http200Observed:0,recoveredCaptures:1},{...good,unverified:1},{...good,unacknowledgedOutcomes:1},{...good,processed:0},{status:"NO_DUE_WORK",selected:0,processed:0},{...good,status:"POST_ACQUISITION_UNCERTAIN_NO_REPLAY"}])assert.equal(postAcquireSettlementCandidate(bad),false);
 });

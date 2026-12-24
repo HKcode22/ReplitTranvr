@@ -255,3 +255,5 @@ test("S109 registered manual-only workflow host admits the same pinned branch on
  assert.equal(protectedBranchWakeHostApproved(e,code),true);
  assert.equal(protectedBranchWakeHostApproved({...e,GITHUB_REF:"refs/heads/main"},code),false);
 });
+
+test("intent-only root defaults off; explicit selector adds one POST intent, no root route secrets",async()=>{const x=env();for(const k of Object.keys(x))if(k.startsWith("V39_")||k.startsWith("P5_")||k.startsWith("P6_"))delete x[k];x.UV022_BRANCH_WAKE_INTENT_ONLY="1";assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(v=>v.lane),["SOURCE_BATCH","PREPARE","PRE"]);x.UV022_POST_LIFECYCLE_INTENT_ENABLED="1";assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(v=>v.lane),["SOURCE_BATCH","PREPARE","PRE","POST_LIFECYCLE"]);const m=mock(),out=await dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher});assert.equal(out.selected,4);assert.equal(out.acknowledged,4);assert.equal(out.paidGo,false);assert.equal(protectedBranchWakeHostApproved({...x,UV022_POST_REVIEWED_ROUTE_BASE64:"must-not-project"},code),false);});

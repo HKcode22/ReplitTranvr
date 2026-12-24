@@ -15,6 +15,7 @@ import {loadPacketBPolicy} from "../server/collection/packet.mjs";
 import {createStoredProductionDetachedSettlementSweep,createProductionDetachedSettlementPublisher} from "../server/collection/signed-day.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
 import {readValidatedPostSettlementScope} from "./uv022-branch-post-settlement-runtime.mjs";
+import {readCurrentRunSignedPostRecoveryReference} from "./uv022-branch-post-current-run-review.mjs";
 
 const BR="refs/heads/phase6b/uv022-clean-restart";
 const WF="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+BR;
@@ -61,6 +62,10 @@ const b64=(x,max)=>{
  return b;
 };
 export function reviewedPostRouteRecoveryRefs(e,code,trust){
+ if(e.UV022_POST_SAME_RUN_LIFECYCLE==="1"){
+  need(postReviewRoleHost(e,code,"ISSUE")&&!e.UV022_POST_RECOVERY_REFERENCES_BASE64&&!e.UV022_POST_RECOVERY_REFERENCES_SHA256,"SAME_RUN_ISSUER_SCOPE");
+  return [readCurrentRunSignedPostRecoveryReference(e,code,trust)];
+ }
  const b=b64(e.UV022_POST_RECOVERY_REFERENCES_BASE64,70000);
  need(sha64(e.UV022_POST_RECOVERY_REFERENCES_SHA256)&&hash(b)===e.UV022_POST_RECOVERY_REFERENCES_SHA256,"ROUTE_PIN");
  let d;try{d=JSON.parse(b.toString("utf8"))}catch{need(false,"ROUTE_JSON")}
@@ -179,7 +184,7 @@ async function run(mode,e=process.env){
   "UV022_PROTECTED_ROLE_PLAN_SHA256","P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64",
   ...new Set(Object.values(roles)),...forbiddenCommon,
   ...(mode==="ISSUE"?["P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64",
-  "UV022_POST_RECOVERY_REFERENCES_BASE64","UV022_POST_RECOVERY_REFERENCES_SHA256"]:[])];
+  "UV022_POST_RECOVERY_REFERENCES_BASE64","UV022_POST_RECOVERY_REFERENCES_SHA256","UV022_POST_SAME_RUN_LIFECYCLE","UV022_POST_REVIEWED_ROUTE_BASE64","UV022_POST_REVIEWED_ROUTE_SHA256"]:[])];
  const initial=keys.map(k=>e[k]),stable=()=>postReviewRoleHost(e,code,mode)&&keys.every((k,i)=>e[k]===initial[i]);
  let key=null,refs=null;
  if(mode==="ISSUE"){

@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {readCurrentRunSignedPostReview} from "../scripts/uv022-branch-post-current-run-review.mjs";
+import {readCurrentRunSignedPostReview,inspectCurrentRunSignedPostLifecycle,readCurrentRunSignedPostRecoveryReference} from "../scripts/uv022-branch-post-current-run-review.mjs";
 import {protectedPostRoutePublisherHost,postRoutePublisherExitCode}
  from "../scripts/uv022-branch-post-route-publish-runtime.mjs";
 import {existingPostRequestSha,detachedPostReviewPreimage} from "../server/collection/production.mjs";
@@ -168,4 +168,16 @@ test("S080 same GitHub job separately isolates the reviewed publisher and paid o
  assert.doesNotMatch(get,/secrets\.P6_PRIVATE_PUBLISHER_DATABASE_URL|secrets\.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64|secrets\.UV022_POST_ACQUIRE_REFERENCES_BASE64/);
  assert.match(get,/secrets\.AERODATABOX_API_KEY/);
  assert.doesNotMatch(job,/\bnpx prisma\b|\bCREATE ROLE\b|\bschedule:\b|\bcron:\b/);
+});
+
+test("auto POST preflight future/due/closed; only valid custody can recover after cutoff",()=>{
+ const e=attach(fixture()),closed="2026-12-22T15:36:00.000Z";
+ assert.equal(inspectCurrentRunSignedPostLifecycle(e,sha,trust,"2026-12-22T15:25:00.000Z").due,false);
+ assert.equal(inspectCurrentRunSignedPostLifecycle(e,sha,trust,clock).due,true);
+ assert.equal(inspectCurrentRunSignedPostLifecycle(e,sha,trust,closed).status,"REVIEWED_POST_WINDOW_CLOSED_NO_REPLAY");
+ assert.throws(()=>readCurrentRunSignedPostReview(e,sha,trust,closed));
+ assert.equal(readCurrentRunSignedPostRecoveryReference(e,sha,trust,closed).githubRunId,e.GITHUB_RUN_ID);
+ assert.throws(()=>readCurrentRunSignedPostRecoveryReference(e,sha,trust,"2026-12-22T15:25:00.000Z"));
+ assert.throws(()=>inspectCurrentRunSignedPostLifecycle({...e,UV022_POST_REVIEWED_ROUTE_SHA256:h("0")},sha,trust,clock));
+ assert.throws(()=>readCurrentRunSignedPostRecoveryReference(e,sha,trust,"2026-12-22T15:46:00.000Z"));
 });

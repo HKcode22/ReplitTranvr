@@ -20,7 +20,7 @@ test("S136 owner pin rebind is syntactically valid and fail-closed",()=>{
 test("S136 updates both existing pin names in the protected environment before dispatching the no-paid census",()=>{
  assert.match(script,/for name in UV022_APPROVED_SOURCE_CODE_SHA UV022_APPROVED_PRE_CODE_SHA; do/);
  assert.match(script,/gh secret set "\$name" --repo "\$R" --env "\$ENVIRONMENT" --body "\$HEAD"/);
- assert.match(script,/gh secret set "\$name" --repo "\$R" --body "\$HEAD"/);
+ assert.doesNotMatch(script,/gh secret set "\$name" --repo "\$R" --body "\$HEAD"/);
  const envPin=script.indexOf('--env "$ENVIRONMENT"');
  const audit=script.indexOf('gh workflow run "\$MANUAL"');
  assert.ok(envPin>0&&audit>envPin);

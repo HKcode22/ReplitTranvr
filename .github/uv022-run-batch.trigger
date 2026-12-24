@@ -1,1 +1,1 @@
-S109 UV022 only offline CI; parent=564c7233e09d0ba6a9661d009766a52346bc59af; utc=2026-12-24T05:02:06Z
+UV022 S137 staged POST lifecycle and owner pin scope repair; exact-head offline required
