@@ -7,6 +7,7 @@ import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.m
 import {projectPostArchiveTrust,assertPostLifecycleAssociation} from "./uv022-post-archive-scope.mjs";
 import {protectedPostRoutePublisherHost} from "./uv022-branch-post-route-publish-runtime.mjs";
 import {selectUnboundReviewedPostCandidate} from "./uv022-branch-post-current-run-review.mjs";
+import {scientificReaderPlanMatches} from "./uv022-scientific-reader-contracts.mjs";
 import {writePostSelection} from "./uv022-post-selection-handoff.mjs";
 import {readValidatedPostSettlementScope} from "./uv022-branch-post-settlement-runtime.mjs";
 import {loadPacketBPolicy} from "../server/collection/packet.mjs";
@@ -29,16 +30,16 @@ async function run(){
  const raw=Buffer.from(e.UV022_PROTECTED_ROLE_PLAN_BASE64??"","base64"),pin=e.UV022_PROTECTED_ROLE_PLAN_SHA256;
  need(raw.length>=24&&raw.length<=262144&&raw.toString("base64")===e.UV022_PROTECTED_ROLE_PLAN_BASE64&&createHash("sha256").update(raw).digest("hex")===pin,"ROLE_PLAN");
  const plan=loadProtectedRolePlan(raw,pin);
- need(plan.reviewedCodeSha===code&&plan.roles.SOURCE_READ?.databaseUrlEnv==="V39_P5_SOURCE_DATABASE_URL"&&stable(),"ROLE_SCOPE");
+ need(plan.reviewedCodeSha===code&&scientificReaderPlanMatches(plan,"POST_CENSUS")&&stable(),"ROLE_SCOPE");
  const ports=createProtectedRuntimePorts({plan,actualCodeSha:code,env:{V39_P5_SOURCE_DATABASE_URL:e.V39_P5_SOURCE_DATABASE_URL}});
  const ctrl=new AbortController(),abort=()=>ctrl.abort(),timer=setTimeout(abort,90000);
  process.once("SIGINT",abort);process.once("SIGTERM",abort);
  try{
-  const admitted=async()=>!ctrl.signal.aborted&&stable()&&await ports.commission(["SOURCE_READ"])===true&&!ctrl.signal.aborted&&stable();
+  const admitted=async()=>!ctrl.signal.aborted&&stable()&&await ports.commission(["POST_CENSUS"])===true&&!ctrl.signal.aborted&&stable();
   need(await admitted(),"ROLE_COMMISSION");
   const result=await selectUnboundReviewedPostCandidate({env:e,code,trust,observedAtUtc:at,signal:ctrl.signal,assertCommissioned:admitted,
    acceptCandidate:review=>{if(scope.expectedPublisherSessionLogin!==review.publisherTrust.expectedPublisherSessionLogin)return false;try{assertPostLifecycleAssociation(review,scope,authority,at);return true}catch{return false}},
-   readCensus:({input,trust})=>readProductionDetachedPostCustodyCensus({input,trust,sourcePool:ports.get("SOURCE_READ"),assertCommissioned:admitted,signal:ctrl.signal})});
+   readCensus:({input,trust})=>readProductionDetachedPostCustodyCensus({input,trust,sourcePool:ports.get("POST_CENSUS"),assertCommissioned:admitted,signal:ctrl.signal})});
   need(await admitted(),"FINAL_ADMISSION");
   if(result.selected===1)writePostSelection(e,code,result.privateCandidate);
   console.log(JSON.stringify(result));appendFileSync(e.GITHUB_OUTPUT,"due="+(result.selected===1)+"\n");

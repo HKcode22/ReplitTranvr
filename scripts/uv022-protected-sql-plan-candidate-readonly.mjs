@@ -9,6 +9,7 @@ import {join} from "node:path";
 import {createRestrictedRolePool,inspectRestrictedContracts,productionActors} from "../server/collection/roles.mjs";
 import {loadProtectedRolePlan} from "../server/collection/protected-runtime.mjs";
 import {enrollmentFunctionPins} from "../server/collection/production.mjs";
+import {installedScientificReaderPins} from "./uv022-scientific-reader-contracts.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
 
 const fail=why=>{throw Error("UV022_ROLE_CANDIDATE_"+why)};
@@ -43,6 +44,9 @@ const idx="phase6_private.signed_run_day_index_revision_v39",packet="phase6_priv
 const bundle="phase7_private.derived_release_bundle_v39";
 const prepareSigs=Object.keys(enrollmentFunctionPins);
 const normalizeSignature=s=>s.replace(/timestamp with time zone/g,"timestamptz").replace(/, +/g,",");
+const readerPins=installedScientificReaderPins();
+const scopedTables=["phase7_private.pre_fragment_v39","phase7_private.pre_source_link_v39","phase7_private.pre_preservation_policy_v39","phase7_private.derived_release_bundle_v39","clean.flight_snapshots","clean.flight_population","clean.fids_query_response","clean.phase5_fids_original_binding_v39","clean.phase5_fids_allowed_query_v39","clean.phase5_cd_pre_task_v39","clean.phase5_t24_postcommit_witness_v39"];
+const scopedNegatives=Object.fromEntries(scopedTables.map(t=>[t,acl(false,false)]));
 export const additionalScopeSpecs=freeze({
  PREPARE:freeze({actor:"PREPARE",url:"P5_V39_PREPARE_DATABASE_URL",functions:[...new Set(prepareSigs.map(s=>s.split("(")[0]))],
   exactSignatures:prepareSigs,bodyPins:enrollmentFunctionPins,expectedOwner:"phase5_cd_source_registration_owner_v39",
@@ -56,7 +60,9 @@ export const additionalScopeSpecs=freeze({
  REVIEW_PUBLISHER:freeze({actor:"PRIVATE_PUBLISHER",url:"P6_PRIVATE_PUBLISHER_DATABASE_URL",functions:[],
   tables:[idx,packet,claim],tableAcl:{[idx]:acl(true,true),[packet]:acl(true,true),[claim]:acl(true,false)}}),
  BUNDLE_READER:freeze({actor:"BUNDLE_READER",url:"P7_BUNDLE_READER_DATABASE_URL",functions:[],tables:[bundle],tableAcl:{[bundle]:acl(true,false)}}),
- BUNDLE_WRITER:freeze({actor:"BUNDLE_WRITER",url:"P7_BUNDLE_WRITER_DATABASE_URL",functions:[],tables:[bundle],tableAcl:{[bundle]:acl(false,true)}})
+ BUNDLE_WRITER:freeze({actor:"BUNDLE_WRITER",url:"P7_BUNDLE_WRITER_DATABASE_URL",functions:[],tables:[bundle],tableAcl:{[bundle]:acl(false,true)}}),
+ POST_CENSUS:freeze({actor:"SOURCE",url:SRC,functions:[readerPins.POST_CENSUS.signature.split("(")[0]],exactSignatures:[readerPins.POST_CENSUS.signature],bodyPins:{[readerPins.POST_CENSUS.signature]:readerPins.POST_CENSUS.bodySha256},tables:[reviewedCall,reservation],tableAcl:{[reviewedCall]:acl(false,false),[reservation]:acl(false,false)}}),
+ POST_SCOPED:freeze({actor:"POST_SCOPED",url:"P6_PHASE7_POST_SCOPED_DATABASE_URL",functions:[readerPins.POST_SCOPED.signature.split("(")[0]],exactSignatures:[readerPins.POST_SCOPED.signature],bodyPins:{[readerPins.POST_SCOPED.signature]:readerPins.POST_SCOPED.bodySha256},tables:scopedTables,tableAcl:scopedNegatives})
 });
 function host(e){
  const ref="refs/heads/phase6b/uv022-clean-restart",job="protected-branch-existing-actors-readonly";

@@ -1,3 +1,4 @@
+import {scientificReaderPlanMatches} from "./uv022-scientific-reader-contracts.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // S081: protected, TEMPORARY same-run handoff of native POST scientific
 // reviewer output to its independent publisher, before the existing
@@ -193,7 +194,8 @@ async function run(mode,e=process.env){
  const encoded=e.UV022_PROTECTED_ROLE_PLAN_BASE64,pin=e.UV022_PROTECTED_ROLE_PLAN_SHA256;
  const bytes=b64(encoded,262144);
  need(sha64(pin)&&hash(bytes)===pin,"ROLE_PLAN_PIN");
- const plan=loadProtectedRolePlan(bytes,pin),roles=mode==="ISSUE"?issueRoles:publishRoles;
+ const plan=loadProtectedRolePlan(bytes,pin),legacy=!!(e.UV022_POST_RECOVERY_REFERENCES_BASE64||e.UV022_POST_RECOVERY_REFERENCES_SHA256),roles=mode==="ISSUE"?{...issueRoles,...(legacy?{}:{POST_CENSUS:"V39_P5_SOURCE_DATABASE_URL"})}:publishRoles;
+ need(mode!=="ISSUE"||legacy||scientificReaderPlanMatches(plan,"POST_CENSUS"),"CENSUS_ROLE_PIN");
  need(plan.reviewedCodeSha===code&&Object.entries(roles).every(([name,envName])=>
   plan.roles[name]?.databaseUrlEnv===envName&&typeof e[envName]==="string"&&!!e[envName])&&
  plan.roles.DAY_READER.expectedLogin===trust.expectedReaderSessionLogin&&
@@ -212,7 +214,6 @@ async function run(mode,e=process.env){
  const initial=keys.map(k=>e[k]),stable=()=>postReviewRoleHost(e,code,mode)&&keys.every((k,i)=>e[k]===initial[i]);
  let key=null,refs=null;
  if(mode==="ISSUE"){
-  const legacy=!!(e.UV022_POST_RECOVERY_REFERENCES_BASE64||e.UV022_POST_RECOVERY_REFERENCES_SHA256);
   need(e.UV022_POST_SAME_RUN_LIFECYCLE!=="1"||!legacy,"AMBIGUOUS_AUTO_LOCATOR");
   if(legacy)refs=reviewedPostRouteRecoveryRefs(e,code,trust);
   const bytes=b64(e.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64,4500);
@@ -234,7 +235,7 @@ async function run(mode,e=process.env){
    let census=null;
    if(refs===null){
     census=await discoverReviewedPostRecoveryReferences({env:e,code,trust,observedAtUtc:new Date().toISOString(),assertCommissioned:admitted,signal,
-     readCensus:({input,trust})=>readProductionDetachedPostCustodyCensus({input,trust,sourcePool:ports.get("SOURCE_READ"),assertCommissioned:admitted,signal})});
+     readCensus:({input,trust})=>readProductionDetachedPostCustodyCensus({input,trust,sourcePool:ports.get("POST_CENSUS"),assertCommissioned:admitted,signal})});
     refs=census.privateReferences;
     need(await admitted(),"CENSUS_SCOPE_DRIFT");
    }

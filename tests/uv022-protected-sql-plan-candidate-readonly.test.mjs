@@ -181,7 +181,7 @@ test("S098 configured PRE catalog audit projects the ORIGINAL restricted PRE fra
 
 
 test("S123 only six actual outstanding aliases added, no generic DB credential, original six preserved",()=>{
- assert.deepEqual(Object.keys(additionalScopeSpecs),["PREPARE","POST_RESERVE","POST_REVIEW","REVIEW_PUBLISHER","BUNDLE_READER","BUNDLE_WRITER"]);
+ assert.deepEqual(Object.keys(additionalScopeSpecs),["PREPARE","POST_RESERVE","POST_REVIEW","REVIEW_PUBLISHER","BUNDLE_READER","BUNDLE_WRITER","POST_CENSUS","POST_SCOPED"]);
  assert.equal(Object.keys(scopeSpecs).length,6);
  assert.equal(additionalScopeSpecs.PREPARE.exactSignatures.length,4);
  assert.equal(additionalScopeSpecs.PREPARE.functions.length,2);
@@ -220,3 +220,21 @@ test("S123 PREPARE overload name alone or wrong body never becomes a reviewed co
  }
  }
  });
+
+import {installedScientificReaderBodies,installedScientificReaderPins,scientificReaderPlanMatches} from "../scripts/uv022-scientific-reader-contracts.mjs";
+test("S167 exact newly installed reader SQL bytes and restricted ACLs; no PRE dependency on POST census",()=>{
+ const bodies=installedScientificReaderBodies(),pins=installedScientificReaderPins();
+ for(const alias of ["POST_CENSUS","POST_SCOPED"]){
+  const spec=additionalScopeSpecs[alias],pin=pins[alias];
+  const rows=[{...f(pin.signature.split("(")[0]),signature:pin.signature,body:bodies[alias]}];
+  const tableRows=spec.tables.map(relation=>({relation,sel:false,sel_any:false,ins:false,ins_any:false,upd:false,del:false,trunc:false}));
+  const result=projectAlias({spec,rows,tableRows});
+  assert.equal(result.reviewCandidateUsable,true);
+  assert.equal(projectAlias({spec,rows:[{...rows[0],body:bodies[alias]+" "}],tableRows}).reviewCandidateUsable,false);
+  const plan={roles:{[alias]:{actor:spec.actor,databaseUrlEnv:spec.url,expectedLogin:alias==="POST_CENSUS"?"phase5_p5_source_login_20261108":"phase7_post_scoped_prod20261120",functions:result.functions}}};
+  assert.equal(scientificReaderPlanMatches(plan,alias),true);
+  assert.equal(scientificReaderPlanMatches({roles:{}},alias),false);
+  assert.equal(projectAlias({spec,rows,tableRows:tableRows.map((x,i)=>i===0?{...x,sel:true,sel_any:true}:x)}).reviewCandidateUsable,false);
+ }
+ assert(!scopeSpecs.SOURCE_READ.functions.some(n=>n.includes("custody_census")));
+});

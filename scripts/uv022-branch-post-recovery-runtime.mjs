@@ -1,3 +1,4 @@
+import {scientificReaderPlanMatches} from "./uv022-scientific-reader-contracts.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Protected, nonpaid, read-only recovery of EXISTING signed detached POST.
 // No provider, reservation, POST acquisition, signer, issuer, new scheduler,
@@ -107,7 +108,7 @@ export async function runProtectedBranchPostRecovery(e=process.env){
  need(plan.reviewedCodeSha===code&&plan.roles.DAY_READER&&plan.roles.SOURCE_READ&&
   plan.roles.DAY_READER.databaseUrlEnv==="P6_PRIVATE_READER_DATABASE_URL"&&
   plan.roles.DAY_READER.expectedLogin===trust.expectedReaderSessionLogin&&
-  plan.roles.SOURCE_READ.databaseUrlEnv==="V39_P5_SOURCE_DATABASE_URL"&&
+  plan.roles.SOURCE_READ.databaseUrlEnv==="V39_P5_SOURCE_DATABASE_URL"&&(legacy||scientificReaderPlanMatches(plan,"POST_CENSUS"))&&
   !!e.P6_PRIVATE_READER_DATABASE_URL&&!!e.V39_P5_SOURCE_DATABASE_URL&&stable(),"ROLES");
  const ports=createProtectedRuntimePorts({plan,actualCodeSha:code,env:{
   P6_PRIVATE_READER_DATABASE_URL:e.P6_PRIVATE_READER_DATABASE_URL,
@@ -117,13 +118,13 @@ export async function runProtectedBranchPostRecovery(e=process.env){
  process.once("SIGINT",abort);process.once("SIGTERM",abort);
  try{
   const admitted=async()=>!controller.signal.aborted&&stable()&&
-   await ports.commission(["DAY_READER","SOURCE_READ"])===true&&
+   await ports.commission(["DAY_READER","SOURCE_READ",...(legacy?[]:["POST_CENSUS"])])===true&&
    !controller.signal.aborted&&stable();
   need(await admitted(),"ROLE_COMMISSION");
   let census=null;
   if(!legacy){
    census=await discoverReviewedPostRecoveryReferences({env:e,code,trust,observedAtUtc:new Date().toISOString(),assertCommissioned:admitted,signal:controller.signal,
-    readCensus:({input,trust})=>readProductionDetachedPostCustodyCensus({input,trust,sourcePool:ports.get("SOURCE_READ"),assertCommissioned:admitted,signal:controller.signal})});
+    readCensus:({input,trust})=>readProductionDetachedPostCustodyCensus({input,trust,sourcePool:ports.get("POST_CENSUS"),assertCommissioned:admitted,signal:controller.signal})});
    references=census.privateReferences;
    need(await admitted(),"CENSUS_SCOPE_DRIFT");
    if(!references.length)return Object.freeze({status:census.unverified||census.expired||census.missingClosed?"POST_RECOVERY_CENSUS_INCOMPLETE":"NO_DUE_WORK",selected:0,processed:0,rejected:0,unverified:census.unverified+census.expired+census.missingClosed,providerCalls:0,databaseWrites:0,paidGo:false,scientificPostLabelVerified:false,census:{...census}});
