@@ -2,9 +2,29 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-24T11:46:00.000Z",
+  "verifiedThroughUtc": "2026-12-24T11:52:00.000Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z. December 24 10:29 UTC addendum: verified recent completed destination/earlier, expanded destination, FAA network, offline and bounded NOAA runs; still-running combined experiment intentionally excluded. 10:33 UTC: preserved both catalog cross-link failures and successful internal team/preview jobs; repair all missing links in both canonical Markdown references.",
   "runs": [
+    {
+      "runId": 51578247123,
+      "sha": "22770c2e7e3e856871c52fb839261be887fe1929",
+      "conclusion": "failure",
+      "stage": "taf_quarantine_offline_catalog_order_test_failure",
+      "what": "One native regression failed due to positional success assumption in metadata tamper test",
+      "how": "Exact job 159413535745 log readback",
+      "why": "Preserve actual failure and repair test ordering assumptions, never change historical conclusion",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T11-52-00-000Z-3e224ff3dc7f.md"
+    },
+    {
+      "runId": 51578246955,
+      "sha": "22770c2e7e3e856871c52fb839261be887fe1929",
+      "conclusion": "failure",
+      "stage": "taf_quarantine_trace_catalog_order_test_failure",
+      "what": "Local evidence trace failed same metadata tamper test; online stage skipped",
+      "how": "Exact job 159413534961 log readback",
+      "why": "Retain trace failure; validator remains strict and test exercises both conclusion mutations",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T11-52-00-000Z-3e224ff3dc7f.md"
+    },
     {
       "runId": 51577713869,
       "sha": "dd4863631b11c99b2d64076fc02e9ffebde28829",

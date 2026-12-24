@@ -1,5 +1,12 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 24 — preserve trace catalog order-test failures
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| taf_quarantine_offline_catalog_order_test_failure | [51578247123](https://github.com/HKcode22/ReplitTranvr/actions/runs/51578247123) | `22770c2e7e3e856871c52fb839261be887fe1929` | FAILURE: One native regression failed due to positional success assumption in metadata tamper test |
+| taf_quarantine_trace_catalog_order_test_failure | [51578246955](https://github.com/HKcode22/ReplitTranvr/actions/runs/51578246955) | `22770c2e7e3e856871c52fb839261be887fe1929` | FAILURE: Local evidence trace failed same metadata tamper test; online stage skipped |
+
 ## December 24 — origin TAF failure and destination FAA completed evidence
 
 | Stage | CI run | Exact SHA | Verified result |
