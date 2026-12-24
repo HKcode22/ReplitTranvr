@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Archived origin TAF forecast segment ablation; no actual receiver clock or customer claim."""
 import argparse,csv,hashlib,io,json,math,time
+from bisect import bisect_right
+from collections import defaultdict
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date,timedelta
@@ -15,7 +17,7 @@ from pilot_faa_network_models import (
     ALGORITHMS,write_json,FIELDS,binary_labels,metrics,paired_day_ci,
     evaluate_all_scheduled_review_budget)
 from pilot_destination_coverage_models import ACTIVE_MONTHS
-from iem_taf_asof_candidates import archive,select,index_archive_issues,issue_time
+from iem_taf_asof_candidates import archive,select,index_archive_issues,issue_time,FIELDS as TAF_FIELDS,KINDS
 from probe_iem_taf_archive import BASE
 from pilot_faa_destination_models import PREVIOUS_NETWORK_SHA
 
@@ -26,22 +28,67 @@ VARIANTS=('CURRENT_NETWORK','CURRENT_NETWORK_TAF')
 LIMIT=2_000_000
 
 def read_source(raw,airport):
-    # Reject invalid nonempty ends and contradictions rather than silently
-    # converting them into unbounded prevailing segments.
-    if airport not in AIRPORTS:raise ValueError('Unapproved TAF station')
-    groups,receipt=archive(raw)
-    if receipt['invalid']:raise ValueError('TAF archive contains invalid segment rows')
-    for (station,_,_),rows in groups.items():
-        if station!='K'+airport:raise ValueError('Wrong station in original response')
-        for start,end,r in rows:
-            if r['fx_valid_end'] and end is None:raise ValueError('Malformed nonempty segment end')
-            if r['is_tempo']=='True' and r['ftype'] in ('Observation','Forecast'):
-                raise ValueError('Conflicting TAF segment classification')
-    return groups,index_archive_issues(groups),receipt
+    # Preserve exact original identity. An invalid segment with a resolvable
+    # station/issue clock invalidates that entire issuance minute, not just the
+    # offending row: otherwise a later malformed amendment could be bypassed.
+    if airport not in AIRPORTS or not raw or len(raw)>LIMIT or b'\0' in raw:
+        raise ValueError('Unapproved or unbounded TAF source')
+    reader=csv.DictReader(io.StringIO(raw.decode('utf-8-sig'),newline=''))
+    if tuple(reader.fieldnames or ())!=TAF_FIELDS:raise ValueError('Unexpected original TAF schema')
+    station='K'+airport;valid=[];quarantine=set();counts=Counter();rows=0;unlocated=0
+    for r in reader:
+        rows+=1
+        if rows>20000:raise ValueError('TAF row bound exceeded')
+        if None in r or any(v is None or len(v)>10000 for v in r.values()):
+            raise ValueError('TAF row shape not safely identifiable')
+        if r['station']!=station:raise ValueError('Wrong station in original response')
+        issued=issue_time(r['valid'])
+        if issued is None:
+            counts['UNRESOLVABLE_ISSUE_CLOCK']+=1;unlocated+=1;continue
+        start=issue_time(r['fx_valid'])
+        end=issue_time(r['fx_valid_end']) if r['fx_valid_end'] else None
+        reason=None
+        if not start:reason='UNRESOLVABLE_SEGMENT_START'
+        elif r['fx_valid_end'] and (end is None or end<=start):reason='INVALID_SEGMENT_END'
+        elif r['ftype'] not in KINDS:reason='UNRECOGNIZED_SEGMENT_KIND'
+        elif r['is_amendment'] not in ('True','False') or r['is_tempo'] not in ('True','False'):
+            reason='UNRECOGNIZED_SEGMENT_FLAGS'
+        elif not r['product_id'].startswith(issued.strftime('%Y%m%d%H%M')+'-'):
+            reason='PRODUCT_ID_ISSUE_MISMATCH'
+        elif r['is_tempo']=='True' and r['ftype'] in ('Observation','Forecast'):
+            reason='CONTRADICTORY_SEGMENT_CLASSIFICATION'
+        if reason:
+            counts[reason]+=1;quarantine.add(issued)
+        else:valid.append((issued,r))
+    # An unlocatable issue clock could be the newest product anywhere in the
+    # source window. Abstain for the entire station-month in that case.
+    accepted=[r for issued,r in valid if issued not in quarantine] if not unlocated else []
+    groups={}
+    if accepted:
+        buf=io.StringIO(newline='');w=csv.DictWriter(buf,fieldnames=TAF_FIELDS)
+        w.writeheader();w.writerows(accepted)
+        groups,check=archive(buf.getvalue().encode('utf-8'))
+        if check['invalid'] or check['rows']!=len(accepted):
+            raise ValueError('Strict original TAF parser parity mismatch')
+    index=index_archive_issues(groups)
+    if not unlocated and quarantine:
+        _,products=index.get(station,((),{}))
+        for issued in quarantine:products[issued]=[('__QUARANTINED_ISSUE__',[])]
+        index[station]=(tuple(sorted(products)),products)
+    receipt={'sourceBytes':len(raw),'originalSha256':hashlib.sha256(raw).hexdigest(),
+        'rows':rows,'validProducts':len(groups),'invalid':dict(counts),
+        'schemaColumns':list(TAF_FIELDS),'sourceIssueTimeNotOriginalReceipt':True,
+        'quarantinedIssueMinutes':len(quarantine),'unlocatableIssueRows':unlocated,
+        'stationMonthQuarantined':bool(unlocated),'admittedRows':len(accepted)}
+    return groups,index,receipt
 
 def acquire(out):
     out.mkdir()
-    receipts=[]
+    receipts=[];attempts=[]
+    def persist():
+        write_json(out/'source-receipts.json',{'plannedRequests':len(ACTIVE_MONTHS)*len(AIRPORTS),
+            'completedRequests':len(receipts),'records':receipts,'attempts':attempts,'customerReady':False})
+    persist()
     for month in ACTIVE_MONTHS:
         first=date.fromisoformat(month+'-01')
         start=first-timedelta(days=2)
@@ -52,14 +99,22 @@ def acquire(out):
             with urlopen(Request(url,headers={'User-Agent':'Travnr bounded retrospective TAF model research'}),timeout=45) as response:
                 if response.status!=200:raise ValueError('TAF HTTP source unavailable')
                 raw=response.read(LIMIT+1)
+            attempt={'month':month,'airport':airport,'bytesRead':len(raw),
+                'sha256OfBytesRead':hashlib.sha256(raw).hexdigest(),'status':'BYTES_RECEIVED_NOT_VALIDATED'}
+            attempts.append(attempt);persist()
             if len(raw)>LIMIT:raise ValueError('TAF source exceeds bounded request')
-            _,_,receipt=read_source(raw,airport)
             filename=month+'-'+airport+'.csv';(out/filename).write_bytes(raw)
+            try:_,_,receipt=read_source(raw,airport)
+            except (ValueError,UnicodeError,csv.Error) as exc:
+                attempt['status']='SOURCE_SCHEMA_REFUSED';attempt['errorType']=type(exc).__name__
+                persist();raise
             receipts.append({'month':month,'airport':airport,'file':filename,**receipt})
-            write_json(out/'source-receipts.json',{'plannedRequests':len(ACTIVE_MONTHS)*len(AIRPORTS),
-                'completedRequests':len(receipts),'records':receipts,'customerReady':False})
-            print('TAF_SOURCE_RECEIPT',month,airport,receipt['rows'],flush=True)
+            attempt['status']='VALIDATED_ARCHIVE_OR_EXPLICIT_QUARANTINE';persist()
+            print('TAF_SOURCE_RECEIPT',month,airport,json.dumps(receipt),flush=True)
     if len(receipts)!=21:raise ValueError('Incomplete source inventory')
+    for months in (ACTIVE_MONTHS[:4],ACTIVE_MONTHS[4:5],ACTIVE_MONTHS[5:]):
+        if not any(r['month'] in months and r['validProducts']>0 for r in receipts):
+            raise ValueError('No usable source products in one scientific role before BTS acquisition')
 
 def load_sources(root):
     receipt=json.loads((root/'source-receipts.json').read_text())
@@ -79,6 +134,10 @@ def load_sources(root):
 def taf_features(groups,index,airport,scheduled):
     missing=[math.nan]*len(TAF_NAMES)
     if scheduled is None:return missing,'INVALID_SCHEDULE_CLOCK'
+    clocks,products=index.get('K'+airport,((),{}))
+    pos=bisect_right(clocks,scheduled-timedelta(minutes=150))-1
+    if pos>=0 and any(pid=='__QUARANTINED_ISSUE__' for pid,_ in products[clocks[pos]]):
+        return missing,'LATEST_ARCHIVE_ISSUE_QUARANTINED'
     r=select(groups,'K'+airport,scheduled,120,buffer_minutes=30,issued_index=index)
     if r['status']!='HISTORICAL_ISSUE_TIME_AND_SEGMENT_PROXY_ONLY':return missing,r['status']
     # The older coverage audit also allows an initial Observation group.
@@ -147,7 +206,7 @@ def run_target(d,base,network,target,out):
       'knownRowsByRole':{k:int(v.sum()) for k,v in known.items()},
       'scheduledRowsByRole':{k:int(v.sum()) for k,v in masks.items()},
       'tafCoverageByRole':{k:{'scheduledRows':int(v.sum()),'boundedForecast':int((v&np.isfinite(network[:,-1])).sum()),
-         'anyFiniteDestinationField':int((v&np.isfinite(network).any(axis=1)).sum())} for k,v in masks.items()},
+         'anyFiniteForecastField':int((v&np.isfinite(network).any(axis=1)).sum())} for k,v in masks.items()},
       'pairedTafMinusCurrentBrier':paired,'tafCoverageSubgroups':sub,
       'allScheduledAdvisorCapacity':evaluate_all_scheduled_review_budget(dev.date.to_numpy(),dev.identity.to_numpy(),labels,pred),
       'customerReady':False}

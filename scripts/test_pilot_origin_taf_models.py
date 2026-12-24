@@ -19,8 +19,23 @@ class OriginTafTests(unittest.TestCase):
                 good+row(issue,'2026-02-01 21:00','Temporary',end=end)):
         g,i,_=read_source(data(bad),'STL')
         self.assertTrue(np.isnan(taf_features(g,i,'STL',dep)[0]).all())
-    with self.assertRaises(ValueError):read_source(data(row(issue,issue,end='bogus')),'STL')
+    g,i,audit=read_source(data(row(issue,issue,end='bogus')),'STL')
+    self.assertEqual(audit['invalid'],{'INVALID_SEGMENT_END':1})
+    self.assertEqual(taf_features(g,i,'STL',dep)[1],'LATEST_ARCHIVE_ISSUE_QUARANTINED')
     with self.assertRaises(ValueError):read_source(data(good),'ORD')
+ def test_bad_newer_issue_never_rescues_old_forecast(self):
+    old=row('2026-02-01 12:00','2026-02-01 12:00',end='2026-02-02 02:00')
+    new=row('2026-02-01 15:00','2026-02-01 15:00',end='2026-02-02 02:00')
+    bad=row('2026-02-01 15:00','2026-02-01 17:00',end='bogus')
+    g,i,r=read_source(data(old+new+bad),'STL')
+    self.assertEqual(r['quarantinedIssueMinutes'],1);self.assertEqual(r['admittedRows'],1)
+    self.assertEqual(taf_features(g,i,'STL',datetime(2026,2,1,16,tzinfo=timezone.utc))[1],
+        'BOUNDED_FORECAST_PROXY_ONLY')
+    self.assertEqual(taf_features(g,i,'STL',datetime(2026,2,1,22,tzinfo=timezone.utc))[1],
+        'LATEST_ARCHIVE_ISSUE_QUARANTINED')
+    g,i,r=read_source(data(old+new.replace('2026-02-01 15:00','malformed',1)),'STL')
+    self.assertTrue(r['stationMonthQuarantined']);self.assertEqual(r['admittedRows'],0)
+    self.assertTrue(np.isnan(taf_features(g,i,'STL',datetime(2026,2,1,22,tzinfo=timezone.utc))[0]).all())
  def test_schedule_only_roles(self):
     issue='2026-02-01 15:00';g,i,_=read_source(data(row(issue,issue,end='2026-02-02 02:00')),'STL')
     d=pd.DataFrame({'date':['2026-02-01','2026-04-01'],'origin':['STL','STL'],'localMinute':[960,960]})

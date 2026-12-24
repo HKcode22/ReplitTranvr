@@ -1,5 +1,13 @@
 > **Current progress reporting:** [Timestamped checkpoints-progress folder](../checkpoints-progress/README.md). This file preserves the earlier consolidated evidence history; every substantive engineering commit adds its own dated report. [Actual CI source/run links](ML_CI_EVIDENCE.md).
 
+## December 24 — origin TAF failure and destination FAA completed evidence
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| origin_taf_first_archive_invalid_rows | [51577713869](https://github.com/HKcode22/ReplitTranvr/actions/runs/51577713869) | `dd4863631b11c99b2d64076fc02e9ffebde28829` | FAILURE: Native preflight including miniature fits passed; first archive response refused before BTS downloads, zero full fits |
+| origin_taf_first_source_head_offline | [51577713670](https://github.com/HKcode22/ReplitTranvr/actions/runs/51577713670) | `dd4863631b11c99b2d64076fc02e9ffebde28829` | SUCCESS: Exact head offline and checkpoint/TIERS workflow passed |
+| route_specific_destination_faa_eight_fits | [51573399133](https://github.com/HKcode22/ReplitTranvr/actions/runs/51573399133) | `52899cdd304b71d0695d2a536b672fbbd118c218` | SUCCESS: Eight full real matched fits; mixed capture/calibration results; independent ZIP digest matched |
+
 ## December 24 — recent exact CI links and preserved publication failures
 
 | Stage | CI run | Exact SHA | Verified result |
