@@ -67,3 +67,14 @@ test('zero-padded original provider number with corroborated carrier remains can
  assert.equal(a.status,'RETAINED_FUTURE_SCHEDULE_CANDIDATE_ONLY');
  assert.equal(a.customerReady,false);assert.equal(a.qualifiedTMinusPredictions,0);
 }));
+
+test('retained future schedule cannot turn an already cancelled or departed flight into a prediction candidate',()=>local(root=>{
+ for(const status of ['Canceled','CanceledUncertain','Departed','EnRoute','Approaching','Arrived','Diverted']){
+  const a=run(root,save(root,[{...row,status}]));
+  assert.equal(a.status,status==='Canceled'?'FLIGHT_ALREADY_CANCELLED_IN_ORIGINAL':'FLIGHT_OPERATION_STATE_HOLD');
+  assert.equal(a.scheduleDepartureUtc,null);assert.equal(a.qualifiedTMinusPredictions,0);assert.equal(a.customerReady,false);
+ }
+ const movement={...row,departure:{...row.departure,runwayTime:{utc:'2026-12-24 07:55Z'}}};
+ assert.equal(run(root,save(root,[movement])).status,'FLIGHT_OPERATION_STATE_HOLD');
+ assert.equal(run(root,save(root,[row,{...row,status:'Canceled'}])).status,'AMBIGUOUS_FLIGHT_RESPONSE');
+}));

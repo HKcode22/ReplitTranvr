@@ -58,6 +58,15 @@ export function assessSingleFlightPayload(raw,{spec,normalize,link,at}){
   }
   if(matching.length!==1)return {...base,status:matching.length?'AMBIGUOUS_FLIGHT_RESPONSE':'NO_MATCHING_FUTURE_FLIGHT',matchingRows:matching.length,originalResponse:link};
   const leg=matching[0];
+  // A future scheduled clock does not imply the event is still at risk.
+  // Explicit cancellation/uncertain cancellation or an already departed
+  // movement must not become a future prediction-source candidate.
+  if(leg.cancelled===true||leg.status==='Canceled')
+    return {...base,status:'FLIGHT_ALREADY_CANCELLED_IN_ORIGINAL',matchingRows:1,originalResponse:link};
+  if(leg.cancelUncertain===true||leg.status==='CanceledUncertain'||
+     ['Departed','EnRoute','Approaching','Arrived','Diverted'].includes(leg.status)||
+     Number.isFinite(leg.actDep)||Number.isFinite(leg.actArr))
+    return {...base,status:'FLIGHT_OPERATION_STATE_HOLD',matchingRows:1,originalResponse:link};
   return {...base,status:'RETAINED_FUTURE_SCHEDULE_CANDIDATE_ONLY',matchingRows:1,originalResponse:link,
     operatingFlightCandidate:leg.flight,departureUtc:new Date(leg.schedDep).toISOString(),
     arrivalUtc:new Date(leg.schedArr).toISOString(),aircraftRegistrationPresent:typeof leg.reg==='string'&&leg.reg.length>0};

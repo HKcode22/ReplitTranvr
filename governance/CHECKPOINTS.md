@@ -1,5 +1,12 @@
 > **Current progress reporting:** [Timestamped checkpoints-progress folder](../checkpoints-progress/README.md). This file preserves the earlier consolidated evidence history; every substantive engineering commit adds its own dated report. [Actual CI source/run links](ML_CI_EVIDENCE.md).
 
+## December 24 — verified coherent Material60 and version audit
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| coherent_material_six_full_fits | [51579794923](https://github.com/HKcode22/ReplitTranvr/actions/runs/51579794923) | `0ae80eeaad0fb942b67fd74e7ad45f8cf7ecf7b6` | SUCCESS: Six real full fits, conditional composition eliminated incoherence but degraded ensemble Brier and captures; artifact digest verified |
+| fixed_reference_schedule_versions_native_offline | [51582294360](https://github.com/HKcode22/ReplitTranvr/actions/runs/51582294360) | `12585251152d3da9b42005791c43172caf0b8123` | SUCCESS: 793/793 native tests, zero failures/skips, two version cutoff regressions passed |
+
 ## December 24 — verified TAF and mailbox evidence
 
 | Stage | CI run | Exact SHA | Verified result |
