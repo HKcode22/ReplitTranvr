@@ -289,6 +289,11 @@ def audit(report):
                 january['lateJanRows']=late
                 january['earlyJanEvents']=earlyEvents
                 january['lateJanEvents']=lateEvents
+            # The earlier/full-January mean Brier has a second independently
+            # recorded aggregate copy. The NEW guarded-mean Brier has only
+            # this single aggregate and no uploaded raw component predictions:
+            # do not pretend it can be independently recomputed here. The
+            # workflow instead verifies the exact original report SHA256.
             for key in ENSEMBLES:
                 v=comp[key]
                 insist(close(v['fullJanuaryIntercept']['brier'],

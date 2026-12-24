@@ -53,7 +53,8 @@ class HistoricalOriginalAggregateAudit(unittest.TestCase):
   changes=(
    lambda x:x['targets']['cancellation']['models']['CatBoost_UNWEIGHTED']['januaryTemporalGuard'].__setitem__('selectedMethod','EARLY_JAN_INTERCEPT'),
    lambda x:x['targets']['material_60']['models']['CatBoost_UNWEIGHTED']['januaryTemporalGuard'].__setitem__('earlyJanEvents',999),
-   lambda x:x['targets']['material_60']['januaryGuardDevelopmentComparison']['MEAN_UNWEIGHTED']['earlyJanuaryGuarded'].__setitem__('brier',.00001),
+   lambda x:x['targets']['material_60']['januaryGuardDevelopmentComparison']['MEAN_UNWEIGHTED']['fullJanuaryIntercept'].__setitem__('brier',.00001),
+   lambda x:x['targets']['material_60']['models']['CatBoost_UNWEIGHTED']['developmentEarlyGuarded'].__setitem__('brier',.00001),
    lambda x:x['targets']['cancellation']['januaryGuardAllScheduledAdvisorCapacity']['capacities']['0.1']['models']['CatBoost_UNWEIGHTED_EARLY_GUARDED'].__setitem__('caughtKnownEvents',999),
    lambda x:x.__setitem__('januaryGuardUsesDevelopmentLabelsForSelection',True),
   )
