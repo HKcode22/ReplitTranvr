@@ -18,3 +18,17 @@ export function assertPostLifecycleAssociation(review,scope,authority,observedAt
  need([now,effective,end,projectionEnd,routeEnd].every(Number.isFinite)&&effective<=now&&now<routeEnd&&routeEnd<Math.min(end,projectionEnd),'ASSOCIATION_CLOCK');
  return Object.freeze({status:'POST_LIFECYCLE_POLICY_COMPATIBLE_NO_GO',providerCalls:0,databaseWrites:0,paidGo:false});
 }
+
+// A physical original can serve multiple independently qualified PRE groups.
+// Keep the existing one-GET limit; this bound applies ONLY to nonpaid
+// independent review/settlement. The native per-group one-use marker remains.
+export const POST_SETTLEMENT_BATCH_LIMIT=8;
+export const POST_PRIVATE_HANDOFF_MAX_BYTES=200000;
+export function completePostReviewBatch(x){
+ return !!x&&x.status==="DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO"&&
+ [x.selected,x.issued,x.alreadyVerified,x.notDue].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=POST_SETTLEMENT_BATCH_LIMIT)&&
+ x.unverified===0&&x.issued+x.alreadyVerified+x.notDue===x.selected&&
+ Array.isArray(x.privateWires)&&x.privateWires.length===x.issued&&
+ Object.getOwnPropertyDescriptor(x,"privateWires")?.enumerable===false&&
+ x.providerCalls===0&&x.databaseWrites===0&&x.physicalGateOutVerified===false;
+}

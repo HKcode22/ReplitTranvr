@@ -105,3 +105,9 @@ test("S079 no-due or POST_TICK_COMPLETE cannot mask processed but not independen
  assert.equal(postSettlementExitCode({status:"NO_DUE_WORK",selected:1,processed:0,verified:0}),2);
  assert.equal(postSettlementExitCode({status:"NO_DUE_WORK",selected:0,processed:1,verified:1}),2);
 });
+
+test("S140 bounded nonpaid multi-group settlement requires independently verified results",()=>{
+ assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:8,processed:8,verified:8}),0);
+ assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:8,processed:8,verified:7}),2);
+ assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:9,processed:9,verified:9}),2);
+});

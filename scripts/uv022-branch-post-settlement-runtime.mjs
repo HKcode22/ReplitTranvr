@@ -10,7 +10,7 @@ import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/colle
 import {loadPacketBPolicy,createProductionConditionalSettlementLane} from "../server/collection/packet.mjs";
 import {createProductionDetachedSettlementSelector} from "../server/collection/signed-day.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
-import {projectPostArchiveTrust} from "./uv022-post-archive-scope.mjs";
+import {projectPostArchiveTrust,POST_SETTLEMENT_BATCH_LIMIT} from "./uv022-post-archive-scope.mjs";
 const REF="refs/heads/phase6b/uv022-clean-restart";
 const WF="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+REF;
 export const POST_SETTLE_CONFIRM="UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER";
@@ -91,7 +91,7 @@ export function readPostSettlementScope(e,code,trust){
 }
 export const postSettlementExitCode=r=>{
  if(!r||!["NO_DUE_WORK","POST_TICK_COMPLETE"].includes(r.status)||
- !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>1||
+ !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>POST_SETTLEMENT_BATCH_LIMIT||
  !Number.isSafeInteger(r.processed)||r.processed<0||r.processed>r.selected||
  !Number.isSafeInteger(r.verified)||r.verified<0||r.verified>r.processed||
  (r.rejected??0)!==0||(r.unverified??0)!==0||(r.conflicts??0)!==0||
@@ -151,7 +151,7 @@ export async function runProtectedBranchPostSettlement(e=process.env){
   const lane=createProductionConditionalSettlementLane({mode:"SETTLE",reader:bundleReader,
    writer:bundleWriter,policy,readReviewedBundles:select,claimSelectedBundle:select.claimOnce,
    assertCommissioned:admitted,liveAdmission:async()=>await admitted(),
-   signal,intervalMs:1000,limit:1});
+   signal,intervalMs:1000,limit:POST_SETTLEMENT_BATCH_LIMIT});
   const result=await lane.tick();
   need(stable(),"SCOPE_DRIFT_NO_REPLAY");
   return Object.freeze(result);

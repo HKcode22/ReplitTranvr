@@ -14,7 +14,7 @@ import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/colle
 import {loadPacketBPolicy} from "../server/collection/packet.mjs";
 import {createStoredProductionDetachedSettlementSweep,createProductionDetachedSettlementPublisher} from "../server/collection/signed-day.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
-import {projectPostArchiveTrust} from "./uv022-post-archive-scope.mjs";
+import {projectPostArchiveTrust,POST_SETTLEMENT_BATCH_LIMIT,POST_PRIVATE_HANDOFF_MAX_BYTES,completePostReviewBatch} from "./uv022-post-archive-scope.mjs";
 import {readValidatedPostSettlementScope} from "./uv022-branch-post-settlement-runtime.mjs";
 import {readCurrentRunSignedPostRecoveryReference} from "./uv022-branch-post-current-run-review.mjs";
 
@@ -96,18 +96,7 @@ export function readPostReviewFilePath(e){
  /^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??""),"RUNNER_TEMP");
  return join(resolve(e.RUNNER_TEMP),"uv022-post-review-"+e.GITHUB_RUN_ID+".json");
 }
-export const signedPostReviewExit=x=>{
- if(!x||x.status!=="DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO"||
- !Number.isInteger(x.selected)||x.selected<0||x.selected>1||
- !Number.isInteger(x.issued)||x.issued<0||x.issued>1||
- !Number.isInteger(x.alreadyVerified)||x.alreadyVerified<0||
- !Number.isInteger(x.notDue)||x.notDue<0||(x.unverified??-1)!==0||
- x.issued+x.alreadyVerified+x.notDue!==x.selected||
- !Array.isArray(x.privateWires)||x.privateWires.length!==x.issued||
- Object.getOwnPropertyDescriptor(x,"privateWires")?.enumerable!==false||
- x.providerCalls!==0||x.databaseWrites!==0||x.physicalGateOutVerified!==false)return 2;
- return 0;
-};
+export const signedPostReviewExit=x=>completePostReviewBatch(x)?0:2;
 export function makePrivateReviewHandoff(e,code,trust,output){
  need(signedPostReviewExit(output)===0,"ISSUER_UNVERIFIED");
  const items=output.privateWires.map(x=>{
@@ -118,15 +107,15 @@ export function makePrivateReviewHandoff(e,code,trust,output){
  const out={schema:H,reviewedCodeSha:code,githubRunId:e.GITHUB_RUN_ID,
   manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,items};
  const raw=Buffer.from(JSON.stringify(out));
- need(raw.length<65000,"PRIVATE_WIRE_SIZE");return raw;
+ need(raw.length<=POST_PRIVATE_HANDOFF_MAX_BYTES,"PRIVATE_WIRE_SIZE");return raw;
 }
 export function validatePrivateReviewHandoff(raw,e,code,trust){
- need(Buffer.isBuffer(raw)&&raw.length>=100&&raw.length<=65000,"HANDOFF_SIZE");
+ need(Buffer.isBuffer(raw)&&raw.length>=100&&raw.length<=POST_PRIVATE_HANDOFF_MAX_BYTES,"HANDOFF_SIZE");
  let x;try{x=JSON.parse(raw.toString("utf8"))}catch{need(false,"HANDOFF_JSON")}
  need(exact(x,["schema","reviewedCodeSha","githubRunId","manifestSha256","rightsSha256","items"])&&
  x.schema===H&&x.reviewedCodeSha===code&&x.githubRunId===e.GITHUB_RUN_ID&&
  x.manifestSha256===trust.manifestSha256&&x.rightsSha256===trust.rightsSha256&&
- Array.isArray(x.items)&&x.items.length<=1,"HANDOFF_SCOPE");
+ Array.isArray(x.items)&&x.items.length<=POST_SETTLEMENT_BATCH_LIMIT,"HANDOFF_SCOPE");
  for(const v of x.items)need(exact(v,["reference","wire"])&&exact(v.reference,["reference","runDayIndex"])&&
   exact(v.wire,["payloadBase64","signatureBase64"])&&
   typeof v.wire.payloadBase64==="string"&&typeof v.wire.signatureBase64==="string","HANDOFF_ENTRY");
@@ -139,7 +128,7 @@ export function writePrivateReviewHandoff(path,raw){
 }
 export function readPrivateReviewHandoff(path,e,code,trust){
  const st=lstatSync(path);
- need(st.isFile()&&st.nlink===1&&(st.mode&0o777)===0o600&&st.size>=100&&st.size<=65000,"HANDOFF_FILE");
+ need(st.isFile()&&st.nlink===1&&(st.mode&0o777)===0o600&&st.size>=100&&st.size<=POST_PRIVATE_HANDOFF_MAX_BYTES,"HANDOFF_FILE");
  const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW);
  try{const before=statSync(path),raw=readFileSync(fd),after=statSync(path);
   need(before.ino===after.ino&&before.dev===after.dev&&raw.length===before.size,"HANDOFF_RACE");
@@ -210,7 +199,7 @@ async function run(mode,e=process.env){
     readerPool:ports.get("DAY_READER"),sourcePool:ports.get("SOURCE_READ"),
     fragmentReader:ports.get("FRAGMENT_READER"),fragmentReaderLogin:ports.expectedLogin("FRAGMENT_READER"),
     trust,packetPolicy:policy,associationTrust,routeReferences:refs,postSigningKey:key,
-    assertCommissioned:admitted,signal,limit:1});
+    assertCommissioned:admitted,signal,limit:POST_SETTLEMENT_BATCH_LIMIT});
    const result=await sweep();
    need(stable()&&signedPostReviewExit(result)===0,"ISSUER_INCOMPLETE");
    const raw=makePrivateReviewHandoff(e,code,trust,result);

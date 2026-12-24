@@ -11,3 +11,12 @@ const run=(x,at='2026-12-24T07:25:00.000Z')=>assertPostLifecycleAssociation(x.re
 test('matching route and association scope returns only no-go preflight',()=>{const r=run(fixture());assert.equal(r.paidGo,false);assert.equal(r.providerCalls,0);assert.equal(r.databaseWrites,0)});
 test('mismatched policy, rights, code or overlapping reviewer cannot authorize automatic intent',()=>{for(const [k,v] of [['conditionalPolicySha256',h('f')],['rightsSha256',h('f')],['reviewedCodeSha','a'.repeat(40)],['postReviewerFingerprintSha256',h('8')]]){const x=fixture();x.authority.scope[k]=v;assert.throws(()=>run(x),/ASSOCIATION_SCOPE/)}const x=fixture();x.scope.forbiddenSignerFingerprints.pop();assert.throws(()=>run(x),/ASSOCIATION_SCOPE/)});
 test('future, elapsed or too-short settlement authority refuses automatic intent',()=>{assert.throws(()=>run(fixture(),'2026-12-24T06:59:00.000Z'),/ASSOCIATION_CLOCK/);assert.throws(()=>run(fixture(),'2026-12-24T07:30:00.000Z'),/ASSOCIATION_CLOCK/);const x=fixture();x.authority.scope.projectionAccessNotAfterUtc='2026-12-24T07:29:59.000Z';assert.throws(()=>run(x),/ASSOCIATION_CLOCK/)});
+
+test('nonpaid multi-group receipt preserves exact accounting and one bounded page',async()=>{
+ const {completePostReviewBatch,POST_SETTLEMENT_BATCH_LIMIT}=await import('../scripts/uv022-post-archive-scope.mjs');
+ const make=n=>Object.defineProperty({status:'DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO',selected:n,issued:n,alreadyVerified:0,notDue:0,unverified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},'privateWires',{value:Array(n).fill({}),enumerable:false});
+ assert.equal(completePostReviewBatch(make(POST_SETTLEMENT_BATCH_LIMIT)),true);
+ assert.equal(completePostReviewBatch(make(POST_SETTLEMENT_BATCH_LIMIT+1)),false);
+ for(const k of ['unverified','databaseWrites','providerCalls']){const x=make(2);x[k]=1;assert.equal(completePostReviewBatch(x),false)}
+ const x=make(2);x.issued=1;assert.equal(completePostReviewBatch(x),false);
+});

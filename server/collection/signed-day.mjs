@@ -1584,7 +1584,12 @@ export function partitionDetachedReviewPageByReadbackClock(rows,observedAtMs){
  }
  return Object.freeze({rows:live,expiredRows});
 }
-function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlementKind){
+function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlementKind,runDayIndexes=null){
+  // A current-run POST issuer must not consume its bounded page on another
+  // day outside the exact authenticated route reference set. The generic
+  // retained settlement selector still scans its existing full scope.
+  const days=runDayIndexes===null?null:[...new Set(runDayIndexes)].sort((a,b)=>a-b);
+  need(days===null||(days.length>0&&days.length<=31&&days.every(d=>int(d,1,31))),"DETACHED_REVIEW_DAY_SCOPE");
   let cursor=null;
   return async limit=>{
    const {t}=compiled,c=await pool.connect();let rollback=false;
@@ -1595,22 +1600,23 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     // PostgreSQL timestamps can retain microseconds. The pg driver's Date
     // truncates them, which would select the same tail row indefinitely.
     // Keep the exact database ordering key solely for read pagination.
-    const sql=packetSql.replace("SELECT logical_path",
+    let sql=packetSql.replace("SELECT logical_path",
      `SELECT to_char(retention_not_after_utc AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_expiry_utc,logical_path`)
      .replace("logical_path=$1 AND kind=$2","logical_path LIKE $1 AND kind=$2 AND manifest_sha256=$4 AND rights_sha256=$5 AND reviewed_code_sha=$6 AND retention_not_after_utc>clock_timestamp() AND ($7::timestamptz IS NULL OR (retention_not_after_utc,logical_path)>($7::timestamptz,$8::text)) ORDER BY retention_not_after_utc,logical_path LIMIT $9");
-    const args=[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",65000,t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,cursor?.expiry??null,cursor?.path??null,limit];
+    if(days!==null)sql=sql.replace(" AND ($7::timestamptz IS NULL"," AND run_day_index=ANY($10::integer[]) AND ($7::timestamptz IS NULL");
+    const args=[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",65000,t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,cursor?.expiry??null,cursor?.path??null,limit,...(days===null?[]:[days])];
     let q=await c.query(sql,args);
     // Reaching the end of the ordered inventory is not an empty study.
     // Wrap once in this same read-only snapshot instead of reporting an
     // idle wake before the next page. A failed query still leaves the
     // committed cursor untouched.
     if(cursor&&q.rowCount===0&&q.rows?.length===0)
-     q=await c.query(sql,[...args.slice(0,6),null,null,limit]);
+     q=await c.query(sql,[...args.slice(0,6),null,null,...args.slice(8)]);
     need(Array.isArray(q.rows)&&q.rowCount===q.rows.length&&q.rows.length<=limit&&new Set(q.rows.map(x=>x.logical_path)).size===q.rows.length,"DETACHED_SETTLEMENT_PAGE_COUNT");
     const rows=[];let invalidRows=0;
     for(const v of q.rows){
      try{
-      need(v.logical_path.startsWith(settlementPathPrefix(kind)),"DETACHED_SETTLEMENT_PATH");
+      need(v.logical_path.startsWith(settlementPathPrefix(kind))&&(days===null||days.includes(v.run_day_index)),"DETACHED_SETTLEMENT_PATH");
       const wire=json(v.payload_bytes,100,65000);
       const signed=kind===preAttestationKind?wire.attestation:wire;
       need(exact(signed,["payloadBase64","signatureBase64"])&&typeof signed.payloadBase64==="string"&&signed.payloadBase64.length<=22000,"DETACHED_SETTLEMENT_WIRE");
@@ -1785,7 +1791,7 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
  const compiled=compileDetachedSettlementArchive({trust,packetPolicy,associationTrust}),authority=compiled.authority;
  const routePins=structuredClone(routeReferences);
  need(routePins.every(x=>x.trust?.pins?.expectedConditionalPolicySha256===authority.scope.conditionalPolicySha256&&associationTrust.forbiddenSignerFingerprints.includes(x.trust.pins.expectedReviewerFingerprintSha256)),"DETACHED_POST_SWEEP_ROUTE_AUTHORITY");
- const readRoutes=createProductionDetachedPostRouteReader({pool:readerPool,trust,references:routePins,mode:"RECOVER"}),scan=createDetachedSettlementReviewPage(readerPool,compiled,signal,preAttestationKind);
+ const readRoutes=createProductionDetachedPostRouteReader({pool:readerPool,trust,references:routePins,mode:"RECOVER"}),scan=createDetachedSettlementReviewPage(readerPool,compiled,signal,preAttestationKind,routePins.map(x=>x.runDayIndex));
  let running=false;
  const admitted=async()=>{try{return !signal.aborted&&await assertCommissioned()===true&&!signal.aborted}catch{return false}};
  return async()=>{

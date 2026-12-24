@@ -135,3 +135,13 @@ test("S081 full reviewed POST signer→publisher→independent Packet B receiver
  // The existing native receiver legitimately uses the restricted publisher\n // ONLY for its separate one-use settlement ATTEMPT marker, then commits with\n // independent BUNDLE_WRITER/READER. It must never receive a signer or SOURCE.\n assert.match(receiver,/secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL/);\n assert.doesNotMatch(receiver,/secrets.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64|secrets.V39_P5_SOURCE_DATABASE_URL/);
  assert.doesNotMatch(job,/\bcron:\b|\bschedule:\b/);
 });
+
+test("S140 independently verified multiple PRE groups share one nonpaid same-run handoff; incomplete batch stays held",()=>{
+ const good=sealedReceipt(2),e=base();
+ good.privateWires[1].reference.reference.groupId="32345678-1234-4234-9234-123456789abc";
+ assert.equal(signedPostReviewExit(good),0);
+ assert.equal(validatePrivateReviewHandoff(makePrivateReviewHandoff(e,sha,trust,good),e,sha,trust).length,2);
+ assert.equal(signedPostReviewExit(sealedReceipt(9)),2);
+ const partial=sealedReceipt(2);partial.unverified=1;
+ assert.equal(signedPostReviewExit(partial),2);
+});
