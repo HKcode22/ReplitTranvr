@@ -1,1 +1,1 @@
-S125 exact-head CI: align original bundle secret names in S081 positive and negative workflow assertions
+S128 coordinated documentation promotion: exact-head offline CI; current PR51 audit and accepted closure receipts; no runtime change
