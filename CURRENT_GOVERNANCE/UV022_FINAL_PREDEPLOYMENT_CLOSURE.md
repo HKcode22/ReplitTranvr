@@ -1,3 +1,29 @@
+# S141 — revised full-scope deadline and accepted S140 verification (December 24, 2026 Pacific)
+
+**Current deadline: Thursday December 24, 2026 at 23:59 PST.** Original December 23 23:59 deadline missed; preserve history. Finish G10/G11 engineering in parallel, no new gates, no reopening accepted closures without reproducible defects. Do not certify full UV022 on the narrower admitted Cycle 1 scope.
+
+**Accepted exact S140 offline evidence:** d92a2628957a5950da2f99db89900ce18566a5df, actual owner log `/home/runner/UV022_OWNER_LOGS/S140_OFFLINE_20261224T082541Z.log`, Node v24.24.0; actual detached Git checkout; syntax pass; focused 64/64; prior failure regression 60/60; full 1254 total, 1244 passed, 0 failed, 10 skipped; exit 0; no provider or production credentials. Do not ask owner to rerun this exact SHA. Native PG16 and complete-main CI are not certified by this log; successor regression is separate.
+
+## Existing POST configuration — permanent inventory, do not repeatedly request
+
+Reuse existing GitHub environment phase6-protected-runtime and original independent reviewer authorities. Two authentic reviewed packages and their existing commitments:
+
+- UV022_POST_REVIEWED_ROUTE_BASE64
+- UV022_POST_REVIEWED_ROUTE_SHA256
+- UV022_POST_SETTLEMENT_SCOPE_BASE64
+- UV022_POST_SETTLEMENT_SCOPE_SHA256
+- UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256
+- UV022_POST_ASSOCIATION_POLICY_SHA256
+- V39_P5_POST_APPROVED_CODE_SHA
+
+These are already identified; not seven new approvals. Recover authentic existing applicable packages/authority where possible and consolidate one owner installation after the final reviewed executable is ready. Never ask again for known configuration names, invent values, request signing keys in chat, add redundant secrets or use Replit Secrets. Existing C1 trust, PITR seven-day owner confirmation, already commissioned role evidence and relay configuration remain accepted. Do not repeat unless genuinely changed. Independent scientific authority and rights/budget are not engineering-generated placeholders.
+
+**S141 candidate:** native signed POST inventory reader supports up to 12 independently authenticated candidate packages inside existing bounded secret, preserves distinct physical IDs, due order, historical expiry verification and terminal exclusions, nonenumerable private candidate outputs. Not yet wired to protected continuous scheduler or durable terminal census. G11 B0062 calendar/draw composite key/FK compiler and rollback fixture added alongside S140 V0097 private epoch compiler. Local exact compiler tests 2/2; native PG16, route integration tests, full successor CI pending. Continue prospective PRE attestation, durable route supply and later recovery, singleton authority/retention and cycle-scoped dependent queries, guarded rollover and protected commissioning. No production DDL or paid activation.
+
+[S141 evidence and remaining engineering](../checkpoints-progress/2026-12-24/2026-12-24_S141_CONTINUATION.md)
+
+---
+
 # UV022 — S140 FULL-SCOPE REMAINING PREDEPLOYMENT REQUIREMENTS (December 24, 2026 Pacific)
 
 The original December 23, 2026 23:59 PST deadline was missed for full G10/G11. Owner clarifies full release acceptance requires all predeployment-completable engineering; S136 Cycle 1 SOURCE/PREPARE/PRE operational admission remains a narrower verified scope, not full UV022 completion. Preserve lawful unaffected operation and retention, no new G14/G15. Do not reopen accepted historical gates absent a defect; exact successor verification is mandatory.
