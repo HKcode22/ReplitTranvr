@@ -32,7 +32,7 @@ Exact UV022 offline CI [#51486298738](https://github.com/HKcode22/ReplitTranvr/a
 - authentic SQL contracts `159110879416`
 - complete-main offline `159110879690`
 
-Local checks also passed: `npm test` 1,218/1,228 passed with 10 intentional skips and zero failures; cycle-automation 38/38; automation-release 64/64; governance crosswalk/root-pin/link/source checks; and `bash -n scripts/*.sh`. The automation audit truthfully remains `cycle2Signed:false`, `primaryInstalled:false`, `cronLiveVerified:false`, and `paidGo:false`.
+Local checks also passed: `npm test` 1,218/1,228 passed with 10 intentional skips and zero failures; cycle-automation 38/38; automation-release 64/64; governance crosswalk/root-pin/link/source checks; and `bash -n scripts/*.sh`. The governance verifier intentionally prints `PRE_16_SOURCE_SLOTS_WIRED_NOT_PROVED 16`: this is structural slot inventory, not authenticated feature parity, rights, operating-leg binding or release certification. Those proofs remain in the existing gate-specific evidence, so this output does not create G14. The automation audit truthfully remains `cycle2Signed:false`, `primaryInstalled:false`, `cronLiveVerified:false`, and `paidGo:false`.
 
 ## Remaining work
 
