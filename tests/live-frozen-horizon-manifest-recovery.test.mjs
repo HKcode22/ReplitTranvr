@@ -38,9 +38,31 @@ test('index never transports a horizon to different departure, flight or booking
  const cases=[{tripId:'bbbbbbbbbbbbbbbbbbbbbbbb',flightIndex:0,departure:row.departure,serviceDate:flight.date},
  {tripId:trip.id,flightIndex:1,departure:row.departure,serviceDate:flight.date},
  {tripId:trip.id,flightIndex:0,departure:row.departure+60000,serviceDate:flight.date}];
- for(const c of cases){const r=await restoreFrozenHorizonManifest(store,x.verifiedHorizonIndex,c);
-  assert.deepEqual(r.manifest.horizons,[]);assert.equal(r.restored,0);}
+ for(const c of cases.slice(0,2)){
+  const r=await restoreFrozenHorizonManifest(store,x.verifiedHorizonIndex,c);
+  assert.deepEqual(r.manifest.horizons,[]);assert.equal(r.restored,0);
+ }
+ // The third booking uses the same mutable service-date file but a different
+ // authentic flight schedule. It must REFUSE old horizon [2], not return it
+ // as proof that the newer (unscored) departure has already been frozen.
+ const archived=await store.read(manifestPath);
+ await assert.rejects(()=>restoreFrozenHorizonManifest(store,x.verifiedHorizonIndex,cases[2]),
+   /PILOT_FROZEN_MANIFEST_SCHEDULE_VERSION_CONFLICT/);
+ assert.equal(await store.read(manifestPath),archived);
 });
+test('a missing mutable manifest cannot hide an old version during a same-day rebooking',async()=>{
+ const store=memoryStore();await feed(store).runCycle();
+ const original=await store.read(day);
+ const x=await reconcileFrozenChainHead(store,{includeHorizonIndex:true});
+ const row=(await readJsonl(store,day))[0];
+ store.files.delete(manifestPath);
+ await assert.rejects(()=>restoreFrozenHorizonManifest(store,x.verifiedHorizonIndex,{
+  tripId:trip.id,flightIndex:0,departure:row.departure+5*60000,serviceDate:flight.date
+ }),/PILOT_FROZEN_MANIFEST_SCHEDULE_VERSION_CONFLICT/);
+ assert.equal(await store.read(manifestPath),null);
+ assert.equal(await store.read(day),original);
+});
+
 test('tampered original score log cannot be reconciled or used to restore mutable index',async()=>{
  const store=memoryStore();await feed(store).runCycle();store.files.delete(manifestPath);
  store.files.set(day,(await store.read(day)).replace('"dot":0.2','"dot":0.9'));

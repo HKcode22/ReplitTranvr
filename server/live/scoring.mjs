@@ -146,6 +146,22 @@ export async function restoreFrozenHorizonManifest(store, verifiedHorizonIndex,
       !/^\d{4}-\d{2}-\d{2}$/.test(serviceDate))
     throw Error('PILOT_FROZEN_MANIFEST_IDENTITY_REFUSED');
   const key = JSON.stringify([tripId,flightIndex,departure]);
+  // The mutable file path contains service day, not the actual departure
+  // version. The SAME booking/id/day can be legitimately rescheduled; an
+  // older signed-in-chain score for that trip/index must NEVER suppress a
+  // later-version due score or be silently reused to reconstruct its index.
+  // Quarantine the ambiguous booking instead of pretending that the old
+  // mutable manifest proves the rebooked flight was scored.
+  for (const oldIdentity of verifiedHorizonIndex.keys()) {
+    let identity;
+    try { identity = JSON.parse(oldIdentity); }
+    catch { throw Error('PILOT_FROZEN_VERIFIED_INDEX_INVALID'); }
+    if (!Array.isArray(identity) || identity.length!==3)
+      throw Error('PILOT_FROZEN_VERIFIED_INDEX_INVALID');
+    if (identity[0]===tripId && identity[1]===flightIndex &&
+        identity[2]!==departure)
+      throw Error('PILOT_FROZEN_MANIFEST_SCHEDULE_VERSION_CONFLICT');
+  }
   const path = `frozen/${tripId}-${flightIndex}-${serviceDate}.json`;
   const original = await readJson(store,path,{horizons:[]});
   if (!original || typeof original !== 'object' ||
