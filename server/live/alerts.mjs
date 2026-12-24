@@ -180,7 +180,8 @@ export function buildAlert({ trip, flightIndex, leg, score, input, missing, scor
          'log_chain_delay','chain_canc'].includes(name))) : false;
   const malformedNumericSource=score?.coverageByHead ?
     ['dot','cancel','material'].some(h=>
-      (score.coverageByHead[h]?.structuralWarningCount??0)>0) : false;
+      (score.coverageByHead[h]?.structuralWarningCount??0)>0 ||
+      (score.coverageByHead[h]?.nonFiniteFeatureCount??0)>0) : false;
   const validShare = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
   const lowData=Boolean(implicitSourceUnknown || malformedNumericSource || (shares ?
     shares.some((share,i)=>{

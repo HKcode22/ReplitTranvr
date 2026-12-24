@@ -62,10 +62,13 @@ export function inputCoverageByHead(bundle, input, H) {
     const implicitDefaulted=components.reduce((n,x)=>n+x.implicitDefaulted,0);
     const implicitDefaultNames=[...new Set(components.flatMap(x=>x.implicitDefaultNames))].sort();
     const structuralWarningNames=[...new Set(components.flatMap(x=>x.structuralWarningNames))].sort();
+    const nonFiniteFeatureNames=[...new Set(components.flatMap(x=>x.nonFiniteFeatureNames))].sort();
+    const nonFiniteFeatureCount=components.reduce((n,x)=>n+x.nonFiniteFeatureCount,0);
     const structuralWarningCount=components.reduce((n,x)=>n+x.structuralWarningCount,0);
     result[head]={known,total,share:total?known/total:0,components,
       explicitInputKnown,implicitDefaulted,implicitDefaultNames,
       structuralWarningCount,structuralWarningNames,
+      nonFiniteFeatureCount,nonFiniteFeatureNames,
       explicitInputShare:total?explicitInputKnown/total:0,
       sourceReceiptsIndependentlyVerified:false,
       numericCoverageIsNotProofOfPublicationOrReceiveClock:true};

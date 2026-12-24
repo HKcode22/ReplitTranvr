@@ -71,6 +71,8 @@ export function auditImplicitModelDefaults(meta,input,vector){
     meta.features.length!==vector.length||!input||typeof input!=='object')
   throw Error('PILOT_PEER_DEFAULT_AUDIT_INVALID_FEATURE_VECTOR');
  const numericKnown=vector.filter(Number.isFinite).length;
+ const nonFiniteFeatureNames=meta.features.filter((name,i)=>!Number.isFinite(vector[i]));
+ const nonFiniteFeatureCount=nonFiniteFeatureNames.length;
  const implicitDefaultNames=meta.features.filter((name,i)=>
    Number.isFinite(vector[i])&&defaulted(name,input));
  const implicitDefaulted=implicitDefaultNames.length;

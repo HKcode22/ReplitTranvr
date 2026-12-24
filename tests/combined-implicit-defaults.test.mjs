@@ -139,3 +139,44 @@ test('advisor sees a caution for malformed source fields despite 100 percent num
   k,{...s.coverageByHead[k],structuralWarningCount:0,structuralWarningNames:[]}]))};
  assert.equal(buildAlert({trip:null,flightIndex:0,leg,score:corrected,scoredAt:0}).lowData,false);
 });
+
+test('nonfinite feature values are explicitly enumerated instead of disappearing into generic missingness',()=>{
+ const meta={features:['dep_min','log_distance','o_today_rate'],prior:.2,prior_bad:.25,encodings:{
+   carrier:{AA:0},origin:{ORD:0},dest:{LAX:0},route:{'ORD-LAX':0},flight:{AA100:0}}};
+ const bad={...input,depMin:NaN,distanceMiles:Infinity,counts:{o_today:{n:4,bad:1}}};
+ const v=featureVector(meta,bad),a=auditImplicitModelDefaults(meta,bad,v);
+ assert.equal(a.numericKnown,1);
+ assert.equal(a.nonFiniteFeatureCount,2);
+ assert.deepEqual(a.nonFiniteFeatureNames.slice().sort(),['dep_min','log_distance']);
+ assert.equal(a.explicitInputKnown,1);
+ assert.equal(a.structuralWarningCount,0);
+});
+test('finite model vector remains unchanged while nonfinite audit lowers live coverage safely',()=>{
+ const meta={features:['dep_min','log_distance','o_today_rate'],prior:.2,prior_bad:.25,encodings:{
+   carrier:{AA:0},origin:{ORD:0},dest:{LAX:0},route:{'ORD-LAX':0},flight:{AA100:0}}};
+ const good={...input,depMin:720,distanceMiles:1700,counts:{o_today:{n:4,bad:1}}};
+ const malformed={...good,distanceMiles:Infinity};
+ const a=auditImplicitModelDefaults(meta,malformed,featureVector(meta,malformed));
+ const b=auditImplicitModelDefaults(meta,good,featureVector(meta,good));
+ assert.equal(a.nonFiniteFeatureCount,1);
+ assert.equal(b.nonFiniteFeatureCount,0);
+ assert.equal(a.numericKnown,b.numericKnown-1);
+ assert.equal(b.nonFiniteFeatureCount,0);
+});
+test('saved-head coverage propagates nonfinite field names for advisor safety',()=>{
+ const malformed={...input,distanceMiles:Infinity};
+ const coverage=inputCoverageByHead(bundle,malformed,6);
+ for(const head of ['dot','cancel','material']){
+   assert.ok(coverage[head].nonFiniteFeatureCount>=1);
+   assert.ok(coverage[head].nonFiniteFeatureNames.includes('log_distance'));
+ }
+});
+test('advisor treats nonfinite-feature evidence as low data even when finite share alone would be misleading',()=>{
+ const card={dot:.2,cancel:.03,material:.09,horizonHours:6,
+  coverageByHead:Object.fromEntries(['dot','cancel','material'].map(k=>[
+   k,{known:99,total:100,share:.99,explicitInputShare:.99,implicitDefaultNames:[],
+      structuralWarningCount:0,structuralWarningNames:[],
+      nonFiniteFeatureCount:1,nonFiniteFeatureNames:['log_distance']}]))};
+ const a=buildAlert({trip:leg?null:null,flightIndex:0,leg,score:card,scoredAt:0});
+ assert.equal(a.lowData,true);
+});
