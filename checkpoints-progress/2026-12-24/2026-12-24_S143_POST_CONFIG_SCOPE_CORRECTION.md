@@ -1,0 +1,5 @@
+# S143 — POST owner configuration scope correction
+
+Deadline remains 2026-12-24 23:59 PST. Owner shell evidence shows 18 unrelated legacy/provider/database secrets were bulk uploaded into phase6-protected-runtime; only the historical POST executable pin existed, six required package/commitment names absent. Do not bulk upload arbitrary dotenv, reveal values, overwrite unrelated secrets, delete existing keys without provenance, or activate POST. Review environment audit history and restore affected credentials from authenticated originals where necessary. No changes to production credentials made by engineering.
+
+New owner preflight rejects unknown or duplicate names, empty templates, invalid file metadata, wrong executable SHA, incorrect package/association digests and cross-package scope mismatches. No upload, no signing, no paid authority. Seven direct parser/code-pin checks passed in JS sandbox; native Node and package-signature/CI/protected verification outstanding. Authentic applicable packages not found in owner shell output. G10/G11 remain OPEN. S142 retained; no branch promotion, production schema change, main/pilot/Cron changes. No new gate.
