@@ -105,6 +105,10 @@ export function reviewNoaaAtScheduleClock(schedule,sourceReport,decisionTime){
  const at=instant(schedule.availableAtUtc),departure=instant(schedule.scheduledDepartureUtc);
  if(at===null||departure===null||now<at||now>=departure)
   refuse('Decision clock cannot precede schedule capture or follow departure');
+ // Optional arrival-validity target is distinct from the departure decision clock.
+ const validityTarget=schedule.forecastValidAtUtc===undefined?departure:instant(schedule.forecastValidAtUtc);
+ if(validityTarget===null||validityTarget<departure)
+  refuse('Forecast validity target cannot precede scheduled departure');
  const leadMs=departure-now;
  const horizonCandidates=WINDOWS.filter(([,ms])=>Math.abs(leadMs-ms)<=15*60000).map(([name])=>name);
  const station=AIRPORTS[schedule.origin]||null;
@@ -138,7 +142,7 @@ export function reviewNoaaAtScheduleClock(schedule,sourceReport,decisionTime){
      validUntilUtc:row.validUntilUtc};
     const result=qualifyPreIssueEvidence(evidence,{
      airportIcao:station,issueUtc:decision,
-     scheduledDepartureUtc:schedule.scheduledDepartureUtc});
+     scheduledDepartureUtc:new Date(validityTarget).toISOString()});
     if(result.eligible&&
        result.independentPayloadAuthenticationVerifiedByThisFunction===false&&
        result.licensingRightsVerifiedByThisFunction===false)tafCandidates++;

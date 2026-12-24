@@ -24,13 +24,16 @@ export function auditFlightWeatherAtCutoffs(root,receiptId,flightArgs,manifest,b
  if(flight.status!=='RETAINED_FUTURE_SCHEDULE_CANDIDATE_ONLY'||flight.matchingRows!==1)
   return {...base,status:'HOLD_NO_UNIQUE_ORIGINAL_SCHEDULE',horizons:[]};
  const dep=Date.parse(flight.scheduleDepartureUtc),available=Date.parse(flight.assessedAtOriginalDurableClock);
- if(!Number.isFinite(dep)||!Number.isFinite(available))throw Error('Invalid retained schedule clock');
+ const arr=Date.parse(flight.scheduleArrivalUtc);
+ if(!Number.isFinite(dep)||!Number.isFinite(available)||!Number.isFinite(arr)||arr<=dep)
+  throw Error('Invalid retained schedule clock');
  const horizons=HORIZONS.map(([horizon,minutes])=>{
   const cutoff=dep-minutes*60000;
   const result={horizon,cutoffUtc:new Date(cutoff).toISOString(),
    originalAirlineAvailableByCutoff:available<=cutoff,
    actualPredictionIssued:false,tafWholeProductCandidates:0,metarObservationCandidates:0,
-   boundedTafSegmentCandidates:0,tafSegmentStatus:null,weatherSelection:null};
+   boundedTafSegmentCandidates:0,tafSegmentStatus:null,weatherSelection:null,
+   destinationWeather:null};
   if(cutoff>at)return {...result,status:'CUTOFF_NOT_REACHED'};
   if(available>cutoff)return {...result,status:'AIRLINE_ORIGINAL_AFTER_CUTOFF'};
   const r=reviewNoaaAtScheduleClock({origin:flightArgs[2],availableAtUtc:flight.assessedAtOriginalDurableClock,
@@ -42,7 +45,27 @@ export function auditFlightWeatherAtCutoffs(root,receiptId,flightArgs,manifest,b
    if(!row)throw Error('Inconsistent original TAF selection');
    decoded=decodeBoundedTafSegment(parseAuditJson(bodies.taf)[p.rows.indexOf(row)],new Date(dep));
   }
+  // Destination TAF must cover scheduled arrival, but all original bytes and
+  // destination METAR observation age are evaluated at the departure cutoff.
+  const destination=reviewNoaaAtScheduleClock({origin:flightArgs[3],
+   availableAtUtc:flight.assessedAtOriginalDurableClock,
+   scheduledDepartureUtc:flight.scheduleDepartureUtc,
+   forecastValidAtUtc:flight.scheduleArrivalUtc},manifest,new Date(cutoff));
+  let destinationSegment=null;
+  if(destination.tafWholeProductValidityCandidates===1){
+   const p=manifest.products.find(x=>x.product==='taf');
+   const {row}=latestStationRow(p,destination.stationIcao,Date.parse(p.fetchedStartedUtc));
+   if(!row)throw Error('Inconsistent destination TAF selection');
+   destinationSegment=decodeBoundedTafSegment(parseAuditJson(bodies.taf)[p.rows.indexOf(row)],new Date(arr));
+  }
   return {...result,status:r.status,stationIcao:r.stationIcao,
+   destinationWeather:{status:destination.status,stationIcao:destination.stationIcao,
+    forecastValidityTargetUtc:flight.scheduleArrivalUtc,
+    tafWholeProductCandidates:destination.tafWholeProductValidityCandidates,
+    metarObservationCandidates:destination.metarFreshObservationTimeCandidates,
+    boundedTafSegmentCandidates:Number(destinationSegment?.values!=null),
+    tafSegmentStatus:destinationSegment?.status??null,
+    weatherSelection:destination.latestStationRowSelection},
    tafWholeProductCandidates:r.tafWholeProductValidityCandidates,
    metarObservationCandidates:r.metarFreshObservationTimeCandidates,
    boundedTafSegmentCandidates:Number(decoded?.values!=null),

@@ -130,3 +130,47 @@ test('legacy manual and shared schedule clock review retain distinct provenance 
  assert.equal(Object.hasOwn(b,'manualScheduleOnly'),false);assert.doesNotMatch(b.note,/manual or synthetic/);
  assert.equal(a.tafWholeProductValidityCandidates,b.tafWholeProductValidityCandidates);
 });
+
+function destinationFixture(f,{validUntil='2026-12-20T09:00:00Z',late=false}={}){
+ for(const p of f.manifest.products){
+  const raw=JSON.parse(f.bodies[p.product].toString('utf8'))[0];
+  raw.icaoId='KBOS';p.rows[0].stationIcao='KBOS';
+  if(p.product==='taf'){
+   raw.validTimeTo=validUntil;p.rows[0].validUntilUtc=new Date(validUntil).toISOString();
+   const lo=Date.parse(raw.validTimeFrom)/1000,hi=Date.parse(validUntil)/1000;
+   raw.validTimeFrom=lo;raw.validTimeTo=hi;
+   raw.fcsts=[{timeFrom:lo,timeTo:hi,fcstChange:null,wspd:12,visib:'6+'}];
+  }
+  f.bodies[p.product]=Buffer.from(JSON.stringify([raw]));
+  p.originalBytes=f.bodies[p.product].length;
+  p.originalBodySha256=sha(f.bodies[p.product]);p.rows[0].originalRowSha256=rowSha(raw);
+  if(late)p.durableReadbackUtc='2026-12-20T00:00:01.000Z';
+ }
+ return f;
+}
+test('destination TAF at scheduled arrival and destination METAR at departure cutoff remain separate from origin',()=>local(root=>{
+ const a=audit(root,save(root),destinationFixture(fixtures()));
+ const h=a.horizons[0];
+ assert.equal(h.tafWholeProductCandidates,0);
+ assert.equal(h.destinationWeather.stationIcao,'KBOS');
+ assert.equal(h.destinationWeather.forecastValidityTargetUtc,'2026-12-20T08:00:00.000Z');
+ assert.equal(h.destinationWeather.tafWholeProductCandidates,1);
+ assert.equal(h.destinationWeather.boundedTafSegmentCandidates,1);
+ assert.equal(h.destinationWeather.metarObservationCandidates,1);
+ assert.equal(a.horizons[1].destinationWeather.metarObservationCandidates,0);
+ assert.equal(a.qualifiedDynamicModelFeatures,0);assert.equal(a.customerReady,false);
+}));
+test('destination validity at departure alone is insufficient',()=>local(root=>{
+ const a=audit(root,save(root),destinationFixture(fixtures(),{validUntil:'2026-12-20T07:00:00Z'}));
+ assert.equal(a.horizons[0].destinationWeather.tafWholeProductCandidates,0);
+ assert.equal(a.horizons[0].destinationWeather.boundedTafSegmentCandidates,0);
+}));
+test('destination TAF validity end is exclusive and post-cutoff receipt cannot be backfilled',()=>local(root=>{
+ const r=save(root);
+ const ended=audit(root,r,destinationFixture(fixtures(),{validUntil:'2026-12-20T08:00:00Z'}));
+ assert.equal(ended.horizons[0].destinationWeather.tafWholeProductCandidates,0);
+ const late=audit(root,r,destinationFixture(fixtures(),{late:true}));
+ assert.equal(late.horizons[0].destinationWeather.weatherSelection.taf,'BODY_NOT_AVAILABLE_AT_DECISION');
+ assert.equal(late.horizons[0].destinationWeather.tafWholeProductCandidates,0);
+ assert.equal(late.horizons[1].destinationWeather.tafWholeProductCandidates,1);
+}));
