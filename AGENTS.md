@@ -1,5 +1,7 @@
 # Pilot branch instructions
 
+**One bounded event-weight hypothesis:** parent nominal horizon repair native CI 658/658 and both integrations succeeded. New joint T2 research uses fixed event weights, matched unweighted controls, unweighted calibration, two independent parallel target workers, one original acquisition and full actual synthetic fit/report preflight before acquisition. No repeated 53-feature or recency sweep. Do not retry deterministic failures without repair; archive negative results.
+
 **Frozen advisor timing prevention:** a predeparture score is not necessarily a nominal horizon score. Enforce inclusive H / exclusive H−15 min before ranking; retain dated workload, matched known outcomes and report excluded groups. Prior exact-head four workflows passed, corrected NOAA 6/6 each. No repeat probe or refit absent new evidence.
 
 **Public source probe deadline prevention:** original #51370083255 ZIP independently verified; METAR took 8,194 ms, deliberate rate gap 1,100 ms, both family deadlines had begun simultaneously (9,000 ms), leaving no TAF opportunity. Start each serial family's own deadline after prior completion and gap. Preserve failed HTTP/transport/decode/abort attempts, never silently drop them. One bounded corrected public recheck, no blind retries or paid requests. Parent 654/654 and three workflows passed.
