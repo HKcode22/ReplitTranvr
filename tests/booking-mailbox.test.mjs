@@ -118,6 +118,17 @@ test('applies a changed itinerary, ignores an older copy, and removes a cancelle
   assert.deepEqual(schedule(), []);
 });
 
+test('newer link-only message for existing booking cannot cancel its watch',()=>{
+  const {run,schedule,s,io}=setup();
+  run('01-viewtrip-itinerary.synthetic.eml');
+  const before=schedule();
+  const clock=Object.values(io.state.bookings)[0];
+  const link=Buffer.from(raw('06-viewtrip-link-only.synthetic.eml').toString('utf8').replace('QWE456','ABC123'));
+  assert.deepEqual(intakeMessage(link,s,io),{status:'held',reason:'incomplete itinerary update; prior schedule retained'});
+  assert.deepEqual(schedule(),before);
+  assert.equal(Object.values(io.state.bookings)[0],clock);
+});
+
 test('a ticket receipt only adds; a link-only email and an unknown cancellation are held', () => {
   const { run, schedule, io } = setup();
   assert.equal(run('04-smartpoint-terminal.synthetic.eml').flights, 3);

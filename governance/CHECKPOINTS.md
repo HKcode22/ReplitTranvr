@@ -1,5 +1,13 @@
 > **Current progress reporting:** [Timestamped checkpoints-progress folder](../checkpoints-progress/README.md). This file preserves the earlier consolidated evidence history; every substantive engineering commit adds its own dated report. [Actual CI source/run links](ML_CI_EVIDENCE.md).
 
+## December 24 — verified catalog recovery and preserved intermediate failure
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| catalog_order_repair_native_offline | [51578810652](https://github.com/HKcode22/ReplitTranvr/actions/runs/51578810652) | `b73d151686eadf9d0581e7a95a899044af7773e7` | SUCCESS: 788/788 native regressions, checkpoint and TIERS passed, no skips |
+| catalog_order_repair_online_trace | [51578810679](https://github.com/HKcode22/ReplitTranvr/actions/runs/51578810679) | `b73d151686eadf9d0581e7a95a899044af7773e7` | SUCCESS: 160 original catalog entries rechecked online with exact GitHub SHA and conclusions |
+| mailbox_intermediate_inherited_catalog_failure | [51578588916](https://github.com/HKcode22/ReplitTranvr/actions/runs/51578588916) | `3e224ff3dc7f8470fc3925aef0cd4c5c6c335216` | FAILURE: 787/788 regressions passed including both new mailbox tests; inherited catalog test alone failed |
+
 ## December 24 — preserve trace catalog order-test failures
 
 | Stage | CI run | Exact SHA | Verified result |

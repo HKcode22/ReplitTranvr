@@ -2,9 +2,39 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-24T11:52:00.000Z",
+  "verifiedThroughUtc": "2026-12-24T11:55:17.983Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z. December 24 10:29 UTC addendum: verified recent completed destination/earlier, expanded destination, FAA network, offline and bounded NOAA runs; still-running combined experiment intentionally excluded. 10:33 UTC: preserved both catalog cross-link failures and successful internal team/preview jobs; repair all missing links in both canonical Markdown references.",
   "runs": [
+    {
+      "runId": 51578810652,
+      "sha": "b73d151686eadf9d0581e7a95a899044af7773e7",
+      "conclusion": "success",
+      "stage": "catalog_order_repair_native_offline",
+      "what": "788/788 native regressions, checkpoint and TIERS passed, no skips",
+      "how": "Exact job 159415435415 logs",
+      "why": "Verify corrected test and inherited product changes without live claims",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T11-55-17-983Z-b73d151686ea.md"
+    },
+    {
+      "runId": 51578810679,
+      "sha": "b73d151686eadf9d0581e7a95a899044af7773e7",
+      "conclusion": "success",
+      "stage": "catalog_order_repair_online_trace",
+      "what": "160 original catalog entries rechecked online with exact GitHub SHA and conclusions",
+      "how": "Exact job 159415435596 logs",
+      "why": "Preserve real failure and success evidence",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T11-55-17-983Z-b73d151686ea.md"
+    },
+    {
+      "runId": 51578588916,
+      "sha": "3e224ff3dc7f8470fc3925aef0cd4c5c6c335216",
+      "conclusion": "failure",
+      "stage": "mailbox_intermediate_inherited_catalog_failure",
+      "what": "787/788 regressions passed including both new mailbox tests; inherited catalog test alone failed",
+      "how": "Exact job 159414683582 logs",
+      "why": "Preserve historical failure separately from product evidence",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T11-55-17-983Z-b73d151686ea.md"
+    },
     {
       "runId": 51578247123,
       "sha": "22770c2e7e3e856871c52fb839261be887fe1929",

@@ -239,6 +239,8 @@ export function intakeMessage(raw, s, io) {
   const existing = tripId ? trips.find(t => t.id === tripId) : null;
   const others = trips.filter(t => t !== existing);
 
+  // A non-cancellation message that cannot describe its schedule must not delete
+  // an existing watch. An empty/partial parser result is not airline evidence.
   if (itin.kind === 'cancellation') {
     if (!existing) return done('held', { reason: 'cancellation for a booking that was not imported' });
     io.writeTrips(others);
@@ -248,6 +250,8 @@ export function intakeMessage(raw, s, io) {
 
   const live = itin.segments.filter(g => g.status !== 'cancelled' && g.departureDate >= yesterday);
   const { flights: fresh, dropped } = toPilotFlights(live);
+  if(existing&&(!fresh.length||dropped.length))
+    return done('held',{reason:'incomplete itinerary update; prior schedule retained'});
   let flights;
   if (!existing) flights = fresh;
   else if (itin.kind === 'ticket') flights = [...existing.flights, ...fresh.filter(f => !existing.flights.some(e => flightKey(e) === flightKey(f)))];
@@ -256,7 +260,7 @@ export function intakeMessage(raw, s, io) {
   if (flights.length > 12) flights = flights.filter(f => f.date >= today).slice(0, 12);
   const reasonDropped = dropped.length ? `${dropped.length} flight(s) without both airports and times` : null;
   if (!flights.length) {
-    if (existing) { io.writeTrips(others); io.state.bookings[tripId] = emailAt; return done('cancelled', { removed: existing.flights.length }); }
+    if (existing) return done('held',{reason:'empty itinerary update; prior schedule retained'});
     return done('held', { reason: itin.linkOnly ? 'only a ViewTrip link, no flights in the email' : reasonDropped ?? 'no flights found in the email' });
   }
   const id = tripId ?? hmac(s.secret, 'mailbox-schedule', flights.map(flightKey).join('||')).slice(0, 24);
