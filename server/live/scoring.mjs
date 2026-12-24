@@ -88,7 +88,10 @@ export function score(bundle, input, hoursLeft, fixedH) {
  * provider call. Never truncate/rewrite a scored row or accept a forged head
  * that is not a prefix of the surviving immutable hash chain.
  */
-export async function reconcileFrozenChainHead(store) {
+export async function reconcileFrozenChainHead(store, { includeHorizonIndex = false } = {}) {
+  // Reuse the SAME verified append-only chain traversal to recover a flight
+  // manifest missing after a crash. Do not index unauthenticated score rows.
+  const verifiedHorizonIndex = includeHorizonIndex ? new Map() : null;
   const files=(await store.list('scores/')).filter(f=>/^scores\/\d{4}-\d{2}-\d{2}\.jsonl$/.test(f)).sort();
   let previous='genesis',count=0,last=null;
   const historicalHashes=['genesis'];
@@ -105,6 +108,16 @@ export async function reconcileFrozenChainHead(store) {
       if(sha256(canonical(body))!==hash) throw Error('PILOT_FROZEN_CHAIN_INTEGRITY_REFUSED');
       previous=hash;count++;historicalHashes.push(hash);
       last=row.flightKey+'@'+row.horizon;
+      if (verifiedHorizonIndex && typeof row.tripId === 'string' &&
+          row.tripId.length > 0 && Number.isSafeInteger(row.flightIndex) &&
+          Number.isFinite(row.departure) && HORIZONS.includes(row.horizon)) {
+        const identity = JSON.stringify([row.tripId, row.flightIndex, row.departure]);
+        if (!verifiedHorizonIndex.has(identity)) verifiedHorizonIndex.set(identity, new Set());
+        const horizons = verifiedHorizonIndex.get(identity);
+        if (horizons.has(row.horizon))
+          throw Error('PILOT_FROZEN_CHAIN_DUPLICATE_FLIGHT_HORIZON_REFUSED');
+        horizons.add(row.horizon);
+      }
     }
   }
   const head=await readJson(store,'scores/head.json',{hash:'genesis',count:0});
@@ -112,11 +125,43 @@ export async function reconcileFrozenChainHead(store) {
      typeof head.hash!=='string' || head.count>count ||
      historicalHashes[head.count]!==head.hash)
     throw Error('PILOT_FROZEN_CHAIN_HEAD_NOT_PREFIX_OF_VERIFIED_LOG');
-  if(head.count===count) return {recovered:false,count,headHash:previous};
+  const index = verifiedHorizonIndex ? {verifiedHorizonIndex} : {};
+  if(head.count===count) return {recovered:false,count,headHash:previous,...index};
   // This head is an actual earlier prefix: a process crash after appending
   // scores, not malicious deletion/corruption. Repair the pointer only.
   await writeJson(store,'scores/head.json',{hash:previous,count,last});
-  return {recovered:true,count,previousHeadCount:head.count,headHash:previous};
+  return {recovered:true,count,previousHeadCount:head.count,headHash:previous,...index};
+}
+
+/** Restore ONLY a missing flight's horizon index from already verified,
+ * immutable signed-in-chain rows. Crash after append/head but before this
+ * mutable manifest must NEVER cause a second frozen score. Does not alter
+ * original score logs or invent a score for a different departure version. */
+export async function restoreFrozenHorizonManifest(store, verifiedHorizonIndex,
+    {tripId, flightIndex, departure, serviceDate}) {
+  if (!(verifiedHorizonIndex instanceof Map) ||
+      typeof tripId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(tripId) ||
+      !Number.isSafeInteger(flightIndex) || flightIndex < 0 || flightIndex > 11 ||
+      !Number.isFinite(departure) || typeof serviceDate !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(serviceDate))
+    throw Error('PILOT_FROZEN_MANIFEST_IDENTITY_REFUSED');
+  const key = JSON.stringify([tripId,flightIndex,departure]);
+  const path = `frozen/${tripId}-${flightIndex}-${serviceDate}.json`;
+  const original = await readJson(store,path,{horizons:[]});
+  if (!original || typeof original !== 'object' ||
+      !Array.isArray(original.horizons) ||
+      original.horizons.some(h => !HORIZONS.includes(h)))
+    throw Error('PILOT_FROZEN_MANIFEST_INVALID');
+  const originalReceipts = verifiedHorizonIndex.get(key) ?? new Set();
+  if (!(originalReceipts instanceof Set) ||
+      [...originalReceipts].some(h => !HORIZONS.includes(h)))
+    throw Error('PILOT_FROZEN_VERIFIED_INDEX_INVALID');
+  const missing = [...originalReceipts].filter(h=>!original.horizons.includes(h));
+  if (!missing.length) return {manifest:original,restored:0};
+  const manifest={...original,
+    horizons:[...new Set([...original.horizons,...missing])].sort((a,b)=>b-a)};
+  await writeJson(store,path,manifest);
+  return {manifest,restored:missing.length};
 }
 
 /**

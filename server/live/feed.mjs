@@ -10,7 +10,7 @@ import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
 import { fetchPoint } from './nws.mjs';
 import { buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt, normalizedRegistration, aircraftResponseMatchesRegistration, historyReceiptRows, scheduleBoardCovered } from './inputs.mjs';
-import { loadModel, score, dueHorizon, missedHorizons, freeze, reconcileFrozenChainHead } from './scoring.mjs';
+import { loadModel, score, dueHorizon, missedHorizons, freeze, reconcileFrozenChainHead, restoreFrozenHorizonManifest } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
 import { gradeRows, frozenOutcomeCoverage } from './grading.mjs';
 import { frozenReviewCapacity } from './frozen-review-capacity.mjs';
@@ -189,8 +189,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     // Before any provider request for a WATCHED flight, repair only a
     // verified append-before-head crash gap; never rewrite original rows.
     const chainHead = watch.length
-      ? await reconcileFrozenChainHead(store)
-      : { recovered: false };
+      ? await reconcileFrozenChainHead(store, {includeHorizonIndex:true})
+      : { recovered: false, verifiedHorizonIndex:new Map() };
     const known = {};
     const report = { at: T, watched: 0, scored: 0, frozen: 0, alerts: 0, graded: 0, errors: [] };
     if (chainHead.recovered) report.recoveredVerifiedFrozenScoreHead = {
@@ -266,8 +266,17 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const bundle = loadModel();
     const alerts = await readJson(store, 'alerts/current.json', {});
     for (const a of active) {
+      // Once an immutable score append begins, ANY storage error must abort
+      // this cycle. Continuing to another flight after an uncertain head or
+      // manifest write could fork the chain or double-freeze the same horizon.
+      let immutableWriteStarted = false;
       try {
-        const frozenRows = await readJson(store, `frozen/${a.trip.id}-${a.flightIndex}-${a.f.date}.json`, { horizons: [] });
+        const recovery = await restoreFrozenHorizonManifest(store,
+          chainHead.verifiedHorizonIndex, {tripId:a.trip.id,flightIndex:a.flightIndex,
+            departure:a.dep,serviceDate:a.f.date});
+        const frozenRows = recovery.manifest;
+        if (recovery.restored) report.recoveredVerifiedFrozenHorizons =
+          (report.recoveredVerifiedFrozenHorizons ?? 0) + recovery.restored;
         const due = a.hoursLeft > 0 ? dueHorizon(a.hoursLeft, frozenRows.horizons) : null;
         const prevAlert = alerts[`${a.trip.id}:${a.flightIndex}`];
         const rollingDue = a.hoursLeft > 0 && a.hoursLeft <= 12 && (!prevAlert || T - prevAlert.scoredAt >= cfg.rollingRefreshMin * MIN);
@@ -387,6 +396,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           // Do not backdate scores to the cycle start or silently substitute a changed schedule.
           if (leg.schedDep === a.dep && completedAt >= T &&
               dueHorizon(actualHoursLeft, frozenRows.horizons) === due) {
+            immutableWriteStarted = true;
             await freeze(store, { flightKey: leg.key, tripId: a.trip.id, flightIndex: a.flightIndex, horizon: due,
               scoredAt: completedAt, cycleStartedAt: T, sourceSnapshotAt: capturedAt,
               departure: leg.schedDep,
@@ -401,6 +411,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
               coverage: fs.coverage, coverageByHead: fs.coverageByHead, missing, input });
             frozenRows.horizons.push(due);
             await writeJson(store, `frozen/${a.trip.id}-${a.flightIndex}-${a.f.date}.json`, frozenRows);
+            immutableWriteStarted = false;
             report.frozen++;
           } else {
             report.skippedFreeze = (report.skippedFreeze ?? 0) + 1;
@@ -422,7 +433,11 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         if (!prev || prev.level !== alert.level) await appendJsonl(store, `alerts/log/${today}.jsonl`, [{ at: T, id: alert.id, from: prev?.level ?? null, to: alert.level, dot: s.dot, material: s.material, cancel: s.cancel, horizon: s.horizonHours }]);
         alerts[key] = alert;
         if (LEVELS[alert.level] >= LEVELS.watch) report.alerts++;
-      } catch (e) { report.errors.push(`${a.f.carrier}${a.f.flightNumber} ${a.f.date}: ${e.message}`); }
+      } catch (e) {
+        if (immutableWriteStarted)
+          throw Error('PILOT_FROZEN_WRITE_UNCERTAIN_ABORT_CYCLE', {cause:e});
+        report.errors.push(`${a.f.carrier}${a.f.flightNumber} ${a.f.date}: ${e.message}`);
+      }
     }
     // drop alerts for flights long gone
     for (const [k, v] of Object.entries(alerts)) if (T - v.schedDep > KEEP_AFTER_H * HOUR) delete alerts[k];

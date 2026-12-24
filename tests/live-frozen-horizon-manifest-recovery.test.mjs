@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createFeed} from '../server/live/feed.mjs';
+import {fakeAdb,fakeFetch,FAKE_NOW,FAKE_WATCHLIST} from '../server/live/fake-sources.mjs';
+import {memoryStore,readJson,writeJson,readJsonl} from '../server/live/store.mjs';
+import {reconcileFrozenChainHead,restoreFrozenHorizonManifest,verifyChain,dueHorizon} from '../server/live/scoring.mjs';
+const trip=FAKE_WATCHLIST.trips[0],flight=trip.flights[0];
+const manifestPath=`frozen/${trip.id}-0-${flight.date}.json`;
+const day='scores/2026-12-22.jsonl';
+const feed=(store,adb=fakeAdb().adb)=>createFeed({adb,store,fetch:fakeFetch(),now:()=>FAKE_NOW,readTrips:()=>FAKE_WATCHLIST.trips,env:{}});
+test('after append-head-manifest crash, verified original score repairs pointer and horizon without duplicate',async()=>{
+ const store=memoryStore();const first=await feed(store).runCycle();
+ assert.equal(first.frozen,1);const original=await store.read(day);
+ const rows=await readJsonl(store,day);assert.equal(rows.length,1);
+ store.files.delete(manifestPath);
+ await writeJson(store,'scores/head.json',{hash:'genesis',count:0});
+ const restarted=await feed(store).runCycle();
+ assert.equal(restarted.recoveredVerifiedFrozenScoreHead.verifiedRows,1);
+ assert.equal(restarted.recoveredVerifiedFrozenHorizons,1);
+ assert.equal(restarted.frozen,0);assert.equal(await store.read(day),original);
+ assert.deepEqual((await readJson(store,manifestPath)).horizons,[2]);
+ assert.deepEqual(await verifyChain(store),{ok:true,count:1});
+ assert.equal(dueHorizon(2,(await readJson(store,manifestPath)).horizons),null);
+});
+test('already committed head with missing index restores once and leaves immutable source unchanged',async()=>{
+ const store=memoryStore(); await feed(store).runCycle();
+ const original=await store.read(day);store.files.delete(manifestPath);
+ const r=await feed(store).runCycle();assert.equal(r.frozen,0);
+ assert.equal(r.recoveredVerifiedFrozenHorizons,1);
+ assert.equal(await store.read(day),original);
+ const next=await feed(store).runCycle();
+ assert.equal(next.frozen,0);assert.equal(next.recoveredVerifiedFrozenHorizons,undefined);
+});
+test('index never transports a horizon to different departure, flight or booking',async()=>{
+ const store=memoryStore();await feed(store).runCycle();
+ const x=await reconcileFrozenChainHead(store,{includeHorizonIndex:true});
+ const row=(await readJsonl(store,day))[0];
+ const cases=[{tripId:'bbbbbbbbbbbbbbbbbbbbbbbb',flightIndex:0,departure:row.departure,serviceDate:flight.date},
+ {tripId:trip.id,flightIndex:1,departure:row.departure,serviceDate:flight.date},
+ {tripId:trip.id,flightIndex:0,departure:row.departure+60000,serviceDate:flight.date}];
+ for(const c of cases){const r=await restoreFrozenHorizonManifest(store,x.verifiedHorizonIndex,c);
+  assert.deepEqual(r.manifest.horizons,[]);assert.equal(r.restored,0);}
+});
+test('tampered original score log cannot be reconciled or used to restore mutable index',async()=>{
+ const store=memoryStore();await feed(store).runCycle();store.files.delete(manifestPath);
+ store.files.set(day,(await store.read(day)).replace('"dot":0.2','"dot":0.9'));
+ // Ensure mutation is guaranteed to change original source bytes.
+ const text=await store.read(day);
+ store.files.set(day,text+'\nmalformed-json\n');
+ await assert.rejects(()=>feed(store).runCycle(),/PILOT_FROZEN_CHAIN_INVALID_JSON/);
+ assert.equal(await store.read(manifestPath),null);
+});
+test('an uncertain head write aborts cycle; restart reconciles without duplicate paid score',async()=>{
+ const store=memoryStore();const orig=store.write.bind(store);let failed=false;
+ store.write=async(path,text)=>{if(path==='scores/head.json'&&!failed){failed=true;throw Error('simulated disk head failure');}return orig(path,text)};
+ await assert.rejects(()=>feed(store).runCycle(),/PILOT_FROZEN_WRITE_UNCERTAIN_ABORT_CYCLE/);
+ assert.equal(failed,true);assert.equal((await readJsonl(store,day)).length,1);
+ store.write=orig;
+ const later=await feed(store).runCycle();
+ assert.equal(later.frozen,0);assert.equal(later.recoveredVerifiedFrozenHorizons,1);
+ assert.equal((await readJsonl(store,day)).length,1);
+ assert.deepEqual(await verifyChain(store),{ok:true,count:1});
+});
