@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { readFileSync, mkdtempSync, statSync } from 'node:fs';
+import { readFileSync, mkdtempSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseMail, htmlToText } from '../server/booking/mailbox/mime.mjs';
@@ -231,4 +231,41 @@ test('mailbox pass is read-only and fetches only agency mail', async () => {
   assert.ok(!commands.some(c => /^SELECT|STORE|EXPUNGE|COPY|MOVE|DELETE/.test(c)));
   assert.deepEqual(commands.filter(c => c.includes('BODY.PEEK[]')), ['UID FETCH 8,9 (UID BODY.PEEK[])']);
   assert.equal(Object.keys(readState(s.statePath).seen).length, 2);
+});
+
+test('mailbox poll lease refuses concurrent access before connection and releases on error',async()=>{
+  const {s}=setup();
+  let start,finish;
+  const connected=new Promise(r=>{start=r});
+  const release=new Promise(r=>{finish=r});
+  const client={connect:async()=>{start();await release},examine:async()=>{},
+    searchSince:async()=>[],fetchHeaders:async()=>new Map(),logout:async()=>{}};
+  const first=pollMailbox(s,{client,now:NOW,dryRun:true});
+  await connected;
+  let attempts=0;
+  try{
+    await assert.rejects(()=>pollMailbox(s,{client:{connect:async()=>{attempts++}},now:NOW}),/MAILBOX_POLL_BUSY/);
+    assert.equal(attempts,0);
+  }finally{finish();await first;}
+  assert.equal(existsSync(s.statePath+'.lock'),false);
+  assert.equal(existsSync(s.tripsPath+'.lock'),false);
+  await assert.rejects(()=>pollMailbox(s,{client:{connect:async()=>{throw Error('test connection refusal')}},now:NOW}),/test connection refusal/);
+  assert.equal(existsSync(s.statePath+'.lock'),false);
+  assert.equal(existsSync(s.tripsPath+'.lock'),false);
+  await assert.rejects(()=>pollMailbox({...s,tripsPath:s.statePath},{client,now:NOW}),/distinct/);
+});
+test('mailbox replay state rejects malformed keys, clocks and invalid bytes before network',async()=>{
+  const {s}=setup();let connected=0;
+  const client={connect:async()=>{connected++}};
+  for(const state of [
+    {schema:'travnr-mailbox-state-v1',seen:{unexpected:'2026-12-19T18:00:00.000Z'},bookings:{},held:[]},
+    {schema:'travnr-mailbox-state-v1',seen:{['a'.repeat(32)]:'bad'},bookings:{},held:[]}
+  ]){
+    writeFileSync(s.statePath,JSON.stringify(state),{mode:0o600});
+    await assert.rejects(()=>pollMailbox(s,{client,now:NOW}),/Malformed private mailbox replay state/);
+  }
+  writeFileSync(s.statePath,Buffer.from([0xff]),{mode:0o600});
+  await assert.rejects(()=>pollMailbox(s,{client,now:NOW}),/UTF-8/);
+  assert.equal(connected,0);
+  assert.equal(existsSync(s.statePath+'.lock'),false);
 });

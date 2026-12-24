@@ -16,9 +16,9 @@
 //   Changes: a newer email for the same record locator replaces the trip's upcoming flights; a cancellation
 //   removes the trip; a ticket receipt only adds flights; an older email is ignored.
 import { createHash, createHmac } from 'node:crypto';
-import { readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, lstatSync } from 'node:fs';
+import {mkdirSync,openSync,closeSync,unlinkSync,constants} from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import {replaceBookingIndex} from '../booking-index-transaction.mjs';
 import { parseMail } from './mime.mjs';
 import { parseItinerary } from './itinerary.mjs';
 import { ImapClient } from './imap.mjs';
@@ -159,28 +159,69 @@ export function readMailboxTrips(path) {
 export function writeMailboxTrips(path, trips) {
   privateWrite(path,{schema:'travnr-mailbox-trips-v1',trips:checkedTrips(trips)});
 }
-function privateWrite(path, data) {
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const tmp = path + '.' + randomBytes(6).toString('hex') + '.part';
-  writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-  chmodSync(tmp, 0o600); renameSync(tmp, path);
+function privateWrite(path,data) {
+  mkdirSync(dirname(path),{recursive:true,mode:0o700});
+  const bytes=JSON.stringify(data,null,2)+'\n';
+  if(Buffer.byteLength(bytes)>4*1024*1024)throw Error('Mailbox private state size limit');
+  replaceBookingIndex(path,bytes);
 }
 
-// ---- private state: HMAC keys and timestamps only ----
-const EMPTY = () => ({ schema: 'travnr-mailbox-state-v1', seen: {}, bookings: {}, held: [] });
-export function readState(path) {
-  try {
-    const st = lstatSync(path);
-    if (!st.isFile() || (st.mode & 0o077) !== 0) throw Error('Refusing symlink or non-private mailbox state');
-    const data = JSON.parse(readFileSync(path, 'utf8'));
-    if (data.schema !== 'travnr-mailbox-state-v1') throw Error('Unsupported mailbox state');
-    return { ...EMPTY(), ...data };
-  } catch (e) { if (e.code === 'ENOENT') return EMPTY(); throw e; }
+// ---- private state: HMAC keys and canonical timestamps only ----
+const EMPTY=()=>({schema:'travnr-mailbox-state-v1',seen:{},bookings:{},held:[]});
+const canonicalUtc=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
+function checkedState(s){
+  if(!s||s.schema!=='travnr-mailbox-state-v1'||Object.keys(s).sort().join(',')!=='bookings,held,schema,seen'||
+      !Array.isArray(s.held)||s.held.length>200)
+    throw Error('Malformed private mailbox replay state');
+  const map=(v,re)=>{
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length>50000||
+       Object.entries(v).some(([k,t])=>!re.test(k)||!canonicalUtc(t)))
+      throw Error('Malformed private mailbox replay state');
+    return {...v};
+  };
+  const held=s.held.map(h=>{
+    if(!h||Object.keys(h).sort().join(',')!=='atUtc,key,reason'||!(/^[a-f0-9]{32}$/.test(h.key||''))||
+       !canonicalUtc(h.atUtc)||typeof h.reason!=='string'||h.reason.length>200)
+      throw Error('Malformed private mailbox held receipt');
+    return {key:h.key,reason:h.reason,atUtc:h.atUtc};
+  });
+  return {schema:s.schema,seen:map(s.seen,/^[a-f0-9]{32}$/),bookings:map(s.bookings,/^[a-f0-9]{24}$/),held};
 }
-export function writeState(path, state, now) {
-  const cutoff = now - 60 * DAY;
-  const keep = o => Object.fromEntries(Object.entries(o).filter(([, v]) => Date.parse(v) >= cutoff));
-  privateWrite(path, { schema: 'travnr-mailbox-state-v1', seen: keep(state.seen), bookings: keep(state.bookings), held: state.held.filter(h => Date.parse(h.atUtc) >= cutoff).slice(-200) });
+export function readState(path){
+  let bytes;
+  try{bytes=readBoundedAuditFile(path,4*1024*1024,{privateOnly:true})}
+  catch(e){if(e.code==='ENOENT')return EMPTY();throw Error('Refusing unsafe or non-private mailbox replay state')}
+  return checkedState(parseAuditJson(bytes));
+}
+export function writeState(path,state,now){
+  const cutoff=now-60*DAY;
+  const keep=o=>Object.fromEntries(Object.entries(o).filter(([,v])=>Date.parse(v)>=cutoff));
+  privateWrite(path,checkedState({schema:'travnr-mailbox-state-v1',seen:keep(state.seen),
+    bookings:keep(state.bookings),held:state.held.filter(h=>Date.parse(h.atUtc)>=cutoff).slice(-200)}));
+}
+
+// Serialize the entire async read/network/write pass across both configured
+// files. Acquire both in deterministic order; no automatic stale lock deletion.
+// This is a same-filesystem lease, not a two-file atomic commit or distributed lock.
+async function withMailboxPollLease(settings,fn){
+  const state=resolve(settings.statePath),trips=resolve(settings.tripsPath);
+  if(state===trips)throw Error('Mailbox state and trip paths must be distinct');
+  const locks=[state+'.lock',trips+'.lock'].sort(),owned=[];
+  if(locks.includes(state)||locks.includes(trips))throw Error('Mailbox data path conflicts with a poll lease');
+  try{
+    for(const lock of locks){
+      mkdirSync(dirname(lock),{recursive:true,mode:0o700});
+      let fd;
+      try{fd=openSync(lock,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600)}
+      catch(e){if(e.code==='EEXIST')throw Error('MAILBOX_POLL_BUSY: another pass or retained lock exists');throw e}
+      owned.push({lock,fd});
+    }
+    return await fn();
+  }finally{
+    for(const {lock,fd} of owned.reverse()){
+      try{closeSync(fd)}finally{unlinkSync(lock)}
+    }
+  }
 }
 
 /** Segments the index can keep: both airports and both local times known. */
@@ -282,10 +323,11 @@ export async function pollMailbox(s, { client, now = Date.now(), dryRun = false,
   // Injected fake IMAP in unit tests is not live mail access.
   if (!client && (!s.realMailboxAuthorized || !s.requireVerifiedSender || !s.authservId))
     throw Error('Live booking mailbox disabled pending partner authorization and pinned receiver authentication');
+  return withMailboxPollLease(s,async()=>{
   const imap = client ?? new ImapClient({ host: s.host, port: s.port, user: s.user, password: s.password });
   const state = readState(s.statePath);
   let trips = readMailboxTrips(s.tripsPath);
-  const io = { now, state, readTrips: () => trips, writeTrips: t => { trips = t; if (!dryRun) writeMailboxTrips(s.tripsPath, t); } };
+  const io = { now, state, readTrips: () => trips, writeTrips: t => { if (!dryRun) writeMailboxTrips(s.tripsPath, t); trips = t; } };
   const summary = { looked: 0, fromAgency: 0, results: [] };
   await imap.connect();
   try {
@@ -314,6 +356,7 @@ export async function pollMailbox(s, { client, now = Date.now(), dryRun = false,
   }
   if (!dryRun) writeState(s.statePath, state, now);
   return summary;
+  });
 }
 
 export function describe(r) {
