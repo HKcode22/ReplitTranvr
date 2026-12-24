@@ -680,7 +680,8 @@ jobs:
           echo 'UV022_POST_ORIGINAL_ACQUISITION_ATTEMPT_NOT_PHYSICAL_NOT_PACKETB_NOT_SCIENCE_GO'
 
   protected-branch-signed-post-settlement:
-    needs: protected-branch-detached-post-acquire
+    # S158: independent nonpaid custody sweep must not wait behind a paid GET.
+    # A not-yet-reserved original is reconsidered on the next bounded wake.
     # S081: original independent SOURCE/PRE/POST evidence reviewer issues
     # one authentic signed review, then a DIFFERENT no-signer publisher
     # durably stores it before the distinct retained Packet B receiver.

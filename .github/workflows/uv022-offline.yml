@@ -39,7 +39,8 @@ jobs:
         run: |
           set -e
           for f in server/collection/*.mjs scripts/*.mjs tests/*.mjs; do node --check "$f"; done
-          bash -n scripts/uv022-integration-plan.sh
+          for f in scripts/*.sh tests/*.sh; do bash -n "$f"; done
+          node scripts/uv022-branch-release-audit.mjs
           node scripts/uv022-operator-audit.mjs --inventory
       - name: Check current governing document mirror/source integrity (offline only)
         run: node scripts/uv022-verify-governance.mjs

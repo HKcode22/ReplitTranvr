@@ -190,7 +190,7 @@ test("S157 later settlement remains independently selectable after idle or faile
  const y=readFileSync(path,"utf8");if(!y.includes("protected-branch-signed-post-settlement:"))continue;
  const j=y.split("\n  protected-branch-signed-post-settlement:")[1].split("\n  protected-branch-detached-post-recovery:")[0];
  assert.match(j,/!cancelled\(\)/);assert.match(j,/inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO'/);
- assert.doesNotMatch(j,/needs\.protected-branch-detached-post-acquire\.result|outputs\.settlement_candidate/);
+ assert.doesNotMatch(j,/^\s*needs:|needs\.protected-branch-detached-post-acquire\.result|outputs\.settlement_candidate/m);
  assert(j.includes("UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}"));
  }
 });

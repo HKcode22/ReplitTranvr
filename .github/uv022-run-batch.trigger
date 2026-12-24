@@ -1,1 +1,1 @@
-UV022 S157 prior-run scientific settlement and G14-G17 owner preservation gates; offline only
+UV022 S158 branch-only release audit and independent settlement scheduling; offline only
