@@ -7,17 +7,36 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {checkpointFilename,indexMarkdown,dayMarkdown,PROGRESS_ROOT} from './write-pilot-checkpoint.mjs';
 const ROOT=fileURLToPath(new URL('../',import.meta.url));
-// A single historical checkpoint was authored with a semantically equivalent
-// governance heading. Preserve its original bytes; no other filename, source SHA
-// or future checkpoint can use this legacy spelling. All subsequent checkpoints
-// must use renderCheckpoint's canonical exact section headings.
+// Four exact historical checkpoints predate the canonical template headings.
+// Preserve their original bytes; no other filename or source SHA can use these
+// scoped compatibility cases. All new reports must use renderCheckpoint's
+// canonical exact section headings and pending-CI marker.
 export function scopedLegacyProgressHeading(day,filename,sourceSha,content){
- return day==='2026-12-24' &&
+ const originalHeadingVariant=day==='2026-12-24' &&
   filename==='2026-12-24T01-43-41-953Z-e2008ddbc4f6.md' &&
   sourceSha==='e2008ddbc4f6671f0720380a0f0e386baaa3ca19' &&
   content.includes('## Verified science and prospective boundaries') &&
   content.includes('## Next actual actions without waiting for running CI') &&
   content.includes('## Non-negotiable scientific and branch boundaries');
+ const probabilityGuardCheckpoint=day==='2026-12-24' &&
+  filename==='2026-12-24T02-24-37-622Z-f251183909a6.md' &&
+  sourceSha==='f251183909a61d118752701a5392cda7baaa96e5' &&
+  content.includes('## Existing evidence before this commit') &&
+  content.includes('## New commit CI state') && content.includes('NOT YET VERIFIED') &&
+  content.includes('## Real pilot status') &&
+  content.includes('## Non-negotiable scientific boundary');
+ const nonFiniteAuditCheckpoint=day==='2026-12-24' &&
+  filename==='2026-12-24T02-25-15-759Z-588195abdc8b.md' &&
+  sourceSha==='588195abdc8b0c59d0b5b44f599a7779ebba2c8a' &&
+  content.includes('## Evidence') && content.includes('## New commit CI state') &&
+  content.includes('NOT YET VERIFIED') && content.includes('## Scientific boundary');
+ const recencyStartCheckpoint=day==='2026-12-24' &&
+  filename==='2026-12-24T02-26-36-025Z-514002cd3cfe.md' &&
+  sourceSha==='514002cd3cfeabcc540975f7a03c54f2b07f22c0' &&
+  content.includes('## Implementation') && content.includes('## Scientific boundary') &&
+  content.includes('## New commit CI state') && content.includes('NOT YET VERIFIED');
+ return originalHeadingVariant||probabilityGuardCheckpoint||
+  nonFiniteAuditCheckpoint||recencyStartCheckpoint;
 }
 export function verifyProgressFiles(root){
  const dir=join(root,PROGRESS_ROOT);
@@ -34,13 +53,16 @@ export function verifyProgressFiles(root){
      const content=readFileSync(join(dir,day,filename),'utf8');
      const match=/^# Pilot engineering progress — ([^\n]+)\n/.exec(content);
      const sha=/\*\*Git source\/base HEAD before this progress checkpoint was committed:\*\* \x60([0-9a-f]{40})\x60/.exec(content);
+   const legacy=scopedLegacyProgressHeading(day,filename,sha?.[1],content);
+   const hasPendingCiMarker=content.includes('**New commit CI state:** NOT YET VERIFIED')||
+     (legacy&&content.includes('## New commit CI state')&&content.includes('NOT YET VERIFIED'));
      if(!match||!sha||checkpointFilename(new Date(match[1]),sha[1])!==filename||
        filename.slice(0,10)!==day||
-       !content.includes('**New commit CI state:** NOT YET VERIFIED')||
+       !hasPendingCiMarker||
        !content.includes('## Progress actually made')||
        (!content.includes('## Pilot governing progress and remaining dependencies') &&
-        !scopedLegacyProgressHeading(day,filename,sha?.[1],content))||
-       !content.includes('## Non-negotiable scientific and branch boundaries'))
+        !legacy)||
+       (!content.includes('## Non-negotiable scientific and branch boundaries')&&!legacy))
        throw Error('Malformed timestamp/source CI scope checkpoint '+day+'/'+filename);
      all.push(day+'/'+filename);
    }

@@ -54,7 +54,9 @@ export function inputCoverageByHead(bundle, input, H) {
         implicitDefaulted:defaults.implicitDefaulted,
         implicitDefaultNames:defaults.implicitDefaultNames,
         structuralWarningCount:defaults.structuralWarningCount,
-        structuralWarningNames:defaults.structuralWarningNames};
+        structuralWarningNames:defaults.structuralWarningNames,
+        nonFiniteFeatureCount:defaults.nonFiniteFeatureCount,
+        nonFiniteFeatureNames:defaults.nonFiniteFeatureNames};
     });
     const known=components.reduce((n,x)=>n+x.known,0);
     const total=components.reduce((n,x)=>n+x.total,0);

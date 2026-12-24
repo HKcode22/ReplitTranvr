@@ -169,6 +169,9 @@ test('saved-head coverage propagates nonfinite field names for advisor safety',(
  for(const head of ['dot','cancel','material']){
    assert.ok(coverage[head].nonFiniteFeatureCount>=1);
    assert.ok(coverage[head].nonFiniteFeatureNames.includes('log_distance'));
+   assert.ok(coverage[head].components.every(part=>
+     Number.isSafeInteger(part.nonFiniteFeatureCount)&&Array.isArray(part.nonFiniteFeatureNames)));
+   assert.ok(coverage[head].components.some(part=>part.nonFiniteFeatureNames.includes('log_distance')));
  }
 });
 test('advisor treats nonfinite-feature evidence as low data even when finite share alone would be misleading',()=>{

@@ -11,8 +11,12 @@ class RecencyProtocolTests(unittest.TestCase):
     def test_uniform_and_fixed_half_life(self):
         d = ['2025-07-04', '2025-10-02', '2025-12-31']
         np.testing.assert_array_equal(training_weights(d, 'UNIFORM'), [1, 1, 1])
-        for mode, expected in [('HALF_LIFE_45D', 2), ('HALF_LIFE_90D', 2), ('HALF_LIFE_180D', np.sqrt(2))]:
+        # Each adjacent pair is exactly 90 days apart. A 45-day half-life
+        # therefore spans two half-lives across this gap (a 4x ratio).
+        for mode, half_life_days in [('HALF_LIFE_45D', 45), ('HALF_LIFE_90D', 90),
+                                     ('HALF_LIFE_180D', 180)]:
             w = training_weights(d, mode)
+            expected = 2 ** (90 / half_life_days)
             self.assertAlmostEqual(w[2]/w[1], expected)
             self.assertAlmostEqual(w[1]/w[0], expected)
             self.assertAlmostEqual(w.mean(), 1)

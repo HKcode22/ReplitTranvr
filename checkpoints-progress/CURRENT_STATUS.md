@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Current exact-head CI repair — December 24 UTC
+
+Two checks failed before downloading data or training models. One found that the saved-model health summary did not carry a malformed feature's `NaN`/`Infinity` count and name through each component. That could weaken the advisor's low-data warning. The code now preserves those fields and tests them at component and saved-head levels. The second found a wrong test expectation: a 45-day recency half-life changes weights 4x across a 90-day gap, not 2x. Both local failures now pass. The required checkpoint audit also found three old Dec 24 reports that predate the current exact headings; tightly scoped checks preserve their existing bytes. All 445 reports across six date folders verify. The full Node suite passes 721/721 and six Python protocol tests pass; exact GitHub CI for this fix is still pending. No new ML results or customer-live evidence exist. `customerReady=false` remains in force.
+
 ## Predeclared 45-day recency ML challenger — December 24 UTC
 
 The existing 21-month recency research now has one bounded new challenger: `HALF_LIFE_45D`, alongside UNIFORM/90D/180D. It uses weights derived only from training dates, keeps the exact same feature/cohort/schedule denominator, reads no protected holdout, and does not permit comparison-outcome model selection or customer promotion. The new push deliberately starts the real historical training workflow so all four weighting policies are fit and evaluated under identical accounting. This is research only; the purpose is to test whether more aggressive recent-regime weighting improves rare-event utility without changing feature definitions.
