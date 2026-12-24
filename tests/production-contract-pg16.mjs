@@ -800,10 +800,26 @@ try{
  console.log("UV022_AUTHENTIC_V0106_DETACHED_ROUTE_CURSOR_RETAINS_FAILED_OR_CANCELLED_PAGE_PASS");
  console.log("UV022_AUTHENTIC_V0106_DETACHED_ROUTE_PUBLICATION_AND_DISCOVERY_NO_PROVIDER_PASS");
  const postRuntime={input:postInput,trust:postTrust,reviewPool:postReviewPool,reservePool:postPool,sourcePool,credential:"fixture-only",assertCommissioned:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("unexpected non-200")},signal:new AbortController().signal,requestImpl:(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{postCalls++;const response=Readable.from([postBody]);response.statusCode=200;response.headers={};callback(response)};return req;}};
- const {buildDetachedPostCustodyCensusCandidate,detachedPostCustodyCensusSignature}=await import("../scripts/uv022-post-custody-census.mjs");
+ const {detachedPostCustodyCensusSignature}=await import("../scripts/uv022-post-custody-census.mjs");
  const {readProductionDetachedPostCustodyCensus}=await import("../server/collection/production.mjs");
- for(const ddl of buildDetachedPostCustodyCensusCandidate())await q(ddl);
- await q("GRANT EXECUTE ON FUNCTION "+detachedPostCustodyCensusSignature+" TO "+roleSource);
+ const {scientificReaderInstallSql}=await import("../scripts/uv022-owner-scientific-readers.mjs");
+ // LOCAL fixture-only simulate the existing predecessor's non-superuser owner.
+ const predecessor="clean.read_phase5_detached_reservation_proof_v39(text,text,text,text,text,text,text,text,timestamptz,timestamptz)";
+ await q("GRANT CREATE ON SCHEMA clean TO neondb_owner");
+ await q("ALTER FUNCTION "+predecessor+" OWNER TO neondb_owner");
+ await q("GRANT SELECT ON clean.phase5_other_rest_reviewed_call_v39,clean.phase5_other_rest_physical_reservation_v39 TO neondb_owner");
+ const censusInstaller=new pg.Client({...config,user:"neondb_owner",password});
+ await censusInstaller.connect();
+ try{
+  await censusInstaller.query(scientificReaderInstallSql("post"));
+  assert.equal(await n("SELECT has_function_privilege($1,$2,'EXECUTE')::int",[roleSource,detachedPostCustodyCensusSignature]),1);
+  assert.equal(await n("SELECT has_function_privilege($1,$2,'EXECUTE')::int",[loginSource,detachedPostCustodyCensusSignature]),0);
+  await assert.rejects(censusInstaller.query(scientificReaderInstallSql("post")),/EXISTING_OWNER_OR_ABSENT_FUNCTION_REQUIRED/);
+  await censusInstaller.query("ROLLBACK");
+ }finally{await censusInstaller.end()}
+ await q("ALTER FUNCTION "+predecessor+" OWNER TO postgres");
+ await q("REVOKE CREATE ON SCHEMA clean FROM neondb_owner");
+ console.log("UV022_AUTHENTIC_OWNER_CENSUS_INSTALL_EXACT_ACTOR_AND_REINSTALL_REFUSED_PASS");
  const census=()=>readProductionDetachedPostCustodyCensus({input:{...postInput,githubRunId:"99999999999"},trust:postTrust,sourcePool,assertCommissioned:async()=>true,signal:postRuntime.signal});
  assert.equal((await census()).status,"POST_CENSUS_NO_REVIEWED_LEDGER_ROW");
  await assert.rejects(()=>runProductionDetachedPostChild({...postRuntime,input:{...postInput,wire:{...postInput.wire,signatureBase64:Buffer.alloc(64).toString("base64")}}}),/DETACHED_REVIEW_SIGNATURE/);
@@ -1833,10 +1849,17 @@ try{
  await q("GRANT SELECT ON phase7_private.pre_fragment_v39,phase7_private.pre_source_link_v39,phase7_private.pre_preservation_policy_v39,clean.flight_snapshots,clean.phase5_cd_pre_task_v39,clean.phase5_fids_original_binding_v39,clean.phase5_fids_allowed_query_v39,clean.fids_query_response,clean.flight_population,clean.phase5_t24_postcommit_witness_v39 TO neondb_owner");
  await q("ALTER FUNCTION phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text) OWNER TO neondb_owner");
  const installer=new pg.Client({...config,user:"neondb_owner",password});await installer.connect();
- try{await installer.query(sql("V0122"));await installer.query(readFileSync("migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql","utf8"))}finally{await installer.end()}
  const scopedRole="phase7_post_scoped_prod20261120",scoped=await makeRole(scopedRole);
  await q("GRANT USAGE ON SCHEMA phase7_private TO "+scopedRole);
- await q("GRANT EXECUTE ON FUNCTION phase7_private.read_detached_t6_pre_commit_v39(text,text,text,text,integer,text,text,text,text) TO "+scopedRole);
+ try{
+  await installer.query(sql("V0122"));
+  await q("GRANT EXECUTE ON FUNCTION phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text,text) TO "+scopedRole);
+  const {scientificReaderInstallSql}=await import("../scripts/uv022-owner-scientific-readers.mjs");
+  await installer.query(scientificReaderInstallSql("pre"));
+  await assert.rejects(installer.query(scientificReaderInstallSql("pre")),/EXISTING_OWNER_OR_ABSENT_FUNCTION_REQUIRED/);
+  await installer.query("ROLLBACK");
+ }finally{await installer.end()}
+ console.log("UV022_AUTHENTIC_OWNER_V0131_INSTALL_EXACT_ACTOR_AND_REINSTALL_REFUSED_PASS");
  assert.equal(await n("SELECT has_any_column_privilege($1,'clean.fids_query_response','SELECT')::int",[scopedRole]),0);
  // V0131 must offer an exact SECURITY DEFINER read, never PUBLIC EXECUTE or
  // any direct underlying raw/task/fragment table privilege to the scoped actor.
