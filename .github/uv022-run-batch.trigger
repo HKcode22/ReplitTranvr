@@ -1,1 +1,1 @@
-UV022 S159 independent signed POST inventory peer isolation; includes S158 branch audit; offline only
+UV022 S160 bounded POST candidate and C2 horizon completeness; offline only

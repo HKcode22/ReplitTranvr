@@ -176,3 +176,30 @@ export async function discoverReviewedPostRecoveryReferences({env,code,trust,obs
  need(out.selected===out.future+out.expired+out.unverified+out.reserved+out.reviewBound+out.notReserved,"RECOVERY_CENSUS_ACCOUNTING");
  return Object.freeze(Object.defineProperty(out,"privateReferences",{value:Object.freeze(refs),enumerable:false}));
 }
+
+// Read-only candidate selection for the existing one-GET lane. The independently
+// reviewed package and native durable census are prerequisites; this is not
+// a reservation, a route publication, an approval, or a guarantee of admission.
+// Do not select a reviewed-only original: its prior run is already bound.
+export async function selectUnboundReviewedPostCandidate({env,code,trust,observedAtUtc,readCensus,assertCommissioned,signal}){
+ need(typeof readCensus==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","ACQUIRE_CENSUS_SCOPE");
+ const admitted=async()=>{try{return !signal.aborted&&await assertCommissioned()===true&&!signal.aborted}catch{return false}};
+ need(await admitted(),"ACQUIRE_CENSUS_HELD");
+ const page=inspectReviewedPostRouteInventory(env,code,trust,observedAtUtc);
+ const out={status:"POST_ACQUIRE_CANDIDATE_NONE_NO_GO",due:page.due,inspected:0,bound:0,unknown:0,selected:0,inventoryUnverified:page.unverified,providerCalls:0,databaseWrites:0,paidGo:false};
+ let candidate=null;
+ for(const x of page.privateDue){
+  need(await admitted(),"ACQUIRE_CENSUS_HELD");
+  out.inspected++;
+  let z;try{z=await readCensus({input:structuredClone(x.input),trust:structuredClone(x.reference.trust)})}catch{out.unknown++;continue}
+  need(await admitted(),"ACQUIRE_CENSUS_HELD");
+  if(z?.providerCalls!==0||z.databaseWrites!==0||z.paidGo!==false){out.unknown++;continue}
+  if(z.status==="POST_CENSUS_NO_REVIEWED_LEDGER_ROW"&&z.privateOriginalRunId===undefined){
+   candidate=structuredClone(x);out.selected=1;out.status="POST_ACQUIRE_CANDIDATE_UNBOUND_NO_GO";break;
+  }
+  if(["POST_CENSUS_RESERVED_NO_REPLAY","POST_CENSUS_REVIEW_BOUND_UNRESERVED_NO_REPLAY"].includes(z.status)&&runId(z.privateOriginalRunId)&&Object.getOwnPropertyDescriptor(z,"privateOriginalRunId")?.enumerable===false)out.bound++;
+  else out.unknown++;
+ }
+ need(await admitted()&&out.inspected===out.selected+out.bound+out.unknown,"ACQUIRE_CENSUS_ACCOUNTING");
+ return Object.freeze(Object.defineProperty({...out,uninspected:out.due-out.inspected},"privateCandidate",{value:candidate,enumerable:false}));
+}

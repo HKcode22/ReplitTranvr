@@ -250,3 +250,18 @@ test("S159 invalid/duplicate members hold exactly their identities without suppr
  assert.deepEqual(seen,[peer.route.requestSha256]);assert.equal(census.unverified,3);assert.equal(census.reserved,1);assert.equal(census.privateReferences.length,1);
  assert.throws(()=>inspectReviewedPostRouteInventory({...env,UV022_POST_REVIEWED_ROUTE_SHA256:h("0")},sha,trust,clock),/INVENTORY_DIGEST/);
 });
+
+test("S160 due candidate selection skips authentic bound and uncertain ledger identities; no paid GO",async()=>{
+ const {selectUnboundReviewedPostCandidate}=await import("../scripts/uv022-branch-post-current-run-review.mjs");
+ const a=fixture({airportIcao:"KSEA",hardLatest:"2026-12-22T15:33:00.000Z"}),b=fixture({airportIcao:"KDEN",hardLatest:"2026-12-22T15:34:00.000Z"}),c=fixture();
+ const env=attach({schema:"v39.uv022.detached-post-route-inventory.v1",entries:[c,b,a]});
+ const seen=[],signal=new AbortController().signal;
+ const bound={status:"POST_CENSUS_REVIEW_BOUND_UNRESERVED_NO_REPLAY",providerCalls:0,databaseWrites:0,paidGo:false};
+ Object.defineProperty(bound,"privateOriginalRunId",{value:"50983200001",enumerable:false});
+ const args={env,code:sha,trust,observedAtUtc:clock,signal,assertCommissioned:async()=>true,readCensus:async({input})=>{
+  const q=input.route.requestSha256;seen.push(q);if(q===a.route.requestSha256)return bound;if(q===b.route.requestSha256)throw Error("unknown");return {status:"POST_CENSUS_NO_REVIEWED_LEDGER_ROW",providerCalls:0,databaseWrites:0,paidGo:false};
+ }};
+ const z=await selectUnboundReviewedPostCandidate(args);assert.deepEqual(seen,[a.route.requestSha256,b.route.requestSha256,c.route.requestSha256]);assert.equal(z.bound,1);assert.equal(z.unknown,1);assert.equal(z.selected,1);assert.equal(z.privateCandidate.reference.requestSha256,c.route.requestSha256);assert.equal(z.paidGo,false);assert.equal(JSON.stringify(z).includes(c.route.requestSha256),false);
+ const none=await selectUnboundReviewedPostCandidate({...args,readCensus:async()=>bound});assert.equal(none.selected,0);assert.equal(none.bound,3);
+ await assert.rejects(selectUnboundReviewedPostCandidate({...args,assertCommissioned:async()=>false}),/ACQUIRE_CENSUS_HELD/);
+});

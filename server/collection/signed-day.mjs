@@ -1781,7 +1781,10 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
      try{
       const e=await read(entry);if(!e){out.unverified++;continue}
       if(e.status==="DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED"){out.alreadyVerified++;continue}
-      if(await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";break}
+      // A failed global admission after the scoped read is not a member
+      // defect. Never issue a further wire or report a completed scan.
+      try{if(await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";break}}
+      catch{out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";break}
       const review=authority.issuePre({evidence:e,preSigningKey});
       if(review.issued!==1){out.unverified++;continue}
       const item=Object.freeze({reference:review.privateReference,member:review.privateMember,wire:review.privateWire});

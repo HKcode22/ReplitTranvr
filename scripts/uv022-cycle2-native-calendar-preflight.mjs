@@ -24,7 +24,7 @@ export function auditCycleTwoNativeCalendar({calendar,predecessor,successorTrust
  need(validFrom>=prevAuthorityEnd&&validUntil>validFrom,'AUTHORITY_OVERLAP');
  need(Array.isArray(policy.dayPlanSha256s)&&policy.dayPlanSha256s.length===31&&new Set(policy.dayPlanSha256s.map(x=>x?.sha256)).size===31&&Array.isArray(calendar.dayPlans)&&calendar.dayPlans.length===31,'DAY_COUNT');
  let priorEnd=prevEnd,firstRequest=Infinity,lastService=0,templates=0,totalSourceUnits=0;
- const physicalUnits=new Map(),serviceUnits=new Map();
+ const physicalUnits=new Map(),serviceUnits=new Map(),horizonCounts=Object.fromEntries([...horizons].map(h=>[h,0]));
  const add=(map,key,n)=>{const next=(map.get(key)??0)+n;need(Number.isSafeInteger(next),'BUDGET_OVERFLOW');map.set(key,next)};
  for(let i=0;i<31;i++){
   const d=policy.dayPlanSha256s[i],day=i+1;
@@ -36,10 +36,10 @@ export function auditCycleTwoNativeCalendar({calendar,predecessor,successorTrust
   const plan=JSON.parse(raw.toString('utf8'));
   need(plan.schema==='v39.phase6.reviewed-future-day-source-plan.v1'&&plan.runDayIndex===day&&Array.isArray(plan.templates)&&plan.templates.length>=12&&plan.templates.length<=384,'DAY_SCOPE');
   const expected=utc(plan.expectedServiceStartUtc),keys=new Set();
-  let minStart=Infinity,maxEnd=0;
+  let minStart=Infinity,maxEnd=0;const dayHorizons=new Set();
   for(const t of plan.templates){
    need(t?.runDayIndex===day&&typeof t.queryKey==='string'&&t.queryKey.startsWith('p6.d'+day+'.')&&!keys.has(t.queryKey)&&horizons.has(t.horizon)&&Number.isSafeInteger(t.maxAttempts)&&t.maxAttempts>=1&&Number.isSafeInteger(t.apiUnitsPerAttempt)&&t.apiUnitsPerAttempt>=1,'TEMPLATE_SCOPE');
-   keys.add(t.queryKey);
+   keys.add(t.queryKey);dayHorizons.add(t.horizon);horizonCounts[t.horizon]++;
    const request=utc(t.scheduledRequestUtc),cutoff=utc(t.earliestPlannedCutoffUtc),start=utc(t.serviceWindowStartUtc),end=utc(t.serviceWindowEndUtc);
    need(start<end&&request<cutoff&&cutoff<end,'TEMPLATE_GEOMETRY');
    // Match the existing native billing and one-original request contract.
@@ -54,9 +54,10 @@ export function auditCycleTwoNativeCalendar({calendar,predecessor,successorTrust
    need(request>=validFrom&&end<=validUntil,'REQUEST_OUTSIDE_SUCCESSOR_AUTHORITY');
    minStart=Math.min(minStart,start);maxEnd=Math.max(maxEnd,end);firstRequest=Math.min(firstRequest,request);
   }
+  need(dayHorizons.size===horizons.size,'MISSING_HORIZON');
   need(minStart===expected&&minStart>=priorEnd,'PARENT_WINDOW_OVERLAP');
   priorEnd=maxEnd;lastService=maxEnd;templates+=plan.templates.length;
  }
  const aggregate=map=>Object.freeze(Object.fromEntries([...map].sort(([a],[b])=>a.localeCompare(b))));
- return Object.freeze({status:'CYCLE2_NATIVE_BYTES_AND_BOUNDARIES_MATCH_NOT_COMMISSIONED',parentDays:31,splits:Object.freeze({train:20,validation:5,test:6}),templates,sourceBudgetPreview:Object.freeze({totalSourceUnits,physicalUtcChargeUnits:aggregate(physicalUnits),serviceDayUnits:aggregate(serviceUnits),approved:false,includesOtherRestCategories:false}),firstRequestUtc:new Date(firstRequest).toISOString(),lastServiceEndUtc:new Date(lastService).toISOString(),providerCalls:0,databaseWrites:0,paidGo:false});
+ return Object.freeze({status:'CYCLE2_NATIVE_BYTES_AND_BOUNDARIES_MATCH_NOT_COMMISSIONED',parentDays:31,splits:Object.freeze({train:20,validation:5,test:6}),templates,horizonCounts:Object.freeze(horizonCounts),originalDesignCountMatches:templates===6144&&Object.values(horizonCounts).every(n=>n===2048),sourceBudgetPreview:Object.freeze({totalSourceUnits,physicalUtcChargeUnits:aggregate(physicalUnits),serviceDayUnits:aggregate(serviceUnits),approved:false,includesOtherRestCategories:false}),firstRequestUtc:new Date(firstRequest).toISOString(),lastServiceEndUtc:new Date(lastService).toISOString(),providerCalls:0,databaseWrites:0,paidGo:false});
 }
