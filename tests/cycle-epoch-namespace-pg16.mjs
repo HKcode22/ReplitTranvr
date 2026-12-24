@@ -13,6 +13,7 @@ export async function probeCycleEpochNamespace({client,assert,build,c1,c2,hash})
   assert(before.some(x=>x.run_day_index===1));
   const oldRows=await scalar("SELECT count(*) FROM "+rev);
   for(const ddl of build(c1,c2))await q(ddl);
+  assert.equal(await scalar("SELECT count(*) FROM information_schema.columns WHERE table_schema='phase6_private' AND table_name IN ('signed_run_day_epoch_claim_v39','signed_run_day_index_revision_v39') AND column_name='cycle_namespace' AND column_default IS NULL AND is_nullable='NO'"),2);
   assert.deepEqual((await q("SELECT run_day_index,first_committed_at_utc FROM "+claim+" WHERE cycle_namespace=1 ORDER BY run_day_index")).rows,before);
   assert.equal(await scalar("SELECT count(*) FROM "+rev+" WHERE cycle_namespace=1"),oldRows);
   const add=async(epoch,manifest,revision,prev,payload)=>{
@@ -25,6 +26,7 @@ export async function probeCycleEpochNamespace({client,assert,build,c1,c2,hash})
    try{await assert.rejects(fn,e=>e.code===code);}
    finally{await q("ROLLBACK TO SAVEPOINT refusal");await q("RELEASE SAVEPOINT refusal");}
   };
+  await reject(()=>q("INSERT INTO "+claim+"(run_day_index) VALUES(1)"),"23502");
   // C2 day 1 has no C2 predecessor, despite C1 day 1 being present.
   await reject(()=>add(2,c2,2,"a".repeat(64),"x"),"P0001");
   const first=await add(2,c2,1,null,"x");

@@ -8,6 +8,7 @@ test("G11 existing calendar/draw keys and FK become cycle-scoped; no destructive
  assert.match(s,/UNIQUE \(cycle_namespace,run_day_index,slot_id\)/);
  assert.match(s,/FOREIGN KEY\(cycle_namespace,run_day_index\) REFERENCES clean.adb_phase6_calendar_day\(cycle_namespace,run_day_index\)/);
  assert.match(s,/calendar_hash='aaaaaaaa/);assert.match(s,/calendar_hash='bbbbbbbb/);
+ assert.equal((s.match(/ALTER COLUMN cycle_namespace DROP DEFAULT/g)||[]).length,2);
  assert.doesNotMatch(s,/CASCADE|DROP TABLE|TRUNCATE|DELETE FROM|GRANT |COMMIT/);
 });
 test("G11 same or malformed reviewed calendar pins refuse",()=>{

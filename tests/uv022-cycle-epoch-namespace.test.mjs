@@ -8,6 +8,7 @@ test("G11 private epoch DDL keeps C1 claims, scopes C2 and never embeds payload 
  assert.match(s,/PRIMARY KEY \(cycle_namespace,run_day_index,revision\)/);
  assert.match(s,/cycle_namespace=NEW.cycle_namespace AND run_day_index=NEW.run_day_index/);
  assert.match(s,/INSERT INTO phase6_private.signed_run_day_epoch_claim_v39\(cycle_namespace,run_day_index\)/);
+ assert.equal((s.match(/ALTER COLUMN cycle_namespace DROP DEFAULT/g)||[]).length,2);
  assert.doesNotMatch(s,/DROP TABLE|TRUNCATE|CASCADE|DISABLE TRIGGER|DELETE FROM|GRANT |COMMIT/);
 });
 test("G11 private epoch compiler refuses same, missing, invalid and injection manifest pins",()=>{

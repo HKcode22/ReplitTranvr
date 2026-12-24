@@ -46,6 +46,9 @@ export function buildCycleEpochNamespaceCandidate(c1,c2){
    END IF;
   END IF;
   RETURN NEW;
- END $chain$`
+ END $chain$`,
+ // Backfill defaults are temporary; future writers must bind cycle explicitly.
+ "ALTER TABLE phase6_private.signed_run_day_epoch_claim_v39 ALTER COLUMN cycle_namespace DROP DEFAULT",
+ "ALTER TABLE phase6_private.signed_run_day_index_revision_v39 ALTER COLUMN cycle_namespace DROP DEFAULT"
  ];
 }
