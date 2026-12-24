@@ -84,6 +84,17 @@ async function readerClock(c,t,publisher=false){
 const metadata="run_day_index,revision,previous_index_sha256,content_sha256,reviewed_code_sha,manifest_sha256,calendar_sha256,release_sha256,rights_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,committed_at_utc";
 const headSql="SELECT "+metadata+",CASE WHEN retention_not_after_utc>clock_timestamp() AND octet_length(review_wire_bytes) BETWEEN 100 AND 4096 THEN review_wire_bytes END AS review_wire_bytes,CASE WHEN retention_not_after_utc>clock_timestamp() AND octet_length(payload_bytes) BETWEEN 100 AND 1048576 THEN payload_bytes END AS payload_bytes FROM "+INDEX+" WHERE run_day_index=$1 ORDER BY revision DESC LIMIT 1";
 const priorSql="SELECT "+metadata+",CASE WHEN retention_not_after_utc>clock_timestamp() AND octet_length(payload_bytes) BETWEEN 100 AND 1048576 THEN payload_bytes END AS payload_bytes FROM "+INDEX+" WHERE run_day_index=$1 AND revision=$2";
+// Legacy C1 keeps its original query shape until the reviewed namespace
+// migration. Explicit independently pinned namespace never falls back to
+// a legacy query on SQL error; that would mix cycles.
+export function scopeSignedDayEpochQuery(sql,params,trust,{claim=false}={}){
+ if(trust?.cycleNamespace===undefined)return {sql,params};
+ need([1,2].includes(trust.cycleNamespace)&&sha(trust.manifestSha256)&&Array.isArray(params)&&params.length>=1&&params.length<=2&&sql.includes(" WHERE run_day_index=$1"),"CYCLE_NAMESPACE");
+ const n=params.length+1;
+ const predicate=" WHERE run_day_index=$1 AND cycle_namespace=$"+n+(claim?"":" AND manifest_sha256=$"+(n+1));
+ return {sql:sql.replace(" WHERE run_day_index=$1",predicate),params:[...params,trust.cycleNamespace,...(claim?[]:[trust.manifestSha256])]};
+}
+async function scopedEpochQuery(c,sql,params,t,opts){const q=scopeSignedDayEpochQuery(sql,params,t,opts);return c.query(q.sql,q.params)}
 const noGo=(status,day)=>Object.freeze({status,runDayIndex:day,providerCalls:0,databaseWrites:0,paidGo:false,physicalDeletionAuthorizedHere:false});
 export function readProductionSignedDay(config){return readSignedDay(config,null);}
 async function readSignedDay({pool,trust,runDayIndex},source,later=null,sourceBatch=null,t24=null){
@@ -95,11 +106,11 @@ async function readSignedDay({pool,trust,runDayIndex},source,later=null,sourceBa
   begun=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await c.query("SET LOCAL statement_timeout='12000ms'");await c.query("SET LOCAL lock_timeout='1500ms'");
   const now=await readerClock(c,t);
-  const got=source?await c.query(headSql.replace(" ORDER BY revision DESC LIMIT 1"," AND revision=$2"),[runDayIndex,source.indexRevision]):await c.query(headSql,[runDayIndex]);
+  const got=source?await scopedEpochQuery(c,headSql.replace(" ORDER BY revision DESC LIMIT 1"," AND revision=$2"),[runDayIndex,source.indexRevision],t):await scopedEpochQuery(c,headSql,[runDayIndex],t);
   let result;
   if(got?.rowCount===0&&got.rows?.length===0){
    if(source)need(false,"EXACT_SOURCE_DAY_UNAVAILABLE");
-   const claim=await c.query("SELECT run_day_index,first_committed_at_utc FROM "+CLAIM+" WHERE run_day_index=$1",[runDayIndex]);
+   const claim=await scopedEpochQuery(c,"SELECT run_day_index,first_committed_at_utc FROM "+CLAIM+" WHERE run_day_index=$1",[runDayIndex],t,{claim:true});
    need(claim?.rowCount===0&&claim.rows?.length===0||claim?.rowCount===1&&claim.rows?.length===1&&claim.rows[0].run_day_index===runDayIndex&&db(claim.rows[0].first_committed_at_utc)<=now,"CLAIM");
    result=noGo(claim.rowCount?"CLAIMED_SIGNED_DAY_INDEX_UNAVAILABLE_NO_REPLAY":"SIGNED_DAY_NOT_PUBLISHED",runDayIndex);
   }else{
@@ -112,7 +123,7 @@ async function readSignedDay({pool,trust,runDayIndex},source,later=null,sourceBa
     else{
      const current=parseIndex(row,t,runDayIndex);validateEntries(current,meta.reviewed);
      if(row.revision>1){
-      const prior=one(await c.query(priorSql,[runDayIndex,row.revision-1])),m=checkMetadata(prior,t,runDayIndex,now);
+      const prior=one(await scopedEpochQuery(c,priorSql,[runDayIndex,row.revision-1],t)),m=checkMetadata(prior,t,runDayIndex,now);
       need(prior.revision===row.revision-1&&prior.content_sha256===row.previous_index_sha256&&m.expiry>=meta.expiry&&m.committed<=meta.committed,"PRIOR_PIN");
       const previous=parseIndex(prior,t,runDayIndex);
       need(previous.entries.length<current.entries.length&&previous.entries.every((e,i)=>JSON.stringify(e)===JSON.stringify(current.entries[i])),"APPEND_ONLY");
@@ -2021,7 +2032,7 @@ export async function readProductionP6AdvanceEpochRetirementMetadata({pool,trust
   else{
    if(!result){
     const observedDbClockUtc=one(await c.query("SELECT clock_timestamp() AS now")).now.toISOString();
-    const got=await c.query(retirementMetadataSql,[runDayIndex]);
+    const got=await scopedEpochQuery(c,retirementMetadataSql,[runDayIndex],t);
     need(got?.rowCount===got?.rows?.length&&got.rowCount>=1&&got.rowCount<=1024,"RETIREMENT_ROW_COUNT");
     const revisions=got.rows.map(dbrow=>{
      const wireBytes=dbrow.review_wire_bytes,wire=json(wireBytes,100,4096);

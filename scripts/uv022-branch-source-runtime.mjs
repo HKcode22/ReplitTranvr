@@ -63,7 +63,8 @@ export function readBranchPinnedSignedSourceTrust(e,sha){
  if(bytes.length>12000||bytes.toString("base64")!==raw)fail("TRUST_ENCODING");
  let t;try{t=JSON.parse(bytes.toString("utf8"))}catch{fail("TRUST_JSON")}
  if(!t||typeof t!=="object"||Array.isArray(t)||
-   Object.keys(t).sort().join("|")!==trustKeys.slice().sort().join("|")||
+   Object.keys(t).sort().join("|")!==(Object.hasOwn(t,"cycleNamespace")?[...trustKeys,"cycleNamespace"]:trustKeys.slice()).sort().join("|")||
+   (Object.hasOwn(t,"cycleNamespace")&&![1,2].includes(t.cycleNamespace))||
    // Owner-approved legacy original-main reviewer custody is reused only here.
     // Current UV022 CODE approval remains independently SHA-bound in the
     // existing protected SOURCE/PRE/PREPARE host gates. The immutable

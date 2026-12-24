@@ -34,6 +34,18 @@ export async function probeCycleEpochNamespace({client,assert,build,c1,c2,hash})
   await reject(()=>add(2,c2,1,null,"z"),"23505");
   await reject(()=>add(2,c1,2,first,"z"),"P0001");
   await add(2,c2,2,first,"y");
+  const {scopeSignedDayEpochQuery}=await import("../server/collection/signed-day.mjs");
+  const scoped=(sql,args,cycle,manifest,opts)=>{const z=scopeSignedDayEpochQuery(sql,args,{cycleNamespace:cycle,manifestSha256:manifest},opts);return q(z.sql,z.params)};
+  const head="SELECT manifest_sha256,revision FROM "+rev+" WHERE run_day_index=$1 ORDER BY revision DESC LIMIT 1";
+  const c1Head=await scoped(head,[1],1,c1),c2Head=await scoped(head,[1],2,c2);
+  assert.equal(c1Head.rows[0].manifest_sha256,c1);
+  assert.deepEqual(c2Head.rows,[{manifest_sha256:c2,revision:2}]);
+  assert.equal((await scoped(head,[1],2,c1)).rowCount,0);
+  const prior="SELECT manifest_sha256,revision FROM "+rev+" WHERE run_day_index=$1 AND revision=$2";
+  assert.deepEqual((await scoped(prior,[1,1],2,c2)).rows,[{manifest_sha256:c2,revision:1}]);
+  const claims="SELECT run_day_index FROM "+claim+" WHERE run_day_index=$1";
+  assert.equal((await scoped(claims,[1],1,c1,{claim:true})).rowCount,1);
+  assert.equal((await scoped(claims,[1],2,c2,{claim:true})).rowCount,1);
   // The owner fixture deletes ONLY C2 test revisions. Durable C2 claim
   // survives and prevents re-genesis. C1 contents/claims are unchanged.
   await q("DELETE FROM "+rev+" WHERE cycle_namespace=2 AND run_day_index=1");
