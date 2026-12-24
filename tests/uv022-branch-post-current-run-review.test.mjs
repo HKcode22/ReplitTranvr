@@ -188,7 +188,8 @@ test("S141 bounded reviewed route inventory authenticates each entry, counts ter
  // Two distinct physical routes must have independently signed geometry.
  // This fixture intentionally keeps equal geometry to exercise duplicate refusal.
  const catalog=entries=>attach({schema:"v39.uv022.detached-post-route-inventory.v1",entries});
- assert.throws(()=>inspectReviewedPostRouteInventory(catalog([first,second]),sha,trust,clock),/INVENTORY_DUPLICATE/);
+ const duplicates=inspectReviewedPostRouteInventory(catalog([first,second]),sha,trust,clock);
+ assert.equal(duplicates.unverified,2);assert.equal(duplicates.due,0);assert.equal(duplicates.paidGo,false);
  const e=catalog([first]);
  const r=inspectReviewedPostRouteInventory(e,sha,trust,clock);
  const peer=fixture({airportIcao:"KSEA",hardLatest:"2026-12-22T15:34:00.000Z"});
@@ -233,4 +234,19 @@ test("S151 recovery inventory reads original-run custody in deadline order and n
  await assert.rejects(()=>discoverReviewedPostRecoveryReferences({...args,assertCommissioned:async()=>false}),/RECOVERY_CENSUS_HELD/);
  const forged=await discoverReviewedPostRecoveryReferences({...args,readCensus:async()=>({status:"POST_CENSUS_RESERVED_NO_REPLAY",privateOriginalRunId:"50983200001",providerCalls:0,databaseWrites:0,paidGo:false})});
  assert.equal(forged.unverified,2);
+});
+
+test("S159 invalid/duplicate members hold exactly their identities without suppressing authentic peers",async()=>{
+ const {inspectReviewedPostRouteInventory,discoverReviewedPostRecoveryReferences}=await import("../scripts/uv022-branch-post-current-run-review.mjs");
+ const one=fixture(),peer=fixture({airportIcao:"KSEA"}),bad={route:{requestSha256:one.route.requestSha256}};
+ const env=attach({schema:"v39.uv022.detached-post-route-inventory.v1",entries:[one,null,bad,peer]});
+ const v=inspectReviewedPostRouteInventory(env,sha,trust,clock);
+ assert.equal(v.selected,4);assert.equal(v.unverified,3);assert.equal(v.due,1);assert.equal(v.privateDue[0].reference.requestSha256,peer.route.requestSha256);
+ const seen=[],signal=new AbortController().signal;
+ const census=await discoverReviewedPostRecoveryReferences({env,code:sha,trust,observedAtUtc:clock,signal,assertCommissioned:async()=>true,readCensus:async({input})=>{
+  seen.push(input.route.requestSha256);const x={status:"POST_CENSUS_RESERVED_NO_REPLAY",providerCalls:0,databaseWrites:0,paidGo:false};
+  Object.defineProperty(x,"privateOriginalRunId",{value:"50983200001",enumerable:false});return x;
+ }});
+ assert.deepEqual(seen,[peer.route.requestSha256]);assert.equal(census.unverified,3);assert.equal(census.reserved,1);assert.equal(census.privateReferences.length,1);
+ assert.throws(()=>inspectReviewedPostRouteInventory({...env,UV022_POST_REVIEWED_ROUTE_SHA256:h("0")},sha,trust,clock),/INVENTORY_DIGEST/);
 });

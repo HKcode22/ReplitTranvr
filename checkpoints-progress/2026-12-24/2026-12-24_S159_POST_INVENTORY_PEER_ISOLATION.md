@@ -1,0 +1,4 @@
+# S159 — independent POST inventory peer isolation (December 24, 2026 PST)
+
+G10/G15/G16; F007/F026/F042, W042/H042 and W068/H068, C003/C009. Prior read-only inventory globally threw on one malformed member or duplicate physical digest before authentic peers could reach census/recovery/settlement. Exact outer digest/host/size/shape remain global fences; every ambiguous physical identity (including malformed claimed digest) is held, unrelated valid members independently pass original signature/geometry/clock checks. Unverified members remain counted; no full coverage or paid authority. Initial pure preflight caught a null-vs-boolean helper return; corrected before commit. 66 pure isolation cases passed, actual signed Ed25519 fixture/recovery test added, native CI pending. No paid-acquisition selector change, production SQL, role, retention, signed policy or new G. See S158 finite audit.
+

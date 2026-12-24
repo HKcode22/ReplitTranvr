@@ -88,6 +88,17 @@ export function readCurrentRunSignedPostRecoveryReference(e,code,trust,observedA
 // The caller must obtain excluded physical identities from a separately
 // authenticated durable terminal census, never a local "attempted" flag.
 // A finite package is not a complete continuous reviewer feed.
+// Reject every ambiguous physical identity, not unrelated signed peers.
+export function isolatePostInventoryMembers(entries){
+ need(Array.isArray(entries)&&entries.length>=1&&entries.length<=12,"INVENTORY_SCOPE");
+ const counts=new Map();
+ for(const item of entries){
+  const request=item?.route?.requestSha256;
+  if(sha64(request))counts.set(request,(counts.get(request)??0)+1);
+ }
+ return entries.map(item=>!!(exact(item,keys)&&sha64(item.route?.requestSha256)&&counts.get(item.route.requestSha256)===1));
+}
+
 export function inspectReviewedPostRouteInventory(e,code,sourceTrust,observedAtUtc,excludedPhysicalRequests=[]){
  need(e&&sha40(code)&&e.GITHUB_SHA===code&&runId(e.GITHUB_RUN_ID)&&e.GITHUB_REF==="refs/heads/phase6b/uv022-clean-restart"&&
   e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1","HOST");
@@ -100,11 +111,11 @@ export function inspectReviewedPostRouteInventory(e,code,sourceTrust,observedAtU
   (need(exact(obj,["schema","entries"])&&Array.isArray(obj.entries)&&obj.entries.length>=1&&obj.entries.length<=12,"INVENTORY_SCOPE"),obj.entries):[obj];
  const at=Date.parse(observedAtUtc);
  need(typeof observedAtUtc==="string"&&Number.isFinite(at)&&new Date(at).toISOString()===observedAtUtc&&Array.isArray(excludedPhysicalRequests)&&excludedPhysicalRequests.length<=384&&excludedPhysicalRequests.every(sha64)&&new Set(excludedPhysicalRequests).size===excludedPhysicalRequests.length,"INVENTORY_CLOCK_OR_EXCLUSIONS");
- const excluded=new Set(excludedPhysicalRequests),seen=new Set(),due=[],recoverable=[];
+ const excluded=new Set(excludedPhysicalRequests),eligible=isolatePostInventoryMembers(entries),due=[],recoverable=[];
  let future=0,expired=0,terminal=0,unverified=0;
  for(const [index,item] of entries.entries()){
-  need(exact(item,keys)&&sha64(item.route?.requestSha256)&&!seen.has(item.route.requestSha256),"INVENTORY_DUPLICATE_OR_SHAPE");
-  const request=item.route.requestSha256;seen.add(request);
+  if(!eligible[index]){unverified++;continue}
+  const request=item.route.requestSha256;
   const raw=Buffer.from(JSON.stringify(item));
   const one={...e,UV022_POST_REVIEWED_ROUTE_BASE64:raw.toString("base64"),UV022_POST_REVIEWED_ROUTE_SHA256:hash(raw)};
   let p;
