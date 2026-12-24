@@ -1,1 +1,1 @@
-UV022 S173 branch-owned immutable original calendar consumption; offline only
+UV022 S174 atomic predecessor authority history fixture; offline only

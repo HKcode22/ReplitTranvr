@@ -2022,5 +2022,9 @@ try{
  {const {buildCycleCalendarDrawNamespaceCandidate}=await import("../scripts/uv022-cycle-calendar-draw-namespace.mjs");
   const {probeCycleCalendarDrawNamespace}=await import("./cycle-calendar-draw-namespace-pg16.mjs");
   const client=await admin.connect();try{await probeCycleCalendarDrawNamespace({client,assert,build:buildCycleCalendarDrawNamespaceCandidate,c1:cal,c2:hash("fixture second calendar")})}finally{client.release(true)}}
+ // S174: actual B0062 authority history candidate, transaction rollback only.
+ {const {buildCycleAuthorityHistoryCandidate}=await import("../scripts/uv022-cycle-authority-history.mjs");
+  const {probeCycleAuthorityHistory}=await import("./cycle-authority-history-pg16.mjs");
+  const client=await admin.connect();try{await probeCycleAuthorityHistory({client,assert,build:buildCycleAuthorityHistoryCandidate,c1:{manifestSha256:manifest,calendarSha256:cal},c2:{manifestSha256:hash("fixture successor authority"),calendarSha256:hash("fixture successor authority calendar")}})}finally{client.release(true)}}
  console.log("UV022_AUTHENTIC_B0062_V0078_V0079_V0080_V0082_V0083_V0103_V0104_V0107_V0129_PG16_55_OVERDUE_RECOVERY_ONE_SOURCE_ONE_POST_EXACT_ORIGINAL_AND_MEMBERS_NO_PROVIDER");
 }finally{await Promise.all(pools.map(p=>p.end()));await admin.end();}
