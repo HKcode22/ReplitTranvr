@@ -1,1 +1,1 @@
-UV022 S164 auto POST selection handoff; offline only
+UV022 S165 exact selection credential contract regression; offline only
