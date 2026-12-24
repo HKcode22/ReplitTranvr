@@ -31,6 +31,7 @@ function db(mode='ok',outcomeRows=[],sourceRows=[]){
  const calls=[];let receipt;
  const c={query:async(sql,params)=>{calls.push({sql,params});const rows=(r)=>({rowCount:r.length,rows:r});
  if(sql.startsWith('SELECT current_database'))return rows([{db:'neondb',actor:'neondb_owner',login:'neondb_owner',ro:'off',pid:101,locked:mode!=='noFence'}]);
+ if(sql.startsWith('SELECT cycle_namespace,manifest_sha256'))return rows([{cycle_namespace:2,manifest_sha256:manifest,calendar_hash:'6'.repeat(64),authorization_id:'fixture-c2',enabled:false,revoked_at_utc:null}]);
  if(sql.startsWith('SELECT enabled'))return rows([{enabled:mode==='unknownAuth'?null:['live','revokedLive','multipleAuth'].includes(mode),revoked_at_utc:mode==='revokedLive'?new Date(now):null,enabled_count:mode==='multipleAuth'?2:['live','revokedLive'].includes(mode)?1:0}]);
  if(sql.startsWith('SELECT pg_backend_pid()'))return rows([{pid:101,now:new Date(now)}]);
  if(sql.includes('AS source_ledger_row_sha256'))return rows(sourceRows);
@@ -286,7 +287,7 @@ test('a failed readback checkout after retirement COMMIT remains unknown and for
 });
 
 test("S155 scoped retirement selects only the reviewed cycle and manifest and independently verifies the same scope",async()=>{
- const d=db(),a={...args,retirementPins:{...args.retirementPins,expectedCycleNamespace:2}};
+ const d=db(),a={...args,retirementPins:{...args.retirementPins,expectedCycleNamespace:2,expectedCalendarSha256:'6'.repeat(64)}};
  const w=await retireLockedClosedIndexEpoch(d.c,a,{...result,cycleNamespace:2});
  assert.equal(w.receipt.cycleNamespace,2);
  assert.deepEqual(deletes(d)[0].params,[5,manifest,2]);

@@ -1,1 +1,1 @@
-UV022 S174 atomic predecessor authority history fixture; offline only
+UV022 S175 scoped predecessor history retirement read; offline only

@@ -2,7 +2,7 @@
 // This module exposes no scheduler or CLI. The caller must supply the existing
 // authenticated trust pins, owner writer pool, and separate read-only pool.
 // The ordinary restricted reader remains metadata-only and cannot reach here.
-import {closedEpochScope,queryClosedEpoch} from "./closed-epoch-scope.mjs";
+import {closedEpochScope,queryClosedEpoch,readLockedClosedEpochAuthority} from "./closed-epoch-scope.mjs";
 import {
  readLockedP6OutcomeRetirementInventory,readLockedP6SourceTerminalInventory,
  retireLockedClosedIndexEpoch,readClosedIndexRetirementReceipt
@@ -139,7 +139,8 @@ async function withOwnerSnapshot({writer,trust,verifyMetadata,verifyTrust,args,i
   stage="EXPIRY_FENCE";
   if(one(await writer.query("SELECT pg_try_advisory_xact_lock(390015,106) AS locked"),"EXPIRY_FENCE").locked!==true)HOLD("EXPIRY_FENCE");
   stage="AUTHORIZATION_LOCK";
-  one(await writer.query("SELECT manifest_sha256 FROM clean.adb_phase6_authorization WHERE singleton_key AND manifest_sha256=$1 FOR SHARE NOWAIT",[args.retirementPins.expectedManifestSha256]),"MANIFEST_AUTHORITY");
+  if(scope)await readLockedClosedEpochAuthority(writer,scope,args.retirementPins.expectedCalendarSha256);
+  else one(await writer.query("SELECT manifest_sha256 FROM clean.adb_phase6_authorization WHERE singleton_key AND manifest_sha256=$1 FOR SHARE NOWAIT",[args.retirementPins.expectedManifestSha256]),"MANIFEST_AUTHORITY");
   stage="DELETION_STOP_READ";
   if(one(await writer.query("SELECT EXISTS(SELECT 1 FROM clean.adb_incident_stop WHERE cause='deletion' AND NOT resolved) AS stopped"),"DELETION_STOP").stopped!==false)HOLD("DELETION_STOP");
   stage="PRIVATE_TABLE_LOCKS";

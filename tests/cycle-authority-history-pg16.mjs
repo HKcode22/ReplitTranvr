@@ -1,4 +1,5 @@
 // Authentic B0062 schema, rollback-only disposable local PG16.
+import {readLockedClosedEpochAuthority} from "../server/collection/closed-epoch-scope.mjs";
 export async function probeCycleAuthorityHistory({client,assert,build,c1,c2}){
  if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
  const q=(s,a=[])=>client.query(s,a),a="clean.adb_phase6_authorization",h="clean.uv022_cycle_authority_history_v39";
@@ -27,6 +28,15 @@ export async function probeCycleAuthorityHistory({client,assert,build,c1,c2}){
   assert.deepEqual(archived.authority_snapshot,snapshot);
   assert.equal(archived.manifest_sha256,c1.manifestSha256);
   assert.equal((await one("SELECT enabled FROM "+a)).enabled,false);
+  const predecessor=await readLockedClosedEpochAuthority(client,{cycleNamespace:1,manifestSha256:c1.manifestSha256},c1.calendarSha256);
+  assert.equal(predecessor.enabled,false);assert.equal(predecessor.enabled_count,0);assert(predecessor.revoked_at_utc instanceof Date);
+  assert.equal((await readLockedClosedEpochAuthority(client,{cycleNamespace:2,manifestSha256:c2.manifestSha256},c2.calendarSha256)).enabled,false);
+  await q("UPDATE "+a+" SET enabled=true WHERE singleton_key");
+  assert.equal((await readLockedClosedEpochAuthority(client,{cycleNamespace:1,manifestSha256:c1.manifestSha256},c1.calendarSha256)).enabled,false);
+  assert.equal((await readLockedClosedEpochAuthority(client,{cycleNamespace:2,manifestSha256:c2.manifestSha256},c2.calendarSha256)).enabled,true);
+  await reject(()=>readLockedClosedEpochAuthority(client,{cycleNamespace:1,manifestSha256:c2.manifestSha256},c1.calendarSha256),/AUTHORITY_STATE_DRIFT/);
+  await reject(()=>readLockedClosedEpochAuthority(client,{cycleNamespace:1,manifestSha256:c1.manifestSha256},c2.calendarSha256),/AUTHORITY_STATE_DRIFT/);
+  await q("UPDATE "+a+" SET enabled=false WHERE singleton_key");
   await reject(()=>q("UPDATE "+h+" SET archived_at_utc=clock_timestamp()"),/HISTORY_IMMUTABLE/);
   await reject(()=>q("DELETE FROM "+h),/HISTORY_IMMUTABLE/);
   await reject(()=>q("TRUNCATE "+h),/HISTORY_IMMUTABLE/);

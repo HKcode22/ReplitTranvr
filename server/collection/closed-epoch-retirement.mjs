@@ -5,7 +5,7 @@
  * actual locked metadata. A final signature attests reviewed external
  * drain; this module does not itself inspect external workflow history.
  */
-import {closedEpochScope,queryClosedEpoch} from './closed-epoch-scope.mjs';
+import {closedEpochScope,queryClosedEpoch,readLockedClosedEpochAuthority} from './closed-epoch-scope.mjs';
 import {createHash,createPublicKey,verify} from 'node:crypto';
 const P='phase6_private.frozen_native_packet_v39',I='phase6_private.signed_run_day_index_revision_v39',C='phase6_private.signed_run_day_epoch_claim_v39';
 const consumers=['clean.phase5_fids_allowed_query_v39','clean.phase5_fids_original_binding_v39','clean.phase5_fids_physical_attempt_v39','clean.phase5_cd_pre_task_v39','clean.phase5_other_rest_reviewed_call_v39','clean.phase5_other_rest_physical_reservation_v39'];
@@ -211,7 +211,7 @@ export async function retireLockedClosedIndexEpoch(c,args,result,onStage=()=>{})
  // any target/nonattributed dependency, and the independent final closure
  // and exact inventory are checked below before DELETE. Preserve the
  // singleton authorization row unchanged and never reopen the day claim.
- const auth=row(await c.query('SELECT enabled,revoked_at_utc,(SELECT count(*)::int FROM clean.adb_phase6_authorization WHERE enabled) AS enabled_count FROM clean.adb_phase6_authorization WHERE singleton_key AND manifest_sha256=$1 FOR SHARE NOWAIT',[plan.manifestSha256]),'AUTHORITY_STATE_DRIFT');
+ const auth=scope?await readLockedClosedEpochAuthority(c,scope,args.retirementPins.expectedCalendarSha256):row(await c.query('SELECT enabled,revoked_at_utc,(SELECT count(*)::int FROM clean.adb_phase6_authorization WHERE enabled) AS enabled_count FROM clean.adb_phase6_authorization WHERE singleton_key AND manifest_sha256=$1 FOR SHARE NOWAIT',[plan.manifestSha256]),'AUTHORITY_STATE_DRIFT');
  if(typeof auth.enabled!=='boolean'||auth.enabled_count!==Number(auth.enabled)||
     (auth.enabled&&auth.revoked_at_utc!==null))HOLD('AUTHORITY_STATE_DRIFT');
  const clock=row(await c.query('SELECT pg_backend_pid() pid,clock_timestamp() now'),'DB_CLOCK');
