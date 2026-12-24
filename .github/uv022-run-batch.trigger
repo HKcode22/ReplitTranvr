@@ -1,1 +1,1 @@
-UV022 S154 independent POST publisher peer preservation; exact S153 native baseline accepted; offline only
+UV022 S155 cycle-scoped closed epoch retirement; includes S154 independent POST preservation; offline only

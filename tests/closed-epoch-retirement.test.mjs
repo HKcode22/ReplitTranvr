@@ -284,3 +284,19 @@ test('a failed readback checkout after retirement COMMIT remains unknown and for
  assert.equal(commands.filter(x=>x==='COMMIT').length,1);
  assert.equal(commands.filter(x=>x==='ROLLBACK').length,0);
 });
+
+test("S155 scoped retirement selects only the reviewed cycle and manifest and independently verifies the same scope",async()=>{
+ const d=db(),a={...args,retirementPins:{...args.retirementPins,expectedCycleNamespace:2}};
+ const w=await retireLockedClosedIndexEpoch(d.c,a,{...result,cycleNamespace:2});
+ assert.equal(w.receipt.cycleNamespace,2);
+ assert.deepEqual(deletes(d)[0].params,[5,manifest,2]);
+ assert.match(deletes(d)[0].sql,/cycle_namespace=\$3/);
+ assert.match(d.calls.find(x=>x.sql.includes("AS inventory_sha256")).sql,/WHERE run_day_index=\$1 AND manifest_sha256=\$2/);
+ const count=d.calls.find(x=>x.sql.startsWith("SELECT (SELECT count"));
+ assert.deepEqual(count.params,[5,2,manifest]);
+ assert.equal((count.sql.match(/cycle_namespace=\$2/g)||[]).length,2);
+ const rd=readDb(w.receipt);await readClosedIndexRetirementReceipt(rd.c,w);
+ assert(rd.calls.some(x=>x.includes("cycle_namespace=$2")&&x.includes("manifest_sha256=$3")));
+ const bad=db();await assert.rejects(retireLockedClosedIndexEpoch(bad.c,a,result),/CYCLE_SCOPE/);
+ assert.equal(bad.calls.length,0);
+});

@@ -2,6 +2,7 @@
 // This module exposes no scheduler or CLI. The caller must supply the existing
 // authenticated trust pins, owner writer pool, and separate read-only pool.
 // The ordinary restricted reader remains metadata-only and cannot reach here.
+import {closedEpochScope,queryClosedEpoch} from "./closed-epoch-scope.mjs";
 import {
  readLockedP6OutcomeRetirementInventory,readLockedP6SourceTerminalInventory,
  retireLockedClosedIndexEpoch,readClosedIndexRetirementReceipt
@@ -26,7 +27,7 @@ function trustMatchesReviewPins(trust,pins,runDay){
  return !!trust&&trust.independentStudyTrustPinsApproved===true&&
   trust.manifestSha256===pins?.expectedManifestSha256&&trust.calendarSha256===pins?.expectedCalendarSha256&&
   trust.releaseSha256===pins?.expectedReleaseSha256&&trust.rightsSha256===pins?.expectedRightsSha256&&
-  Number.isInteger(pins?.expectedRunDayIndex)&&pins.expectedRunDayIndex===runDay;
+  Number.isInteger(pins?.expectedRunDayIndex)&&pins.expectedRunDayIndex===runDay&&trust.cycleNamespace===pins.expectedCycleNamespace;
 }
 function bindRevisionsToTrust(revisions,trust){
  if(!Array.isArray(revisions)||revisions.length<1||revisions.length>1024)HOLD("REVISION_SCOPE");
@@ -46,8 +47,8 @@ const packetCensusSql=`SELECT count(*)::int AS private_packets,
  count(*) FILTER (WHERE retention_not_after_utc<=$3::timestamptz)::int AS due_packets,
  count(*) FILTER (WHERE retention_not_after_utc>$3::timestamptz)::int AS retained_packets
  FROM ${P} WHERE run_day_index=$1`;
-async function readLockedPrivatePacketDependencies(c,plan,at){
- const x=one(await c.query(packetCensusSql,[plan.runDayIndex,plan.manifestSha256,at]),"PACKET_CENSUS");
+async function readLockedPrivatePacketDependencies(c,plan,at,scope){
+ const x=one(await queryClosedEpoch(c,packetCensusSql,[plan.runDayIndex,plan.manifestSha256,at],scope,'packet'),"PACKET_CENSUS");
  if(![x.private_packets,x.foreign_packets,x.due_packets,x.retained_packets].every(count)||
     x.due_packets+x.retained_packets!==x.private_packets||x.foreign_packets>x.private_packets||x.foreign_packets!==0)HOLD("PACKET_CENSUS");
  return Object.freeze({packetCount:x.private_packets,duePacketCount:x.due_packets,
@@ -124,6 +125,8 @@ async function withOwnerSnapshot({writer,trust,verifyMetadata,verifyTrust,args,i
      !exact(args.retirementWire,["review","signatureBase64"])||!Array.isArray(args.revisions))HOLD("PLAN_SCOPE");
   stage="TRUST_BINDING";
   const t=verifyTrust(trust),revisions=bindRevisionsToTrust(args.revisions,t);
+  if(t.cycleNamespace!==trust.cycleNamespace)HOLD('CYCLE_SCOPE');
+  const scope=closedEpochScope(t.cycleNamespace,t.manifestSha256);
   if(apply&&!args.finalClosureWire)HOLD("FINAL_CLOSURE_REQUIRED");
   stage="BEGIN";
   begun=true;await writer.query("BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE");
@@ -142,10 +145,10 @@ async function withOwnerSnapshot({writer,trust,verifyMetadata,verifyTrust,args,i
   stage="PRIVATE_TABLE_LOCKS";
   await writer.query("LOCK TABLE "+P+", "+I+", "+C+" IN SHARE ROW EXCLUSIVE MODE NOWAIT");
   stage="IMMUTABLE_CLAIM_READ";
-  const claim=one(await writer.query("SELECT run_day_index FROM "+C+" WHERE run_day_index=$1",[runDay]),"IMMUTABLE_CLAIM");
+  const claim=one(await queryClosedEpoch(writer,"SELECT run_day_index FROM "+C+" WHERE run_day_index=$1",[runDay],scope,"claim"),"IMMUTABLE_CLAIM");
   if(claim.run_day_index!==runDay)HOLD("IMMUTABLE_CLAIM");
   stage="SIGNED_INDEX_READ";
-  const got=await writer.query(RETIREMENT_ROWS,[runDay]);
+  const got=await queryClosedEpoch(writer,RETIREMENT_ROWS,[runDay],scope,'index');
   if(got?.rowCount!==got?.rows?.length||got.rows.length!==revisions.length||got.rows.length<1||got.rows.length>1024)HOLD("INVENTORY_DRIFT");
   const dbRevisions=got.rows.map((row,i)=>{
    let wire;try{wire=JSON.parse(row.review_wire_bytes.toString("utf8"))}catch{HOLD("WIRE_SHAPE")}
@@ -160,7 +163,7 @@ async function withOwnerSnapshot({writer,trust,verifyMetadata,verifyTrust,args,i
   result=verifyMetadata({revisions:dbRevisions,retirementWire:args.retirementWire,
    retirementPublicKeyPem:args.retirementPublicKeyPem,retirementPins:args.retirementPins,observedDbClockUtc:observed});
   stage="PACKET_CENSUS";
-  const packetCensus=await readLockedPrivatePacketDependencies(writer,args.retirementWire.review,observed);
+  const packetCensus=await readLockedPrivatePacketDependencies(writer,args.retirementWire.review,observed,scope);
   stage="CONSUMER_CENSUS";
   const consumerCensus=await readLockedConsumerDependencies(writer,args.retirementWire.review,value=>{stage=value});
   if(includeInventory){
@@ -174,7 +177,7 @@ async function withOwnerSnapshot({writer,trust,verifyMetadata,verifyTrust,args,i
   const end=instant(one(await writer.query("SELECT clock_timestamp() AS now"),"FINAL_CLOCK").now);
   if(Date.parse(end)<Date.parse(observed)||Date.parse(end)>=Date.parse(result.physicalNotAfterUtc))HOLD("FINAL_CLOCK");
   const remaining=Math.floor((Date.parse(result.physicalNotAfterUtc)-Date.parse(end))/1000);
-  result={...result,status:remaining<result.minimumCleanupMarginSeconds?"CLOSED_EPOCH_URGENT_LOCKED_RECHECK_NO_DELETE":"CLOSED_EPOCH_LOCKED_RECHECK_NO_DELETE",
+  result={...result,...(scope?{cycleNamespace:scope.cycleNamespace}:{}),status:remaining<result.minimumCleanupMarginSeconds?"CLOSED_EPOCH_URGENT_LOCKED_RECHECK_NO_DELETE":"CLOSED_EPOCH_LOCKED_RECHECK_NO_DELETE",
    observedDbClockUtc:end,remainingPhysicalMarginSeconds:remaining,cleanupMarginMissedAtObservation:remaining<result.minimumCleanupMarginSeconds,
    lockedExactMetadataReadVerified:true,privatePacketCensus:packetCensus,databaseConsumerCensus:consumerCensus,
    privatePacketCensusAtUtc:observed,privateExpiryFenceHeldHere:true,publicationTablesLockedHere:true,

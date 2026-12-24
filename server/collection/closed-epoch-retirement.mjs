@@ -5,6 +5,7 @@
  * actual locked metadata. A final signature attests reviewed external
  * drain; this module does not itself inspect external workflow history.
  */
+import {closedEpochScope,queryClosedEpoch} from './closed-epoch-scope.mjs';
 import {createHash,createPublicKey,verify} from 'node:crypto';
 const P='phase6_private.frozen_native_packet_v39',I='phase6_private.signed_run_day_index_revision_v39',C='phase6_private.signed_run_day_epoch_claim_v39';
 const consumers=['clean.phase5_fids_allowed_query_v39','clean.phase5_fids_original_binding_v39','clean.phase5_fids_physical_attempt_v39','clean.phase5_cd_pre_task_v39','clean.phase5_other_rest_reviewed_call_v39','clean.phase5_other_rest_physical_reservation_v39'];
@@ -199,6 +200,8 @@ const locksSql="SELECT current_database() db,current_user actor,session_user log
 export async function retireLockedClosedIndexEpoch(c,args,result,onStage=()=>{}){
  const plan=args?.retirementWire?.review;
  const proposedClosure=args?.finalClosureWire?.review;
+ const scope=closedEpochScope(args.retirementPins?.expectedCycleNamespace,plan?.manifestSha256);
+ if(result?.cycleNamespace!==scope?.cycleNamespace)HOLD('CYCLE_SCOPE');
  verifyCensus(result,plan,proposedClosure?.packetCount,attributed(proposedClosure),hasSourceClosure(proposedClosure));
  const fence=row(await c.query(locksSql,[P,I,C,...consumers]),'FENCE_NOT_HELD');
  if(fence.db!=='neondb'||fence.actor!=='neondb_owner'||fence.login!==fence.actor||fence.ro!=='off'||!Number.isSafeInteger(fence.pid)||fence.pid<=0||fence.locked!==true)HOLD('FENCE_NOT_HELD');
@@ -217,20 +220,20 @@ export async function retireLockedClosedIndexEpoch(c,args,result,onStage=()=>{})
  const final=verifyClosure(args,now);
  if(attributed(final))await verifyLockedOutcomeAttribution(c,plan,result,final);
  if(hasSourceClosure(final))await verifyLockedSourceTerminalClosure(c,plan,result,final);
- const inventory=row(await c.query(inventorySql,[plan.runDayIndex,plan.manifestSha256]),'PACKET_INVENTORY_DRIFT');
+ const inventory=row(await queryClosedEpoch(c,inventorySql,[plan.runDayIndex,plan.manifestSha256],scope,'packet'),'PACKET_INVENTORY_DRIFT');
  if(inventory.n!==final.packetCount||inventory.foreign_n!==0||inventory.inventory_sha256!==final.packetInventorySha256||instant(inventory.earliest)!==final.packetPhysicalNotAfterUtc)HOLD('PACKET_INVENTORY_DRIFT');
  const physicalMax=plan.physicalNotAfterUtc<final.packetPhysicalNotAfterUtc?plan.physicalNotAfterUtc:final.packetPhysicalNotAfterUtc;
  onStage('RETIREMENT_INDEX_DELETE');
- const deleted=await c.query('DELETE FROM '+I+' WHERE run_day_index=$1 AND manifest_sha256=$2',[plan.runDayIndex,plan.manifestSha256]);
+ const deleted=await queryClosedEpoch(c,'DELETE FROM '+I+' WHERE run_day_index=$1 AND manifest_sha256=$2',[plan.runDayIndex,plan.manifestSha256],scope,'indexDelete');
  if(deleted.rowCount!==plan.headRevision)HOLD('DELETE_COUNT');
  onStage('RETIREMENT_PACKET_DELETE');
  const packets=await c.query('DELETE FROM '+P+' WHERE run_day_index=$1 AND manifest_sha256=$2',[plan.runDayIndex,plan.manifestSha256]);
  if(packets.rowCount!==final.packetCount)HOLD('DELETE_COUNT');
  onStage('RETIREMENT_COUNTS_READBACK');
- closedCounts(row(await c.query(countsSql,[plan.runDayIndex]),'TRANSACTION_READBACK'),'TRANSACTION_READBACK');
+ closedCounts(row(await queryClosedEpoch(c,countsSql,[plan.runDayIndex],scope,'counts'),'TRANSACTION_READBACK'),'TRANSACTION_READBACK');
  const at=instant(row(await c.query('SELECT clock_timestamp() now'),'FINAL_CLOCK').now);
  if(at<now||at>=physicalMax||Date.parse(at)-Date.parse(final.reviewedAtUtc)>120000)HOLD('FINAL_CLOCK');
- const receipt={schema:'v39.phase6.closed-index-retirement-aggregate.v1',runId:final.operationId,manifestSha256:plan.manifestSha256,runDayIndex:plan.runDayIndex,indexRevisions:plan.headRevision,observedAtUtc:at,physicalNotAfterUtc:physicalMax,claimPreserved:true,packetDeletes:final.packetCount,providerCalls:0,backupOrPitrVerified:false,phase6PaidGo:false};
+ const receipt={schema:'v39.phase6.closed-index-retirement-aggregate.v1',runId:final.operationId,manifestSha256:plan.manifestSha256,runDayIndex:plan.runDayIndex,...(scope?{cycleNamespace:scope.cycleNamespace}:{}),indexRevisions:plan.headRevision,observedAtUtc:at,physicalNotAfterUtc:physicalMax,claimPreserved:true,packetDeletes:final.packetCount,providerCalls:0,backupOrPitrVerified:false,phase6PaidGo:false};
  onStage('RETIREMENT_RECEIPT_INSERT');
  const ins=await c.query('INSERT INTO clean.adb_collection_meta(key,value) VALUES($1,$2)',[prefix+receipt.runId,JSON.stringify(receipt)]);
  if(ins.rowCount!==1)HOLD('RECEIPT_INSERT');
@@ -243,6 +246,7 @@ export async function retireLockedClosedIndexEpoch(c,args,result,onStage=()=>{})
 export async function readClosedIndexRetirementReceipt(reader,expected){
  const r=expected?.receipt,pid=expected?.writerBackendPid;
  if(!r||!RUN(r.runId)||!SHA(r.manifestSha256)||!Number.isInteger(r.runDayIndex)||r.runDayIndex<1||r.runDayIndex>31||!Number.isInteger(pid)||pid<=0||r.schema!=='v39.phase6.closed-index-retirement-aggregate.v1')HOLD('RECEIPT_SCOPE');
+ const scope=closedEpochScope(r.cycleNamespace,r.manifestSha256);
  let begun=false,terminalAttempted=false;
  try{
   begun=true;await reader.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -251,7 +255,7 @@ export async function readClosedIndexRetirementReceipt(reader,expected){
   if(id.db!=='neondb'||id.actor!=='neondb_owner'||id.login!==id.actor||id.ro!=='on'||!Number.isInteger(id.pid)||id.pid<=0||id.pid===pid)HOLD('READER_IDENTITY');
   const found=row(await reader.query('SELECT value FROM clean.adb_collection_meta WHERE key=$1',[prefix+r.runId]),'RECEIPT_MISSING');
   if(found.value!==JSON.stringify(r))HOLD('RECEIPT_SCOPE');
-  closedCounts(row(await reader.query(countsSql,[r.runDayIndex]),'COMMITTED_READBACK'),'COMMITTED_READBACK');
+  closedCounts(row(await queryClosedEpoch(reader,countsSql,[r.runDayIndex],scope,'counts'),'COMMITTED_READBACK'),'COMMITTED_READBACK');
   const readbackObservedDbClockUtc=instant(row(await reader.query('SELECT clock_timestamp() now'),'READER_CLOCK').now);
   if(!ISO(r.observedAtUtc)||!ISO(r.physicalNotAfterUtc)||readbackObservedDbClockUtc<r.observedAtUtc)HOLD('READER_CLOCK');
   // A lost terminal acknowledgement leaves this session uncertain even
