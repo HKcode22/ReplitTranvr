@@ -124,12 +124,43 @@ export function researchOnlyAdvisorCard(alert) {
       'Archived unqualified model alert: its original headline is not a validated live flight probability, confirmed disruption, or verified airline status. Review manually.',
     lowData: safeHeadline ? Boolean(alert.lowData) : true,
     precisionNote: level === 'unscored' ? null : RESEARCH_PRECISION_NOTE,
+    // Older saved cards could contain historically asserted or live-sounding
+    // causal explanations and action instructions. Preserve original storage
+    // but only return our constrained source-unverified reason contract and
+    // current human-only advisor instructions.
+    reasons: Array.isArray(alert.reasons) ? alert.reasons.filter(reason =>
+      typeof reason === 'string' &&
+      reason.startsWith('Unverified historical source: ') &&
+      reason.endsWith('Confirm with current airline or original issued/received source.') &&
+      !/\b(?:confirmed|guaranteed|certified|proven)\b/i.test(reason)).slice(0,4) : [],
+    actions: actionsFor(level, safeHeadline ? Boolean(alert.lowData) : true),
     researchOnly:true,
     qualifiedLivePrediction:false,
     sourceReceiptsIndependentlyVerified:false,
     partnerOutboundApproved:false,
     rulesCheck
   };
+}
+
+/**
+ * Freshness is separate from basic research-only sanitization. The feed may
+ * have stopped, a prior score may have expired, or departure may have passed
+ * before the next read. Do not redisplay a stale 2026 research score as "Act
+ * now" or open a policy handoff from it. Never alter the durable source.
+ */
+export function advisorReadbackCard(alert, at = Date.now()) {
+  const safe = researchOnlyAdvisorCard(alert);
+  // Three hours exceeds the feed's usual 120-minute rolling refresh while
+  // allowing short scheduler delays. It is NOT independent source validity.
+  const stale = !Number.isFinite(at) ||
+    !Number.isFinite(safe.scoredAt) || !Number.isFinite(safe.schedDep) ||
+    safe.scoredAt > at || safe.scoredAt >= safe.schedDep ||
+    at - safe.scoredAt > 3 * 3_600_000 || at >= safe.schedDep;
+  if (!stale) return safe;
+  return {...safe, level:'unscored', lowData:true, staleResearchScore:true,
+    headline:'This historical research score is stale or the scheduled departure has passed. Ignore its previous risk level and verify the flight directly with the airline.',
+    reasons:[],actions:['Check the current airline flight status and actual disruption with an authorized source; do not act on this old model score.'],
+    precisionNote:null,rulesCheck:null};
 }
 
 /**

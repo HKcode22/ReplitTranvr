@@ -13,7 +13,7 @@ async function load(){
   if(!alerts.length){box.innerHTML='<p class="muted">No watched flights in the next 26 hours.</p>';}
   else box.innerHTML=alerts.map(a=>`<article class="card ${a.level}">
     <div class="top"><div><span class="flight">${esc(a.flight)}${a.marketing?` <span class="muted">(sold as ${esc(a.marketing)})</span>`:''} ${esc(a.origin)} to ${esc(a.dest)}</span><br>
-    <span class="muted">Departs ${esc(when(a.schedDep))}${a.estDep&&Math.abs(a.estDep-a.schedDep)>=300000?`, now estimated ${esc(when(a.estDep))}`:''}. Airline status: ${esc(a.status)}.</span></div>
+    <span class="muted">Departs ${esc(when(a.schedDep))}${a.estDep&&Math.abs(a.estDep-a.schedDep)>=300000?`, now estimated ${esc(when(a.estDep))}`:''}. Provider-reported status (unverified): ${esc(a.status)}.</span></div>
     <span class="badge ${a.level}">${LABEL[a.level]}</span></div>
     <p>${esc(a.headline)}${a.lowData?' <span class="muted">Some inputs may be missing or invalid; source timing is unverified.</span>':''}</p>
     ${a.precisionNote?`<p class="muted">${esc(a.precisionNote)}</p>`:''}

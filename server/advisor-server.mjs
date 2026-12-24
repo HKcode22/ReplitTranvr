@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openStore, readJson } from './live/store.mjs';
 import { verifyChain } from './live/scoring.mjs';
-import { LEVELS, researchOnlyAdvisorCard } from './live/alerts.mjs';
+import { LEVELS, researchOnlyAdvisorCard, advisorReadbackCard } from './live/alerts.mjs';
 import { readTrips } from './booking/store.mjs';
 import {resolveAdvisorTrip} from './booking/advisor-trip-lookup.mjs';
 import { rulesCheck, ENGINE_VERSION } from './booking/rules-engine.mjs';
@@ -46,7 +46,9 @@ export async function alertList() {
   const cur = await readJson(store, 'alerts/current.json', {});
   // Historical cached cards can predate the safe source-cause contract.
   // Sanitize on READ, not just when the card was originally constructed.
-  return Object.values(cur).map(researchOnlyAdvisorCard)
+  // Freshness is evaluated on EACH read, not just when the feed last ran.
+  // Stored scores are immutable and remain available to scientific audit.
+  return Object.values(cur).map(card => advisorReadbackCard(card, Date.now()))
     .sort((a, b) => LEVELS[b.level] - LEVELS[a.level] || a.schedDep - b.schedDep);
 }
 
