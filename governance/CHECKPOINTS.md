@@ -1,4 +1,4 @@
-> **Current progress reporting moved:** [Timestamped checkpoints/ folder](../checkpoints/README.md). This 77k-character file is preserved as an older consolidated evidence history; **new engineering progress must create a separate dated Markdown file**. [Actual CI source/run links](ML_CI_EVIDENCE.md).
+> **Current progress reporting:** [Timestamped checkpoints-progress folder](../checkpoints-progress/README.md). This file preserves the earlier consolidated evidence history; every substantive engineering commit adds its own dated report. [Actual CI source/run links](ML_CI_EVIDENCE.md).
 
 # Travnr pilot — engineering checkpoints, December 18 Pacific / December 19 UTC
 
@@ -8,8 +8,13 @@
 
 | What do you want to see? | Click the actual GitHub run | Why it matters |
 |---|---|---|
-| **Latest report/governance commit offline regression** | **[51505552009](https://github.com/HKcode22/ReplitTranvr/actions/runs/51505552009)** | At `b902b3fa9916`, documentation/report-only commit passed **721/721** tests, zero failures. |
-| **Latest report/governance commit ML evidence trace** | **[51505552051](https://github.com/HKcode22/ReplitTranvr/actions/runs/51505552051)** | At `b902b3fa9916`, all pinned historical run conclusions/exact SHAs rechecked; no model promotion. |
+| **Prior report/governance commit offline regression** | **[51505552009](https://github.com/HKcode22/ReplitTranvr/actions/runs/51505552009)** | At `b902b3fa9916`, documentation/report-only commit passed **721/721** tests, zero failures. |
+| **Prior report/governance commit ML evidence trace** | **[51505552051](https://github.com/HKcode22/ReplitTranvr/actions/runs/51505552051)** | At `b902b3fa9916`, all pinned historical run conclusions/exact SHAs rechecked; no model promotion. |
+| **Report-base offline regression** | **[51506029488](https://github.com/HKcode22/ReplitTranvr/actions/runs/51506029488)** | At `4933f696ae8e`, exact-head offline workflow succeeded; the commit changed reports/governance, not application scoring or weights. |
+| **Report-base ML evidence trace** | **[51506029543](https://github.com/HKcode22/ReplitTranvr/actions/runs/51506029543)** | At `4933f696ae8e`, the historical CI index and source SHAs were verified successfully. |
+| **Actual FAA/METAR T2 evolution — eight fits** | **[51343849462](https://github.com/HKcode22/ReplitTranvr/actions/runs/51343849462)**; [aggregate #17671031918](https://github.com/HKcode22/ReplitTranvr/actions/runs/51343849462/artifacts/17671031918) | At `3c2257555e1b`, eight LightGBM/CatBoost fits compared 39 vs 53 features on cancellation and Material60. The aggregate artifact was independently SHA-verified. [Full metrics and source limits](../docs/PILOT_T2_SOURCE_EVOLUTION_8FIT_RESULTS_2026_12_24.md). |
+| **Target-correct full-roster evaluation** | **[51350385989](https://github.com/HKcode22/ReplitTranvr/actions/runs/51350385989)** | At `0e9f2a79e367`, target-specific scoring support and full scheduled review-capacity accounting were evaluated; no model was refit. |
+| **Target-correct evaluator offline CI** | **[51350386009](https://github.com/HKcode22/ReplitTranvr/actions/runs/51350386009)** | At `0e9f2a79e367`, offline regression, checkpoint and TIERS checks completed successfully. |
 | **Latest exact-head offline regression** | **[51501830935](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830935)** | At `5b0397d58c00`, full offline run passed **721/721**, zero failures. This checks code/governance, not customer readiness. |
 | **Latest exact-head ML evidence trace** | **[51501830898](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830898)** | At `5b0397d58c00`, pinned model/evidence trace succeeded; no new training or model-quality claim. |
 | **Latest exact-head registered synthetic preview** | **[51501862125](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501862125)** and [artifact #17733759128](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501862125/artifacts/17733759128) | At `5b0397d58c00`, registered historical model and five fictional advisor cases passed. `VERIFIED_SYNTHETIC_DEMO_ONLY`, `customerReady=false`. |

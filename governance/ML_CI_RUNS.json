@@ -2,9 +2,59 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-24T04:03:35Z",
-  "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
+  "verifiedThroughUtc": "2026-12-24T04:21:31Z",
+  "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Latest report-head offline/evidence checks and original-source eight-fit readback verified through 2026-12-24T04:21:31Z.",
   "runs": [
+    {
+      "runId": 51506029488,
+      "sha": "4933f696ae8e6177c77458965ea7b5f682845d45",
+      "conclusion": "success",
+      "stage": "latest_report_head_offline_regression",
+      "what": "Offline regression workflow completed successfully at the report/governance head",
+      "how": "GitHub Actions run readback confirmed completed success and exact triggering SHA; no application model weights changed",
+      "why": "Verify the exact report commit before recording its source-backed model readback",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
+    {
+      "runId": 51506029543,
+      "sha": "4933f696ae8e6177c77458965ea7b5f682845d45",
+      "conclusion": "success",
+      "stage": "latest_report_head_ml_evidence_trace",
+      "what": "Historical ML CI catalog and exact source SHAs rechecked successfully at the report/governance head",
+      "how": "GitHub Actions run readback confirmed completed success and exact triggering SHA",
+      "why": "Verify immutable links and conclusions in the owner report without promoting a model",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
+    {
+      "runId": 51343849462,
+      "sha": "3c2257555e1be4e559acdb98985ca2607dd35da3",
+      "conclusion": "success",
+      "stage": "six_hub_original_source_evolution_eight_fit",
+      "what": "Eight actual LightGBM/CatBoost fits compare 39 vs 53 features for cancellation and Material60; 104,438 training rows per fit and 124.1655 total fit seconds",
+      "how": "Matched BTS cohort with historical FAA and archived IEM METAR proxies; Jan 2026 calibration and Feb-Mar development; aggregate artifact 17671031918 SHA-256 checked and independently verified",
+      "why": "Measure the T6-to-T2 change/interaction hypothesis on matched rows; the 53-feature mean had worse calibrated metrics and 10% review capture, so no promotion",
+      "report": "docs/PILOT_T2_SOURCE_EVOLUTION_8FIT_RESULTS_2026_12_24.md"
+    },
+    {
+      "runId": 51350385989,
+      "sha": "0e9f2a79e3675b0b7265dd08c2920ce36b73a787",
+      "conclusion": "success",
+      "stage": "target_correct_full_roster_review_evaluator",
+      "what": "Target-correct evaluator and full-roster fixed-capacity review accounting completed successfully",
+      "how": "GitHub Actions archived-model source-free evaluator workflow at exact recorded SHA; no model refit or customer data",
+      "why": "Keep scored-support comparisons separate from full scheduled-roster review burden and unknown outcomes",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
+    {
+      "runId": 51350386009,
+      "sha": "0e9f2a79e3675b0b7265dd08c2920ce36b73a787",
+      "conclusion": "success",
+      "stage": "target_correct_full_roster_evaluator_offline_ci",
+      "what": "Full offline regression, checkpoint and TIERS checks completed successfully for the target-correct evaluator change",
+      "how": "GitHub Actions offline workflow readback confirmed success at the exact recorded SHA; no model refit",
+      "why": "Verify denominator and checkpoint changes while preserving historical model evidence",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
     {
       "runId": 51505552009,
       "sha": "b902b3fa9916d016e799c447f650e6443bfe3fa7",

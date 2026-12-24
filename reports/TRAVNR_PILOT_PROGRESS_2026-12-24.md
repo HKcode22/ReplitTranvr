@@ -4,7 +4,7 @@
 **Repository:** `HKcode22/ReplitTranvr`, branch `pilot`  
 **Model/demo code evidence snapshot:** source head `5b0397d58c00f87a9b277e66a8c785fd72a14eda`
 
-**Latest report/governance commit at time of this update:** `b902b3fa9916d016e799c447f650e6443bfe3fa7`
+**Report/governance base before this update:** `4933f696ae8e6177c77458965ea7b5f682845d45`
 **Decision:** `VERIFIED_SYNTHETIC_DEMO_ONLY`; `customerReady=false`; customer-live use stays on hold.
 
 ## Start here: where the project stands
@@ -23,12 +23,30 @@ The project has **not** yet qualified a TravelPlex customer trial. The missing e
 
 There is no honest single completion percentage yet: the software demo milestone is complete, while the gates for a real customer trial have not been passed. The Friday delivery deadline is **December 25 at 11:59 PM Pacific**; the scientific freeze is **December 24 at 6 PM Pacific**, and the code/evidence freeze is **December 25 at 8 PM Pacific**. A deadline does not turn missing evidence into a pass.
 
+## Actual source-backed model work — eight T2 fits
+
+This report now includes the completed [real-source evolution run #51343849462](https://github.com/HKcode22/ReplitTranvr/actions/runs/51343849462), not only the synthetic demo and older saved-model comparisons. LightGBM and CatBoost each fitted a 39-feature baseline and a 53-feature change/interaction candidate, separately for cancellation and Material60. Each fit used 104,438 training rows; January 2026 supplied 26,126 calibration rows; February–March supplied 51,878 development rows per target. The eight `model.fit` calls took 124.166 measured seconds total.
+
+| Development score | Cancellation, 39 → 53 | Material60, 39 → 53 |
+|---|---:|---:|
+| Calibrated Brier | 0.020359 → 0.020621 | 0.082920 → 0.083382 |
+| ROC AUC | 0.785727 → 0.776287 | 0.726430 → 0.725915 |
+| Average precision | 0.137412 → 0.136787 | 0.358656 → 0.354973 |
+| ECE | 0.016012 → 0.023966 | 0.020200 → 0.026385 |
+| Events caught at 10% daily review | 314 → 302 of 1,124 | 1,335 → 1,331 of 5,584 |
+
+The development denominator is 51,878 scheduled flights and 59 service dates. Across fixed 5/10/20% daily review capacity, the full scorecard shows catches, known non-event reviews and missed events for the prevalence baseline and both means. A few individual results trade off: 53-feature CatBoost cancellation AP rises, and the 53-feature Material60 mean catches 10 more events at 20% capacity. The broader comparison is mixed/negative and does not support a model release.
+
+The data were historical BTS schedules with archived FAA and IEM METAR sources. The FAA signatures do not establish a received/durable timestamp. IEM data are retrospective observations, not source receipts. Original airline schedule version and operating-tail assignment receipts are unverified. No Q2 outcomes were used; July–October 2026 source holdout rows were not read. The aggregate artifact contains report and fit receipts, not reusable model weights or individual predictions. **No candidate was promoted; customer readiness remains false.** See the [full model/source scorecard](../docs/PILOT_T2_SOURCE_EVOLUTION_8FIT_RESULTS_2026_12_24.md) for all eight fit metrics, checksums, source coverage, capacity counts, and the model decision.
+
 ## Latest verification
 
 The latest model/demo code evidence is at source head `5b0397d58c00f87a9b277e66a8c785fd72a14eda`. The report/governance-only commit `b902b3fa9916d016e799c447f650e6443bfe3fa7` also passed its exact-head offline and evidence-trace checks; it changed no application code or model weights.
 
 | Check | Result | Meaning |
 |---|---|---|
+| [Report-base offline suite #51506029488](https://github.com/HKcode22/ReplitTranvr/actions/runs/51506029488) | **Success** | The report/governance base at `4933f696` passed exact-head offline CI; no application scoring or model weights changed. |
+| [Report-base evidence trace #51506029543](https://github.com/HKcode22/ReplitTranvr/actions/runs/51506029543) | **Success** | The ML evidence catalog and exact historical source SHAs verified at `4933f696`. |
 | [Report-commit offline suite #51505552009](https://github.com/HKcode22/ReplitTranvr/actions/runs/51505552009) | **Success, 721/721** | Documentation/report commit passed the full offline suite and checkpoint/governance gates at exact SHA `b902b3fa`. |
 | [Report-commit evidence trace #51505552051](https://github.com/HKcode22/ReplitTranvr/actions/runs/51505552051) | **Success** | Rechecked the pinned historical GitHub conclusions and exact SHAs; no model promotion. |
 | [Offline suite #51501830935](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830935) | **Success, 721/721** | Software, regression, repository and required checkpoint checks passed at the recorded source head. |
