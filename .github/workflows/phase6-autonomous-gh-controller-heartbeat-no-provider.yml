@@ -741,6 +741,7 @@ jobs:
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
           test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
       - name: Nonpaid native signed POST settlement regressions without credentials
+        id: verify_post_settlement_runtime
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -817,6 +818,12 @@ jobs:
           echo 'UV022_POST_SETTLEMENT_REVIEW_PUBLISHED_INDEPENDENT_READBACK_NOT_SCIENCE_GO'
 
       - name: Settle only independently signed and retained Packet B with distinct restricted roles
+        # A prior independently published review is not dependent on this
+        # wake's issuer or publisher. The receiver rechecks its own exact
+        # authority, retention, role and one-use attempt/readback contract.
+        # Do not run on cancellation or failed executable/bootstrap tests.
+        if: ${{ !cancelled() && steps.verify_post_settlement_runtime.outcome == 'success' }}
+        id: receive_post_settlement
         shell: bash
         env:
           V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
@@ -847,7 +854,7 @@ jobs:
           node scripts/uv022-branch-post-settlement-runtime.mjs --once
           echo 'UV022_SIGNED_POST_SETTLEMENT_NOT_PAID_POST_NOT_PHYSICAL_NOT_SCIENCE_GO'
       - name: Report incomplete scientific review coverage after preserving verified peers
-        if: steps.issue_post_review.outputs.coverage_complete != 'true' || steps.publish_post_review.outputs.coverage_complete != 'true'
+        if: ${{ !cancelled() && steps.verify_post_settlement_runtime.outcome == 'success' && (steps.issue_post_review.outputs.coverage_complete != 'true' || steps.publish_post_review.outputs.coverage_complete != 'true' || steps.receive_post_settlement.outcome != 'success') }}
         shell: bash
         run: |
           echo UV022_POST_PARTIAL_COVERAGE_PRESERVED_PEERS_NOT_ACCEPTANCE

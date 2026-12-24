@@ -160,7 +160,7 @@ test("S150 partial native scan preserves verified peers but never marks full cov
   const y=readFileSync(path,"utf8");
   if(!y.includes("protected-branch-signed-post-settlement:"))continue;
   assert.match(y,/id: issue_post_review/);
-  assert.match(y,/if: steps.issue_post_review.outputs.coverage_complete != 'true' \|\| steps.publish_post_review.outputs.coverage_complete != 'true'/);
+  assert.match(y,/steps.issue_post_review.outputs.coverage_complete != 'true' \|\| steps.publish_post_review.outputs.coverage_complete != 'true'/);
   assert(y.indexOf("Settle only independently signed and retained Packet B")<y.indexOf("Report incomplete scientific review coverage"));
   assert(y.indexOf("Report incomplete scientific review coverage")<y.indexOf("Erase purpose-bound same-run private review handoff"));
  }
@@ -192,5 +192,21 @@ test("S157 later settlement remains independently selectable after idle or faile
  assert.match(j,/!cancelled\(\)/);assert.match(j,/inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO'/);
  assert.doesNotMatch(j,/^\s*needs:|needs\.protected-branch-detached-post-acquire\.result|outputs\.settlement_candidate/m);
  assert(j.includes("UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}"));
+ }
+});
+
+test("S170 existing independently published Packet B settlement is not suppressed by this wake's issuer/publisher failure",()=>{
+ for(const path of [".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml",".github/workflows/phase6-private-transport-two-login-readonly-manual.yml"]){
+  const y=readFileSync(path,"utf8");if(!y.includes("protected-branch-signed-post-settlement:"))continue;
+  const j=y.split("\n  protected-branch-signed-post-settlement:")[1].split("\n  protected-branch-detached-post-recovery:")[0];
+  const bootstrap=j.split("Nonpaid native signed POST settlement regressions without credentials")[1].split("Issue independently reviewed")[0];
+  assert.match(bootstrap,/id: verify_post_settlement_runtime/);
+  const receiver=j.split("Settle only independently signed and retained Packet B with distinct restricted roles")[1].split("Report incomplete scientific review coverage")[0];
+  assert(receiver.includes("if: $"+"{{ !cancelled() && steps.verify_post_settlement_runtime.outcome == 'success' }}"));
+  assert.doesNotMatch(receiver,/steps\.(?:issue_post_review|publish_post_review)\.(?:outcome|conclusion|outputs)|continue-on-error:/);
+  assert.match(receiver,/node scripts\/uv022-branch-post-settlement-runtime\.mjs --once/);
+  assert.doesNotMatch(receiver,/secrets\.(?:V39_P5_SOURCE_DATABASE_URL|P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64|AERODATABOX_API_KEY)/);
+  assert(j.includes("steps.receive_post_settlement.outcome != 'success'"));
+  assert.doesNotMatch(j,/continue-on-error:/);
  }
 });
