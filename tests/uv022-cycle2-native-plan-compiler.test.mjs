@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {compileCycleTwoPlanCandidate} from "../scripts/uv022-cycle2-native-plan-compiler.mjs";
-import {buildP5PrelaunchSlotBudgetEnvelope} from "../server/collection/cycle-planning/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
+import {buildP5PrelaunchSlotBudgetEnvelope} from "../scripts/uv022-cycle-planning/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
 const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex"),h=x=>x.repeat(64),iso=x=>new Date(x).toISOString(),H=3600000;
 // Synthetic treatment/budget evidence exclusively for the native executable
 // fixture. Actual C2 unsigned date geometry is reused, NOT approved here.

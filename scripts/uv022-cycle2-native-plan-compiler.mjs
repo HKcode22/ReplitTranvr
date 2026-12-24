@@ -2,8 +2,8 @@
 // Exact historical pure compiler; no DB, provider, signer, active authority,
 // fabricated selection or assumption that a candidate hash is approval.
 import {createHash} from "node:crypto";
-import {compileP6UnsignedFutureSourceDayPlans} from "../server/collection/cycle-planning/phase6UnsignedFutureSourceDayPlanCompiler_v39.ts";
-import {buildP5PrelaunchSlotBudgetEnvelope} from "../server/collection/cycle-planning/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
+import {compileP6UnsignedFutureSourceDayPlans} from "./uv022-cycle-planning/phase6UnsignedFutureSourceDayPlanCompiler_v39.ts";
+import {buildP5PrelaunchSlotBudgetEnvelope} from "./uv022-cycle-planning/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
 const h=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
 const need=(v,c)=>{if(!v)throw Error("UV022_C2_COMPILER_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);

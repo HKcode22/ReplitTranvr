@@ -163,3 +163,17 @@ test("I407/T404: hosted complete-main CI executes the real owner stage script ag
  assert.match(block,/ADB_AUTO_COLLECT:\$V39_PHASE6_PROCESS_ARMED:\$V39_PHASE6_OWNER_APPROVED/);
  assert.doesNotMatch(block,/git push|workflow_dispatch|gh api|curl |psql |npm run dev/);
 });
+
+test("S171 hosted and local overlay selection includes every native compiler dependency and unsigned C2 geometry before build",{skip:!existsSync(workflow)},()=>{
+ const {execFileSync}=process.getBuiltinModule("node:child_process");
+ const local=readFileSync(new URL("../scripts/uv022-integration-plan.sh",import.meta.url),"utf8");
+ const ci=readFileSync(workflow,"utf8");
+ const scope=s=>s.match(/-- server\/collection tests scripts migrations config\/phase6b\/cycle-01[^\n)]+/)[0];
+ assert.equal(scope(local),scope(ci));assert.match(scope(ci),/config\/phase6b\/cycle-02/);
+ const pattern=s=>s.split("\n").find(l=>l.includes("server/collection/*.mjs|server/collection/original-lanes.d.mts")).trim().split(") ;;")[0];
+ const p=pattern(ci);assert.equal(pattern(local),p);
+ const required=["scripts/uv022-cycle-planning/phase6UnsignedFutureSourceDayPlanCompiler_v39.ts","scripts/uv022-cycle-planning/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs","scripts/uv022-cycle-planning/phase5F8SegmentedSourceCoverage_v39.mjs","scripts/uv022-cycle-planning/phase5F8CrossoverCalendarFreezeGuard_v39.mjs","config/phase6b/cycle-02/unsigned-date-geometry.json","scripts/uv022-cycle2-native-plan-compiler.mjs","tests/uv022-cycle2-native-plan-compiler.test.mjs"];
+ for(const file of required){assert(existsSync(new URL("../"+file,import.meta.url)),file);assert.equal(execFileSync("bash",["-c","case \"$1\" in "+p+") echo included;; *) echo omitted;; esac","fixture",file],{encoding:"utf8"}).trim(),"included",file)}
+ assert(ci.indexOf("node --test tests/uv022-cycle2-native-plan-compiler.test.mjs")<ci.indexOf("Install existing application dependency lock"));
+ assert.match(local,/cd "\$DEST" && node --test tests\/uv022-cycle2-native-plan-compiler.test.mjs/);
+});

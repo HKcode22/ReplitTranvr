@@ -1,1 +1,1 @@
-UV022 S170 independent retained settlement receiver; offline only
+UV022 S171 exact overlay compiler dependency and early fixture repair; offline only
