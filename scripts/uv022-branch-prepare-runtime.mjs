@@ -11,11 +11,12 @@ import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.m
 
 const refuse=code=>{throw Error("UV022_BRANCH_PREPARE_"+code)};
 const sha40=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
-const root=".uv022-original-reviewed-day-plans/data-collection/phase5/planning";
+const root="config/phase6b/cycle-01";
 
-// The exact 31 original plan bytes are read *only* from a separate,
-// pinned checkout. Every plan is independently checked against the existing
-// signed 31-day policy before any role connection. No current-main fallback.
+// Read the exact 31 original plan bytes carried in the branch. The
+// signed daily policy independently checks each SHA256 before any role
+// connection. The mirror audit is identity evidence, not a new signer.
+// No second checkout or current-main fallback.
 export function loadOriginalSignedDayPlans(read=readFileSync){
  if(typeof read!=="function")refuse("READ_SCOPE");
  const out=[];

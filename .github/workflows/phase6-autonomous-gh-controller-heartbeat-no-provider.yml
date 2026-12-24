@@ -303,16 +303,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          # Immutable, read-only ORIGINAL signed source day-plan bytes. Only
-          # these JSON files are read by this job. No main executable runs.
-          repository: HKcode22/ReplitTranvr
-          ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016
-          path: .uv022-original-reviewed-day-plans
-          sparse-checkout: data-collection/phase5/planning
-          persist-credentials: false
-          fetch-depth: 1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
@@ -342,7 +332,7 @@ jobs:
           test "$ADB_AUTO_COLLECT" = '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_ADB_AUTO_COLLECT'; exit 2; }
           test -z "$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$DATABASE_URL$V39_DATABASE_RUNTIME_URL$V39_P5_SOURCE_DATABASE_URL$P5_V39_PRE_DATABASE_URL$GH_TOKEN$GITHUB_TOKEN" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_FORBIDDEN_CREDENTIAL_PRESENT'; exit 2; }
           test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_NODE_TLS_REJECT_UNAUTHORIZED'; exit 2; }
-          test "$(git -C .uv022-original-reviewed-day-plans rev-parse HEAD)" = '7c17d960b1188ae5ef48dc0cb3021007d9402016' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_ORIGINAL_DAY_PLAN_PIN'; exit 2; }
+          node scripts/uv022-cycle-plan-audit.mjs || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_ORIGINAL_DAY_PLAN_PIN'; exit 2; }
           echo 'UV022_BRANCH_PREPARE_HOST_PINNED_NO_PROVIDER_NO_NEW_CALENDAR'
       - name: Install exact original locked dependencies
         shell: bash
@@ -1078,15 +1068,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          repository: HKcode22/ReplitTranvr
-          # Only original independently signed 31 day-plan bytes.
-          ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016
-          path: .uv022-original-reviewed-day-plans
-          sparse-checkout: data-collection/phase5/planning
-          persist-credentials: false
-          fetch-depth: 1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
@@ -1111,7 +1092,7 @@ jobs:
           test "$ADB_AUTO_COLLECT" = '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_ADB_AUTO_COLLECT'; exit 2; }
           test -z "$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET$DATABASE_URL$V39_DATABASE_RUNTIME_URL$GH_TOKEN$GITHUB_TOKEN" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_FORBIDDEN_CREDENTIAL_PRESENT'; exit 2; }
           test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_NODE_TLS_REJECT_UNAUTHORIZED'; exit 2; }
-          test "$(git -C .uv022-original-reviewed-day-plans rev-parse HEAD)" = '7c17d960b1188ae5ef48dc0cb3021007d9402016' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_ORIGINAL_DAY_PLAN_PIN'; exit 2; }
+          node scripts/uv022-cycle-plan-audit.mjs || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_ORIGINAL_DAY_PLAN_PIN'; exit 2; }
           echo 'UV022_SIGNED_PRE_BRANCH_NONPAID_HOST_NOT_SCIENTIFIC_PROOF'
       - name: Verify native PRE scope and dependencies
         shell: bash

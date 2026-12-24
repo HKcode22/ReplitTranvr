@@ -170,8 +170,8 @@ test("I444/T441: same registered branch workflow has exactly one native PRE job 
  const job=split[1];
  assert.match(job,/inputs\.confirm == 'UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER'/);
  assert.match(job,/environment: phase6-protected-runtime/);
- assert.match(job,/ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016/);
- assert.match(job,/sparse-checkout: data-collection\/phase5\/planning/);
+ assert.match(job,/node scripts\/uv022-cycle-plan-audit\.mjs/);
+ assert.doesNotMatch(job,/\.uv022-original-reviewed-day-plans|sparse-checkout: data-collection\/phase5\/planning/);
  assert.match(job,/node scripts\/uv022-branch-pre-runtime\.mjs --once/);
  assert.match(job,/P6_PHASE7_PRE_POLICY_BASE64: \$\{\{ secrets\.P6_PHASE7_PRE_POLICY_BASE64 \}\}/);
  assert.match(job,/P5_V39_PRE_DATABASE_URL: \$\{\{ secrets\.P5_V39_PRE_DATABASE_URL \}\}/);

@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {protectedMainLaterEnrollmentHostApproved,protectedLaterEnrollmentHostApproved,
- protectedBranchLaterEnrollmentHostApproved,existingBranchPrepareModeApproved,resolveUv022EnrollmentStudyScope,originalReviewedLaterScope,safeLaterWorkerRefusal} from "../scripts/uv022-prepare-runtime.mjs";
+ protectedBranchLaterEnrollmentHostApproved,existingBranchPrepareModeApproved,resolveUv022EnrollmentStudyScope,originalReviewedLaterScope,safeLaterWorkerRefusal,loadUv022EnrollmentCalendar} from "../scripts/uv022-prepare-runtime.mjs";
 import {loadOriginalSignedDayPlans,branchEnrollmentStartupScope,
  runProtectedBranchCurrentEnrollment} from "../scripts/uv022-branch-prepare-runtime.mjs";
 
@@ -79,7 +79,7 @@ test("I440/T437: only the original 31 immutable review-source day plans, no new 
  };
  const plans=loadOriginalSignedDayPlans(read);
  assert.equal(plans.length,31);assert.equal(seen.length,31);
- assert.match(seen[0],/^\.uv022-original-reviewed-day-plans\/data-collection\/phase5\/planning\/phase6-source-day-01\.json$/);
+ assert.match(seen[0],/^config\/phase6b\/cycle-01\/phase6-source-day-01\.json$/);
  assert.match(seen.at(-1),/phase6-source-day-31\.json$/);
  assert.notEqual(plans[0],raw[0]);
  raw[0][0]^=1;assert.equal(plans[0][0],1);
@@ -107,9 +107,8 @@ test("I440/T437: clean-branch uses the existing registered workflow and one nonp
  assert.match(j,/inputs\.confirm == 'UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER'/);
  assert.match(j,/github\.ref == 'refs\/heads\/phase6b\/uv022-clean-restart'/);
  assert.match(j,/environment: phase6-protected-runtime/);
- assert.match(j,/ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016/);
- assert.match(j,/path: \.uv022-original-reviewed-day-plans/);
- assert.match(j,/test "\$\(git -C \.uv022-original-reviewed-day-plans rev-parse HEAD\)"/);
+ assert.match(j,/node scripts\/uv022-cycle-plan-audit\.mjs/);
+ assert.doesNotMatch(j,/\.uv022-original-reviewed-day-plans|sparse-checkout: data-collection\/phase5\/planning/);
  assert.match(j,/secrets\.P6_NONPAID_DAILY_POLICY_BASE64/);
  assert.match(j,/secrets\.P5_V39_PREPARE_DATABASE_URL/);
  assert.match(j,/secrets\.P6_PRIVATE_READER_DATABASE_URL/);
@@ -191,4 +190,17 @@ test("S098: independently authenticated ORIGINAL study SHA survives distinct exa
  assert.equal(safeLaterWorkerRefusal(Error("UV022_PRE_QUEUE_CONFIG secret")),"UNCLASSIFIED_REDACTED");
  for(const hostile of [Error("UV022_SIGNED_DAY_LATER_LANE_TRUST secret"),Error("postgresql://secret"),{get message(){throw Error("secret")}}])
   assert.equal(safeLaterWorkerRefusal(hostile),"UNCLASSIFIED_REDACTED");
+});
+
+test("S173 branch-owned actual original 31 day bytes retain independent SHA256 policy admission; changed bytes refused",()=>{
+ const plans=loadOriginalSignedDayPlans();
+ const daily=Buffer.from(JSON.stringify({dayPlanSha256s:plans.map((p,i)=>({runDayIndex:i+1,sha256:h(p)}))}));
+ // This is a fixture policy pin, not independent scientific approval.
+ const env={P6_NONPAID_DAILY_POLICY_BASE64:daily.toString("base64"),P6_NONPAID_DAILY_POLICY_SHA256:h(daily)};
+ assert.equal(loadUv022EnrollmentCalendar(env,plans).dayPlans.length,31);
+ for(const i of [0,19,24,30]){
+  const changed=plans.map(p=>Buffer.from(p));changed[i][0]^=1;
+  assert.throws(()=>loadUv022EnrollmentCalendar(env,changed),/CALENDAR_DAY_PIN/);
+ }
+ assert.throws(()=>loadUv022EnrollmentCalendar(env,plans.slice().reverse()),/CALENDAR_DAY_PIN/);
 });

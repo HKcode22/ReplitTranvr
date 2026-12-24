@@ -78,10 +78,9 @@ export function loadUv022EnrollmentCalendar(env,read=readFileSync){
  const policyBytes=Buffer.from(wire,"base64");need(policyBytes.toString("base64")===wire&&hash(policyBytes)===env.P6_NONPAID_DAILY_POLICY_SHA256,"CALENDAR_BYTES");
  const policy=JSON.parse(policyBytes.toString("utf8"));
  need(Array.isArray(policy.dayPlanSha256s)&&policy.dayPlanSha256s.length===31&&policy.dayPlanSha256s.every((d,i)=>d?.runDayIndex===i+1&&sha(d.sha256)),"CALENDAR_DAYS");
- // On the clean restart branch the old main branch's original 31 files
- // are not checked out. The already authenticated owner may pass the
- // original raw day bytes instead, with the *same* independently pinned
- // SHA256 policy. No second calendar, copied signer, DB or network fetch.
+ // The branch mirror or an already authenticated owner can supply the
+ // original raw day bytes, with the *same* independently pinned SHA256
+ // policy. No second calendar, copied signer, DB or network fetch.
  // Never silently reconstruct a missing old cohort or recompute the draw.
  const embedded=Array.isArray(read);
  need(embedded?read.length===31:typeof read==="function","CALENDAR_SOURCE");
