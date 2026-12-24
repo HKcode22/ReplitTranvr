@@ -1,6 +1,7 @@
 // Turns AeroDataBox board and flight-status answers into plain "leg" rows the feed and the outcome log share.
 // A leg is one flight from one airport to another on one local date, identified by its operating carrier.
 import { parseAdbTime, localDate, miles, MIN } from './util.mjs';
+import { originalDesignatorStatus } from './original-designator.mjs';
 
 // BTS reports regional flights under the operating carrier (for example OH5042, not AA5042).
 // AeroDataBox lists the marketing number; the ICAO call sign prefix names the operator when it is known.
@@ -72,6 +73,7 @@ export function legFromAdb(f, { seenAt, known = {} } = {}) {
   return {
     key: `${op}${digits}|${o.iata}|${o.tz ? localDate(schedDep, o.tz) : new Date(schedDep).toISOString().slice(0, 10)}`,
     carrier: op, marketing, digits, flight: `${op}${digits}`,
+    originalDesignatorStatus: originalDesignatorStatus(f,marketing,digits,op,OPERATOR_BY_ICAO),
     origin: o.iata, dest: d.iata, originTz: o.tz, destTz: d.tz, originCountry: o.country, destCountry: d.country,
     originLoc: o.loc, destLoc: d.loc, originIcao: o.icao, destIcao: d.icao,
     schedDep, schedArr,

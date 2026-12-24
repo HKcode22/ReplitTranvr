@@ -5,7 +5,7 @@ import {bindOriginalResponse} from '../server/live/source-receipt-link.mjs';
 import {parseSingleFlightCapture,singleFlightDailyCap,captureSingleFlight} from '../server/live/single-flight-capture.mjs';
 const T=Date.parse('2026-12-24T08:00:00Z');
 const spec=parseSingleFlightCapture(['XX123','2026-12-24','STL','BOS'],T);
-const leg={flight:'XX123',origin:'STL',dest:'BOS',originTz:'America/Chicago',key:'XX123|STL|2026-12-24',originCountry:'US',destCountry:'US',schedDep:T+3600000,schedArr:T+7200000};
+const leg={originalDesignatorStatus:'SAME_CARRIER_DESIGNATOR_CANDIDATE_ONLY',flight:'XX123',origin:'STL',dest:'BOS',originTz:'America/Chicago',key:'XX123|STL|2026-12-24',originCountry:'US',destCountry:'US',schedDep:T+3600000,schedArr:T+7200000};
 function linked(rows){const body=Buffer.from(JSON.stringify(rows));const path='/flights/number/XX123/2026-12-24';const ts=new Date(T).toISOString();return bindOriginalResponse(rows,{schema:'travnr-pilot-adb-original-v1',receiptId:'receipt-ABC123',provider:'apimarket',kind:'flight',requestPath:path,httpStatus:200,requestedAtUtc:ts,receivedAtUtc:ts,bodyDurableReadbackUtc:ts,originalBytes:body.length,originalSha256:createHash('sha256').update(body).digest('hex')},{provider:'apimarket',kind:'flight',path,status:200,requestedAt:T,receivedAt:T,body})}
 const run=raw=>captureSingleFlight({adb:{flight:async(...args)=>{assert.deepEqual(args,[spec.flight,spec.date]);return raw}},spec,normalize:x=>x,now:()=>T});
 test('bounded flight/date/route argument validation and cap never exceed two',()=>{

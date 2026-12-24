@@ -38,9 +38,16 @@ export function assessSingleFlightPayload(raw,{spec,normalize,link,at}){
   const list=Array.isArray(raw)?raw:[raw];
   const matching=[];
   for(const row of list){
-    const leg=normalize(row,{seenAt:Date.parse(link.receivedAtUtc)});
+    let leg;
+    try{leg=normalize(row,{seenAt:Date.parse(link.receivedAtUtc)});}catch{
+      return {...base,status:'FLIGHT_IDENTITY_OR_CLOCK_HOLD',matchingRows:0,originalResponse:link};
+    }
     if(!leg||leg.origin!==spec.origin||leg.dest!==spec.dest||
        (leg.flight!==spec.flight&&`${leg.marketing}${leg.digits}`!==spec.flight))continue;
+    // A regional callsign prefix plus marketing digits is not a verified
+    // operating number. Suffixes and conflicting carrier metadata stay HOLD.
+    if(leg.originalDesignatorStatus!=='SAME_CARRIER_DESIGNATOR_CANDIDATE_ONLY')
+      return {...base,status:'FLIGHT_IDENTITY_OR_CLOCK_HOLD',matchingRows:0,originalResponse:link};
     // No inferred local timezone, missing country, conflicting schedule or
     // retrospective target may become a future schedule candidate.
     if(!leg.originTz||!leg.key?.endsWith('|'+spec.date)||leg.identityConflict||

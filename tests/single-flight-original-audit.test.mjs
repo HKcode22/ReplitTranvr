@@ -46,3 +46,24 @@ test('duplicate, wrong route and past schedule do not produce eligible candidate
  const past={...row,departure:{...row.departure,scheduledTime:{utc:'2026-12-24 07:00Z'}}};
  assert.equal(run(root,save(root,[past])).status,'FLIGHT_IDENTITY_OR_CLOCK_HOLD');
 }));
+
+test('retained originals with suffix, codeshare inference, unknown operator or conflicting carrier fail closed',()=>local(root=>{
+ for(const variant of [
+  {...row,number:'AA123A'},
+  {...row,callSign:'ENY999'},
+  {...row,callSign:'DAL123'},
+  {...row,airline:{iata:'AA'}},
+  {...row,airline:{iata:'DL',icao:'AAL'}},
+  {...row,departure:{...row.departure,airport:{...row.departure.airport,timeZone:'Invalid/Zone'}}}
+ ]){
+  const a=run(root,save(root,[variant]));
+  assert.equal(a.status,'FLIGHT_IDENTITY_OR_CLOCK_HOLD');
+  assert.equal(a.qualifiedTMinusPredictions,0);
+  assert.equal(a.scheduleDepartureUtc,null);
+ }
+}));
+test('zero-padded original provider number with corroborated carrier remains candidate only',()=>local(root=>{
+ const a=run(root,save(root,[{...row,number:'0123'}]));
+ assert.equal(a.status,'RETAINED_FUTURE_SCHEDULE_CANDIDATE_ONLY');
+ assert.equal(a.customerReady,false);assert.equal(a.qualifiedTMinusPredictions,0);
+}));
