@@ -190,7 +190,12 @@ export function mergeLegs(...lists) {
        old.actDep !== leg.actDep) ||
       (Number.isFinite(old.actArr) && Number.isFinite(leg.actArr) &&
        old.actArr !== leg.actArr));
-    const contradictsState = sameReceipt && (
+    // Unknown/unrecognized status emits default false cancellation/diversion
+    // booleans. Those defaults are not actual source evidence of a negative.
+    const comparableState = row => row.status == null ||
+      ['Scheduled','Delayed','Boarding','CheckIn','Expected','Departed',
+       'EnRoute','Approaching','Arrived','Diverted','Canceled','CanceledUncertain'].includes(row.status);
+    const contradictsState = sameReceipt && comparableState(old) && comparableState(leg) && (
       (typeof old.cancelled === 'boolean' &&
        typeof leg.cancelled === 'boolean' &&
        old.cancelled !== leg.cancelled) ||
@@ -216,7 +221,8 @@ export function mergeLegs(...lists) {
       if (status === 'Diverted') return 'diverted';
       if (status === 'Canceled') return 'canceled';
       if (status === 'CanceledUncertain') return 'canceled_uncertain';
-      return 'unknown';
+      // Unknown or unrecognized status is neutral, not an opposed phase.
+      return null;
     };
     const aPhase = sameReceipt ? phase(old.status) : null;
     const bPhase = sameReceipt ? phase(leg.status) : null;
@@ -243,7 +249,10 @@ export function mergeLegs(...lists) {
     // assignments. Preserve flight outcome history separately.
     const sameTime = old && leg.seenAt === old.seenAt;
     const ambiguousTail = sameTime && (leg.reg ?? null) !== (old.reg ?? null);
-    if (!old || leg.seenAt >= old.seenAt) {
+    // Same-receipt Unknown must never erase a concrete status based on
+    // arrival/departure board traversal order.
+    if (!old || (leg.seenAt >= old.seenAt &&
+      !(sameTime && aPhase !== null && bPhase === null))) {
       m.set(leg.key, old ? {
         ...leg,
         actDep: leg.actDep ?? old.actDep, actArr: leg.actArr ?? old.actArr,
