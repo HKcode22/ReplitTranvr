@@ -7,14 +7,14 @@ import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identit
 // The signer only evaluates real retained PRE and authentic prior POST.
 import {createHash,createPrivateKey,createPublicKey} from "node:crypto";
 import {execFileSync} from "node:child_process";
-import {openSync,writeSync,fsyncSync,closeSync,readFileSync,statSync,lstatSync,constants} from "node:fs";
+import {appendFileSync,openSync,writeSync,fsyncSync,closeSync,readFileSync,statSync,lstatSync,constants} from "node:fs";
 import {resolve,isAbsolute,join} from "node:path";
 import {pathToFileURL} from "node:url";
 import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
 import {loadPacketBPolicy} from "../server/collection/packet.mjs";
 import {createStoredProductionDetachedSettlementSweep,createProductionDetachedSettlementPublisher} from "../server/collection/signed-day.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
-import {projectPostArchiveTrust,POST_SETTLEMENT_BATCH_LIMIT,POST_PRIVATE_HANDOFF_MAX_BYTES,completePostReviewBatch} from "./uv022-post-archive-scope.mjs";
+import {projectPostArchiveTrust,POST_SETTLEMENT_BATCH_LIMIT,POST_PRIVATE_HANDOFF_MAX_BYTES,completePostReviewBatch,preservablePostReviewBatch} from "./uv022-post-archive-scope.mjs";
 import {readValidatedPostSettlementScope} from "./uv022-branch-post-settlement-runtime.mjs";
 import {readCurrentRunSignedPostRecoveryReference} from "./uv022-branch-post-current-run-review.mjs";
 
@@ -98,7 +98,7 @@ export function readPostReviewFilePath(e){
 }
 export const signedPostReviewExit=x=>completePostReviewBatch(x)?0:2;
 export function makePrivateReviewHandoff(e,code,trust,output){
- need(signedPostReviewExit(output)===0,"ISSUER_UNVERIFIED");
+ need(preservablePostReviewBatch(output),"ISSUER_UNVERIFIED");
  const items=output.privateWires.map(x=>{
   need(exact(x,["reference","wire"])&&exact(x.reference,["reference","runDayIndex"])&&
    exact(x.wire,["payloadBase64","signatureBase64"]),"PRIVATE_WIRE");
@@ -201,12 +201,12 @@ async function run(mode,e=process.env){
     trust,packetPolicy:policy,associationTrust,routeReferences:refs,postSigningKey:key,
     assertCommissioned:admitted,signal,limit:POST_SETTLEMENT_BATCH_LIMIT});
    const result=await sweep();
-   need(stable()&&signedPostReviewExit(result)===0,"ISSUER_INCOMPLETE");
+   need(await admitted()&&preservablePostReviewBatch(result),"ISSUER_INCOMPLETE");
    const raw=makePrivateReviewHandoff(e,code,trust,result);
    writePrivateReviewHandoff(readPostReviewFilePath(e),raw);
    return {status:"POST_REVIEW_PRIVATE_ISSUER_VERIFIED_NOT_PUBLISHED",
     selected:result.selected,issued:result.issued,alreadyVerified:result.alreadyVerified,
-    notDue:result.notDue,providerCalls:0,databaseWrites:0};
+    notDue:result.notDue,unverified:result.unverified,coverageComplete:signedPostReviewExit(result)===0,providerCalls:0,databaseWrites:0};
   }
   const items=readPrivateReviewHandoff(readPostReviewFilePath(e),e,code,trust);
   if(!items.length)return {status:"NO_NEW_SIGNED_REVIEW",selected:0,published:0,providerCalls:0};
@@ -229,9 +229,14 @@ async function run(mode,e=process.env){
   process.removeListener("SIGTERM",abort);await ports.close();
  }
 }
+const eOutput=()=>process.env.GITHUB_OUTPUT;
 async function main(){
  need(process.argv.length===3&&["--issue","--publish"].includes(process.argv[2]),"USAGE");
  const mode=process.argv[2]==="--issue"?"ISSUE":"PUBLISH",v=await run(mode);
+ if(mode==="ISSUE"){
+  need(typeof eOutput()==="string"&&eOutput().length>0&&typeof v.coverageComplete==="boolean","COVERAGE_OUTPUT");
+  appendFileSync(eOutput(),"coverage_complete="+v.coverageComplete+"\n");
+ }
  console.log(JSON.stringify({...v,paidGo:false,physicalGateOutVerified:false,scientificAcceptance:false}));
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)

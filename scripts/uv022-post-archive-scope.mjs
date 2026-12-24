@@ -32,3 +32,17 @@ export function completePostReviewBatch(x){
  Object.getOwnPropertyDescriptor(x,"privateWires")?.enumerable===false&&
  x.providerCalls===0&&x.databaseWrites===0&&x.physicalGateOutVerified===false;
 }
+
+// Preserve independently issued peers before expiry even when other rows
+// in a completed scan are unresolved. This is never full batch acceptance.
+// A STOP, selection outage, malformed count or unevaluated row is a HOLD.
+export function preservablePostReviewBatch(x){
+ if(completePostReviewBatch(x))return true;
+ return !!x&&x.status==="DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO"&&
+ [x.selected,x.issued,x.alreadyVerified,x.notDue,x.unverified].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=POST_SETTLEMENT_BATCH_LIMIT)&&
+ x.unverified>0&&x.issued+x.alreadyVerified+x.notDue+x.unverified===x.selected&&
+ x.unverifiedStages?.notEvaluated===0&&
+ Array.isArray(x.privateWires)&&x.privateWires.length===x.issued&&
+ Object.getOwnPropertyDescriptor(x,"privateWires")?.enumerable===false&&
+ x.providerCalls===0&&x.databaseWrites===0&&x.physicalGateOutVerified===false;
+}

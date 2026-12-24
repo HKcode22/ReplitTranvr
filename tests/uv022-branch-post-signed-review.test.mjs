@@ -145,3 +145,23 @@ test("S140 independently verified multiple PRE groups share one nonpaid same-run
  const partial=sealedReceipt(2);partial.unverified=1;
  assert.equal(signedPostReviewExit(partial),2);
 });
+
+test("S150 partial native scan preserves verified peers but never marks full coverage; STOP and malformed results cannot publish",()=>{
+ const e=base(),partial=sealedReceipt(1);partial.selected=2;partial.unverified=1;partial.unverifiedStages={notEvaluated:0};
+ assert.equal(signedPostReviewExit(partial),2);
+ assert.equal(validatePrivateReviewHandoff(makePrivateReviewHandoff(e,sha,trust,partial),e,sha,trust).length,1);
+ partial.status="DETACHED_POST_SWEEP_HOLD";
+ assert.throws(()=>makePrivateReviewHandoff(e,sha,trust,partial),/ISSUER_UNVERIFIED/);
+ partial.status="DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO";partial.unverifiedStages.notEvaluated=1;
+ assert.throws(()=>makePrivateReviewHandoff(e,sha,trust,partial),/ISSUER_UNVERIFIED/);
+ partial.unverifiedStages.notEvaluated=0;partial.selected=3;
+ assert.throws(()=>makePrivateReviewHandoff(e,sha,trust,partial),/ISSUER_UNVERIFIED/);
+ for(const path of [".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml",".github/workflows/phase6-private-transport-two-login-readonly-manual.yml"]){
+  const y=readFileSync(path,"utf8");
+  if(!y.includes("protected-branch-signed-post-settlement:"))continue;
+  assert.match(y,/id: issue_post_review/);
+  assert.match(y,/if: steps.issue_post_review.outputs.coverage_complete != 'true'/);
+  assert(y.indexOf("Settle only independently signed and retained Packet B")<y.indexOf("Report incomplete scientific review coverage"));
+  assert(y.indexOf("Report incomplete scientific review coverage")<y.indexOf("Erase purpose-bound same-run private review handoff"));
+ }
+});

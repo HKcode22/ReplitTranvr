@@ -736,6 +736,7 @@ jobs:
           node scripts/uv022-verify-governance.mjs
           node --test tests/uv022-branch-post-settlement.test.mjs tests/uv022-branch-post-signed-review.test.mjs
       - name: Issue independently reviewed signed conditional POST from real retained originals only
+        id: issue_post_review
         shell: bash
         # Issuer alone has original restricted SOURCE read + scientific signer;
         # no paid API key, other-REST reserve, publisher or Packet B writer.
@@ -832,6 +833,12 @@ jobs:
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
           node scripts/uv022-branch-post-settlement-runtime.mjs --once
           echo 'UV022_SIGNED_POST_SETTLEMENT_NOT_PAID_POST_NOT_PHYSICAL_NOT_SCIENCE_GO'
+      - name: Report incomplete scientific review coverage after preserving verified peers
+        if: steps.issue_post_review.outputs.coverage_complete != 'true'
+        shell: bash
+        run: |
+          echo UV022_POST_PARTIAL_COVERAGE_PRESERVED_PEERS_NOT_ACCEPTANCE
+          exit 2
       - name: Erase purpose-bound same-run private review handoff on every outcome
         if: always()
         shell: bash
