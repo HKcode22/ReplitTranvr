@@ -14,6 +14,7 @@ import { loadModel, score, dueHorizon, missedHorizons, freeze, reconcileFrozenCh
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
 import { gradeRows, frozenOutcomeCoverage } from './grading.mjs';
 import { frozenReviewCapacity } from './frozen-review-capacity.mjs';
+import { sourceReceiptFor } from './source-receipt-link.mjs';
 
 const HALVES = [['00:00', '11:59', 0], ['12:00', '23:59', 720]];
 const LOOKAHEAD_H = 26, KEEP_AFTER_H = 12;
@@ -155,7 +156,10 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       throw Error('Board response unavailable or incomplete; no fresh receipt recorded (including wrong airport scope)');
     const legs = legsFromBoard(r, { airport: iata, seenAt: receivedAt, known });
     const merged = mergeVisibleLegs([...(old?.legs ?? []), ...legs], receivedAt);
-    const rec = { airport: iata, date, half, pulledAt: receivedAt, responseShapeQualified: true, responseAirportScopeQualified: true, pulls: (old?.pulls ?? 0) + 1, legs: merged };
+    const original = sourceReceiptFor(r,'board',receivedAt);
+    // This links the latest raw response only, not every field of merged historical legs.
+    const rec = { airport: iata, date, half, pulledAt: receivedAt, responseShapeQualified: true, responseAirportScopeQualified: true, pulls: (old?.pulls ?? 0) + 1, legs: merged,
+      ...(original ? { latestOriginalResponse: original } : {}) };
     await writeJson(store, p, rec);
     return rec;
   }
@@ -302,6 +306,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           localDate(l.schedDep, a.o.tz) === oDate &&
           (l.flight === bookedNumber || `${l.marketing}${l.digits}` === bookedNumber);
         let candidates = network.filter(matchesBooking);
+        let targetOriginalResponse = null;
         if (!candidates.length) {
           const startedAt = now();
           if (!Number.isFinite(startedAt) || startedAt<T) throw Error('Direct flight request clock reversed or invalid');
@@ -309,6 +314,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           const list = Array.isArray(r) ? r : r ? [r] : [];
           const receivedAt = now();
           if (!Number.isFinite(receivedAt) || receivedAt < startedAt) throw Error('Direct flight source clock reversed or invalid');
+          targetOriginalResponse = sourceReceiptFor(r,'flight',receivedAt);
           // Merge before selection so conflicting copies of one operating
           // identity remain quarantined instead of choosing response order.
           candidates = mergeLegs(list.map(x => legFromAdb(x, { seenAt: receivedAt, known })))
@@ -406,6 +412,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
               // infer an unknown arrival from a generic 3h flight duration.
               scheduledArrival: Number.isFinite(leg.schedArr) ? leg.schedArr : null,
               hoursLeft: actualHoursLeft,
+              ...(targetOriginalResponse ? { targetOriginalResponse } : {}),
               qualifiedLivePrediction: false, modelVersion: fs.modelVersion,
               score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },
               coverage: fs.coverage, coverageByHead: fs.coverageByHead, missing, input });
@@ -461,7 +468,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const receivedAt = now();
     if (!Number.isFinite(receivedAt) || receivedAt < startedAt) throw Error('Rotation source clock reversed or invalid');
     const legs = (Array.isArray(r) ? r : r ? [r] : []).map(x => legFromAdb(x, { seenAt: receivedAt, known })).filter(Boolean);
-    await writeJson(store, p, { pulledAt: receivedAt, legs });
+    const original = sourceReceiptFor(r,'reg',receivedAt);
+    await writeJson(store, p, { pulledAt: receivedAt, legs, ...(original ? { latestOriginalResponse: original } : {}) });
     return legs;
   }
   async function aircraftInfo(reg) {
@@ -477,7 +485,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const data = responseRegistrationVerified ? { numSeats: r.numSeats ?? null, ageYears: r.ageYears ?? null, numEngines: r.numEngines ?? r.numOfEngines ?? null,
       manufacturer: r.manufacturer ?? null, typeName: r.typeName ?? null, model: r.model ?? r.modelCode ?? null,
       firstFlightDate: r.firstFlightDate ?? null, deliveryDate: r.deliveryDate ?? null } : null;
-    const record = { at: receivedAt, registration: reg, responseRegistrationVerified, data };
+    const original = sourceReceiptFor(r,'aircraft',receivedAt);
+    const record = { at: receivedAt, registration: reg, responseRegistrationVerified, data, ...(original ? { latestOriginalResponse: original } : {}) };
     await writeJson(store, p, record);
     return aircraftFactsReceipt(record,reg);
   }
@@ -498,7 +507,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const legs = (Array.isArray(r) ? r : r ? [r] : [])
       .map(x => legFromAdb(x, { seenAt: receivedAt, known }))
       .filter(l => sameFlightHistory(leg,l));
-    const record = { pulledAt: receivedAt, legs };
+    const original = sourceReceiptFor(r,'history',receivedAt);
+    const record = { pulledAt: receivedAt, legs, ...(original ? { latestOriginalResponse: original } : {}) };
     await writeJson(store, p, record);
     return historyReceiptRows(leg,record,receivedAt);
   }

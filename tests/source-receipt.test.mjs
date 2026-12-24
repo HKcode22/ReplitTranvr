@@ -9,9 +9,10 @@ const T=Date.parse('2026-12-24T07:00:00Z');
 const input = { provider:'rapidapi',kind:'flight',path:'/flights/number/TEST/2026-12-24',status:200,requestedAt:T,receivedAt:T+1,body:Buffer.from('{ "x": 1 }\n') };
 function local(fn){const d=mkdtempSync(join(tmpdir(),'travnr-original-'));try{return fn(d)}finally{rmSync(d,{recursive:true,force:true})}}
 test('original bytes, UTC clocks, hash and separate immutable receipt directories',()=>local(d=>{
- const write=createOriginalReceiptWriter(d,()=>T+2);const r=write(input);write(input);
+ const write=createOriginalReceiptWriter(d,()=>T+2);const r=write(input),r2=write(input);
+ const {receiptId,...manifest}=r;assert.notEqual(receiptId,r2.receiptId);
  const base=join(d,'provider-originals');const entries=readdirSync(base);assert.equal(entries.length,2);
- for(const e of entries){assert.deepEqual(readFileSync(join(base,e,'body.bin')),input.body);assert.deepEqual(JSON.parse(readFileSync(join(base,e,'receipt.json'))),r)}
+ for(const e of entries){assert.deepEqual(readFileSync(join(base,e,'body.bin')),input.body);assert.deepEqual(JSON.parse(readFileSync(join(base,e,'receipt.json'))),manifest)}
  assert.equal(r.originalSha256,createHash('sha256').update(input.body).digest('hex'));assert.equal(r.customerReady,false);assert.equal(r.qualifiedTMinusPrediction,false);
 }));
 test('invalid receipt input and reversed durable clock cannot produce a completed receipt',()=>local(d=>{

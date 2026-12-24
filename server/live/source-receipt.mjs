@@ -1,6 +1,6 @@
 // Local original provider evidence; no acquisition, rights grant or model admission.
 import { mkdirSync, mkdtempSync, lstatSync, openSync, writeFileSync, fsyncSync, closeSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, basename } from 'node:path';
 import { createHash } from 'node:crypto';
 export const MAX_ADB_ORIGINAL_BYTES = 8 * 1024 * 1024;
 const sha = b => createHash('sha256').update(b).digest('hex');
@@ -62,6 +62,7 @@ export function createOriginalReceiptWriter(root, now = Date.now) {
       operatingFlightAssociationVerified: false, qualifiedTMinusPrediction: false, customerReady: false };
     writeOnce(join(entry, 'receipt.json'), Buffer.from(JSON.stringify(manifest, null, 2) + '\n'));
     syncDir(entry); syncDir(dir);
-    return manifest;
+    // Receipt ID is a local directory locator, not an additional manifest claim.
+    return { ...manifest, receiptId: basename(entry) };
   };
 }

@@ -6,6 +6,7 @@
 // Aircraft lookups are counted as 2 to stay on the safe side (not confirmed).
 
 import { readBoundedOriginal } from './source-receipt.mjs';
+import { bindOriginalResponse } from './source-receipt-link.mjs';
 
 const PROVIDERS = {
   apimarket: { base: 'https://prod.api.market/api/v1/aedbx/aerodatabox', headers: key => ({ 'x-api-market-key': key }) },
@@ -73,12 +74,13 @@ export function createAeroDataBox(opts = {}) {
           });
           // A paid original is admitted only after the exact returned body is
           // locally persisted and read back. Never replay a custody failure.
-          let retained;
+          let retained, receipt, context;
           if (originalReceipt) {
             retained = await readBoundedOriginal(res, controller.signal);
             if (controller.signal.aborted) throw Error('Provider original receipt aborted');
             const receivedAt = now();
-            originalReceipt({provider:providerName, kind, path, status:res.status, requestedAt, receivedAt, body:retained});
+            context = {provider:providerName, kind, path, status:res.status, requestedAt, receivedAt, body:retained};
+            receipt = originalReceipt(context);
           }
           // Only an actual HTTP 429 or 5xx response is eligible for the
           // pre-existing, separately charged bounded retry policy.
@@ -86,7 +88,8 @@ export function createAeroDataBox(opts = {}) {
           if (res.status === 204 || res.status === 404) return { value: null };
           if (!res.ok) throw Error(`AeroDataBox ${kind} call failed with HTTP ${res.status}`);
           const body = retained === undefined ? await res.text() : new TextDecoder('utf-8',{fatal:true}).decode(retained);
-          return { value: body ? JSON.parse(body) : null };
+          const value = body ? JSON.parse(body) : null;
+          return { value: originalReceipt ? bindOriginalResponse(value,receipt,context) : value };
         })(),
         new Promise((_, reject) => {
           timer = setTimeout(() => {

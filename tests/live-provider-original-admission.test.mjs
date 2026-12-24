@@ -29,3 +29,20 @@ test('malformed JSON retains exact received original and does not replay',async(
  await assert.rejects(adb.flight('XX123',day),SyntaxError);
  assert.equal(calls,1);assert.equal(receipts[0].body.toString(),'not JSON');assert.equal(await ledger.spent(day),2);
 });
+
+test('actual writer and client bind a retained original to parsed response without exposing raw body',async()=>{
+ const {mkdtempSync,rmSync,readFileSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const {createOriginalReceiptWriter}=await import('../server/live/source-receipt.mjs');
+ const {sourceReceiptFor}=await import('../server/live/source-receipt-link.mjs');
+ const root=mkdtempSync(join(tmpdir(),'pilot-response-link-'));
+ try{
+  const raw='{ "departures": [], "arrivals": [] }\n';
+  const {adb}=make(async()=>new Response(raw),createOriginalReceiptWriter(root,()=>T));
+  const value=await adb.board('STL','a','b');const link=sourceReceiptFor(value,'board',T);
+  assert.match(link.receiptId,/^receipt-[A-Za-z0-9]{6}$/);
+  assert.equal(readFileSync(join(root,'provider-originals',link.receiptId,'body.bin'),'utf8'),raw);
+  assert.deepEqual(value,{departures:[],arrivals:[]});
+  assert.equal(sourceReceiptFor({...value},'board',T),null);
+ }finally{rmSync(root,{recursive:true,force:true})}
+});
