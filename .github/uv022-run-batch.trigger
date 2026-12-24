@@ -1,1 +1,1 @@
-UV022 S155 cycle-scoped closed epoch retirement; includes S154 independent POST preservation; offline only
+UV022 S157 prior-run scientific settlement and G14-G17 owner preservation gates; offline only

@@ -690,7 +690,7 @@ jobs:
       ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
           github.event_name == 'workflow_dispatch' &&
           !cancelled() && (inputs.confirm == 'UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER' ||
-          (inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' && needs.protected-branch-detached-post-acquire.result == 'success' && needs.protected-branch-detached-post-acquire.outputs.settlement_candidate == 'true')) }}
+          inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO') }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -761,8 +761,8 @@ jobs:
           UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256: ${{ (secrets.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256 || vars.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256) }}
           UV022_POST_ASSOCIATION_POLICY_SHA256: ${{ (secrets.UV022_POST_ASSOCIATION_POLICY_SHA256 || vars.UV022_POST_ASSOCIATION_POLICY_SHA256) }}
           UV022_POST_SAME_RUN_LIFECYCLE: ${{ inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' && '1' || '0' }}
-          UV022_POST_REVIEWED_ROUTE_BASE64: ${{ inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' && secrets.UV022_POST_REVIEWED_ROUTE_BASE64 || '' }}
-          UV022_POST_REVIEWED_ROUTE_SHA256: ${{ inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' && (secrets.UV022_POST_REVIEWED_ROUTE_SHA256 || vars.UV022_POST_REVIEWED_ROUTE_SHA256) || '' }}
+          UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}
+          UV022_POST_REVIEWED_ROUTE_SHA256: ${{ (secrets.UV022_POST_REVIEWED_ROUTE_SHA256 || vars.UV022_POST_REVIEWED_ROUTE_SHA256) }}
           UV022_POST_RECOVERY_REFERENCES_BASE64: ${{ inputs.confirm == 'UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER' && secrets.UV022_POST_RECOVERY_REFERENCES_BASE64 || '' }}
           UV022_POST_RECOVERY_REFERENCES_SHA256: ${{ inputs.confirm == 'UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER' && secrets.UV022_POST_RECOVERY_REFERENCES_SHA256 || '' }}
           UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}

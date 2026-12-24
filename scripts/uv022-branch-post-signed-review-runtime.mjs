@@ -17,7 +17,8 @@ import {createStoredProductionDetachedSettlementSweep,createProductionDetachedSe
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
 import {projectPostArchiveTrust,POST_SETTLEMENT_BATCH_LIMIT,POST_PRIVATE_HANDOFF_MAX_BYTES,completePostReviewBatch,preservablePostReviewBatch} from "./uv022-post-archive-scope.mjs";
 import {readValidatedPostSettlementScope} from "./uv022-branch-post-settlement-runtime.mjs";
-import {readCurrentRunSignedPostRecoveryReference} from "./uv022-branch-post-current-run-review.mjs";
+import {readCurrentRunSignedPostRecoveryReference,discoverReviewedPostRecoveryReferences} from "./uv022-branch-post-current-run-review.mjs";
+import {readProductionDetachedPostCustodyCensus} from "../server/collection/production.mjs";
 
 const BR="refs/heads/phase6b/uv022-clean-restart";
 const WF="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+BR;
@@ -173,6 +174,16 @@ export async function publishIndependentPostReviews({items,publish,admitted,sign
  return Object.freeze({status:unverified?"POST_SETTLEMENT_SIGNED_PUBLISH_PARTIAL_NO_REPLAY":items.length?"POST_SETTLEMENT_SIGNED_PUBLISH_VERIFIED":"NO_NEW_SIGNED_REVIEW",selected:items.length,published,unverified,coverageComplete:unverified===0,providerCalls:0});
 }
 
+// A completed census may contain an expired or missing original and valid
+// independently reserved peers. The latter must still be offered to the
+// existing native signed review sweep. Never fabricate a current run locator.
+export function postReviewCensusCoverageComplete(census){
+ return census===null||!!census&&["unverified","expired","missingClosed"].every(k=>Number.isSafeInteger(census[k])&&census[k]===0);
+}
+export function emptyPostReviewBatch(){
+ return Object.freeze(Object.defineProperty({status:"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:0,issued:0,alreadyVerified:0,notDue:0,unverified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},"privateWires",{value:Object.freeze([]),enumerable:false}));
+}
+
 async function run(mode,e=process.env){
  need(e===process.env,"PROCESS");
  const code=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
@@ -201,7 +212,9 @@ async function run(mode,e=process.env){
  const initial=keys.map(k=>e[k]),stable=()=>postReviewRoleHost(e,code,mode)&&keys.every((k,i)=>e[k]===initial[i]);
  let key=null,refs=null;
  if(mode==="ISSUE"){
-  refs=reviewedPostRouteRecoveryRefs(e,code,trust);
+  const legacy=!!(e.UV022_POST_RECOVERY_REFERENCES_BASE64||e.UV022_POST_RECOVERY_REFERENCES_SHA256);
+  need(e.UV022_POST_SAME_RUN_LIFECYCLE!=="1"||!legacy,"AMBIGUOUS_AUTO_LOCATOR");
+  if(legacy)refs=reviewedPostRouteRecoveryRefs(e,code,trust);
   const bytes=b64(e.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64,4500);
   try{key=createPrivateKey(bytes)}finally{bytes.fill(0)}
   need(key.type==="private"&&key.asymmetricKeyType==="ed25519"&&
@@ -218,18 +231,25 @@ async function run(mode,e=process.env){
   need(await admitted(),"ROLE_COMMISSION");
   const publisherTrust={...trust,expectedPublisherSessionLogin:scope.expectedPublisherSessionLogin};
   if(mode==="ISSUE"){
-   const sweep=createStoredProductionDetachedSettlementSweep({
+   let census=null;
+   if(refs===null){
+    census=await discoverReviewedPostRecoveryReferences({env:e,code,trust,observedAtUtc:new Date().toISOString(),assertCommissioned:admitted,signal,
+     readCensus:({input,trust})=>readProductionDetachedPostCustodyCensus({input,trust,sourcePool:ports.get("SOURCE_READ"),assertCommissioned:admitted,signal})});
+    refs=census.privateReferences;
+    need(await admitted(),"CENSUS_SCOPE_DRIFT");
+   }
+   const sweep=refs.length?createStoredProductionDetachedSettlementSweep({
     readerPool:ports.get("DAY_READER"),sourcePool:ports.get("SOURCE_READ"),
     fragmentReader:ports.get("FRAGMENT_READER"),fragmentReaderLogin:ports.expectedLogin("FRAGMENT_READER"),
     trust,packetPolicy:policy,associationTrust,routeReferences:refs,postSigningKey:key,
-    assertCommissioned:admitted,signal,limit:POST_SETTLEMENT_BATCH_LIMIT});
-   const result=await sweep();
+    assertCommissioned:admitted,signal,limit:POST_SETTLEMENT_BATCH_LIMIT}):null;
+   const result=sweep?await sweep():emptyPostReviewBatch();
    need(await admitted()&&preservablePostReviewBatch(result),"ISSUER_INCOMPLETE");
    const raw=makePrivateReviewHandoff(e,code,trust,result);
    writePrivateReviewHandoff(readPostReviewFilePath(e),raw);
    return {status:"POST_REVIEW_PRIVATE_ISSUER_VERIFIED_NOT_PUBLISHED",
     selected:result.selected,issued:result.issued,alreadyVerified:result.alreadyVerified,
-    notDue:result.notDue,unverified:result.unverified,coverageComplete:signedPostReviewExit(result)===0,providerCalls:0,databaseWrites:0};
+    notDue:result.notDue,unverified:result.unverified,coverageComplete:signedPostReviewExit(result)===0&&postReviewCensusCoverageComplete(census),...(census?{census:{...census}}:{}),providerCalls:0,databaseWrites:0};
   }
   const items=readPrivateReviewHandoff(readPostReviewFilePath(e),e,code,trust);
   const publish=createProductionDetachedSettlementPublisher({

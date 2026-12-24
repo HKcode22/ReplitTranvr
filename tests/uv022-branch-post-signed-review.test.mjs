@@ -7,7 +7,7 @@ import {join} from "node:path";
 import {
  postReviewRoleHost,reviewedPostRouteRecoveryRefs,signedPostReviewExit,
  makePrivateReviewHandoff,validatePrivateReviewHandoff,
- writePrivateReviewHandoff,readPrivateReviewHandoff,readPostReviewFilePath,publishIndependentPostReviews
+ writePrivateReviewHandoff,readPrivateReviewHandoff,readPostReviewFilePath,publishIndependentPostReviews,postReviewCensusCoverageComplete,emptyPostReviewBatch
 } from "../scripts/uv022-branch-post-signed-review-runtime.mjs";
 const sha="a".repeat(40),h=x=>x.repeat(64),H=x=>createHash("sha256").update(x).digest("hex");
 const trust={manifestSha256:h("1"),rightsSha256:h("2")};
@@ -177,4 +177,20 @@ test("S154 unknown independent publication cannot suppress eligible peers or fal
  await assert.rejects(publishIndependentPostReviews({items,signal:stop.signal,admitted:async()=>true,publish:async item=>{attempts.push(item);stop.abort();return ack}}),/PUBLISH_STOP/);
  assert.deepEqual(attempts,[1]);
  assert.equal((await publishIndependentPostReviews({items:[],signal,admitted:async()=>true,publish:async()=>{throw Error("unexpected")}})).coverageComplete,true);
+});
+
+test("S157 later settlement remains independently selectable after idle or failed current acquisition; missing prior evidence is not success",()=>{
+ assert.equal(postReviewCensusCoverageComplete(null),true);
+ assert.equal(postReviewCensusCoverageComplete({unverified:0,expired:0,missingClosed:0}),true);
+ for(const k of ["unverified","expired","missingClosed"])assert.equal(postReviewCensusCoverageComplete({unverified:0,expired:0,missingClosed:0,[k]:1}),false);
+ assert.equal(postReviewCensusCoverageComplete({}),false);
+ assert.equal(signedPostReviewExit(emptyPostReviewBatch()),0);
+ assert.equal(validatePrivateReviewHandoff(makePrivateReviewHandoff(base(),sha,trust,emptyPostReviewBatch()),base(),sha,trust).length,0);
+ for(const path of [".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml",".github/workflows/phase6-private-transport-two-login-readonly-manual.yml"]){
+ const y=readFileSync(path,"utf8");if(!y.includes("protected-branch-signed-post-settlement:"))continue;
+ const j=y.split("\n  protected-branch-signed-post-settlement:")[1].split("\n  protected-branch-detached-post-recovery:")[0];
+ assert.match(j,/!cancelled\(\)/);assert.match(j,/inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO'/);
+ assert.doesNotMatch(j,/needs\.protected-branch-detached-post-acquire\.result|outputs\.settlement_candidate/);
+ assert(j.includes("UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}"));
+ }
 });
