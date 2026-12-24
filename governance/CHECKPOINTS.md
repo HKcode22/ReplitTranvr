@@ -1,5 +1,11 @@
 > **Current progress reporting:** [Timestamped checkpoints-progress folder](../checkpoints-progress/README.md). This file preserves the earlier consolidated evidence history; every substantive engineering commit adds its own dated report. [Actual CI source/run links](ML_CI_EVIDENCE.md).
 
+## December 24 — verified mailbox version ordering
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| mailbox_version_clock_native_offline | [51584963800](https://github.com/HKcode22/ReplitTranvr/actions/runs/51584963800) | `57c0ca80ab4ecb9f8e894e9aee44e13bf95f5187` | SUCCESS: 796/796 native regressions and immutable checkpoints passed, zero failures/skips |
+
 ## December 24 — verified resolved-flight source protection
 
 | Stage | CI run | Exact SHA | Verified result |

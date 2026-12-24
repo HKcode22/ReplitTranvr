@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync,chmodSync,writeFileSync,symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {resolveAdvisorTrip} from '../server/booking/advisor-trip-lookup.mjs';
+import {loadWatchlist} from '../server/live/feed.mjs';
 import {writeMailboxTrips,readMailboxTrips} from '../server/booking/mailbox/intake.mjs';
 const trip={
  id:'a'.repeat(24),importedUtc:'2026-12-20T19:00:00.000Z',
@@ -55,5 +56,36 @@ test('private mailbox read refuses duplicates, malformed scalar values, invalid 
   assert.throws(()=>readMailboxTrips(file),/UTF-8/);
   writeFileSync(file,Buffer.alloc(4*1024*1024+1,32),{mode:0o600});
   assert.throws(()=>readMailboxTrips(file),/bounded/);
+ }finally{rmSync(root,{recursive:true,force:true})}
+});
+
+test('live watchlist and advisor share strict mailbox validation; ambiguous trip identities refuse',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'pilot-watchlist-privacy-'));
+ try{
+  const file=join(root,'watch.json'),alias=join(root,'alias.json');
+  const load=(readTrips=null,watchlistFile=file)=>loadWatchlist({readTrips,watchlistFile});
+  writeMailboxTrips(file,[trip]);
+  const watch=await load();assert.equal(watch.length,1);assert.equal(watch[0].f.status,'UNVERIFIED');
+  await assert.rejects(()=>load(()=>[trip]),/Duplicate watchlist trip identity/);
+  chmodSync(file,0o644);await assert.rejects(()=>load(),/non-private/);chmodSync(file,0o600);
+  symlinkSync(file,alias);await assert.rejects(()=>load(null,alias),/Unsafe/);
+  const persist=trips=>writeFileSync(file,JSON.stringify({schema:'travnr-mailbox-trips-v1',trips}),{mode:0o600});
+  persist([trip,trip]);await assert.rejects(()=>load(),/Duplicate/);
+  persist([{...trip,flights:[{...trip.flights[0],status:'CONFIRMED'}]}]);await assert.rejects(()=>load(),/Malformed/);
+  writeFileSync(file,Buffer.from([0xff]),{mode:0o600});await assert.rejects(()=>load(),/UTF-8/);
+  assert.deepEqual(await load(null,join(root,'absent.json')),[]);
+ }finally{rmSync(root,{recursive:true,force:true})}
+});
+test('legacy private watchlist keeps only valid anonymous schedule fields, not asserted source provenance',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'pilot-legacy-watchlist-'));
+ try{
+  const file=join(root,'legacy.json');
+  const f={carrier:'WN',flightNumber:'1234',date:'2026-12-22',origin:'STL',dest:'DEN',departureLocal:'12:00',arrivalLocal:'13:25'};
+  const persist=flight=>writeFileSync(file,JSON.stringify({trips:[{id:trip.id,flights:[flight]}]}),{mode:0o600});
+  const load=()=>loadWatchlist({readTrips:null,watchlistFile:file});
+  persist(f);assert.deepEqual((await load())[0].f,f);
+  for(const patch of [{date:'2026-02-30'},{flightNumber:'0'},{status:'VERIFIED'},{source:'booking-mailbox'},{passenger:'not-retained'}]){
+   persist({...f,...patch});await assert.rejects(load,/Malformed|Invalid/);
+  }
  }finally{rmSync(root,{recursive:true,force:true})}
 });

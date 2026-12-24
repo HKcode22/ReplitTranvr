@@ -148,13 +148,16 @@ function checkedTrips(trips){
   if(new Set(checked.map(t=>t.id)).size!==checked.length)throw Error('Duplicate private mailbox trip identity');
   return checked;
 }
+// Also used by the live feed after the same bounded private descriptor read.
+export function validateMailboxTripIndex(data){
+  if(data?.schema!=='travnr-mailbox-trips-v1')throw Error('Unsupported mailbox trips file');
+  return checkedTrips(data.trips);
+}
 export function readMailboxTrips(path) {
   let bytes;
   try{bytes=readBoundedAuditFile(path,4*1024*1024,{privateOnly:true})}
   catch(e){if(e.code==='ENOENT')return [];throw Error('Refusing symlink or non-private mailbox trips file or invalid bounded input')}
-  const data=parseAuditJson(bytes);
-  if(data?.schema!=='travnr-mailbox-trips-v1')throw Error('Unsupported mailbox trips file');
-  return checkedTrips(data.trips);
+  return validateMailboxTripIndex(parseAuditJson(bytes));
 }
 export function writeMailboxTrips(path, trips) {
   privateWrite(path,{schema:'travnr-mailbox-trips-v1',trips:checkedTrips(trips)});

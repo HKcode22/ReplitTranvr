@@ -1,7 +1,8 @@
 // One run of the live feed: pull what the watched flights need, keep the daily outcome log, score, freeze,
 // update advisor alerts and grade finished flights. Run it every 15 minutes (scripts/live-feed.mjs --loop).
 // Spends AeroDataBox units only for airports and planes tied to a watched flight in the next 26 hours.
-import { readFileSync, existsSync } from 'node:fs';
+import {readBoundedAuditFile,parseAuditJson} from '../../scripts/read-bounded-audit-file.mjs';
+import {validateMailboxTripIndex} from '../booking/mailbox/intake.mjs';
 import { resolve } from 'node:path';
 import { localDate, localMinutes, addDays, zonedToUtc, MIN, HOUR, DAY } from './util.mjs';
 import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationDays, isDomestic, boardResponseScopeQualified, mergeVisibleLegs, legSeenBy } from './normalize.mjs';
@@ -32,14 +33,53 @@ export function settings(env = process.env) {
   };
 }
 
-/** Watched flights: the private booking index plus an optional schedule-only watchlist file. */
+// The legacy schedule-only format is still supported; it has no authority
+// to label an imported booking as verified or supply arbitrary extra fields.
+function legacyScheduleWatchlist(w){
+  if(!w||Object.hasOwn(w,'schema')||!Array.isArray(w.trips)||w.trips.length>200)
+    throw Error('Unsupported private watchlist schema');
+  const fields=['carrier','flightNumber','date','origin','dest','departureLocal','arrivalLocal'];
+  const clock=/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+  const airport=/^[A-Z]{3}$/;
+  return w.trips.map(t=>{
+    if(!t||typeof t.id!=='string'||!/^[0-9a-f]{24}$/.test(t.id)||
+       !Array.isArray(t.flights)||t.flights.length<1||t.flights.length>12)
+      throw Error('Malformed private watchlist trip');
+    const flights=t.flights.map(f=>{
+      if(!f||typeof f!=='object'||Array.isArray(f)||
+         !fields.every(k=>typeof f[k]==='string')||
+         Object.keys(f).some(k=>!fields.includes(k))||
+         !/^[A-Z0-9]{2,3}$/.test(f.carrier)||!/^[0-9]{1,4}$/.test(f.flightNumber)||Number(f.flightNumber)===0||
+         !/^\d{4}-\d{2}-\d{2}$/.test(f.date)||!airport.test(f.origin)||!airport.test(f.dest)||f.origin===f.dest||
+         !clock.test(f.departureLocal)||!clock.test(f.arrivalLocal))
+        throw Error('Malformed or privacy-unsafe private watchlist flight');
+      const d=new Date(f.date+'T00:00:00Z');
+      if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==f.date)
+        throw Error('Invalid private watchlist service date');
+      return Object.fromEntries(fields.map(k=>[k,f[k]]));
+    });
+    return {id:t.id,flights};
+  });
+}
+
+/** Watched flights: private booking index plus optional private schedule-only watchlist. */
 export async function loadWatchlist({ readTrips, watchlistFile }) {
   const trips = [];
   if (readTrips) trips.push(...readTrips());
-  if (watchlistFile && existsSync(resolve(watchlistFile))) {
-    const w = JSON.parse(readFileSync(resolve(watchlistFile), 'utf8'));
-    for (const t of w.trips ?? []) trips.push({ id: t.id, flights: t.flights });
+  if (watchlistFile) {
+    // No symlink-follow, unbounded parse or permissive customer watch file.
+    // Missing optional file retains previous behavior; malformed file refuses.
+    let bytes;
+    try{bytes=readBoundedAuditFile(resolve(watchlistFile),4*1024*1024,{privateOnly:true})}
+    catch(e){if(e.code!=='ENOENT')throw Error('Unsafe, non-private or invalid bounded watchlist file')}
+    if(bytes){
+      const w=parseAuditJson(bytes);
+      const selected=w?.schema==='travnr-mailbox-trips-v1'?validateMailboxTripIndex(w):legacyScheduleWatchlist(w);
+      for(const t of selected)trips.push({id:t.id,flights:t.flights});
+    }
   }
+  if(new Set(trips.map(t=>t.id)).size!==trips.length)
+    throw Error('Duplicate watchlist trip identity across booking sources');
   const out = [];
   for (const t of trips) (t.flights ?? []).forEach((f, i) => out.push({ trip: t, flightIndex: i, f }));
   return out;
