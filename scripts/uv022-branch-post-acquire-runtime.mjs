@@ -12,7 +12,7 @@ import {createProductionDetachedPostRouteReader} from "../server/collection/sign
 import {createProductionDetachedPostLane,createProductionHttpOutcomeSink} from "../server/collection/production.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
 import {projectPostArchiveTrust} from "./uv022-post-archive-scope.mjs";
-import {readCurrentRunSignedPostReview} from "./uv022-branch-post-current-run-review.mjs";
+import {readSelectedPostReview} from "./uv022-post-selection-handoff.mjs";
 
 const REF="refs/heads/phase6b/uv022-clean-restart";
 const WF="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+REF;
@@ -58,7 +58,7 @@ export function readPostAcquireReferences(e,code,trust){
  // immediately preceding protected publisher step must read back the same
  // exact run-scoped archive before this worker reaches a paid reservation.
  if(e.UV022_POST_REVIEWED_ROUTE_BASE64!==undefined||e.UV022_POST_REVIEWED_ROUTE_SHA256!==undefined)
-  return [readCurrentRunSignedPostReview(e,code,trust).reference];
+  return [readSelectedPostReview(e,code,trust).reference];
  // Historical read-only locator contract retained for prior offline tests
  // and isolated explicitly approved callers. The real protected workflow
  // now requires S080 publication first and exposes NO legacy locator.
@@ -125,7 +125,7 @@ export async function runProtectedBranchPostAcquire(e=process.env){
  need(e===process.env,"PROCESS");
  const code=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
  need(protectedPostAcquireHost(e,code),"HOST");
- const keys=["GITHUB_REF","GITHUB_WORKFLOW_REF","GITHUB_JOB","GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT",
+ const keys=["GITHUB_REF","GITHUB_WORKFLOW_REF","GITHUB_JOB","GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT","UV022_POST_SAME_RUN_LIFECYCLE","RUNNER_TEMP",
   "UV022_BRANCH_POST_ACQUIRE_CONFIRM","V39_P5_POST_APPROVED_CODE_SHA","ADB_AUTO_COLLECT","AERODATABOX_API_KEY",
   "P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64","V39_P5_MANIFEST_SHA256","V39_P5_RELEASE_SHA256","V39_P5_RIGHTS_SHA256",
   "UV022_POST_ACQUIRE_REFERENCES_BASE64","UV022_POST_ACQUIRE_REFERENCES_SHA256",

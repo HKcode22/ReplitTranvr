@@ -588,7 +588,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund >/dev/null
           node scripts/uv022-verify-governance.mjs
           node --test tests/uv022-branch-post-acquire.test.mjs tests/uv022-branch-post-current-run-review.test.mjs
-      - name: Verify actual independently signed POST intent, no provider or SQL credentials
+      - name: Select independently signed POST intent with restricted read-only census, no provider
         if: inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO'
         id: post_lifecycle_preflight
         shell: bash
@@ -609,6 +609,9 @@ jobs:
           UV022_POST_SETTLEMENT_SCOPE_SHA256: ${{ (secrets.UV022_POST_SETTLEMENT_SCOPE_SHA256 || vars.UV022_POST_SETTLEMENT_SCOPE_SHA256) }}
           UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256: ${{ (secrets.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256 || vars.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256) }}
           UV022_POST_ASSOCIATION_POLICY_SHA256: ${{ (secrets.UV022_POST_ASSOCIATION_POLICY_SHA256 || vars.UV022_POST_ASSOCIATION_POLICY_SHA256) }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
         run: |
           set -Eeuo pipefail
           set +x
@@ -678,6 +681,13 @@ jobs:
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
           node scripts/uv022-branch-post-acquire-runtime.mjs --once
           echo 'UV022_POST_ORIGINAL_ACQUISITION_ATTEMPT_NOT_PHYSICAL_NOT_PACKETB_NOT_SCIENCE_GO'
+      - name: Erase private current-run POST selection
+        if: always()
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          rm -f -- "$RUNNER_TEMP/uv022-post-selection-$GITHUB_RUN_ID.json"
+
 
   protected-branch-signed-post-settlement:
     # S158: independent nonpaid custody sweep must not wait behind a paid GET.

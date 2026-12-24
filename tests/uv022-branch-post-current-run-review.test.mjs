@@ -265,3 +265,24 @@ test("S160 due candidate selection skips authentic bound and uncertain ledger id
  const none=await selectUnboundReviewedPostCandidate({...args,readCensus:async()=>bound});assert.equal(none.selected,0);assert.equal(none.bound,3);
  await assert.rejects(selectUnboundReviewedPostCandidate({...args,assertCommissioned:async()=>false}),/ACQUIRE_CENSUS_HELD/);
 });
+
+import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {writePostSelection,readSelectedPostReview} from "../scripts/uv022-post-selection-handoff.mjs";
+test("S164 auto handoff binds original inventory, actual run and exact due member; cannot reselect",async()=>{
+ const {inspectReviewedPostRouteInventory,selectUnboundReviewedPostCandidate}=await import("../scripts/uv022-branch-post-current-run-review.mjs");
+ const a=fixture({airportIcao:"KSEA",hardLatest:"2026-12-22T15:33:00.000Z"}),b=fixture();
+ const dir=mkdtempSync(join(tmpdir(),"uv022-post-selection-"));
+ try{
+  const e={...attach({schema:"v39.uv022.detached-post-route-inventory.v1",entries:[a,b]}),RUNNER_TEMP:dir,UV022_POST_SAME_RUN_LIFECYCLE:"1"};
+  const out=await selectUnboundReviewedPostCandidate({env:e,code:sha,trust,observedAtUtc:clock,signal:new AbortController().signal,assertCommissioned:async()=>true,acceptCandidate:x=>x.index===1,readCensus:async()=>({status:"POST_CENSUS_NO_REVIEWED_LEDGER_ROW",providerCalls:0,databaseWrites:0,paidGo:false})});
+  assert.equal(out.selected,1);assert.equal(out.unknown,1);
+  writePostSelection(e,sha,out.privateCandidate);
+  assert.equal(readSelectedPostReview(e,sha,trust,clock).reference.requestSha256,b.route.requestSha256);
+  assert.throws(()=>writePostSelection(e,sha,out.privateCandidate));
+  assert.throws(()=>readSelectedPostReview({...e,UV022_POST_REVIEWED_ROUTE_SHA256:h("0")},sha,trust,clock),/HANDOFF/);
+  assert.throws(()=>readSelectedPostReview(e,sha,trust,"2026-12-22T15:36:00.000Z"),/NO_LONGER_DUE/);
+  assert.throws(()=>readSelectedPostReview({...e,GITHUB_RUN_ID:"50983200001"},sha,trust,clock));
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});

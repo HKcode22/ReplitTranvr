@@ -10,7 +10,7 @@ import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/colle
 import {createProductionDetachedPostRoutePublisher} from "../server/collection/signed-day.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
 import {projectPostArchiveTrust} from "./uv022-post-archive-scope.mjs";
-import {readCurrentRunSignedPostReview} from "./uv022-branch-post-current-run-review.mjs";
+import {readSelectedPostReview} from "./uv022-post-selection-handoff.mjs";
 
 const REF="refs/heads/phase6b/uv022-clean-restart";
 const WF="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+REF;
@@ -48,7 +48,7 @@ export async function runProtectedBranchPostRoutePublication(e=process.env){
  need(e===process.env,"PROCESS");
  const code=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
  need(protectedPostRoutePublisherHost(e,code),"HOST");
- const pinKeys=["GITHUB_REF","GITHUB_WORKFLOW_REF","GITHUB_JOB","GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT",
+ const pinKeys=["GITHUB_REF","GITHUB_WORKFLOW_REF","GITHUB_JOB","GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT","UV022_POST_SAME_RUN_LIFECYCLE","RUNNER_TEMP",
  "V39_P5_POST_APPROVED_CODE_SHA","UV022_BRANCH_POST_ACQUIRE_CONFIRM","ADB_AUTO_COLLECT",
  "V39_PHASE5_FREEZE_SIGNED","V39_PHASE5_SOURCE_RIGHTS_APPROVED",
  "P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","P6_PRIVATE_POST_STORED_REVIEW_APPROVED",
@@ -59,7 +59,7 @@ export async function runProtectedBranchPostRoutePublication(e=process.env){
  "P6_PRIVATE_READER_DATABASE_URL","P6_PRIVATE_PUBLISHER_DATABASE_URL",...forbidden];
  const pins=pinKeys.map(k=>e[k]),stable=()=>protectedPostRoutePublisherHost(e,code)&&pinKeys.every((k,i)=>e[k]===pins[i]);
  const trust=projectPostArchiveTrust(readBranchPinnedSignedSourceTrust(e,code),e,code);
- const review=readCurrentRunSignedPostReview(e,code,trust);
+ const review=readSelectedPostReview(e,code,trust);
  const encoded=e.UV022_PROTECTED_ROLE_PLAN_BASE64,expected=e.UV022_PROTECTED_ROLE_PLAN_SHA256;
  need(typeof encoded==="string"&&encoded.length<350000&&sha64(expected),"ROLE_PLAN");
  const bytes=Buffer.from(encoded,"base64");

@@ -181,8 +181,8 @@ export async function discoverReviewedPostRecoveryReferences({env,code,trust,obs
 // reviewed package and native durable census are prerequisites; this is not
 // a reservation, a route publication, an approval, or a guarantee of admission.
 // Do not select a reviewed-only original: its prior run is already bound.
-export async function selectUnboundReviewedPostCandidate({env,code,trust,observedAtUtc,readCensus,assertCommissioned,signal}){
- need(typeof readCensus==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","ACQUIRE_CENSUS_SCOPE");
+export async function selectUnboundReviewedPostCandidate({env,code,trust,observedAtUtc,readCensus,assertCommissioned,signal,acceptCandidate=()=>true}){
+ need(typeof readCensus==="function"&&typeof assertCommissioned==="function"&&typeof acceptCandidate==="function"&&typeof signal?.aborted==="boolean","ACQUIRE_CENSUS_SCOPE");
  const admitted=async()=>{try{return !signal.aborted&&await assertCommissioned()===true&&!signal.aborted}catch{return false}};
  need(await admitted(),"ACQUIRE_CENSUS_HELD");
  const page=inspectReviewedPostRouteInventory(env,code,trust,observedAtUtc);
@@ -191,6 +191,7 @@ export async function selectUnboundReviewedPostCandidate({env,code,trust,observe
  for(const x of page.privateDue){
   need(await admitted(),"ACQUIRE_CENSUS_HELD");
   out.inspected++;
+  if(acceptCandidate(x)!==true){out.unknown++;continue}
   let z;try{z=await readCensus({input:structuredClone(x.input),trust:structuredClone(x.reference.trust)})}catch{out.unknown++;continue}
   need(await admitted(),"ACQUIRE_CENSUS_HELD");
   if(z?.providerCalls!==0||z.databaseWrites!==0||z.paidGo!==false){out.unknown++;continue}
