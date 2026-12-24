@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {reviewNoaaForSchedule,reviewNoaaAtScheduleClock} from '../server/ml/noaa-shadow-join.mjs';
 import {prospectiveObservation} from '../server/ml/prospective-observation.mjs';
 import {createOriginalReceiptWriter} from '../server/live/source-receipt.mjs';
 import {auditFlightWeatherAtCutoffs} from '../scripts/audit-flight-weather-cutoffs.mjs';
@@ -96,3 +97,36 @@ test('duplicate original schedule never joins even with valid weather',()=>local
  assert.equal(a.status,'HOLD_NO_UNIQUE_ORIGINAL_SCHEDULE');assert.deepEqual(a.horizons,[]);
  assert.equal(a.qualifiedTMinusPredictions,0);
 }));
+
+test('bounded original TAF segment is counted separately from whole product and overlapping TEMPO abstains',()=>local(root=>{
+ const f=fixtures(),r=save(root),p=f.manifest.products[0];
+ const raw=JSON.parse(f.bodies.taf.toString('utf8'))[0];
+ const lo=Date.parse(raw.validTimeFrom)/1000,hi=Date.parse(raw.validTimeTo)/1000;
+ raw.validTimeFrom=lo;raw.validTimeTo=hi;
+ raw.fcsts=[{timeFrom:lo,timeTo:hi,fcstChange:null,wspd:12,visib:'6+'}];
+ function replaceBody(){
+  f.bodies.taf=Buffer.from(JSON.stringify([raw]));
+  p.originalBytes=f.bodies.taf.length;p.originalBodySha256=sha(f.bodies.taf);
+  p.rows[0].originalRowSha256=rowSha(raw);
+ }
+ replaceBody();
+ const a=audit(root,r,f);
+ assert.equal(a.horizons[0].boundedTafSegmentCandidates,1);
+ assert.equal(a.horizons[1].boundedTafSegmentCandidates,1);
+ assert.equal(a.qualifiedDynamicModelFeatures,0);
+ raw.fcsts.push({timeFrom:D/1000-1800,timeTo:D/1000+1800,fcstChange:'TEMPO'});
+ replaceBody();
+ const b=audit(root,r,f);
+ assert.equal(b.horizons[0].tafWholeProductCandidates,1);
+ assert.equal(b.horizons[0].boundedTafSegmentCandidates,0);
+ assert.equal(b.horizons[0].tafSegmentStatus,'ACTIVE_TEMPORARY_OR_PROBABILITY_OVERLAY');
+}));
+test('legacy manual and shared schedule clock review retain distinct provenance wording',()=>{
+ const f=fixtures(),m=manual();
+ const a=reviewNoaaForSchedule(m,f.manifest,now);
+ const b=reviewNoaaAtScheduleClock({origin:'STL',availableAtUtc:m.observedAtUtc,
+  scheduledDepartureUtc:m.flight.scheduledDepartureUtc},f.manifest,now);
+ assert.equal(a.manualScheduleOnly,true);assert.match(a.note,/manual or synthetic/);
+ assert.equal(Object.hasOwn(b,'manualScheduleOnly'),false);assert.doesNotMatch(b.note,/manual or synthetic/);
+ assert.equal(a.tafWholeProductValidityCandidates,b.tafWholeProductValidityCandidates);
+});

@@ -91,7 +91,7 @@ export function reviewNoaaForSchedule(observation,sourceReport,decisionTime=new 
   scheduledDepartureUtc:capture.flight.scheduledDepartureUtc},sourceReport,decisionTime);
  const synthetic=capture.sourceKind==='SYNTHETIC_EXAMPLE';
  return {...common,syntheticSchedule:synthetic,manualScheduleOnly:!synthetic,
-  note:'Clock and airport feasibility only. No independent schedule or source authentication, model feature admission or risk score.'};
+  note:'Actual public NOAA originals can be timestamped, but the local schedule was manual or synthetic. No proof of airline-issued schedule, TAF forecast segment, external rights or operating-leg identity. No risk score.'};
 }
 // Clock/airport feasibility only; callers must verify their own schedule custody.
 // This helper does not authenticate a provider or grant any feature eligibility.
@@ -173,5 +173,5 @@ export function reviewNoaaAtScheduleClock(schedule,sourceReport,decisionTime){
   genuineFlightTMinusQualified:false,
   actualOutcomeLabelAvailable:false,
   modelInferencePerformed:false,customerReady:false,
-  note:'Actual public NOAA originals can be timestamped, but the local schedule was manual or synthetic. No proof of airline-issued schedule, TAF forecast segment, external rights or operating-leg identity. No risk score.'};
+  note:'Clock and airport feasibility only. No independent schedule or source authentication, model feature admission or risk score.'};
 }
