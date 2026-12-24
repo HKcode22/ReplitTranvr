@@ -269,3 +269,40 @@ test('mailbox replay state rejects malformed keys, clocks and invalid bytes befo
   assert.equal(connected,0);
   assert.equal(existsSync(s.statePath+'.lock'),false);
 });
+
+test('equal, missing, invalid and future message clocks cannot overwrite or cancel a retained watch',()=>{
+  const {run,s,io,schedule}=setup();
+  run('01-viewtrip-itinerary.synthetic.eml');
+  const before=schedule(),clock=Object.values(io.state.bookings)[0];
+  const update=raw('02-viewtrip-changed.synthetic.eml').toString('latin1');
+  const cancel=raw('03-viewtrip-cancelled.synthetic.eml').toString('latin1');
+  const patch=(msg,date)=>Buffer.from((date===null?msg.replace(/^Date:.*\r?\n/m,''):msg.replace(/^Date:.*$/m,'Date: '+date)),'latin1');
+  for(const [msg,date,why] of [
+    [update,'Fri, 18 Dec 2026 15:02:11 +0000','ambiguous equal message version clock; prior booking retained'],
+    [cancel,'Fri, 18 Dec 2026 15:02:11 +0000','ambiguous equal message version clock; prior booking retained'],
+    [update,null,'missing message version clock; prior booking retained'],
+    [update,'unparseable','invalid or future message version clock'],
+    [update,'Sun, 20 Dec 2026 15:02:11 +0000','invalid or future message version clock'],
+    [update,'Sat, 19 Dec 2026 09:30:00 -0500\nDate: Fri, 18 Dec 2026 15:02:11 +0000','invalid or future message version clock']
+  ].map((x,i)=>[x[0].replace(/Message-ID: <([^>]+)>/,'Message-ID: <$1-v'+i+'>'),x[1],x[2]])){
+    assert.deepEqual(intakeMessage(patch(msg,date),s,io),{status:'held',reason:why});
+    assert.deepEqual(schedule(),before);assert.equal(Object.values(io.state.bookings)[0],clock);
+  }
+  assert.equal(run('02-viewtrip-changed.synthetic.eml').status,'updated');
+  assert.equal(run('03-viewtrip-cancelled.synthetic.eml').status,'cancelled');
+  assert.deepEqual(schedule(),[]);
+  const tombstone=Object.values(io.state.bookings)[0];
+  const equal=patch(update.replace('<vt-0002@','<vt-0002-equal@'),'Sat, 19 Dec 2026 16:00:00 +0000');
+  assert.equal(intakeMessage(equal,s,io).status,'held');
+  assert.deepEqual(schedule(),[]);assert.equal(Object.values(io.state.bookings)[0],tombstone);
+});
+test('prior trip without version metadata and authorized mail without Date fail closed',()=>{
+  const {run,s,io,schedule}=setup();run('01-viewtrip-itinerary.synthetic.eml');
+  const before=schedule();io.state.bookings={};
+  assert.deepEqual(run('02-viewtrip-changed.synthetic.eml'),{status:'held',reason:'missing prior booking version clock; prior schedule retained'});
+  assert.deepEqual(schedule(),before);
+  const other=setup({PILOT_REAL_MAILBOX_AUTHORIZED:'yes',MAILBOX_AUTHSERV_ID:'mx1.hostinger.example'});
+  const undated=Buffer.from(raw('04-smartpoint-terminal.synthetic.eml').toString('latin1').replace(/^Date:.*\n/m,''),'latin1');
+  assert.deepEqual(intakeMessage(undated,other.s,other.io),{status:'held',reason:'missing message version clock'});
+  assert.deepEqual(other.schedule(),[]);
+});

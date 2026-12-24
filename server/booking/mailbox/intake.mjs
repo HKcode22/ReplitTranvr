@@ -246,6 +246,7 @@ const byTime = (a, b) => (a.date + a.departureLocal).localeCompare(b.date + b.de
  */
 export function intakeMessage(raw, s, io) {
   const now = io.now ?? Date.now();
+  if(!Number.isSafeInteger(now)||now<0)throw Error('Invalid mailbox observation clock');
   const mail = parseMail(raw);
   if (!fromAgency(mail, s)) return { status: 'not_from_agency' };
   const key = messageKey(mail, raw, s.secret);
@@ -260,6 +261,14 @@ export function intakeMessage(raw, s, io) {
     const v = senderVerified(mail, s);
     if (!v.ok) return done('held', { reason: v.why });
   }
+  // A sender Date is only a chronology candidate, never independent receipt
+  // evidence. Do not allow a future/duplicate Date to poison a booking clock.
+  const dateHeaders=mail.headers.get('date')??[];
+  if(dateHeaders.length>1||(dateHeaders.length===1&&!mail.date)||
+      (mail.date&&mail.date.getTime()>now))
+    return done('held',{reason:'invalid or future message version clock'});
+  if(s.realMailboxAuthorized&&!mail.date)
+    return done('held',{reason:'missing message version clock'});
   const itin = parseItinerary(mail.text, mail.subject, mail.date ?? new Date(now));
   if (!itin.segments.length) {
     // The pilot's own strict formats (explicit FLIGHT: lines, ViewTrip-like text) as a fallback.
@@ -272,12 +281,20 @@ export function intakeMessage(raw, s, io) {
   }
   const tripId = itin.recordLocator ? hmac(s.secret, 'mailbox-booking', itin.recordLocator).slice(0, 24) : null;
   const emailAt = (mail.date ?? new Date(now)).toISOString();
-  if (tripId && io.state.bookings[tripId] && Date.parse(emailAt) < Date.parse(io.state.bookings[tripId])) return done('older');
+  const priorClock=tripId?io.state.bookings[tripId]:null;
+  if(priorClock){
+    if(!mail.date)return done('held',{reason:'missing message version clock; prior booking retained'});
+    if(Date.parse(emailAt)<Date.parse(priorClock))return done('older');
+    if(emailAt===priorClock)return done('held',{reason:'ambiguous equal message version clock; prior booking retained'});
+  }
 
   const trips = io.readTrips();
   const today = new Date(now).toISOString().slice(0, 10);
   const yesterday = new Date(now - DAY).toISOString().slice(0, 10);
   const existing = tripId ? trips.find(t => t.id === tripId) : null;
+  // A retained trip without replay metadata cannot establish chronological
+  // precedence. This can occur after interrupted writes or state expiry.
+  if(existing&&!priorClock)return done('held',{reason:'missing prior booking version clock; prior schedule retained'});
   const others = trips.filter(t => t !== existing);
 
   // A non-cancellation message that cannot describe its schedule must not delete

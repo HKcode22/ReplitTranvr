@@ -1,5 +1,12 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 24 — verified resolved-flight source protection
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| resolved_flight_source_native_offline | [51582869348](https://github.com/HKcode22/ReplitTranvr/actions/runs/51582869348) | `28969dd6c265088b9405b38070eeefbfe230fb4b` | SUCCESS: 794/794 native regressions, zero failures/skips, resolved-flight source HOLD regression passed |
+| joint_state_source_head_online_trace | [51582869419](https://github.com/HKcode22/ReplitTranvr/actions/runs/51582869419) | `28969dd6c265088b9405b38070eeefbfe230fb4b` | SUCCESS: 168 immutable entries verified against exact live GitHub metadata |
+
 ## December 24 — verified coherent Material60 and version audit
 
 | Stage | CI run | Exact SHA | Verified result |
