@@ -1,0 +1,39 @@
+name: Pilot — pinned original-source aggregate scientific evidence audit (no BTS download)
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-original-aggregate-audit.yml'
+      - 'scripts/audit_pilot_joint_aggregate.py'
+      - 'scripts/test_pilot_original_joint_aggregate.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  pinned-original-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: travnr-pilot-original-joint-event-weighting-eight-fits
+          run-id: 51471475828
+          github-token: ${{ github.token }}
+          path: pinned-research
+      - name: Verify pinned original source digest, real native aggregate and adversarial failures
+        env:
+          PILOT_PINNED_AGGREGATE_REPORT: pinned-research/event-weighting-results/report.json
+        run: |
+          test -f "$PILOT_PINNED_AGGREGATE_REPORT"
+          python -m unittest discover -s scripts -p test_pilot_original_joint_aggregate.py -v
+          python scripts/audit_pilot_joint_aggregate.py "$PILOT_PINNED_AGGREGATE_REPORT" --out original-joint-science-audit.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-pinned-original-joint-aggregate-scientific-readback
+          path: original-joint-science-audit.md
+          retention-days: 30
