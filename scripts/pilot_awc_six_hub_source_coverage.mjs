@@ -39,39 +39,46 @@ export function scoreHubCoverage(data,T,{stations=STATIONS}={}) {
 }
 export async function probeSixHub({
   fetchImpl=globalThis.fetch,now=()=>Date.now(),
-  sleep=ms=>new Promise(r=>setTimeout(r,ms)),stations=STATIONS
+  sleep=ms=>new Promise(r=>setTimeout(r,ms)),stations=STATIONS,requestDeadlineMs=9000
 }={}){
  if(!Array.isArray(stations)||stations.length>6||!stations.length ||
    new Set(stations).size!==stations.length ||
    stations.some(x=>!STATIONS.includes(x)))throw Error('One bounded known six-hub public-source scope only');
  const receipts=[];
- let prior=Promise.resolve(), lastRequest=false;
- const tracedFetch=(url,options)=>{
-  const work=prior.then(async()=>{
-   if(lastRequest)await sleep(1100);
-   lastRequest=true;
-   const start=now();
-   const res=await fetchImpl(url,options);
-   const originalJson=res.json.bind(res);
-   // Native Fetch Response exposes status/ok on its prototype; spreading it
-   // drops both getters. Preserve them explicitly before forwarding JSON.
-   return {ok:res.ok,status:res.status,json:async()=>{
-     const content=await originalJson();
-     receipts.push({family:url.includes('/metar?')?'METAR':'TAF',httpCode:res.status,
-       startedAt:start,receivedAt:now(),
-       returnedArray:Array.isArray(content),
-       returnedRows:Array.isArray(content)?content.length:null});
-     return content;
-   }};
-  });
-  prior=work.then(()=>undefined,()=>undefined);
-  return work;
+ const tracedFetch=async(url,options)=>{
+  const rec={family:url.includes('/metar?')?'METAR':'TAF',startedAt:now(),
+    httpCode:null,receivedAt:null,returnedArray:false,returnedRows:null,
+    disposition:'REQUEST_STARTED'};
+  receipts.push(rec);
+  const terminal=(status)=>{
+    if(rec.disposition!=='REQUEST_STARTED')return;
+    rec.disposition=status;rec.receivedAt=now();
+  };
+  options.signal?.addEventListener('abort',()=>terminal('ABORTED_BEFORE_COMPLETE'),{once:true});
+  try {
+    const res=await fetchImpl(url,options);
+    if(rec.disposition==='REQUEST_STARTED')rec.httpCode=res.status;
+    if(res.status!==200)terminal(res.status===204?'NO_DATA':'HTTP_STATUS');
+    return {ok:res.ok,status:res.status,json:async()=>{
+      try {
+        const content=await res.json();
+        if(rec.disposition==='REQUEST_STARTED'){
+          rec.returnedArray=Array.isArray(content);
+          rec.returnedRows=rec.returnedArray?content.length:null;
+          terminal(rec.returnedArray?'JSON_ARRAY_RECEIVED':'INVALID_JSON_SHAPE');
+        }
+        return content;
+      } catch(e){terminal('JSON_DECODE_FAILED');throw e;}
+    }};
+  } catch(e){terminal('TRANSPORT_FAILED');throw e;}
  };
  const startedAt=now();
- const weather=await fetchWeather(stations,{fetch:tracedFetch,receivedAt:now});
+ // One bounded attempt per family, with its own 9s window after the rate gap.
+ const weather=await fetchWeather(stations,{fetch:tracedFetch,receivedAt:now,
+   serialGapMs:1100,sleep,maxAttempts:1,requestDeadlineMs});
  const cutoff=now();
  const coverage=scoreHubCoverage(weather,cutoff,{stations});
- const requestOk=receipts.length===2 && receipts.every(r=>r.httpCode===200 && r.returnedArray &&
+ const requestOk=receipts.length===2 && receipts.every(r=>r.httpCode===200 && r.returnedArray && r.returnedRows>0 && r.disposition==='JSON_ARRAY_RECEIVED' &&
    r.receivedAt>=r.startedAt && r.receivedAt<=cutoff);
  return {
   schema:'travnr-public-awc-six-hub-original-current-issue-vs-receipt-v1',
@@ -83,7 +90,7 @@ export async function probeSixHub({
   airlineFlightAndTailAssignmentQualified:false,
   commercialRightsAndPartnerConsentQualified:false,
   customerReady:false,modelPromotion:false,
-  originalPublicFetches:receipts,coverage
+  originalPublicFetches:receipts.map(r=>({...r})),coverage
  };
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

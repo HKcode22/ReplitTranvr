@@ -126,18 +126,22 @@ export function tafAt(tafs, T, X) {
 
 /** Fetches METARs (last 3 hours) and current TAFs for ICAO stations. */
 export async function fetchWeather(icaos, {
-  fetch = globalThis.fetch, requestDeadlineMs = 9000, receivedAt = () => Date.now()
+  fetch = globalThis.fetch, requestDeadlineMs = 9000, receivedAt = () => Date.now(),
+  serialGapMs = 0, sleep = ms => new Promise(r => setTimeout(r,ms)), maxAttempts = 3
 } = {}) {
   // Never block the complete forecast/observation acquisition indefinitely.
   // One total deadline per independent source family, including retries.
   if (!Number.isSafeInteger(requestDeadlineMs) || requestDeadlineMs < 25 || requestDeadlineMs > 30000)
     throw Error('Invalid bounded weather source deadline');
+  if (!Number.isSafeInteger(serialGapMs) || serialGapMs < 0 || serialGapMs > 5000 ||
+      !Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 3)
+    throw Error('Invalid bounded weather acquisition policy');
   // Stamp each independently completed response, not the request start
   // or the completion of its sibling. Never trust a provider-supplied
   // receiver clock, and discard a response if our own clock reverses.
   async function acquire(url) {
     const started = receivedAt();
-    const rows = await getJson(fetch,url,requestDeadlineMs);
+    const rows = await getJson(fetch,url,requestDeadlineMs,maxAttempts);
     const completed = receivedAt();
     if (!Number.isFinite(started) || !Number.isFinite(completed) ||
         completed < started || !Array.isArray(rows)) return [];
@@ -149,10 +153,15 @@ export async function fetchWeather(icaos, {
   if (!ids.length) return byStation;
   for (let i = 0; i < ids.length; i += 40) {
     const chunk = ids.slice(i, i + 40).join(',');
-    const [m, t] = await Promise.all([
-      acquire(`${BASE}/metar?ids=${chunk}&format=json&hours=3`),
-      acquire(`${BASE}/taf?ids=${chunk}&format=json`),
-    ]);
+    const metarUrl = `${BASE}/metar?ids=${chunk}&format=json&hours=3`;
+    const tafUrl = `${BASE}/taf?ids=${chunk}&format=json`;
+    let m,t;
+    if (serialGapMs) {
+      // Rate-spaced probes start each family's deadline after the prior gap.
+      m = await acquire(metarUrl);
+      await sleep(serialGapMs);
+      t = await acquire(tafUrl);
+    } else [m,t] = await Promise.all([acquire(metarUrl),acquire(tafUrl)]);
     // A partial/no-data or malformed provider family must not discard a
     // successful independent response. Never iterate an error JSON object as
     // a report array or admit a non-requested station into the model.
@@ -166,9 +175,9 @@ export async function fetchWeather(icaos, {
   return byStation;
 }
 
-async function getJson(fetch, url, deadlineMs) {
+async function getJson(fetch, url, deadlineMs, maxAttempts) {
   const expires = performance.now() + deadlineMs;
-  for (let k = 0; k < 3; k++) {
+  for (let k = 0; k < maxAttempts; k++) {
     const remaining = Math.ceil(expires - performance.now());
     if (remaining <= 0) return null;
     const controller = new AbortController();
@@ -199,7 +208,7 @@ async function getJson(fetch, url, deadlineMs) {
       clearTimeout(timer);
       controller.abort();
     }
-    if (k < 2) {
+    if (k < maxAttempts - 1) {
       const pause = Math.min(1000 * (k + 1), Math.max(0, expires - performance.now()));
       if (pause > 0) await new Promise(resolve => setTimeout(resolve, pause));
     }

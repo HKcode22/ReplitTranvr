@@ -84,3 +84,44 @@ test('six-hub probe uses injected receiver clock throughout acquisition, never r
  assert.equal(p.coverage.tafValidTPlus6h,6);
  assert.deepEqual(p.originalPublicFetches.map(r=>r.receivedAt),[T+1000,T+2000]);
 });
+
+test('serial rate gap does not consume the second family request deadline',async()=>{
+ const calls=[];
+ const p=await probeSixHub({now:()=>T,requestDeadlineMs:80,
+   sleep:async()=>{await new Promise(r=>setTimeout(r,110));},
+   fetchImpl:async url=>{
+     calls.push(url);
+     return {status:200,ok:true,json:async()=>url.includes('/metar?')?STATIONS.map(metar):STATIONS.map(taf)};
+   }});
+ assert.equal(calls.length,2);
+ assert.equal(p.coverage.metarObserved3h,6);
+ assert.equal(p.coverage.tafValidTPlus6h,6);
+ assert.equal(p.originalPublicFetches[1].disposition,'JSON_ARRAY_RECEIVED');
+});
+test('TAF transport failure and HTTP no-data are retained as explicit failed attempts without retries',async()=>{
+ for(const kind of ['transport','no-data']){
+  let calls=0;
+  const p=await probeSixHub({now:()=>T,sleep:async()=>{},
+   fetchImpl:async url=>{
+    calls++;
+    if(url.includes('/metar?'))return {status:200,ok:true,json:async()=>STATIONS.map(metar)};
+    if(kind==='transport')throw Error('offline');
+    return {status:204,ok:true,json:async()=>{throw Error('no body');}};
+   }});
+  assert.equal(calls,2);
+  assert.equal(p.coverage.metarObserved3h,6);
+  assert.equal(p.coverage.tafValidTPlus6h,0);
+  assert.equal(p.originalPublicFetches.length,2);
+  assert.equal(p.originalPublicFetches[1].disposition,kind==='transport'?'TRANSPORT_FAILED':'NO_DATA');
+  assert.equal(p.status,'PUBLIC_SOURCE_PARTIAL_OR_UNAVAILABLE');
+ }
+});
+test('a hung second family gets its own deadline and explicit abort receipt',async()=>{
+ const p=await probeSixHub({now:()=>T,sleep:async()=>{},requestDeadlineMs:30,
+   fetchImpl:async url=>url.includes('/metar?')?
+     {status:200,ok:true,json:async()=>STATIONS.map(metar)}:new Promise(()=>{})});
+ assert.equal(p.coverage.metarObserved3h,6);
+ assert.equal(p.coverage.tafValidTPlus2h,0);
+ assert.equal(p.originalPublicFetches.length,2);
+ assert.equal(p.originalPublicFetches[1].disposition,'ABORTED_BEFORE_COMPLETE');
+});
