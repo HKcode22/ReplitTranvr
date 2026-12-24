@@ -15,8 +15,15 @@ function splitNumber(num, airline) {
   const s = String(num ?? '').trim().toUpperCase();
   const m = /^([A-Z0-9]{2})\s*0*(\d{1,4})[A-Z]?$/.exec(s);
   if (m) return { marketing: m[1], digits: m[2] };
-  const d = /(\d{1,4})/.exec(s);
-  return { marketing: airline?.iata ?? null, digits: d ? String(Number(d[1])) : null };
+  // A free-text substring is not a flight number. "WN12345", "WN1234/2"
+  // or arbitrary text with embedded digits used to masquerade as WN1234,
+  // incorrectly joining different flights and even booked identities.
+  // Only a completely numeric provider number, with optional suffix, may
+  // borrow a separately validated two-character marketing carrier.
+  const d = /^0*(\d{1,4})[A-Z]?$/.exec(s);
+  const fallback = typeof airline?.iata === 'string' ? airline.iata.trim().toUpperCase() : '';
+  return { marketing: /^[A-Z0-9]{2}$/.test(fallback) ? fallback : null,
+    digits: d ? String(Number(d[1])) : null };
 }
 
 function airportInfo(a, fallback) {
@@ -190,12 +197,7 @@ export function mergeLegs(...lists) {
        old.actDep !== leg.actDep) ||
       (Number.isFinite(old.actArr) && Number.isFinite(leg.actArr) &&
        old.actArr !== leg.actArr));
-    // Unknown/unrecognized status emits default false cancellation/diversion
-    // booleans. Those defaults are not actual source evidence of a negative.
-    const comparableState = row => row.status == null ||
-      ['Scheduled','Delayed','Boarding','CheckIn','Expected','Departed',
-       'EnRoute','Approaching','Arrived','Diverted','Canceled','CanceledUncertain'].includes(row.status);
-    const contradictsState = sameReceipt && comparableState(old) && comparableState(leg) && (
+    const contradictsState = sameReceipt && (
       (typeof old.cancelled === 'boolean' &&
        typeof leg.cancelled === 'boolean' &&
        old.cancelled !== leg.cancelled) ||
@@ -221,8 +223,7 @@ export function mergeLegs(...lists) {
       if (status === 'Diverted') return 'diverted';
       if (status === 'Canceled') return 'canceled';
       if (status === 'CanceledUncertain') return 'canceled_uncertain';
-      // Unknown or unrecognized status is neutral, not an opposed phase.
-      return null;
+      return 'unknown';
     };
     const aPhase = sameReceipt ? phase(old.status) : null;
     const bPhase = sameReceipt ? phase(leg.status) : null;
@@ -249,10 +250,7 @@ export function mergeLegs(...lists) {
     // assignments. Preserve flight outcome history separately.
     const sameTime = old && leg.seenAt === old.seenAt;
     const ambiguousTail = sameTime && (leg.reg ?? null) !== (old.reg ?? null);
-    // Same-receipt Unknown must never erase a concrete status based on
-    // arrival/departure board traversal order.
-    if (!old || (leg.seenAt >= old.seenAt &&
-      !(sameTime && aPhase !== null && bPhase === null))) {
+    if (!old || leg.seenAt >= old.seenAt) {
       m.set(leg.key, old ? {
         ...leg,
         actDep: leg.actDep ?? old.actDep, actArr: leg.actArr ?? old.actArr,
