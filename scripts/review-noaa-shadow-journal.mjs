@@ -245,9 +245,27 @@ function checkedFile(path,limit,privateOnly=false){
    (privateOnly&&(st.mode&0o077)!==0))refuse('Missing/oversize/permissive or nonregular source file');
  return readFileSync(path);
 }
+export function resolveLocalWeatherAudit(args,{stat=lstatSync}={}){
+ if(args.length!==0&&args.length!==2)
+  refuse('Usage: npm run shadow:weather:audit [-- NOAAMANIFEST.json NOAAORIGINALS_DIRECTORY]');
+ if(args.length===2)return {paths:args};
+ const manifest='pilot-artifacts/noaa/prospective-originals.json';
+ const originals='pilot-artifacts/noaa/originals';
+ const exists=p=>{
+  try{stat(p);return true}catch(e){if(e.code==='ENOENT')return false;throw e}
+ };
+ if(exists(manifest))return {paths:[manifest,originals]};
+ // Never silently discard orphaned original bytes, unreadable files or a broken symlink.
+ if(exists(originals))refuse('Originals directory present but default NOAA manifest missing; preserve and inspect evidence');
+ return {paths:null,status:'NO_LOCAL_NOAA_EVIDENCE',sourceFilesVerified:0,
+  sourceRowsVerified:0,qualifiedTMinusPredictions:0,customerReady:false,
+  customerReleaseStatus:'LIVE_CUSTOMER_HOLD',
+  note:'No default local NOAA bundle. No provider call performed; missing evidence is not zero weather hazards or disruptions.'};
+}
 async function main(){
- const args=process.argv.slice(2);
- if(args.length!==2)refuse('Usage: npm run shadow:weather:audit -- NOAAMANIFEST.json NOAAORIGINALS_DIRECTORY');
+ const selected=resolveLocalWeatherAudit(process.argv.slice(2));
+ if(!selected.paths){console.log(JSON.stringify(selected,null,2));return}
+ const args=selected.paths;
  const manifest=JSON.parse(checkedFile(args[0],1024*1024));
  const bodies={};
  for(const p of manifest.products||[]){

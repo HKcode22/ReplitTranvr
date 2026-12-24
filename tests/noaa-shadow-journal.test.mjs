@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {prospectiveObservation} from '../server/ml/prospective-observation.mjs';
-import {auditNoaaManualJournal,verifyNoaaOriginalBodies,reviewVerifiedTafSegment} from '../scripts/review-noaa-shadow-journal.mjs';
+import {auditNoaaManualJournal,verifyNoaaOriginalBodies,reviewVerifiedTafSegment,resolveLocalWeatherAudit} from '../scripts/review-noaa-shadow-journal.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const now=new Date('2026-12-20T00:00:00Z');
 const canonicalRow=v=>Array.isArray(v)?
@@ -249,4 +249,21 @@ test('changed original weather body and updated body checksum cannot bypass row 
  altered.manifest.products[0].originalBytes=altered.bodies.taf.length;
  assert.throws(()=>verifyNoaaOriginalBodies(altered.manifest,altered.bodies),
   /Original row SHA mismatch/);
+});
+
+test('operator default weather audit reports missing evidence, never a false pass',()=>{
+ const missing=()=>{throw Object.assign(Error('missing'),{code:'ENOENT'})};
+ const x=resolveLocalWeatherAudit([],{stat:missing});
+ assert.equal(x.status,'NO_LOCAL_NOAA_EVIDENCE');
+ assert.equal(x.customerReady,false);
+ assert.equal(x.qualifiedTMinusPredictions,0);
+ assert.deepEqual(resolveLocalWeatherAudit(['a.json','raw'],{stat:missing}).paths,['a.json','raw']);
+ assert.throws(()=>resolveLocalWeatherAudit(['a.json']),/Usage/);
+});
+test('default weather audit refuses orphan originals and inaccessible manifests',()=>{
+ const absent=()=>{throw Object.assign(Error('missing'),{code:'ENOENT'})};
+ assert.throws(()=>resolveLocalWeatherAudit([],{stat:p=>p.endsWith('.json')?absent():{}}),/manifest missing/);
+ assert.throws(()=>resolveLocalWeatherAudit([],{stat:()=>{throw Object.assign(Error('denied'),{code:'EACCES'})}}),/denied/);
+ assert.deepEqual(resolveLocalWeatherAudit([],{stat:()=>({})}).paths,
+  ['pilot-artifacts/noaa/prospective-originals.json','pilot-artifacts/noaa/originals']);
 });
