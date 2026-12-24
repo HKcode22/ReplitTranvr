@@ -23,6 +23,7 @@ import { parseMail } from './mime.mjs';
 import { parseItinerary } from './itinerary.mjs';
 import { ImapClient } from './imap.mjs';
 import { parseBookingEmail } from '../parse-email.mjs';
+import {readBoundedAuditFile,parseAuditJson} from '../../../scripts/read-bounded-audit-file.mjs';
 
 export const SOURCE = 'booking-mailbox';
 const TRAVELPORT = ['travelport.com', 'viewtrip.com'];
@@ -92,11 +93,22 @@ export function senderVerified(mail, s) {
   const claimedAuthservId = text.split(';', 1)[0].trim();
   if (s.authservId && claimedAuthservId !== s.authservId) return { ok: false, why: 'sender check is not from the receiving mail server' };
   const allowed = [...s.senders.map(x => (x.includes('@') ? domainOf(x) : x)), ...TRAVELPORT];
-  const ok = d => allowed.some(a => within(d, a));
   if (mail.from.length !== 1 || !allowed.some(a => within(domainOf(mail.from[0].email), a)))
     return { ok: false, why: 'untrusted or ambiguous From address' };
-  for (const m of text.matchAll(/\bdmarc=pass\b[^;]*?header\.from=([a-z0-9.-]+)/g)) if (ok(m[1])) return { ok: true, why: 'dmarc' };
-  for (const m of text.matchAll(/\bdkim=pass\b[^;]*?header\.(?:d=([a-z0-9.-]+)|i=[^@\s;]*@([a-z0-9.-]+))/g)) if (ok(m[1] || m[2])) return { ok: true, why: 'dkim' };
+  // An independently allowlisted signer is not proof of this From identity.
+  // Require exact aligned domain (deliberately conservative; no guessed PSL).
+  // header.i alone does not establish the DKIM signing domain.
+  const fromDomain = domainOf(mail.from[0].email);
+  for (const segment of text.split(';').slice(1)) {
+    const method=segment.trim();
+    const dmarc=/^dmarc=pass(?:\s|$)/.test(method);
+    const dkim=/^dkim=pass(?:\s|$)/.test(method);
+    if (!dmarc&&!dkim) continue;
+    const field=dmarc?/\bheader\.from=([a-z0-9.-]+)(?=\s|$)/g:/\bheader\.d=([a-z0-9.-]+)(?=\s|$)/g;
+    const matches=[...method.matchAll(field)];
+    if(matches.length===1&&matches[0][1]===fromDomain)
+      return {ok:true,why:dmarc?'dmarc':'dkim'};
+  }
   return { ok: false, why: 'sender not verified for the agency or Travelport' };
 }
 
@@ -111,31 +123,41 @@ export function messageKey(mail, raw, secret) {
 const MAX_TRIPS = 200;
 const IATA = /^[A-Z]{3}$/, CLOCK = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/, DATE = /^\d{4}-\d{2}-\d{2}$/;
 const FLIGHT_KEYS = ['carrier', 'flightNumber', 'date', 'origin', 'dest', 'departureLocal', 'arrivalLocal', 'arrivalDateKnown', 'scheduleVersion', 'status', 'source'];
+function validDate(s){
+ if(typeof s!=='string'||!DATE.test(s))return false;
+ const d=new Date(s+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===s;
+}
 function checkFlight(f) {
-  if (!f || typeof f !== 'object' || !/^[A-Z0-9]{2,3}$/.test(f.carrier) || !/^[0-9]{1,4}$/.test(f.flightNumber) || !DATE.test(f.date) ||
+  if (!f || typeof f !== 'object' || Array.isArray(f) ||
+      !['carrier','flightNumber','date','origin','dest','departureLocal','arrivalLocal'].every(k=>typeof f[k]==='string') ||
+      !/^[A-Z0-9]{2,3}$/.test(f.carrier) || !/^[0-9]{1,4}$/.test(f.flightNumber) || Number(f.flightNumber)===0 || !validDate(f.date) ||
       !IATA.test(f.origin) || !IATA.test(f.dest) || f.origin === f.dest || !CLOCK.test(f.departureLocal) || !CLOCK.test(f.arrivalLocal) ||
       f.arrivalDateKnown !== false || f.scheduleVersion !== 'EMAIL_AT_IMPORT_NOT_ORIGINAL_T_MINUS' || f.status !== 'UNVERIFIED' || f.source !== SOURCE)
     throw Error('Malformed or privacy-unsafe mailbox flight');
   return Object.fromEntries(FLIGHT_KEYS.map(k => [k, f[k]]));
 }
 function checkTrip(t) {
-  if (!t || typeof t !== 'object' || typeof t.id !== 'string' || !/^[0-9a-f]{24}$/.test(t.id) || !Array.isArray(t.flights) ||
-      t.flights.length < 1 || t.flights.length > 12 || typeof t.importedUtc !== 'string' || !Number.isFinite(Date.parse(t.importedUtc)))
+  if (!t || typeof t !== 'object' || Array.isArray(t) || typeof t.id !== 'string' || !/^[0-9a-f]{24}$/.test(t.id) || !Array.isArray(t.flights) ||
+      t.flights.length < 1 || t.flights.length > 12 || typeof t.importedUtc !== 'string' || !Number.isFinite(Date.parse(t.importedUtc)) || new Date(t.importedUtc).toISOString()!==t.importedUtc)
     throw Error('Malformed mailbox trip');
   return { id: t.id, importedUtc: t.importedUtc, flights: t.flights.map(checkFlight) };
 }
+function checkedTrips(trips){
+  if(!Array.isArray(trips)||trips.length>MAX_TRIPS)throw Error('Unsupported mailbox trips file');
+  const checked=trips.map(checkTrip);
+  if(new Set(checked.map(t=>t.id)).size!==checked.length)throw Error('Duplicate private mailbox trip identity');
+  return checked;
+}
 export function readMailboxTrips(path) {
-  try {
-    const st = lstatSync(path);
-    if (!st.isFile() || (st.mode & 0o077) !== 0) throw Error('Refusing symlink or non-private mailbox trips file');
-    const data = JSON.parse(readFileSync(path, 'utf8'));
-    if (data.schema !== 'travnr-mailbox-trips-v1' || !Array.isArray(data.trips) || data.trips.length > MAX_TRIPS) throw Error('Unsupported mailbox trips file');
-    return data.trips.map(checkTrip);
-  } catch (e) { if (e.code === 'ENOENT') return []; throw e; }
+  let bytes;
+  try{bytes=readBoundedAuditFile(path,4*1024*1024,{privateOnly:true})}
+  catch(e){if(e.code==='ENOENT')return [];throw Error('Refusing symlink or non-private mailbox trips file or invalid bounded input')}
+  const data=parseAuditJson(bytes);
+  if(data?.schema!=='travnr-mailbox-trips-v1')throw Error('Unsupported mailbox trips file');
+  return checkedTrips(data.trips);
 }
 export function writeMailboxTrips(path, trips) {
-  if (trips.length > MAX_TRIPS) throw Error('Mailbox trips capacity exceeded');
-  privateWrite(path, { schema: 'travnr-mailbox-trips-v1', trips: trips.map(checkTrip) });
+  privateWrite(path,{schema:'travnr-mailbox-trips-v1',trips:checkedTrips(trips)});
 }
 function privateWrite(path, data) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });

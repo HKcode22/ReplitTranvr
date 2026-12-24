@@ -74,6 +74,17 @@ test('matches the agency by sender, or by name only on Travelport mail, and chec
   assert.equal(senderVerified(parseMail(forged), s).ok, false);
 });
 
+test('independent allowed domains cannot authenticate a different From identity',()=>{
+  const {s}=setup({MAILBOX_AUTHSERV_ID:'mx1.hostinger.example'});
+  const message=(verdict)=>parseMail(Buffer.from('Authentication-Results: mx1.hostinger.example; '+verdict+'\r\nFrom: agent@agency.example\r\nSubject: Test\r\n\r\nTest'));
+  for(const verdict of ['dkim=pass header.d=travelport.com','dmarc=pass header.from=travelport.com',
+    'dkim=pass header.i=agent@agency.example','dkim=pass header.d=agency.example.evil',
+    'dkim=pass header.d=agency.example header.d=travelport.com','spf=pass comment=dkim=pass header.d=agency.example'])
+    assert.equal(senderVerified(message(verdict),s).ok,false,verdict);
+  assert.equal(senderVerified(message('dkim=pass header.d=agency.example'),s).ok,true);
+  assert.equal(senderVerified(message('dmarc=pass header.from=agency.example'),s).ok,true);
+});
+
 test('imports a BCC copy once, schedule only, owner-only file', () => {
   const { run, schedule, index, io } = setup();
   assert.deepEqual(run('01-viewtrip-itinerary.synthetic.eml'), { status: 'imported', flights: 2, added: 2, removed: 0 });
