@@ -62,7 +62,7 @@ function readCurrentRunSignedPostPackage(e,code,sourceTrust,observedAtUtc){
   publisherTrust:Object.freeze({...structuredClone(sourceTrust),
    expectedPublisherSessionLogin:reviewed.expectedPublisherSessionLogin}),
   reviewedPackageSha256:digest,providerCalls:0,paidGo:false,
-  withinSignedDispatchWindow:proof.withinSignedDispatchWindow,dispatchWindowClosed:proof.dispatchWindowClosed
+  withinSignedDispatchWindow:proof.withinSignedDispatchWindow,dispatchWindowClosed:proof.dispatchWindowClosed,custodyExpiresAtUtc:proof.validUntilUtc
  });
 }
 // Preserve the original strict paid-path boundary; only read-only preflight
@@ -123,7 +123,7 @@ export function inspectReviewedPostRouteInventory(e,code,sourceTrust,observedAtU
    continue;
   }
   const entry=Object.freeze({index,reference:p.reference,input:p.input,publisherTrust:p.publisherTrust,
-   reviewedPackageSha256:p.reviewedPackageSha256});
+   reviewedPackageSha256:p.reviewedPackageSha256,custodyExpiresAtUtc:p.custodyExpiresAtUtc});
   if(p.dispatchWindowClosed){recoverable.push(entry);continue}
   if(!p.withinSignedDispatchWindow){future++;continue}
   if(excluded.has(request)){terminal++;continue}
@@ -135,4 +135,33 @@ export function inspectReviewedPostRouteInventory(e,code,sourceTrust,observedAtU
  // These are only private candidate route inputs. A current-run locator
  // is NOT evidence of custody from a prior acquisition run.
  return Object.freeze(Object.defineProperties(out,{privateDue:{value:Object.freeze(due),enumerable:false},privateClosed:{value:Object.freeze(recoverable),enumerable:false}}));
+}
+
+// Read-only orchestration over authentic still-live signed inventory.
+// Protected callers use the native restricted SQL census, never a guessed run.
+export async function discoverReviewedPostRecoveryReferences({env,code,trust,observedAtUtc,readCensus,assertCommissioned,signal}){
+ need(typeof readCensus==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","RECOVERY_CENSUS_SCOPE");
+ const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
+ need(await admitted(),"RECOVERY_CENSUS_HELD");
+ const page=inspectReviewedPostRouteInventory(env,code,trust,observedAtUtc);
+ const candidates=[...page.privateDue,...page.privateClosed].sort((a,b)=>a.custodyExpiresAtUtc.localeCompare(b.custodyExpiresAtUtc)||a.input.route.postDispatchHardLatestUtc.localeCompare(b.input.route.postDispatchHardLatestUtc));
+ const closed=new Set(page.privateClosed.map(x=>x.reference.requestSha256)),refs=[];
+ const out={selected:page.selected,future:page.future,expired:page.expired,unverified:page.unverified,reserved:0,reviewBound:0,notReserved:0,missingClosed:0,providerCalls:0,databaseWrites:0,paidGo:false};
+ for(const x of candidates){
+  need(await admitted(),"RECOVERY_CENSUS_HELD");
+  let z;
+  try{z=await readCensus({input:structuredClone(x.input),trust:structuredClone(x.reference.trust)})}catch{out.unverified++;continue}
+  need(await admitted(),"RECOVERY_CENSUS_HELD");
+  if(z?.providerCalls!==0||z.databaseWrites!==0||z.paidGo!==false){out.unverified++;continue}
+  const past=closed.has(x.reference.requestSha256);
+  if(z.status==="POST_CENSUS_RESERVED_NO_REPLAY"&&runId(z.privateOriginalRunId)&&Object.getOwnPropertyDescriptor(z,"privateOriginalRunId")?.enumerable===false){
+   refs.push({...structuredClone(x.reference),githubRunId:z.privateOriginalRunId});out.reserved++;
+  }else if(z.status==="POST_CENSUS_REVIEW_BOUND_UNRESERVED_NO_REPLAY"&&runId(z.privateOriginalRunId)&&Object.getOwnPropertyDescriptor(z,"privateOriginalRunId")?.enumerable===false){
+   out.reviewBound++;if(past)out.missingClosed++;
+  }else if(z.status==="POST_CENSUS_NO_REVIEWED_LEDGER_ROW"){
+   out.notReserved++;if(past)out.missingClosed++;
+  }else out.unverified++;
+ }
+ need(out.selected===out.future+out.expired+out.unverified+out.reserved+out.reviewBound+out.notReserved,"RECOVERY_CENSUS_ACCOUNTING");
+ return Object.freeze(Object.defineProperty(out,"privateReferences",{value:Object.freeze(refs),enumerable:false}));
 }

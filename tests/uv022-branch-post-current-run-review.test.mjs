@@ -207,3 +207,30 @@ test("S141 bounded reviewed route inventory authenticates each entry, counts ter
  assert.equal(inspectReviewedPostRouteInventory(catalog([bad]),sha,trust,"2026-12-22T15:46:00.000Z").unverified,1);
  assert.throws(()=>inspectReviewedPostRouteInventory({...e,UV022_POST_REVIEWED_ROUTE_SHA256:h("0")},sha,trust,clock),/INVENTORY_DIGEST/);
 });
+
+test("S151 recovery inventory reads original-run custody in deadline order and never exposes private locators",async()=>{
+ const {discoverReviewedPostRecoveryReferences}=await import("../scripts/uv022-branch-post-current-run-review.mjs");
+ const first=fixture(),peer=fixture({airportIcao:"KSEA",hardLatest:"2026-12-22T15:34:00.000Z"});
+ const env=attach({schema:"v39.uv022.detached-post-route-inventory.v1",entries:[first,peer]});
+ const calls=[],signal=new AbortController().signal;
+ const census=async({input})=>{
+  calls.push(input.route.requestSha256);
+  const z={status:input.route.requestSha256===peer.route.requestSha256?"POST_CENSUS_RESERVED_NO_REPLAY":"POST_CENSUS_NO_REVIEWED_LEDGER_ROW",providerCalls:0,databaseWrites:0,paidGo:false};
+  Object.defineProperty(z,"privateOriginalRunId",{value:"50983200001",enumerable:false});return z;
+ };
+ const args={env,code:sha,trust,observedAtUtc:clock,readCensus:census,assertCommissioned:async()=>true,signal};
+ const result=await discoverReviewedPostRecoveryReferences(args);
+ assert.equal(result.reserved,1);assert.equal(result.notReserved,1);assert.equal(result.unverified,0);
+ assert.deepEqual(calls,[peer.route.requestSha256,first.route.requestSha256]);
+ assert.equal(result.privateReferences[0].githubRunId,"50983200001");
+ assert.equal(result.privateReferences[0].requestSha256,peer.route.requestSha256);
+ assert.equal(Object.keys(result).includes("privateReferences"),false);
+ assert.equal(JSON.stringify(result).includes("50983200001"),false);
+ const closed=await discoverReviewedPostRecoveryReferences({...args,observedAtUtc:"2026-12-22T15:36:00.000Z"});
+ assert.equal(closed.missingClosed,1);
+ const broken=await discoverReviewedPostRecoveryReferences({...args,readCensus:async()=>{throw Error("restricted SQL outage")}});
+ assert.equal(broken.unverified,2);assert.equal(broken.privateReferences.length,0);
+ await assert.rejects(()=>discoverReviewedPostRecoveryReferences({...args,assertCommissioned:async()=>false}),/RECOVERY_CENSUS_HELD/);
+ const forged=await discoverReviewedPostRecoveryReferences({...args,readCensus:async()=>({status:"POST_CENSUS_RESERVED_NO_REPLAY",privateOriginalRunId:"50983200001",providerCalls:0,databaseWrites:0,paidGo:false})});
+ assert.equal(forged.unverified,2);
+});
