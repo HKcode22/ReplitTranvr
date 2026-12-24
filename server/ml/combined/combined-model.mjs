@@ -30,14 +30,21 @@ export function pickHorizon(bundle, hoursUntilDeparture) {
   return bundle.horizons.find(x => x.hours >= h) ?? bundle.horizons[bundle.horizons.length - 1];
 }
 
+export function validateProbability(value, label = 'model probability') {
+  if (!Number.isFinite(value) || value < 0 || value > 1)
+    throw Error(`PILOT_MODEL_PROBABILITY_INVALID:${label}`);
+  return value;
+}
+
 function headProbability(comps, input) {
   let s = 0;
   for (const c of comps) {
     const x = featureVector(c.meta, input);
     const raw = c.kind === 'lgbm' ? lgbProbability(c.model, x) : hgbProbability(c.model, x);
-    s += isotonic(c.meta.isotonic, raw);
+    const calibrated = isotonic(c.meta.isotonic, raw);
+    s += validateProbability(calibrated, c.kind + ' head');
   }
-  return s / comps.length;
+  return validateProbability(s / comps.length, 'ensemble head');
 }
 
 /** Hamza's out-of-support check: inputs seen too rarely in training are flagged, not silently scored as low risk. */

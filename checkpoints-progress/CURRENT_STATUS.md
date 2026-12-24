@@ -1,5 +1,10 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Model-output probability fail-closed guard — December 24 UTC
+
+Parent `f251183909a61d118752701a5392cda7baaa96e5` is currently carrying multiple real ML workflows concurrently, including combined LightGBM v2 parity and original combined v3 inbound evidence. New code adds `validateProbability()` to require every calibrated component probability and ensemble output to be finite and within [0,1] before advisor delivery. Existing parity behavior and weights are unchanged. One regression covers NaN, Infinity and out-of-range values. New exact-head CI is pending; no accuracy lift, training result or customer release is claimed.
+
+
 ## Combined-model nonfinite feature provenance hardening — December 24 UTC
 
 Latest verified parent `c626231fdc46a3ad3d99299bbec95087c30b3bb6` is green: offline #51489690739 **715/715**, teammate integration #51489690854 SUCCESS, registered preview #51489690734 SUCCESS. I found a new audit gap in the combined-model feature health path: malformed `NaN`/`Infinity` values were only visible indirectly as reduced finite coverage, without naming the exact invalid model features. The model vector semantics remain unchanged: `NaN` continues to represent missing values, and no model weight is changed. The audit now preserves exact nonfinite feature names/counts through saved-head coverage, and advisor low-data logic treats them as malformed evidence. Four adversarial tests cover NaN/Infinity, per-head propagation and advisor quarantine. New exact-head CI is pending for this commit; no accuracy lift, retraining, paid source, customer permission or live deployment is claimed.
