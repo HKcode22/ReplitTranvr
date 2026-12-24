@@ -1,3 +1,15 @@
+# UV022 — S140 FULL-SCOPE REMAINING PREDEPLOYMENT REQUIREMENTS (December 24, 2026 Pacific)
+
+The original December 23, 2026 23:59 PST deadline was missed for full G10/G11. Owner clarifies full release acceptance requires all predeployment-completable engineering; S136 Cycle 1 SOURCE/PREPARE/PRE operational admission remains a narrower verified scope, not full UV022 completion. Preserve lawful unaffected operation and retention, no new G14/G15. Do not reopen accepted historical gates absent a defect; exact successor verification is mandatory.
+
+**G10 OPEN:** continuous independently reviewed due POST route supply; native prospective PRE attestation where applicable; actual signed-window/clock capacity; complete automatic original→review→publication→settlement across eligible groups; later no-provider custody recovery and watermark coverage; authentic applicable independent route/association authority; exact release CI/protected acceptance. S140 fixes bounded nonpaid multi-group processing and selected route-day scan and S088 workflow isolation regression, but full integration and authority remain incomplete.
+
+**G11 OPEN:** genuine prospective C2 calendar/draw/rights/seven-category budget; existing private epoch namespace plus calendar/draw/singleton authorization and dependent reader/writer/retention compatibility; automatic guarded one-scheduler rollover; native PG16 and protected acceptance. S140 private epoch compiler and authentic rollback fixture are not a production migration or complete rollover.
+
+See [S140 evidence and remaining engineering](../checkpoints-progress/2026-12-24/2026-12-24_S140_FULL_SCOPE_REMAINING.md). Owner S139 focused tests 55/55; full regression 1232/1248 passed, 6 failures (five missing .git from tarball, one exact trust-binding assertion). Never fake git provenance; require real exact checkout. S140 pure tests 8/8, full native CI/PG16 not yet run. Existing approval, PITR and role receipts remain accepted; no repeated rebind or invented signer. All work remains staged until safe reviewed cutover. No extra gates or redundant approvals.
+
+---
+
 # UV022 — S136 BRANCH PIN SCOPE REPAIR (December 24, 2026, UTC)
 
 **Result:** The governing-document audit still finds no mandatory predeployment category outside **G01–G13**; no G14 is created. A concrete protected-readback defect was found and repaired in engineering tooling: the existing-actor job runs in `phase6-protected-runtime`, so its environment-scoped `UV022_APPROVED_SOURCE_CODE_SHA` overrides a repository-scoped value. The prior exact-head actor audit [#51513255233](https://github.com/HKcode22/ReplitTranvr/actions/runs/51513255233) therefore reported `SOURCE_CODE_PIN_CURRENT HOLD` while `PRE_CODE_PIN_CURRENT MATCH`. The audit also confirmed six existing restricted sessions but no configured independently approved role-plan artifact. This is a branch-pin scope/configuration defect, not a new governing gate.
