@@ -1,8 +1,10 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
-## Latest recency workflow state — December 24 UTC
+## Latest exact-head and study state — December 24 UTC
 
-The nonfinite safety repair is green on exact SHA `9d4b421e8b30da8e95776c7cd3b853995cbccabd`: offline, team integration, and preview all passed. At `158b69d617dd1d80531f1e2a59e7b2e35c32ff47`, offline [#51495414789](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414789) and aggregate audit [#51495414709](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414709) passed. Corrected study [#51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834) cleared source-free checks and remains in approved BTS acquisition, before the fitting step. New source-free regression runs all eight fit-policy pairs on synthetic data through calibration and review accounting; all 13 Python recency/audit tests pass locally. Synthetic output is not research evidence. There is no corrected model result yet; `customerReady=false` remains.
+Exact head `ffdd69ca56efc0ea91059891f32a444a649d4b3a` passed offline [#51496629242](https://github.com/HKcode22/ReplitTranvr/actions/runs/51496629242) and recency artifact audit [#51496629462](https://github.com/HKcode22/ReplitTranvr/actions/runs/51496629462). Offline CI ran the full Node suite, checkpoint validation and repository/team preservation checks: 1,136 original paths, 192 moved paths, 314 original checkpoint blobs and 350 teammate PR-path records were preserved. Checkpoint validation passed 447 reports in six folders; the recency audit passed 13 Python tests. These checks verify software and preservation.
+
+Corrected study [#51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834) cleared source-free protocol checks and is still acquiring the same approved BTS months, before model fitting. It has no result. `I192`, `T199`, and `T200` are verified. `customerReady=false` remains.
 
 ## Current exact-head CI repair — December 24 UTC
 

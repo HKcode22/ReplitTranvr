@@ -1,8 +1,10 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
-## Eight-fit source-free pipeline gate and corrected study — December 24 UTC
+## Exact-head CI and preservation audit closed — December 24 UTC
 
-At exact head `158b69d617dd1d80531f1e2a59e7b2e35c32ff47`, offline tests [#51495414789](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414789) and recency artifact audit [#51495414709](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414709) passed. Corrected study [#51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834) passed source-free protocol checks and is still in approved historical BTS acquisition; model fitting has not started. A separate source-free pipeline regression uses synthetic rows to exercise all eight fit-policy pairs through calibration, all-scheduled review accounting and strict JSON serialization. All 13 local Python recency/audit tests pass; the synthetic result is not research evidence. The prior exact-head 9d4 commit also passed offline, team integration and registered preview. No model result or promotion is claimed; `customerReady=false`.
+At exact head `ffdd69ca56efc0ea91059891f32a444a649d4b3a`, offline [#51496629242](https://github.com/HKcode22/ReplitTranvr/actions/runs/51496629242) and recency artifact audit [#51496629462](https://github.com/HKcode22/ReplitTranvr/actions/runs/51496629462) passed. The offline job verified repository layout/lineage/names, original-file and teammate preservation, the full Node suite, source-free Python syntax and the canonical checkpoint. It confirmed 1,136 baseline paths, 192 moved paths, 314 byte-identical original checkpoint blobs and 350 teammate PR-path records; checkpoint validation passed 447 reports across six folders. The recency job passed all 13 Python tests, including the synthetic eight-fit pipeline test. Register items `I192`, `T199`, and `T200` are now verified.
+
+Corrected study [#51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834) is still acquiring the same approved historical BTS months before fitting. It has produced no result. Synthetic test values are not research evidence; no model promotion is claimed. `customerReady=false`.
 
 ## Exact-head CI repair — December 24 UTC
 
