@@ -1,4 +1,4 @@
-name: Pilot ML — target-specific event weighting LightGBM and CatBoost (8 fits, two parallel targets)
+name: Pilot ML — January-only temporal calibration guard on original joint sources (8 fits)
 on:
   workflow_dispatch:
   push:
@@ -8,7 +8,7 @@ on:
       - 'scripts/pilot_joint_event_weighting.py'
       - 'scripts/test_pilot_joint_event_weighting.py'
 concurrency:
-  group: pilot-joint-event-weighting
+  group: pilot-joint-event-weighting-temporal-guard
   cancel-in-progress: false
 permissions:
   contents: read
@@ -67,11 +67,19 @@ jobs:
           assert r['fixedPositiveWeights']=={'cancellation':4.0,'material_60':2.0}
           assert not r['q2OutcomesUsedForFitOrEvaluation'] and not r['customerReady']
           assert not r['independentHoldoutEvaluated'] and not r['selectionOnDevelopment']
+          assert r['januaryGuardMethodPredeclared'] and r['januaryGuardMargin']==0.00005
+          assert not r['januaryGuardUsesDevelopmentLabelsForSelection'] and not r['januaryGuardIndependentHoldout']
           for target,p in r['targets'].items():
            assert len(p['models'])==4 and len(p['weightedVsIncumbent'])==3
+           assert len(p['januaryGuardDevelopmentComparison'])==6
+           for cap in p['januaryGuardAllScheduledAdvisorCapacity']['capacities'].values():
+            assert cap['scheduledFlights']==p['scheduledRowsByRole']['development'] and len(cap['models'])==13
            for k,v in p['models'].items():
             assert v['fitSeconds']>0 and v['fitRows']==p['knownRowsByRole']['train']
             assert len(v['inputFeatures'])==39 and v['weightAppliedToTrainingOnly']
+            assert v['januaryTemporalGuard']['selectedMethod'] in ('RAW','EARLY_JAN_INTERCEPT')
+            assert not v['januaryTemporalGuard']['developmentOutcomesUsedForSelection']
+            assert v['developmentEarlyGuarded']['rows']==p['knownRowsByRole']['development']
             assert v['positiveWeight']==(r['fixedPositiveWeights'][target] if k.endswith('EVENT_WEIGHTED') else 1.0)
            assert set(p['fixedEnsembles'])=={'MEAN_UNWEIGHTED','MEAN_EVENT_WEIGHTED'}
            assert p['trainPrevalenceBaseline']['rows']==p['knownRowsByRole']['development']
@@ -80,7 +88,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: travnr-pilot-original-joint-event-weighting-eight-fits
+          name: travnr-pilot-original-january-temporal-calibration-guard-eight-fits
           path: |
             event-weighting-results/report.json
             event-weighting-results/report.md

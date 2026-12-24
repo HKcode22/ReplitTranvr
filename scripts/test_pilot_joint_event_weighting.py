@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from pathlib import Path
 import numpy as np
 import pandas as pd
-from pilot_joint_event_weighting import run,sha,FIELDS,FAA,WX,POSITIVE_WEIGHTS,INCUMBENTS
+from pilot_joint_event_weighting import run,sha,FIELDS,FAA,WX,POSITIVE_WEIGHTS,INCUMBENTS,january_temporal_calibration_guard,JANUARY_GUARD_MARGIN
 class TestJointEventWeighting(unittest.TestCase):
  def test_full_parallel_eight_fit_report_contract_before_expensive_sources(self):
     # Generated source-free fixture only. Both real learners fit; no real
@@ -49,8 +49,17 @@ class TestJointEventWeighting(unittest.TestCase):
                 self.assertEqual(item['positiveWeight'],POSITIVE_WEIGHTS[name] if key.endswith('EVENT_WEIGHTED') else 1.0)
                 self.assertTrue(item['weightAppliedToTrainingOnly'])
                 self.assertEqual(len(item['inputFeatures']),39)
+                g=item['januaryTemporalGuard'];self.assertIn(g['selectedMethod'],('RAW','EARLY_JAN_INTERCEPT'))
+                self.assertFalse(g['developmentOutcomesUsedForSelection'])
+                self.assertEqual(g['marginFixedBeforeDevelopment'],JANUARY_GUARD_MARGIN)
+                self.assertEqual(item['developmentEarlyGuarded']['rows'],256 if name=='cancellation' else 255)
             self.assertEqual(q['predeclaredIncumbent'],INCUMBENTS[name])
             self.assertEqual(len(q['weightedVsIncumbent']),3)
+            self.assertEqual(len(q['januaryGuardDevelopmentComparison']),6)
+            for cap in q['januaryGuardAllScheduledAdvisorCapacity']['capacities'].values():
+                self.assertEqual(cap['scheduledFlights'],256);self.assertEqual(len(cap['models']),13)
+                for m in cap['models'].values():
+                    self.assertEqual(m['caughtKnownEvents']+m['knownFalseReviews']+m['unknownOutcomeReviews'],cap['reviewSlots'])
             for cap in q['allScheduledAdvisorCapacity']['capacities'].values():
                 self.assertEqual(cap['scheduledFlights'],256)
                 self.assertEqual(len(cap['models']),7)
@@ -58,4 +67,31 @@ class TestJointEventWeighting(unittest.TestCase):
                     self.assertEqual(m['caughtKnownEvents']+m['knownFalseReviews']+m['unknownOutcomeReviews'],cap['reviewSlots'])
         self.assertEqual(r['targets']['material_60']['knownRowsByRole']['development'],255)
         self.assertTrue((args.out/'report.md').is_file())
+
+ def test_january_guard_uses_later_january_not_development_labels(self):
+    dates=np.repeat([f'2026-01-{day:02d}' for day in range(1,9)],16)
+    y=np.tile([0,1],64)
+    raw=np.r_[np.full(64,.02),np.full(64,.5)]
+    scores,g=january_temporal_calibration_guard(raw,y,dates,np.array([.01,.2,.6]))
+    self.assertEqual(g['selectedMethod'],'RAW')
+    self.assertTrue(np.array_equal(scores,[.01,.2,.6]))
+    self.assertFalse(g['developmentOutcomesUsedForSelection'])
+    self.assertEqual((g['earlyJanEvents'],g['lateJanEvents']),(32,32))
+    _,other=january_temporal_calibration_guard(raw,y,dates,np.array([.8,.9]))
+    self.assertEqual(other['selectedMethod'],'RAW')
+ def test_january_guard_selects_useful_intercept_on_only_later_january(self):
+    dates=np.repeat([f'2026-01-{day:02d}' for day in range(1,9)],16)
+    y=np.tile([0,1],64)
+    scores,g=january_temporal_calibration_guard(np.full(128,.02),y,dates,np.array([.02,.1]))
+    self.assertEqual(g['selectedMethod'],'EARLY_JAN_INTERCEPT')
+    self.assertGreater(scores[0],.3)
+    self.assertLess(g['lateJanInterceptBrier'],g['lateJanRawBrier']-JANUARY_GUARD_MARGIN)
+ def test_january_guard_refuses_invalid_clock_labels_probs(self):
+    dates=np.repeat([f'2026-01-{day:02d}' for day in range(1,9)],16)
+    y=np.tile([0,1],64);p=np.full(128,.2)
+    for args in [(p,y,dates[:-1],[.2]),(p,np.r_[y[:-1],[.9]],dates,[.2]),
+      (p,np.r_[y[:-1],[256]],dates,[.2]),(np.r_[p[:-1],[float('nan')]],y,dates,[.2]),
+      (p,y,np.repeat('2026-01-01',128),[.2]),(p,y,np.repeat('2026-02-01',128),[.2]),
+      (p,y,dates,[float('nan')])]:
+        with self.assertRaises(ValueError):january_temporal_calibration_guard(*args)
 if __name__=='__main__':unittest.main()
