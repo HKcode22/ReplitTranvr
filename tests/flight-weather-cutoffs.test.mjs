@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {reviewNoaaForSchedule,reviewNoaaAtScheduleClock} from '../server/ml/noaa-shadow-join.mjs';
 import {prospectiveObservation} from '../server/ml/prospective-observation.mjs';
 import {createOriginalReceiptWriter} from '../server/live/source-receipt.mjs';
-import {auditFlightWeatherAtCutoffs} from '../scripts/audit-flight-weather-cutoffs.mjs';
+import {auditFlightWeatherAtCutoffs,auditFlightScheduleVersions} from '../scripts/audit-flight-weather-cutoffs.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const now=new Date('2026-12-20T00:00:00Z');
 const canonicalRow=v=>Array.isArray(v)?
@@ -173,4 +173,25 @@ test('destination TAF validity end is exclusive and post-cutoff receipt cannot b
  assert.equal(late.horizons[0].destinationWeather.weatherSelection.taf,'BODY_NOT_AVAILABLE_AT_DECISION');
  assert.equal(late.horizons[0].destinationWeather.tafWholeProductCandidates,0);
  assert.equal(late.horizons[1].destinationWeather.tafWholeProductCandidates,1);
+}));
+
+test('fixed reference cutoffs select only latest then-available original; later revision cannot backfill T6',()=>local(root=>{
+ const early=save(root),later=save(root,Date.parse('2026-12-20T01:00:00Z'),[
+  {...flight,departure:{...flight.departure,scheduledTime:{utc:'2026-12-20 07:00Z'}}}]);
+ const f=fixtures(),a=auditFlightScheduleVersions(root,[early.receiptId,later.receiptId],args,f.manifest,f.bodies,{at:D});
+ assert.equal(a.horizons[0].status,'UNCHANGED_RETAINED_VERSION_RESEARCH_ONLY');
+ assert.equal(a.horizons[0].originalsAvailable,1);
+ assert.equal(a.horizons[1].cutoffUtc,'2026-12-20T04:00:00.000Z');
+ assert.equal(a.horizons[1].status,'SCHEDULE_REVISION_HOLD_AT_FIXED_REFERENCE_CUTOFF');
+ assert.equal(a.horizons[1].weatherReplay,null);assert.equal(a.customerReady,false);
+ assert.throws(()=>auditFlightScheduleVersions(root,[later.receiptId,early.receiptId],args,f.manifest,f.bodies,{at:D}),/earliest/);
+}));
+test('latest unqualified or tied original cannot be rescued by older unique schedule',()=>local(root=>{
+ const early=save(root),late=save(root,Date.parse('2026-12-20T01:00:00Z'),[flight,flight]);
+ const f=fixtures();
+ const run=ids=>auditFlightScheduleVersions(root,ids,args,f.manifest,f.bodies,{at:D});
+ assert.equal(run([early.receiptId,late.receiptId]).horizons[1].status,'LATEST_ORIGINAL_SCHEDULE_UNQUALIFIED');
+ const tie=save(root,Date.parse('2026-12-20T01:00:00Z'));
+ assert.equal(run([early.receiptId,late.receiptId,tie.receiptId]).horizons[1].status,'AMBIGUOUS_LATEST_RECEIPT_CLOCK');
+ assert.throws(()=>run([early.receiptId,early.receiptId]),/Unique bounded/);
 }));

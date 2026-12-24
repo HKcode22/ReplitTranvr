@@ -74,11 +74,55 @@ export function auditFlightWeatherAtCutoffs(root,receiptId,flightArgs,manifest,b
  return {...base,status:'ORIGINAL_SCHEDULE_AND_WEATHER_REPLAY_RESEARCH_ONLY',horizons,
   note:'Exact historical cutoff replay of one retained provider schedule; not proof of contemporaneous model issue or latest airline schedule version.'};
 }
+// Explicit retained receipt inventory for one requested route/date. No claim
+// that the operator supplied every airline version, no retrospective clock shift.
+export function auditFlightScheduleVersions(root,receiptIds,flightArgs,manifest,bodies,{at=Date.now()}={}){
+ if(!Array.isArray(receiptIds)||receiptIds.length<1||receiptIds.length>32||
+    new Set(receiptIds).size!==receiptIds.length)throw Error('Unique bounded original receipt inventory required');
+ const weather=verifyNoaaOriginalBodies(manifest,bodies);
+ const originals=receiptIds.map(id=>({id,...auditSingleFlightOriginal(root,id,flightArgs,{at})}));
+ const reference=originals[0],clock=r=>Date.parse(r.assessedAtOriginalDurableClock);
+ if(originals.some(r=>!Number.isFinite(clock(r))||clock(r)<clock(reference)))
+  throw Error('First receipt must be earliest fixed reference');
+ const base={schema:'travnr-pilot-original-schedule-version-cutoffs-v1',receiptCount:originals.length,
+  weatherOriginals:weather,completeAirlineVersionInventoryProven:false,
+  originalScheduleVersionAuthenticated:false,qualifiedTMinusPredictions:0,customerReady:false,
+  modelScoringPerformed:false,providerCallMade:false};
+ if(reference.status!=='RETAINED_FUTURE_SCHEDULE_CANDIDATE_ONLY')
+  return {...base,status:'HOLD_REFERENCE_SCHEDULE',horizons:[]};
+ const departure=Date.parse(reference.scheduleDepartureUtc);
+ const horizons=HORIZONS.map(([horizon,minutes])=>{
+  const cutoff=departure-minutes*60000;
+  const result={horizon,cutoffUtc:new Date(cutoff).toISOString(),originalsAvailable:0,weatherReplay:null};
+  if(cutoff>at)return {...result,status:'CUTOFF_NOT_REACHED'};
+  const available=originals.filter(r=>clock(r)<=cutoff);
+  result.originalsAvailable=available.length;
+  if(!available.length)return {...result,status:'NO_ORIGINAL_AVAILABLE_AT_REFERENCE_CUTOFF'};
+  const latest=Math.max(...available.map(clock));
+  const tied=available.filter(r=>clock(r)===latest);
+  if(tied.length!==1)return {...result,status:'AMBIGUOUS_LATEST_RECEIPT_CLOCK'};
+  const selected=tied[0];
+  if(selected.status!=='RETAINED_FUTURE_SCHEDULE_CANDIDATE_ONLY')
+   return {...result,status:'LATEST_ORIGINAL_SCHEDULE_UNQUALIFIED'};
+  if(selected.scheduleDepartureUtc!==reference.scheduleDepartureUtc||
+     selected.scheduleArrivalUtc!==reference.scheduleArrivalUtc)
+   return {...result,status:'SCHEDULE_REVISION_HOLD_AT_FIXED_REFERENCE_CUTOFF',
+     selectedOriginalSha256:selected.originalResponse.originalSha256};
+  const replay=auditFlightWeatherAtCutoffs(root,selected.id,flightArgs,manifest,bodies,{at});
+  return {...result,status:'UNCHANGED_RETAINED_VERSION_RESEARCH_ONLY',
+   selectedOriginalSha256:selected.originalResponse.originalSha256,
+   weatherReplay:replay.horizons.find(h=>h.horizon===horizon)};
+ });
+ return {...base,status:'FIXED_REFERENCE_CUTOFF_REPLAY_RESEARCH_ONLY',
+  referenceOriginalSha256:reference.originalResponse.originalSha256,horizons};
+}
 function main(){
  const [receiptId,...args]=process.argv.slice(2);
  if(args.length!==6||!['fs',''].includes(process.env.LIVE_STORE||''))throw Error('Exact receipt, flight, date, route, NOAA manifest and originals directory required');
  const {manifest,bodies}=readNoaaOriginalBundle(args[4],args[5]);
- const report=auditFlightWeatherAtCutoffs(process.env.LIVE_DATA_DIR||'pilot-private/live',receiptId,args.slice(0,4),manifest,bodies);
+ const root=process.env.LIVE_DATA_DIR||'pilot-private/live';
+ const report=receiptId.includes(',')?auditFlightScheduleVersions(root,receiptId.split(','),args.slice(0,4),manifest,bodies):
+  auditFlightWeatherAtCutoffs(root,receiptId,args.slice(0,4),manifest,bodies);
  console.log(JSON.stringify(report,null,2));
  if(report.horizons.length!==2)process.exitCode=2;
 }

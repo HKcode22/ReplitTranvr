@@ -1,5 +1,13 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 24 — verified TAF and mailbox evidence
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| origin_taf_corrected_eight_actual_fits | [51578246954](https://github.com/HKcode22/ReplitTranvr/actions/runs/51578246954) | `22770c2e7e3e856871c52fb839261be887fe1929` | SUCCESS: Eight real matched FAA/BTS/TAF fits, 21 archive sources and independent artifact digest verified; mixed results |
+| mailbox_poll_lease_native_offline | [51580195235](https://github.com/HKcode22/ReplitTranvr/actions/runs/51580195235) | `af52e06a2cb5e32682973f5a4a5c91481d382593` | SUCCESS: 791/791 native regressions and checkpoint/TIERS passed without skips |
+| coherent_material_source_head_online_trace | [51579795053](https://github.com/HKcode22/ReplitTranvr/actions/runs/51579795053) | `0ae80eeaad0fb942b67fd74e7ad45f8cf7ecf7b6` | SUCCESS: 163 historical entries verified via GitHub API exact metadata |
+
 ## December 24 — verified catalog recovery and preserved intermediate failure
 
 | Stage | CI run | Exact SHA | Verified result |
