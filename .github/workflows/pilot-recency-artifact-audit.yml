@@ -5,6 +5,9 @@ on:
     paths:
       - 'scripts/audit_pilot_recency_aggregate.py'
       - 'scripts/test_audit_pilot_recency_aggregate.py'
+      - 'scripts/pilot_fixed_recency_experiment.py'
+      - 'scripts/test_pilot_fixed_recency_experiment.py'
+      - 'scripts/test_recency_pipeline_preflight.py'
       - '.github/workflows/pilot-recency-artifact-audit.yml'
   workflow_dispatch:
 permissions:
@@ -18,7 +21,8 @@ jobs:
       - uses: actions/setup-python@v4
         with:
           python-version: '3.12'
-      - name: Source-free audit corruption tests
+      - name: Source-free recency, aggregate, and tiny end-to-end fit preflights
         run: |
-          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_recency_aggregate.py -v
-          python -m py_compile scripts/audit_pilot_recency_aggregate.py
+          python -m pip install -r scripts/requirements-research.txt
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_*recency*.py' -v
+          python -m py_compile scripts/pilot_fixed_recency_experiment.py scripts/pilot_recency_label_census.py scripts/audit_pilot_recency_aggregate.py scripts/test_recency_pipeline_preflight.py

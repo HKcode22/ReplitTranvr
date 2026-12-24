@@ -2,7 +2,7 @@
 
 ## Latest recency workflow state — December 24 UTC
 
-The nonfinite safety repair is green on exact SHA `9d4b421e8b30da8e95776c7cd3b853995cbccabd`: offline, team integration, and preview all passed. The 45-day workflow passed its free preflight but was canceled during approved historical data acquisition after I found that its final gate still expected six fits instead of eight. It was stopped before model fitting, so there is no result to report. The fit-count gate and independent audit were corrected; the audit now checks both legacy and four-policy reports. All 12 Python protocol/audit tests pass locally. The corrected exact-head workflow is pending; `customerReady=false` remains.
+The nonfinite safety repair is green on exact SHA `9d4b421e8b30da8e95776c7cd3b853995cbccabd`: offline, team integration, and preview all passed. At `158b69d617dd1d80531f1e2a59e7b2e35c32ff47`, offline [#51495414789](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414789) and aggregate audit [#51495414709](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414709) passed. Corrected study [#51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834) cleared source-free checks and remains in approved BTS acquisition, before the fitting step. New source-free regression runs all eight fit-policy pairs on synthetic data through calibration and review accounting; all 13 Python recency/audit tests pass locally. Synthetic output is not research evidence. There is no corrected model result yet; `customerReady=false` remains.
 
 ## Current exact-head CI repair — December 24 UTC
 
