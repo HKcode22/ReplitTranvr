@@ -1,3 +1,17 @@
+# UV022 — S135 PREDEPLOYMENT REQUIREMENTS AUDIT (December 23, 2026, Pacific)
+
+**Audit result:** No additional predeployment gate is required. The complete governing set remains **G01–G13**; no G14 is created. This is an audit-baseline evidence refresh, not a deployment or scientific-result claim. The documentation/trigger synchronization itself requires fresh exact-head CI before protected rebind.
+
+**Audit baseline evidence (before this documentation sync):** `phase6b/uv022-clean-restart` at `660a75271cf62cea3f5de8e3e33e6188e1ba7d74`. Exact UV022 offline CI [#51486298738](https://github.com/HKcode22/ReplitTranvr/actions/runs/51486298738) passed regression `159110879459`, disposable PG16 `159110879173`, authentic SQL contracts `159110879416`, and complete-main offline `159110879690`. The resulting documentation SHA is not accepted from this baseline alone.
+
+**Complete requirement map:** G01–G02 cover inventory/legacy stop/pilot isolation; G03–G04 and G08 cover the existing managed clocks, relay, lease, wake and no-duplicate-scheduler controls; G05 covers retention and the owner-attested seven-day PITR policy; G06 covers exact-head Stage A verification; G07/G09/G12/G13 cover protected actor, role, PREPARE/PRE and selected Cycle 1 startup; G10 covers full POST acquisition/review/settlement authority; G11 covers independent Cycle 2 continuity. The audit found no requirement outside those families. Tier F/W/H/I/T/C/S records and future scientific measurements are not additional predeployment gates.
+
+**Current truth:** G10 remains open for authentic independent POST authority; G11 remains open for a genuinely signed Cycle 2 manifest, rights, budget and rollover. The current head still needs the existing protected code-pin/readback and relay repin before it can replace S128 as the commissioned executable. No paid POST, Cycle 2 rollover or scientific outcome is claimed.
+
+**Immutable audit checkpoint:** [S135 predeployment requirements audit](../checkpoints-progress/2026-12-23/2026-12-23_2028_PST_S135_PREDEPLOYMENT_REQUIREMENTS_AUDIT.md).
+
+---
+
 # UV022 — S134 CURRENT CONTROLLING CLOSURE (December 23, 2026, Pacific)
 
 **Deadline:** Wednesday December 23 2026, 11:59 PM America/Los_Angeles. **Only original G01–G13, no new gates.** This S134 section SUPERSEDES older S127/S128 controlling snapshots retained verbatim below for historical audit.

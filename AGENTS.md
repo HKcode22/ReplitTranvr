@@ -1,3 +1,13 @@
+# UV022 — S135 PREDEPLOYMENT REQUIREMENTS AUDIT (December 23, 2026, Pacific)
+
+**Audit result:** No additional predeployment gate is required. Keep the single G01–G13 register; do not create G14. The audit baseline `660a75271cf62cea3f5de8e3e33e6188e1ba7d74` passed exact offline CI #51486298738 in all four jobs, but this is Stage A evidence only; the documentation/trigger sync creates a new SHA that needs fresh exact-head CI.
+
+The audit reconciled the current governance navigation/precedence, Phase 5B/6B/7B, reference approvals, tier registers, `GOVERNANCE.md`, closure board, handoff, master prompt, automation manifests, workflows, scripts and tests. G01–G13 cover every predeployment requirement found. G10 remains open for authentic independent POST route/settlement authority; G11 remains open for an independently signed Cycle 2 successor, rights, budget and rollover. Current-head protected rebind/readback and relay repin remain before this SHA is commissioned. Never fabricate authority or treat CI, ACK, no-due or future Stage C observations as deployment proof.
+
+**Checkpoint:** `checkpoints-progress/2026-12-23/2026-12-23_2028_PST_S135_PREDEPLOYMENT_REQUIREMENTS_AUDIT.md`.
+
+---
+
 # UV022 — S134 CURRENT CONTROLLING CLOSURE (December 23, 2026, Pacific)
 
 **Deadline:** Wednesday December 23 2026, 11:59 PM America/Los_Angeles. **Only original G01–G13, no new gates.** This S134 section SUPERSEDES older S127/S128 controlling snapshots retained verbatim below for historical audit.

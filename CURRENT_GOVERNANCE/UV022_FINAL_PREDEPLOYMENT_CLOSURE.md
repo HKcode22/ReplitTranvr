@@ -1,3 +1,31 @@
+# UV022 — S135 PREDEPLOYMENT REQUIREMENTS AUDIT (December 23, 2026, Pacific)
+
+**Audit result:** No additional predeployment gate is required. The complete governing set remains **G01–G13**; no G14 is created. This addendum records the audit-baseline evidence refresh and reconciles the governing-document requirements with the existing register. It does not widen Cycle 1, create scientific authority, or claim deployment. Because this synchronization changes Markdown and the CI trigger, the resulting commit must receive fresh exact-head CI before any protected rebind.
+
+**Audit baseline evidence (before this documentation sync):** `phase6b/uv022-clean-restart` at `660a75271cf62cea3f5de8e3e33e6188e1ba7d74`. Exact UV022 offline CI [#51486298738](https://github.com/HKcode22/ReplitTranvr/actions/runs/51486298738) passed all four required jobs: regression `159110879459`, disposable PG16 `159110879173`, authentic SQL contracts `159110879416`, and complete-main offline `159110879690`. This proves Stage A exact-head software/contract readiness only; it is not protected pin admission or a paid/scientific result. The post-sync SHA is not accepted from this baseline alone.
+
+**Requirements reconciliation:**
+
+| Requirement family | Existing coverage | Current result |
+|---|---|---|
+| Inventory, legacy paid stop, pilot isolation and pending-run safety | G01–G02 | CLOSED on recorded owner evidence |
+| Existing managed clocks, relay routing, lease, native/external wake and no duplicate scheduler | G03–G04, G08 | CLOSED for the accepted Cycle 1 scope |
+| Source-specific retention, historical incident preservation and PITR policy | G05 | CLOSED at the documented owner-attested seven-day level; not a fresh host-console readback |
+| Exact-head software, SQL fixtures, complete-main overlay and downstream regression | G06 | Fresh current-head CI passed above; current-head protected promotion remains an existing G12/G13 action |
+| Protected actors, PREPARE/PRE contracts, role scopes and selected Cycle 1 startup | G07, G09, G12–G13 | CLOSED only for the recorded selected Cycle 1 scope; keep S128 as the last commissioned executable until current-head rebind/readback |
+| Full POST acquisition, independent review/publish and settlement authority | G10 | OPEN: authentic independent current-run route, code/rights/cutoff/STOP/budget/retention and settlement authority are still absent |
+| Cycle 2 successor calendar, rights, budget and safe rollover | G11 | OPEN: only the unsigned nonpaid proposal validator exists; no signed successor authority exists |
+
+The audit also checked the current governance navigation/status/precedence documents, Phase 5B/6B/7B, reference rights/budget/STOP/PITR documents, tier registers, `GOVERNANCE.md`, the closure board, handoff, master prompt, automation-lane manifest, workflows, scripts and tests. Every requirement found either maps to G01–G13 or is a prospective Stage C observation; no independent missing predeployment requirement was found. Historical F/W/H/I/T/C/S entries do not become new gates.
+
+**Verification refresh:** local `npm test` passed 1,218 of 1,228 tests with 10 intentional skips and zero failures; cycle-automation tests passed 38/38; automation-release tests passed 64/64; governance verification passed its crosswalk/root-pin/link/source checks; `bash -n scripts/*.sh` passed. The automation audit remains intentionally `cycle2Signed:false`, `primaryInstalled:false`, `cronLiveVerified:false`, and `paidGo:false`.
+
+**Remaining owner/external work:** rebind the existing approved SOURCE/PRE code pin to the exact current head, obtain the protected no-paid seven-scope readback, repin the existing relay branch variable and observe the actual root/child receipts before calling this SHA commissioned. Separately, G10 and G11 require genuine independent authority. Do not fabricate signatures/routes/timestamps, regrant SQL, reuse Cycle 1 signatures, or dispatch paid POST/Cycle 2. These are existing gate actions, not new gates.
+
+**Immutable audit checkpoint:** [S135 predeployment requirements audit](../checkpoints-progress/2026-12-23/2026-12-23_2028_PST_S135_PREDEPLOYMENT_REQUIREMENTS_AUDIT.md).
+
+---
+
 # UV022 — S134 CURRENT CONTROLLING CLOSURE (December 23, 2026, Pacific)
 
 **Deadline:** Wednesday December 23 2026, 11:59 PM America/Los_Angeles. **Only original G01–G13, no new gates.** This S134 section SUPERSEDES older S127/S128 controlling snapshots retained verbatim below for historical audit.
