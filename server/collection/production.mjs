@@ -1198,6 +1198,31 @@ export function inspectDetachedPostReviewForCustody(input,trust,observedAtUtc){
  const out={status:"DETACHED_POST_CUSTODY_REVIEW_VERIFIED_NO_GO",withinSignedDispatchWindow:inWindow(z.p,now),dispatchWindowClosed:now>=z.p.end,reviewedAtUtc:input.wire.review.reviewedAtUtc,validUntilUtc:new Date(Math.min(z.valid,z.retention,z.rightsEnd)).toISOString(),providerCalls:0,databaseWrites:0,paidGo:false};
  Object.defineProperty(out,"privateFrameSha256",{value:z.p.frame.sha256,enumerable:false});return Object.freeze(out);
 }
+// Authenticate current signed review, then discover the ORIGINAL ledger run.
+// The returned run can only be used for read-only recovery. A reviewed-only
+// row is already bound to that run; neither state authorizes a fresh GET.
+export async function readProductionDetachedPostCustodyCensus({input,trust,sourcePool,assertCommissioned,signal}){
+ if(typeof sourcePool?.connect!=="function"||typeof assertCommissioned!=="function"||typeof signal?.aborted!=="boolean")fail("POST_CENSUS_SCOPE");
+ const stable=structuredClone(input),pins=structuredClone(trust);
+ const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
+ const result=(status,privateRun)=>Object.freeze(Object.defineProperty({status,providerCalls:0,databaseWrites:0,paidGo:false},"privateOriginalRunId",{value:privateRun,enumerable:false}));
+ if(!await admitted())return result("POST_CENSUS_HELD");
+ const observed=await transaction(sourcePool,{kind:"SOURCE"},true,async(c,now)=>{
+  const {p}=detachedBinding(stable,pins,now,true);
+  const q=await c.query("SELECT * FROM clean.read_uv022_detached_post_custody_census_v39($1,$2,$3,$4,$5,$6,$7)",[p.manifestSha256,p.physicalRequestSha256,p.rightsSha256,p.priceSha256,p.categoryBudgetSha256,p.dispatchStartUtc,p.dispatchEndUtc]);
+  if(q.rowCount!==q.rows.length||q.rowCount>1)fail("POST_CENSUS_CARDINALITY");
+  if(!q.rowCount)return result("POST_CENSUS_NO_REVIEWED_LEDGER_ROW");
+  const x=q.rows[0];
+  if(!runId(x.original_run_id))fail("POST_CENSUS_RUN");
+  const prior=detachedBinding({...stable,githubRunId:x.original_run_id},pins,now,true).p;
+  if(x.context_sha256!==prior.contextSha256)fail("POST_CENSUS_CONTEXT");
+  if(x.reservation_sha256===null&&x.reserved_at_utc===null)return result("POST_CENSUS_REVIEW_BOUND_UNRESERVED_NO_REPLAY",x.original_run_id);
+  const at=dbMs(x.reserved_at_utc);
+  if(x.reservation_sha256!==prior.token||at<prior.start||at>=prior.end||at>now)fail("POST_CENSUS_RESERVATION");
+  return result("POST_CENSUS_RESERVED_NO_REPLAY",x.original_run_id);
+ });
+ return await admitted()?observed:result("POST_CENSUS_HELD");
+}
 const postCustody=Object.freeze({providerApiVersion:"V39-FUTURE-POST-REVIEWED-SOURCE-V1",fidsProtocolVersion:"P5-FUTURE-POST-V0083-ONE-GET-V1"});
 async function prepareDetachedPostCall(pool,p,valid){
  return transaction(pool,{kind:"POST_REVIEW"},false,async(c,now)=>{

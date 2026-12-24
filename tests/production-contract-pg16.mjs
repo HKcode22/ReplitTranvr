@@ -800,6 +800,12 @@ try{
  console.log("UV022_AUTHENTIC_V0106_DETACHED_ROUTE_CURSOR_RETAINS_FAILED_OR_CANCELLED_PAGE_PASS");
  console.log("UV022_AUTHENTIC_V0106_DETACHED_ROUTE_PUBLICATION_AND_DISCOVERY_NO_PROVIDER_PASS");
  const postRuntime={input:postInput,trust:postTrust,reviewPool:postReviewPool,reservePool:postPool,sourcePool,credential:"fixture-only",assertCommissioned:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("unexpected non-200")},signal:new AbortController().signal,requestImpl:(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{postCalls++;const response=Readable.from([postBody]);response.statusCode=200;response.headers={};callback(response)};return req;}};
+ const {buildDetachedPostCustodyCensusCandidate,detachedPostCustodyCensusSignature}=await import("../scripts/uv022-post-custody-census.mjs");
+ const {readProductionDetachedPostCustodyCensus}=await import("../server/collection/production.mjs");
+ for(const ddl of buildDetachedPostCustodyCensusCandidate())await q(ddl);
+ await q("GRANT EXECUTE ON FUNCTION "+detachedPostCustodyCensusSignature+" TO "+roleSource);
+ const census=()=>readProductionDetachedPostCustodyCensus({input:{...postInput,githubRunId:"99999999999"},trust:postTrust,sourcePool,assertCommissioned:async()=>true,signal:postRuntime.signal});
+ assert.equal((await census()).status,"POST_CENSUS_NO_REVIEWED_LEDGER_ROW");
  await assert.rejects(()=>runProductionDetachedPostChild({...postRuntime,input:{...postInput,wire:{...postInput.wire,signatureBase64:Buffer.alloc(64).toString("base64")}}}),/DETACHED_REVIEW_SIGNATURE/);
  assert.equal(postCalls,0);
 
@@ -811,6 +817,7 @@ try{
  const port=(p,pool)=>createProductionReservationPort({binding:p,pool,custodyReady:async()=>true,liveAdmission:async()=>true});
  assert.equal((await port(source,sourcePool).reserveOriginalOnce(query)).status,"HOLD_OVERDUE_RETENTION");
  const heldPost=await runProductionDetachedPostChild(postRuntime);assert.equal(heldPost.status,"HOLD_OVERDUE_RETENTION");assert.equal(postCalls,0);
+ {const z=await census();assert.equal(z.status,"POST_CENSUS_REVIEW_BOUND_UNRESERVED_NO_REPLAY");assert.equal(z.privateOriginalRunId,run);assert.equal(Object.keys(z).includes("privateOriginalRunId"),false);}
  assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_reviewed_call_v39 WHERE request_sha256=$1",[pp.physicalRequestSha256]),1);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_physical_reservation_v39"),0);
@@ -950,6 +957,7 @@ try{
   // token carried in the original envelope, not by the route request digest.
   assert.equal(observed.args[0],detachedPostReservation.reservation_sha256);
  }
+ {const z=await census();assert.equal(z.status,"POST_CENSUS_RESERVED_NO_REPLAY");assert.equal(z.privateOriginalRunId,run);assert.equal(z.paidGo,false);assert.equal(postCalls,1);}
  const captured=await reconcileProductionDetachedPostCapture({input:postInput,trust:postTrust,sourcePool});
  assert.equal(captured.status,"DETACHED_POST_ORIGINAL_RECOVERED_READONLY");assert.equal(captured.originalVerified,true);assert.equal(captured.originalPreRead,false);assert.equal(captured.memberCount,1);assert.equal(postCalls,1);
  const newOriginal=await readProductionDetachedPostCapture({sourcePool,capture:captured});
