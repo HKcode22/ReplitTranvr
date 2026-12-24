@@ -1,0 +1,79 @@
+name: Pilot ML — route-specific FAA destination (8 fits)
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-faa-destination-models.yml'
+      - 'scripts/pilot_faa_destination_models.py'
+      - 'scripts/test_pilot_faa_destination_models.py'
+concurrency:
+  group: pilot-faa-destination-models
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  faa-network:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test destination cutoff, missingness and actual fits before downloads
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_faa.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_methistory.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_source_evolution_models.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_faa_destination_models.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_faa_network_models.py -v
+          python -m py_compile scripts/pilot_faa_destination_models.py
+          PYTHONPATH=scripts python scripts/pilot_faa_source_preflight.py
+      - name: Reconstruct exact matched public BTS flight cohort
+        run: |
+          python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
+          python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
+          node --max-old-space-size=4096 scripts/export-six-hub-weather.mjs joint-six-hub-cohort pilot-data
+          python - <<'PY'
+          import json
+          assert json.load(open('joint-six-hub-cohort/manifest.json'))['originalFlightCohortSha256']=='0da6160aa1bcbd1bb7902236c5b8091fb231c8a882de0ce351321a352b7e9cac'
+          PY
+      - name: Fit eight actual matched models on original FAA and BTS; zero new weather calls
+        run: PYTHONPATH=scripts python scripts/pilot_faa_destination_models.py joint-six-hub-cohort data/faa_events.parquet data/faa_plans.parquet faa-destination-results
+      - name: Verify actual fitted rows and unpromoted comparison
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('faa-destination-results/report.json'))
+          assert r['actualModelFitCount']==8 and r['parallelTargetWorkers']==2
+          assert r['variants']=={'CURRENT_NETWORK':33,'CURRENT_NETWORK_DESTINATION':41}
+          assert r['originExcludedFromNetwork'] and len(r['destinationFeatureNames'])==8 and r['sourceCutoffRelativeToOriginScheduledDeparture'] and not r['actualArrivalTimeUsed']
+          assert not any(r[k] for k in ['customerReady','promotionAllowed','q2OutcomesUsedForFitOrEvaluation','independentHoldoutEvaluated','historicalReceiverReceiptVerified'])
+          for t in r['targets'].values():
+           assert t['actualModelFitCount']==4 and len(t['models'])==4 and len(t['fixedEnsembles'])==2
+           assert sum(x['scheduledRows'] for x in t['destinationCoverageSubgroups'].values())==t['scheduledRowsByRole']['development']
+           for k,m in t['models'].items():
+            assert m['fitRows']==t['knownRowsByRole']['train'] and m['fitSeconds']>0 and len(m['inputFeatures'])==r['variants'][k.split('_',1)[1]]
+          PY
+      - name: Preserve aggregate receipts and partial actual fit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-faa-destination-eight-fits
+          path: |
+            faa-destination-results/report.json
+            faa-destination-results/source-audit.json
+            faa-destination-results/*/partial-fit-receipts.json
+            faa-destination-results/*/target-report.json
+          retention-days: 30
+          if-no-files-found: warn
