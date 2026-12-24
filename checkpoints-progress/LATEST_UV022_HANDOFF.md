@@ -457,3 +457,8 @@ Read [S070 full 62-family and component disposition](2026-12-21_S070_ENGINEERING
 - [Travnr UV022 exact-head CI list](https://github.com/HKcode22/ReplitTranvr/actions?query=branch%3Aphase6b%2Fuv022-clean-restart).
 - [External relay live jobs](https://github.com/HKcode22/TravnrClockRelay/actions).
 - [Current scoped governance](../CURRENT_GOVERNANCE/README.md) and [canonical TIERS](../CURRENT_GOVERNANCE/TIERS/README.md).
+
+
+## S146 owner configuration correction / S145 custody census (December 24 PST)
+
+Owner cannot configure Replit Secrets; Replit remains existing PostgreSQL and temporary shell only. GitHub protected environment/repository variables are permitted for nonconfidential POST SHA256 commitments (route digest, settlement digest, Packet B review digest, association-policy digest), with existing secret values taking precedence. Only independently authorized exact values are applicable; do not compute a new approval or substitute a variable for protected executable approval. Route/scope BASE64 may contain restricted geometry, policy/identity data; keep them protected, as well as API/DB/signing credentials. Use existing authorized protected transport or qualified reviewer custody; never upload an arbitrary .env, copy a private package into a variable or log, or ask owner for Replit secrets. S144 native 39/39 accepted, no repeat; S145 prior-run immutable census candidate and S146 config binding change require successor native verification. Old main-pinned scripts held; no retry. G10/G11 OPEN; no paid GO, production DDL, branch promotion or changes to pilot/main/Cron. Deadline Dec 24 23:59 PST unchanged.

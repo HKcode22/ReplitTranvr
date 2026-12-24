@@ -1,0 +1,8 @@
+# S146 — GitHub configuration transport correction
+
+
+## S146 owner configuration correction / S145 custody census (December 24 PST)
+
+Owner cannot configure Replit Secrets; Replit remains existing PostgreSQL and temporary shell only. GitHub protected environment/repository variables are permitted for nonconfidential POST SHA256 commitments (route digest, settlement digest, Packet B review digest, association-policy digest), with existing secret values taking precedence. Only independently authorized exact values are applicable; do not compute a new approval or substitute a variable for protected executable approval. Route/scope BASE64 may contain restricted geometry, policy/identity data; keep them protected, as well as API/DB/signing credentials. Use existing authorized protected transport or qualified reviewer custody; never upload an arbitrary .env, copy a private package into a variable or log, or ask owner for Replit secrets. S144 native 39/39 accepted, no repeat; S145 prior-run immutable census candidate and S146 config binding change require successor native verification. Old main-pinned scripts held; no retry. G10/G11 OPEN; no paid GO, production DDL, branch promotion or changes to pilot/main/Cron. Deadline Dec 24 23:59 PST unchanged.
+
+Both registered workflow copies now allow four nonconfidential commitment variables only when an existing secret is absent. Existing independent code pin, private packages, signer and all credential bindings unchanged. Added exact workflow-binding regression. Local static binding checks, native successor CI pending. No variable or secret modified in live GitHub settings. S145 original-run census preserved.

@@ -64,3 +64,17 @@ test("S140 extra original trust projection stays confined to credential-free POS
   assert.doesNotMatch(root,/secrets\.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64|secrets\.UV022_POST_/);
  }
 });
+
+
+test("S146 only nonconfidential POST hash commitments may use GitHub configuration fallback",{skip:!clean},()=>{
+ const hashes=["UV022_POST_REVIEWED_ROUTE_SHA256","UV022_POST_SETTLEMENT_SCOPE_SHA256","UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256","UV022_POST_ASSOCIATION_POLICY_SHA256"];
+ for(const path of [".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml",".github/workflows/phase6-private-transport-two-login-readonly-manual.yml"]){
+  const y=readFileSync(path,"utf8");
+  for(const k of hashes){
+   const lines=y.split("\n").filter(l=>l.includes("secrets."+k));
+   assert(lines.length>0,k);
+   for(const line of lines)assert(line.includes("(secrets."+k+" || vars."+k+")"),k);
+  }
+  assert.doesNotMatch(y,/vars\.(?:UV022_POST_REVIEWED_ROUTE_BASE64|UV022_POST_SETTLEMENT_SCOPE_BASE64|V39_P5_POST_APPROVED_CODE_SHA|P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64)/);
+ }
+});
