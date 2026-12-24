@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Source-free integrity audit of original six-fit BTS recency aggregate JSON.
+"""Source-free integrity audit of original BTS recency aggregate JSON.
 
 No source download, fitting, customer data, protected outcomes or model promotion.
 """
@@ -9,7 +9,12 @@ import json
 import math
 from pathlib import Path
 
-MODES = ('UNIFORM', 'HALF_LIFE_90D', 'HALF_LIFE_180D')
+MODE_ORDER_6_FIT = ('UNIFORM', 'HALF_LIFE_90D', 'HALF_LIFE_180D')
+MODE_ORDER_8_FIT = ('UNIFORM', 'HALF_LIFE_45D', 'HALF_LIFE_90D', 'HALF_LIFE_180D')
+MODE_ORDERS = {frozenset(MODE_ORDER_6_FIT): MODE_ORDER_6_FIT,
+               frozenset(MODE_ORDER_8_FIT): MODE_ORDER_8_FIT}
+MODE_VALUES = {'UNIFORM': None, 'HALF_LIFE_45D': 45,
+               'HALF_LIFE_90D': 90, 'HALF_LIFE_180D': 180}
 HEADS = ('cancellation', 'material_60')
 SPLITS = ('history', 'train', 'calibration', 'comparison')
 
@@ -32,16 +37,27 @@ def number_between(n, lo, hi, name):
             and math.isfinite(n) and lo <= n <= hi, name)
 
 
+def policy_order(report):
+    policies = report.get('policies')
+    require(isinstance(policies, dict), 'fixed weighting policy map')
+    names = frozenset(policies)
+    require(names in MODE_ORDERS, 'unsupported fixed weighting policy set')
+    modes = MODE_ORDERS[names]
+    for mode in modes:
+        same(policies[mode], MODE_VALUES[mode], mode + ' half-life definition')
+    return modes
+
+
 def audit(report, census, report_sha, census_sha, code_sha):
     same(census['reportSha256'], report_sha, 'report SHA256 binding')
     same(census['sourceManifestSha256'], report['sourceManifestSha256'], 'source manifest SHA256')
     same(report['source']['codeSha'], code_sha, 'run code SHA')
     same(report['schema'], 'travnr-pilot-21month-fixed-recency-weighting-v1', 'schema')
     same(census['schema'], 'travnr-recency-independent-label-census-v1', 'census schema')
-    same(report['fitCount'], 6, 'actual fits')
+    modes = policy_order(report)
+    same(report['fitCount'], len(HEADS) * len(modes), 'actual fits')
     same(set(report['heads']), set(HEADS), 'target heads')
     same(set(census['partitions']), set(HEADS), 'census target heads')
-    same(set(report['policies']), set(MODES), 'fixed weighting policies')
     same(len(report['source']['months']), 21, 'source month count')
     for key in ('customerReady', 'modelPromotionAllowed', 'holdoutOutcomesRead',
                 'evaluationUsedForSelection', 'candidateWeightsUploaded',
@@ -55,7 +71,7 @@ def audit(report, census, report_sha, census_sha, code_sha):
               'heads': {}}
     for head in HEADS:
         r, cp = report['heads'][head], census['partitions'][head]
-        same(set(r['models']), set(MODES), head + ' model policies')
+        same(set(r['models']), set(modes), head + ' model policies')
         for split in SPLITS:
             p = cp[split]
             require(p['scheduled'] > 0 and p['known'] >= 0 and p['unknown'] >= 0
@@ -82,7 +98,7 @@ def audit(report, census, report_sha, census_sha, code_sha):
             same(q['unknownOutcomes'], cp['comparison']['unknown'], head + ' review unknowns')
             number_between(q['reviewSlots'], 1, cp['comparison']['scheduled'], head + ' review slot size')
             same(q['fraction'], fraction, head + ' frozen review rate')
-            for mode in MODES:
+            for mode in modes:
                 a = q['models'][mode]
                 same(a['caughtKnownEvents'] + a['knownFalseReviews'] + a['unknownOutcomeReviews'],
                      q['reviewSlots'], head + '/' + mode + ' filled review slots')
@@ -90,7 +106,7 @@ def audit(report, census, report_sha, census_sha, code_sha):
                      cp['comparison']['events'], head + '/' + mode + ' caught/missed events')
                 require(0 <= a['unknownOutcomeReviews'] <= cp['comparison']['unknown'],
                         head + '/' + mode + ' unknown reviews')
-        for mode in MODES:
+        for mode in modes:
             m = r['models'][mode]
             w = m['weightAudit']
             same(w['uniqueFitRows'], cp['train']['known'], head + '/' + mode + ' fit rows')
@@ -116,7 +132,7 @@ def audit(report, census, report_sha, census_sha, code_sha):
             same(sum(v['rows'] for v in m['comparisonMonthlyCalibrated'].values()),
                  cp['comparison']['known'], head + '/' + mode + ' monthly metric rows')
         b = r['models']['UNIFORM']['comparisonCalibrated']['brier']
-        for mode in MODES[1:]:
+        for mode in modes[1:]:
             ci = r['weightedMinusUniformPairedDayBootstrap'][mode]
             delta = r['models'][mode]['comparisonCalibrated']['brier'] - b
             # Legacy shared helper uses this generic key; the actual comparison
@@ -133,7 +149,7 @@ def audit(report, census, report_sha, census_sha, code_sha):
                                  'fits': {mode: {'calibratedBrier': r['models'][mode]['comparisonCalibrated']['brier'],
                                                   'rocAuc': r['models'][mode]['comparisonCalibrated']['rocAuc'],
                                                   'daily10pctCatches': cap['0.1']['models'][mode]['caughtKnownEvents']}
-                                          for mode in MODES}}
+                                          for mode in modes}}
     return answer
 
 

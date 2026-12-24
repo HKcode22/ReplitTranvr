@@ -4,7 +4,7 @@ import unittest
 from audit_pilot_recency_aggregate import audit
 
 
-def example():
+def example(modes=('UNIFORM', 'HALF_LIFE_45D', 'HALF_LIFE_90D', 'HALF_LIFE_180D')):
     code_sha = 'a' * 40
     def metrics(rows, positives, brier):
         return dict(rows=rows, positives=positives, brier=brier,
@@ -18,8 +18,11 @@ def example():
     months = {'2026-04': dict(scheduled=2, known=2, unknown=0, events=1),
               '2026-05': dict(scheduled=1, known=1, unknown=0, events=0),
               '2026-06': dict(scheduled=1, known=1, unknown=0, events=1)}
+    values = {'UNIFORM': .2, 'HALF_LIFE_45D': .195,
+              'HALF_LIFE_90D': .19, 'HALF_LIFE_180D': .18}
+    fit_values = {mode: values[mode] for mode in modes}
     fits = {}
-    for mode, value in [('UNIFORM', .2), ('HALF_LIFE_90D', .19), ('HALF_LIFE_180D', .18)]:
+    for mode, value in fit_values.items():
         fits[mode] = dict(weightAudit=dict(uniqueFitRows=4, fitEvents=2,
              effectiveSampleSizeKish=4, weightMean=1,
              monthlyWeightShares={f'2025-{i:02d}': 1/12 for i in range(1,13)}),
@@ -39,13 +42,14 @@ def example():
         events=dict(train=2,calibration=1,comparison=2),featureColumns=list(range(23)),
         allScheduledDailyReview=review,
         weightedMinusUniformPairedDayBootstrap={
-            mode:dict(catboostMinusNodeBrierPoint=delta,
+            mode:dict(catboostMinusNodeBrierPoint=value-fit_values['UNIFORM'],
                  notProspective=True,noPromotion=True)
-            for mode,delta in [('HALF_LIFE_90D',-.01),('HALF_LIFE_180D',-.02)]})
+            for mode,value in fit_values.items() if mode!='UNIFORM'})
     report = dict(schema='travnr-pilot-21month-fixed-recency-weighting-v1',
         source=dict(codeSha=code_sha,months=list(range(21)),holdoutExported=False),
-        sourceManifestSha256='src',fitCount=6,
-        policies=dict(UNIFORM=None, HALF_LIFE_90D=90, HALF_LIFE_180D=180),
+        sourceManifestSha256='src',fitCount=len(('cancellation','material_60'))*len(modes),
+        policies={mode:{'UNIFORM':None,'HALF_LIFE_45D':45,
+                        'HALF_LIFE_90D':90,'HALF_LIFE_180D':180}[mode] for mode in modes},
         heads={h:copy.deepcopy(head) for h in ('cancellation','material_60')},
         customerReady=False,modelPromotionAllowed=False,holdoutOutcomesRead=False,
         evaluationUsedForSelection=False,candidateWeightsUploaded=False,
@@ -64,7 +68,24 @@ class RecencyAggregateAuditTests(unittest.TestCase):
 
     def test_fictional_matching_aggregate(self):
         r,c=example()
-        self.assertEqual(self.run_audit(r,c)['status'],'PINNED_AGGREGATE_CONSISTENT_NOT_LIVE')
+        audited=self.run_audit(r,c)
+        self.assertEqual(audited['status'],'PINNED_AGGREGATE_CONSISTENT_NOT_LIVE')
+        self.assertIn('HALF_LIFE_45D',audited['heads']['cancellation']['fits'])
+
+    def test_legacy_six_fit_three_policy_aggregate_remains_auditable(self):
+        r,c=example(('UNIFORM','HALF_LIFE_90D','HALF_LIFE_180D'))
+        audited=self.run_audit(r,c)
+        self.assertEqual(set(audited['heads']['material_60']['fits']),
+                         {'UNIFORM','HALF_LIFE_90D','HALF_LIFE_180D'})
+
+    def test_policy_values_and_fit_count_are_bound_to_the_fixed_protocol(self):
+        for change in [
+            lambda r,c:r['policies'].update(HALF_LIFE_45D=90),
+            lambda r,c:r.update(fitCount=6),
+            lambda r,c:r['policies'].update(UNIFORM=0)]:
+            r,c=example();change(r,c)
+            with self.assertRaisesRegex(ValueError,'PILOT_RECENCY_AUDIT_REFUSED'):
+                self.run_audit(r,c)
 
     def test_tampered_train_event_or_monthly_denominator(self):
         for change in [

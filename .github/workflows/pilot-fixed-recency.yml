@@ -37,7 +37,7 @@ jobs:
           python scripts/download_bts.py --start 2024-01 --end 2024-03 --out pilot-data
           python scripts/download_bts.py --start 2025-01 --end 2026-06 --out pilot-data
           node --max-old-space-size=4096 scripts/export-large-priority.mjs large-cohort pilot-data
-      - name: Fit six fixed candidate models on identical unique 2025 schedules
+      - name: Fit eight fixed model-policy pairs on identical unique 2025 schedules
         run: python scripts/pilot_fixed_recency_experiment.py large-cohort recency-results
       - name: Verify matched cohorts, actual fits, ECE, monthly scores and all-scheduled review capacity
         run: |
@@ -48,7 +48,8 @@ jobs:
           census=json.load(open('recency-results/label-census.json'))['partitions']
           assert r['source']['codeSha']==os.environ['GITHUB_SHA']
           assert len(r['source']['months'])==21 and r['source']['holdoutExported'] is False
-          assert r['fitCount']==6 and set(r['heads'])=={'cancellation','material_60'}
+          assert r['fitCount']==8 and r['fitCount']==len(r['heads'])*len(r['policies'])
+          assert set(r['heads'])=={'cancellation','material_60'}
           assert not r['holdoutOutcomesRead'] and not r['evaluationUsedForSelection']
           assert not r['customerReady'] and not r['modelPromotionAllowed']
           assert not r['candidateWeightsUploaded'] and not r['originalAsOfReceiptsVerified']
@@ -77,7 +78,7 @@ jobs:
               assert top['knownPositiveEvents']==h['events']['comparison']
               for m in top['models'].values():
                   assert m['caughtKnownEvents']+m['knownFalseReviews']+m['unknownOutcomeReviews']==top['reviewSlots']
-          print('PILOT_REAL_FIXED_RECENCY_MATCHED_SIX_FITS_RESEARCH_ONLY')
+          print('PILOT_REAL_FIXED_RECENCY_MATCHED_EIGHT_FITS_RESEARCH_ONLY')
           PY
       - uses: actions/upload-artifact@v4
         with:

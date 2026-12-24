@@ -174,7 +174,7 @@ def main():
     report = evaluate(a.cohort)
     (a.out/'report.json').write_text(json.dumps(report, indent=2, sort_keys=True,
                                               allow_nan=False) + '\n')
-    print('PILOT_FIXED_RECENCY_SIX_REAL_FITS_NO_PROMOTION', report['fitCount'])
+    print('PILOT_FIXED_RECENCY_REAL_FITS_NO_PROMOTION', report['fitCount'])
 
 
 if __name__ == '__main__':

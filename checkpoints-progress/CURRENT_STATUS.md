@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Latest recency workflow state — December 24 UTC
+
+The nonfinite safety repair is green on exact SHA `9d4b421e8b30da8e95776c7cd3b853995cbccabd`: offline, team integration, and preview all passed. The 45-day workflow passed its free preflight but was canceled during approved historical data acquisition after I found that its final gate still expected six fits instead of eight. It was stopped before model fitting, so there is no result to report. The fit-count gate and independent audit were corrected; the audit now checks both legacy and four-policy reports. All 12 Python protocol/audit tests pass locally. The corrected exact-head workflow is pending; `customerReady=false` remains.
+
 ## Current exact-head CI repair — December 24 UTC
 
 Two checks failed before downloading data or training models. One found that the saved-model health summary did not carry a malformed feature's `NaN`/`Infinity` count and name through each component. That could weaken the advisor's low-data warning. The code now preserves those fields and tests them at component and saved-head levels. The second found a wrong test expectation: a 45-day recency half-life changes weights 4x across a 90-day gap, not 2x. Both local failures now pass. The required checkpoint audit also found three old Dec 24 reports that predate the current exact headings; tightly scoped checks preserve their existing bytes. All 445 reports across six date folders verify. The full Node suite passes 721/721 and six Python protocol tests pass; exact GitHub CI for this fix is still pending. No new ML results or customer-live evidence exist. `customerReady=false` remains in force.
