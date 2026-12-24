@@ -1,1 +1,1 @@
-S135 final governing-document predeployment audit clarification: no requirement outside G01-G13; structural PRE slot inventory is not authenticated rights or release proof; protected rebind/readback and existing relay repin still pending; G10/G11 remain external authority work only. Trigger one exact-head 4-job offline regression for this synchronized documentation checkpoint; no runtime change.
+S109 UV022 only offline CI; parent=564c7233e09d0ba6a9661d009766a52346bc59af; utc=2026-12-24T05:02:06Z
