@@ -87,16 +87,27 @@ export function latestStationRow(product,station,start){
 }
 export function reviewNoaaForSchedule(observation,sourceReport,decisionTime=new Date()){
  const capture=validateProspectiveObservation(observation);
+ const common=reviewNoaaAtScheduleClock({origin:capture.flight.origin,availableAtUtc:capture.observedAtUtc,
+  scheduledDepartureUtc:capture.flight.scheduledDepartureUtc},sourceReport,decisionTime);
+ const synthetic=capture.sourceKind==='SYNTHETIC_EXAMPLE';
+ return {...common,syntheticSchedule:synthetic,manualScheduleOnly:!synthetic,
+  note:'Clock and airport feasibility only. No independent schedule or source authentication, model feature admission or risk score.'};
+}
+// Clock/airport feasibility only; callers must verify their own schedule custody.
+// This helper does not authenticate a provider or grant any feature eligibility.
+export function reviewNoaaAtScheduleClock(schedule,sourceReport,decisionTime){
  validateNoaaSourceReport(sourceReport);
+ if(typeof schedule?.origin!=='string'||!/^[A-Z]{3}$/.test(schedule.origin))
+  refuse('Invalid schedule origin');
  if(!(decisionTime instanceof Date)||!Number.isFinite(decisionTime.getTime()))
   refuse('Invalid decision clock');
  const decision=decisionTime.toISOString(),now=decisionTime.getTime();
- const at=instant(capture.observedAtUtc),departure=instant(capture.flight.scheduledDepartureUtc);
+ const at=instant(schedule.availableAtUtc),departure=instant(schedule.scheduledDepartureUtc);
  if(at===null||departure===null||now<at||now>=departure)
   refuse('Decision clock cannot precede schedule capture or follow departure');
  const leadMs=departure-now;
  const horizonCandidates=WINDOWS.filter(([,ms])=>Math.abs(leadMs-ms)<=15*60000).map(([name])=>name);
- const station=AIRPORTS[capture.flight.origin]||null;
+ const station=AIRPORTS[schedule.origin]||null;
  let tafCandidates=0,metarCandidates=0,sourceOriginalRows=0;
  const unavailable=[],selection={};
  for(const product of sourceReport.products){
@@ -127,7 +138,7 @@ export function reviewNoaaForSchedule(observation,sourceReport,decisionTime=new 
      validUntilUtc:row.validUntilUtc};
     const result=qualifyPreIssueEvidence(evidence,{
      airportIcao:station,issueUtc:decision,
-     scheduledDepartureUtc:capture.flight.scheduledDepartureUtc});
+     scheduledDepartureUtc:schedule.scheduledDepartureUtc});
     if(result.eligible&&
        result.independentPayloadAuthenticationVerifiedByThisFunction===false&&
        result.licensingRightsVerifiedByThisFunction===false)tafCandidates++;
@@ -140,12 +151,11 @@ export function reviewNoaaForSchedule(observation,sourceReport,decisionTime=new 
    }
   }
  }
- const synthetic=capture.sourceKind==='SYNTHETIC_EXAMPLE';
  return {schema:WEATHER_JOIN_SCHEMA,
   status:station===null?'ABSTAIN_UNSUPPORTED_STATION_RESEARCH_ONLY':
    tafCandidates||metarCandidates?'RESEARCH_SOURCE_TIME_CANDIDATES_NOT_MODEL_FEATURES':
    'RESEARCH_NO_SOURCE_TIME_CANDIDATES',
-  stationIcao:station,syntheticSchedule:synthetic,manualScheduleOnly:!synthetic,
+  stationIcao:station,
   decisionObservedAtUtc:decision,
   leadMinutes:Number((leadMs/60000).toFixed(3)),
   horizonWindowCandidates:horizonCandidates,

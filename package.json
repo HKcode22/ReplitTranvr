@@ -46,6 +46,7 @@
     "shadow:audit": "node scripts/audit-prospective-observations.mjs",
     "shadow:airline:audit": "node scripts/audit-airline-originals.mjs",
     "shadow:airline:readback": "node scripts/audit-single-flight-original.mjs",
+    "shadow:flight:weather": "node scripts/audit-flight-weather-cutoffs.mjs",
     "shadow:airline:capture": "node scripts/capture-single-flight-original.mjs",
     "shadow:weather:audit": "node scripts/review-noaa-shadow-journal.mjs",
     "shadow:weather:census": "node scripts/noaa-horizon-census.mjs",

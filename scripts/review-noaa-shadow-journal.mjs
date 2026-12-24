@@ -258,16 +258,20 @@ export function resolveLocalWeatherAudit(args,{stat=lstatSync}={}){
   customerReleaseStatus:'LIVE_CUSTOMER_HOLD',
   note:'No default local NOAA bundle. No provider call performed; missing evidence is not zero weather hazards or disruptions.'};
 }
-async function main(){
- const selected=resolveLocalWeatherAudit(process.argv.slice(2));
- if(!selected.paths){console.log(JSON.stringify(selected,null,2));return}
- const args=selected.paths;
- const manifest=parseAuditJson(readBoundedAuditFile(args[0],1024*1024));
+export function readNoaaOriginalBundle(manifestPath,originalsPath){
+ const manifest=parseAuditJson(readBoundedAuditFile(manifestPath,1024*1024));
  const inventory=noaaOriginalInventory(manifest);
  validateNoaaSourceReport(manifest);
  const bodies={};
  for(const {product,filename} of inventory)
-  bodies[product]=readBoundedAuditFile(join(args[1],filename),1024*1024);
+  bodies[product]=readBoundedAuditFile(join(originalsPath,filename),1024*1024);
+ return {manifest,bodies};
+}
+async function main(){
+ const selected=resolveLocalWeatherAudit(process.argv.slice(2));
+ if(!selected.paths){console.log(JSON.stringify(selected,null,2));return}
+ const args=selected.paths;
+ const {manifest,bodies}=readNoaaOriginalBundle(args[0],args[1]);
  let records=[];
  const raw=readPrivateProspectiveJournal();
  if(raw.length){

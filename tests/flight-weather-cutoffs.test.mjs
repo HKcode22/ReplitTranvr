@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {prospectiveObservation} from '../server/ml/prospective-observation.mjs';
+import {createOriginalReceiptWriter} from '../server/live/source-receipt.mjs';
+import {auditFlightWeatherAtCutoffs} from '../scripts/audit-flight-weather-cutoffs.mjs';
+const sha=b=>createHash('sha256').update(b).digest('hex');
+const now=new Date('2026-12-20T00:00:00Z');
+const canonicalRow=v=>Array.isArray(v)?
+ '['+v.map(canonicalRow).join(',')+']':
+ v&&typeof v==='object'?
+ '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonicalRow(v[k])).join(',')+'}':
+ JSON.stringify(v);
+const rowSha=v=>sha(Buffer.from(canonicalRow(v),'utf8'));
+const manual=(time='2026-12-19T23:59:50Z',kind='MANUAL_OPERATOR_ENTRY',departure='2026-12-20T06:00:00Z')=>
+ prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',sourceKind:kind,
+ flight:{operatingCarrier:'AA',flightNumber:'1234',origin:'STL',dest:'BOS',
+  scheduledDepartureUtc:departure}},new Date(time));
+function fixtures(){
+ const taf=Buffer.from(JSON.stringify([{icaoId:'KSTL',
+  issueTime:'2026-12-19T23:00:00Z',
+  validTimeFrom:'2026-12-19T23:30:00Z',validTimeTo:'2026-12-20T11:00:00Z',
+  rawTAF:'TEST ORIGINAL'}]));
+ const metar=Buffer.from(JSON.stringify([{icaoId:'KSTL',
+  obsTime:'2026-12-19T22:30:00Z',receiptTime:'2026-12-19T22:31:00Z',
+  rawOb:'TEST METAR'}]));
+ const start='2026-12-19T23:59:59.100Z',end='2026-12-19T23:59:59.300Z',durable='2026-12-19T23:59:59.700Z';
+ const product=(name,raw,row)=>({product:name,status:'ORIGINAL_FETCHED_RESEARCH_ONLY',
+  originalFile:name+'.json',originalBodySha256:sha(raw),originalBytes:raw.length,
+  originalBytesVerifiedAfterFsync:true,fetchedStartedUtc:start,fetchedFinishedUtc:end,
+  durableReadbackUtc:durable,rows:[{stationIcao:'KSTL',originalRowSha256:rowSha(JSON.parse(raw.toString('utf8'))[0]),
+    clockCandidate:true,asOfFlightEligible:false,airlineScheduleAuthenticated:false,
+    externalPayloadAuthenticationVerified:false,sourceRightsCommercialVerified:false,...row}]});
+ const manifest={schema:'travnr-pilot-noaa-research-originals-v1',
+  status:'PROSPECTIVE_PUBLIC_SOURCE_CUSTODY_ONLY_NO_MODEL',
+  provider:'NOAA_AWC_EXISTING_PUBLIC_SOURCE',
+  customerReady:false,promotionAllowed:false,flightRecordsBound:0,
+  qualifiedTMinusPredictions:0,operatingFlightAssociationVerified:false,
+  sourceIssueClocksAuthenticatedIndependently:false,products:[
+   product('taf',taf,{sourceIssuedUtc:'2026-12-19T23:00:00.000Z',
+    observedAtUtc:null,upstreamReceiptUtc:null,
+    validFromUtc:'2026-12-19T23:30:00.000Z',
+    validUntilUtc:'2026-12-20T11:00:00.000Z',
+    clockAssessment:'TAF_BOUNDED_PROVIDER_CLOCK_CANDIDATE'}),
+   product('metar',metar,{sourceIssuedUtc:null,
+    observedAtUtc:'2026-12-19T22:30:00.000Z',
+    upstreamReceiptUtc:'2026-12-19T22:31:00.000Z',
+    validFromUtc:null,validUntilUtc:null,
+    clockAssessment:'METAR_OBSERVATION_AND_UPSTREAM_RECEIPT_CANDIDATE'})]};
+ return {manifest,bodies:{taf,metar}};
+}
+const T=Date.parse('2026-12-19T23:59:59Z'),D=Date.parse('2026-12-20T06:00:00Z');
+const args=['AA1234','2026-12-20','STL','BOS'];
+const path='/flights/number/AA1234/2026-12-20?dateLocalRole=Departure&withAircraftImage=false&withLocation=false';
+const flight={number:'AA1234',airline:{iata:'AA',icao:'AAL'},
+ departure:{airport:{iata:'STL',countryCode:'US',timeZone:'America/Chicago'},scheduledTime:{utc:'2026-12-20 06:00Z'}},
+ arrival:{airport:{iata:'BOS',countryCode:'US',timeZone:'America/New_York'},scheduledTime:{utc:'2026-12-20 08:00Z'}}};
+function local(fn){const root=mkdtempSync(join(tmpdir(),'pilot-cutoff-pair-'));try{fn(root)}finally{rmSync(root,{recursive:true,force:true})}}
+function save(root,at=T,rows=[flight]){
+ return createOriginalReceiptWriter(root,()=>at)({provider:'apimarket',kind:'flight',path,status:200,
+  requestedAt:at-2,receivedAt:at-1,body:Buffer.from(JSON.stringify(rows))});
+}
+function audit(root,r,f,at=D){return auditFlightWeatherAtCutoffs(root,r.receiptId,args,f.manifest,f.bodies,{at})}
+test('actual original writer and weather original verification at exact T6/T2 cutoffs',()=>local(root=>{
+ const f=fixtures(),a=audit(root,save(root),f);
+ assert.equal(a.horizons.length,2);
+ assert.equal(a.horizons[0].cutoffUtc,'2026-12-20T00:00:00.000Z');
+ assert.equal(a.horizons[1].cutoffUtc,'2026-12-20T04:00:00.000Z');
+ assert.equal(a.horizons[0].tafWholeProductCandidates,1);
+ assert.equal(a.horizons[0].metarObservationCandidates,1);
+ assert.equal(a.horizons[1].tafWholeProductCandidates,1);
+ assert.equal(a.horizons[1].metarObservationCandidates,0);
+ assert.equal(a.actualPredictionsIssued,0);assert.equal(a.customerReady,false);
+}));
+test('late original airline schedule cannot be backfilled and future cutoff is not evaluated',()=>local(root=>{
+ const f=fixtures(),r=save(root,T+2000);
+ const a=audit(root,r,f,Date.parse('2026-12-20T00:10:00Z'));
+ assert.equal(a.horizons[0].status,'AIRLINE_ORIGINAL_AFTER_CUTOFF');
+ assert.equal(a.horizons[1].status,'CUTOFF_NOT_REACHED');
+ assert.equal(a.horizons[0].tafWholeProductCandidates,0);
+}));
+test('weather written after T6 cutoff cannot be borrowed from T2; bad original bytes refuse',()=>local(root=>{
+ const f=fixtures(),r=save(root);
+ f.manifest.products[0].durableReadbackUtc='2026-12-20T00:00:01.000Z';
+ const a=audit(root,r,f);
+ assert.equal(a.horizons[0].weatherSelection.taf,'BODY_NOT_AVAILABLE_AT_DECISION');
+ assert.equal(a.horizons[0].tafWholeProductCandidates,0);
+ assert.equal(a.horizons[1].tafWholeProductCandidates,1);
+ f.bodies.taf=Buffer.from('[]');assert.throws(()=>audit(root,r,f),/SHA/);
+}));
+test('duplicate original schedule never joins even with valid weather',()=>local(root=>{
+ const a=audit(root,save(root,T,[flight,flight]),fixtures());
+ assert.equal(a.status,'HOLD_NO_UNIQUE_ORIGINAL_SCHEDULE');assert.deepEqual(a.horizons,[]);
+ assert.equal(a.qualifiedTMinusPredictions,0);
+}));
