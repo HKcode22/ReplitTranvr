@@ -1,6 +1,6 @@
 # 21-month fixed-recency study: measured results and decision
 
-**Disposition: research-only; fixed-recency weighting remains unpromoted.** The predeclared `HALF_LIFE_45D` challenger underperformed the uniform-weight control on both targets, including lower event capture at the fixed daily review budget. The 90-day and 180-day challengers also captured fewer events. This study closes the bounded weighting question on its exposed cohort; do not run another half-life sweep on the same outcomes.
+**Disposition: research-only; fixed-recency weighting remains unpromoted.** The predeclared `HALF_LIFE_45D` challenger underperformed the uniform-weight control on both targets, including lower event capture at the fixed daily 10% review budget. On cancellation, all weighted policies captured fewer events at 5%, 10%, and 20%. Material60 capture was mixed at 5%/20% for 180D, while every weighted policy captured fewer events at 10%. This study closes the bounded weighting question on its exposed cohort; do not run another half-life sweep on the same outcomes.
 
 ## Provenance and verification
 
@@ -39,6 +39,21 @@ All metrics below are from the aggregate report on the exposed April–June comp
 | Material60 | 180D | 0.07939009 | 0.683202 | 0.169943 | 0.031950 | 5,349 |
 
 At 10% capacity, every weighted policy caught fewer known events than UNIFORM. Relative to UNIFORM, 45D lost 288 cancellation events and 387 Material60 events; 90D lost 100 and 54; 180D lost 69 and 1. The 45D challenger also had worse Brier, AUC, and AP on both targets.
+
+The prespecified 5% and 20% review tiers show the threshold sensitivity directly. Each number is a known-event count from daily top-k review; the slots are summed across the 91 comparison days using all scheduled rows.
+
+| Target | Policy | Events caught at 5% (14,328 slots) | Events caught at 10% (28,608 slots) | Events caught at 20% (57,179 slots) |
+|---|---|---:|---:|---:|
+| Cancellation | UNIFORM | **655** | **1,126** | **1,747** |
+| Cancellation | 45D | 461 | 838 | 1,406 |
+| Cancellation | 90D | 590 | 1,026 | 1,603 |
+| Cancellation | 180D | 647 | 1,057 | 1,689 |
+| Material60 | UNIFORM | 2,842 | **5,350** | 9,493 |
+| Material60 | 45D | 2,605 | 4,963 | 9,207 |
+| Material60 | 90D | 2,757 | 5,296 | 9,486 |
+| Material60 | 180D | **2,874** | 5,349 | **9,520** |
+
+180D caught 32 more Material60 events than UNIFORM at 5% and 27 more at 20%, but one fewer at 10%. That threshold-sensitive result sits beside slightly lower calibrated Material60 Brier and slightly lower AUC/AP than UNIFORM; it is not a stable or prospective utility demonstration.
 
 ## Paired-day uncertainty and interpretation
 
