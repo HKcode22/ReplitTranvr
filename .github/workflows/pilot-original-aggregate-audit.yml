@@ -25,15 +25,27 @@ jobs:
           run-id: 51471475828
           github-token: ${{ github.token }}
           path: pinned-research
-      - name: Verify pinned original source digest, real native aggregate and adversarial failures
+      - uses: actions/download-artifact@v4
+        with:
+          name: travnr-pilot-original-january-temporal-calibration-guard-eight-fits
+          run-id: 51483344133
+          github-token: ${{ github.token }}
+          path: pinned-january
+      - name: Verify BOTH original reports, January selection, immutable input digest and adversarial failures
         env:
           PILOT_PINNED_AGGREGATE_REPORT: pinned-research/event-weighting-results/report.json
+          PILOT_PINNED_JANUARY_REPORT: pinned-january/event-weighting-results/report.json
         run: |
           test -f "$PILOT_PINNED_AGGREGATE_REPORT"
+          test -f "$PILOT_PINNED_JANUARY_REPORT"
+          echo "21a4cfac48e45787416934498761f07d6ee6c841ea66d23fcc71ab7fd773fdad  $PILOT_PINNED_JANUARY_REPORT" | sha256sum -c -
           python -m unittest discover -s scripts -p test_pilot_original_joint_aggregate.py -v
           python scripts/audit_pilot_joint_aggregate.py "$PILOT_PINNED_AGGREGATE_REPORT" --out original-joint-science-audit.md
+          python scripts/audit_pilot_joint_aggregate.py "$PILOT_PINNED_JANUARY_REPORT" --out original-january-guard-science-audit.md
       - uses: actions/upload-artifact@v4
         with:
           name: travnr-pilot-pinned-original-joint-aggregate-scientific-readback
-          path: original-joint-science-audit.md
+          path: |
+            original-joint-science-audit.md
+            original-january-guard-science-audit.md
           retention-days: 30

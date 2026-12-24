@@ -214,26 +214,109 @@ def audit(report):
             insist(type(counts) is dict and len(counts)==30 and all(
                 type(v) is int and 0<=v<=scheduled[split] for v in counts.values()),
                 head+' '+split+' source presence invalid')
+        january=None
         if 'januaryGuardDevelopmentComparison' in p:
             insist(report.get('januaryGuardMethodPredeclared') is True and
                    report.get('januaryGuardUsesDevelopmentLabelsForSelection') is False and
-                   report.get('januaryGuardIndependentHoldout') is False,
+                   report.get('januaryGuardIndependentHoldout') is False and
+                   close(report.get('januaryGuardMargin'),.00005),
                    head+' unqualified January guard promotion')
-            insist(set(p['januaryGuardDevelopmentComparison'])==set(MODELS)|set(ENSEMBLES),
+            comp=p['januaryGuardDevelopmentComparison']
+            insist(set(comp)==set(MODELS)|set(ENSEMBLES),
                    head+' incomplete January guard model comparison')
             guard=p.get('januaryGuardAllScheduledAdvisorCapacity',{}).get('capacities',{})
             insist(set(guard)==set(RATES),head+' January guard reviewer not matched')
+            names={key+'_'+variant for key in (*MODELS,*ENSEMBLES)
+                   for variant in ('RAW','EARLY_GUARDED')}
+            names.add('PREDECLARED_INCUMBENT_FULL_CALIBRATION')
             for frac in RATES:
                 model_scores=review_capacity(guard[frac],scheduled['development'],
                                   known['development'],events['development'],head+' guard '+frac)
-                insist(len(model_scores)==13,head+' guard ranking variants mismatch')
+                insist(set(model_scores)==names,head+' guard ranking variants mismatch')
+            orig10=capmap['0.1']['models'][prior]['caughtKnownEvents']
+            guard10=guard['0.1']['models']
+            insist(guard10['PREDECLARED_INCUMBENT_FULL_CALIBRATION']['caughtKnownEvents']==orig10,
+                   head+' incumbent source comparison changed')
+            january={'originalIncumbentTenPercentCaptures':orig10,'models':{}}
+            for key in MODELS:
+                model=models[key]
+                g=model.get('januaryTemporalGuard',{})
+                early=g.get('earlyJanRows');late=g.get('lateJanRows')
+                earlyEvents=g.get('earlyJanEvents');lateEvents=g.get('lateJanEvents')
+                insist(all(type(x) is int and x>=0 for x in
+                       (early,late,earlyEvents,lateEvents)) and
+                       early+late==known['calibration'] and
+                       earlyEvents+lateEvents==events['calibration'] and
+                       min(earlyEvents,lateEvents)>=20 and
+                       early-earlyEvents>=20 and late-lateEvents>=20,
+                       head+' '+key+' January partition mismatch')
+                insist(g.get('developmentOutcomesUsedForSelection') is False and
+                       g.get('promotionAllowed') is False and
+                       close(g.get('marginFixedBeforeDevelopment'),.00005),
+                       head+' '+key+' January guard selector leakage')
+                raw=g.get('lateJanRawBrier');shifted=g.get('lateJanInterceptBrier')
+                insist(finite(raw) and finite(shifted) and
+                       0<=raw<=1 and 0<=shifted<=1,
+                       head+' '+key+' invalid January selection Brier')
+                method=('EARLY_JAN_INTERCEPT' if shifted<raw-.00005 else 'RAW')
+                insist(g.get('selectedMethod')==method,
+                       head+' '+key+' changed predeclared January selection')
+                v=comp[key]
+                for label,expected in (('raw',model['developmentRaw']),
+                         ('fullJanuaryIntercept',model['developmentCalibrated']),
+                         ('earlyJanuaryGuarded',model['developmentEarlyGuarded'])):
+                    validate_metrics(v.get(label),known['development'],
+                          events['development'],head+' '+key+' '+label)
+                    insist(close(v[label]['brier'],expected['brier']) and
+                           close(v[label]['ece'],expected['ece']),
+                           head+' '+key+' '+label+' false development metric')
+                if method=='RAW':
+                    insist(close(v['raw']['brier'],v['earlyJanuaryGuarded']['brier']),
+                           head+' '+key+' RAW default not preserved')
+                c=v['tenPercentKnownCaptures']
+                insist(c['predeclaredIncumbentFull']==orig10 and
+                       all(c[field]==guard10[key+'_'+variant]['caughtKnownEvents']
+                           for field,variant in [('raw','RAW'),
+                                                 ('earlyGuarded','EARLY_GUARDED')]),
+                       head+' '+key+' January review capture mismatch')
+                january['models'][key]={
+                    'selectedMethod':method,
+                    'rawBrier':v['raw']['brier'],
+                    'fullJanuaryBrier':v['fullJanuaryIntercept']['brier'],
+                    'earlyGuardedBrier':v['earlyJanuaryGuarded']['brier'],
+                    'earlyGuardedTenPercentCaptures':c['earlyGuarded']}
+                january['earlyJanRows']=early
+                january['lateJanRows']=late
+                january['earlyJanEvents']=earlyEvents
+                january['lateJanEvents']=lateEvents
+            for key in ENSEMBLES:
+                v=comp[key]
+                insist(close(v['fullJanuaryIntercept']['brier'],
+                        ens[key]['developmentCalibrated']['brier']),
+                       head+' '+key+' original mean changed')
+                for label in ('raw','fullJanuaryIntercept','earlyJanuaryGuarded'):
+                    validate_metrics(v[label],known['development'],
+                          events['development'],head+' '+key+' '+label)
+                c=v['tenPercentKnownCaptures']
+                insist(c['predeclaredIncumbentFull']==orig10 and
+                       all(c[field]==guard10[key+'_'+variant]['caughtKnownEvents']
+                           for field,variant in [('raw','RAW'),
+                                                 ('earlyGuarded','EARLY_GUARDED')]),
+                       head+' '+key+' January mean capacity mismatch')
+                january['models'][key]={
+                    'selectedMethod':'FIXED_50_50_MEAN',
+                    'rawBrier':v['raw']['brier'],
+                    'fullJanuaryBrier':v['fullJanuaryIntercept']['brier'],
+                    'earlyGuardedBrier':v['earlyJanuaryGuarded']['brier'],
+                    'earlyGuardedTenPercentCaptures':c['earlyGuarded']}
         result['targets'][head]={'scheduled':scheduled,'known':known,'events':events,
             'baselineBrier':baseline['brier'],'models':calc,'fixedEnsembles':ensembleCalc,
             'predeclaredIncumbent':prior,
             'tenPercentCaptures':{k:v['caughtKnownEvents'] for k,v in capmap['0.1']['models'].items()},
             'sourceFeatureCoverageDev':{
                 k:round(v/scheduled['development'],4)
-                for k,v in features['development'].items()}}
+                for k,v in features['development'].items()},
+            **({'januaryGuard':january} if january is not None else {})}
     return result
 
 def markdown(receipt):
@@ -258,6 +341,21 @@ def markdown(receipt):
     for head,p in receipt['targets'].items():
         for name,m in p['models'].items():
             lines.append(f"| {head} | {name} | {m['rawBrier']:.6f} | {m['calibratedBrier']:.6f} | {m['calibratedMeanForecast']:.2%} | {m['observedRate']:.2%} | {m['calibrationWorsenedBrier']} |")
+    if any('januaryGuard' in v for v in receipt['targets'].values()):
+        lines+=['','## January guard: prespecified late-January selection, Feb-Mar description only','',
+          '| Target | Early-Jan prevalence | Late-Jan prevalence | Model | Selection | Raw Brier | Full-Jan Brier | Guarded Brier | Guarded 10% catches |',
+          '|---|---:|---:|---|---|---:|---:|---:|---:|']
+        for target,q in receipt['targets'].items():
+            g=q['januaryGuard']
+            early=g['earlyJanEvents']/g['earlyJanRows']
+            late=g['lateJanEvents']/g['lateJanRows']
+            for model,metrics in g['models'].items():
+                lines.append(f"| {target} | {early:.2%} | {late:.2%} | {model} | "+
+                  f"{metrics['selectedMethod']} | {metrics['rawBrier']:.6f} | "+
+                  f"{metrics['fullJanuaryBrier']:.6f} | "+
+                  f"{metrics['earlyGuardedBrier']:.6f} | "+
+                  str(metrics['earlyGuardedTenPercentCaptures'])+" |")
+        lines+=['','Large January within-month event-rate shift is a real calibration-stability warning, not a new independent generalization result. A Brier improvement that loses fixed advisor captures is MIXED, not a customer-ready model.']
     lines+=['','## Scientific scope and claims limits','',
       '- This verifies internal aggregate arithmetic, subgroup completeness, original time-role separation and fixed all-scheduled advisor capacity using a pinned GitHub artifact.',
       '- It does not independently verify source HTTP authenticity, source-issued/received-at timestamps, airplane assignment at actual cutoff, or legal provider use.',
