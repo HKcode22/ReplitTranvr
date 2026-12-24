@@ -77,3 +77,32 @@ test('future cached board cannot be reused or trigger an extra paid replacement'
  assert.ok(r.errors.some(s=>s.includes('Future board cache receipt')));
  assert.ok(!source.calls.some(x=>x[0]==='board'));
 });
+
+
+test('wrong aircraft facts are unknown and legacy identity-free cache stays untouched',async()=>{
+ const source=fakeAdb(),store=memoryStore();
+ const bad=async reg=>({reg:'NWRONG',numSeats:999});
+ const adb={...source.adb,aircraft:bad};
+ const oldPath='cache/aircraft/N8601F.json',old=JSON.stringify({at:FAKE_NOW,data:{numSeats:999}});
+ await store.write(oldPath,old);
+ const r=await createFeed({adb,store,fetch:fakeFetch(),now:()=>FAKE_NOW,
+  readTrips:()=>FAKE_WATCHLIST.trips,env:{}}).runCycle();
+ assert.deepEqual(r.errors,[]);assert.equal(r.frozen,1);
+ const frozen=(await readJsonl(store,'scores/2026-12-22.jsonl'))[0];
+ assert.equal(frozen.input.extra.z_seats,null);
+ assert.equal(frozen.input.extra.z_ftyp_seats,null);
+ assert.equal(await store.read(oldPath),old);
+ const current=JSON.parse(await store.read('cache/aircraft/N8600F.json'));
+ assert.equal(current.responseRegistrationVerified,false);assert.equal(current.data,null);
+});
+test('backwards history response clock cannot persist history or freeze a score',async()=>{
+ const source=fakeAdb(),store=memoryStore();let clock=FAKE_NOW;
+ const adb={...source.adb,flightHistory:async(...args)=>{
+   const rows=await source.adb.flightHistory(...args);clock-=1;return rows;
+ }};
+ const r=await createFeed({adb,store,fetch:fakeFetch(),now:()=>clock,
+  readTrips:()=>FAKE_WATCHLIST.trips,env:{}}).runCycle();
+ assert.equal(r.frozen,0);assert.equal(r.scored,0);
+ assert.ok(r.errors.some(x=>x.includes('History source clock reversed or invalid')));
+ assert.deepEqual(await store.list('history/'),[]);
+});

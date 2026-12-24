@@ -267,9 +267,26 @@ export function logFeatures(target, T, { log, covered, scheduleCovered = covered
  * Legacy cache records without a finite receiver timestamp stay unknown.
  * Do not rewrite or delete earlier cache bytes or make another paid call.
  */
-export function aircraftFactsReceipt(record) {
+export function normalizedRegistration(value) {
+  if (typeof value !== 'string') return null;
+  const reg = value.toUpperCase().replace(/\s+/g,'');
+  return /^[A-Z0-9][A-Z0-9-]{0,15}$/.test(reg) ? reg : null;
+}
+export function aircraftResponseMatchesRegistration(body, requested) {
+  const reg = normalizedRegistration(requested);
+  if (!reg || !body || typeof body !== 'object' || Array.isArray(body)) return false;
+  const supplied = [body.reg, body.registration].filter(x=>x!=null);
+  // An endpoint parameter is not affirmative returned aircraft identity.
+  return supplied.length>0 && supplied.every(x=>normalizedRegistration(x)===reg);
+}
+export function aircraftFactsReceipt(record, expectedRegistration = null) {
   if (!record?.data || typeof record.data !== 'object' ||
       Array.isArray(record.data) || !Number.isFinite(record.at)) return null;
+  // Live consumers always supply the lookup identity. The one-argument
+  // form remains available to explicitly synthetic standalone fixtures.
+  if (expectedRegistration !== null && (!normalizedRegistration(expectedRegistration) ||
+      record.responseRegistrationVerified !== true ||
+      record.registration !== normalizedRegistration(expectedRegistration))) return null;
   return {...record.data, receiverObservedAtMs:record.at};
 }
 
@@ -340,29 +357,42 @@ export function sameFlightHistory(target,l) {
     l.schedDep < target.schedDep);
 }
 
+export function visibleFlightHistoryRows(target, history, T) {
+  if (!Number.isFinite(T)) throw Error('Original history requires an explicit as-of cutoff');
+  const tz = target.originTz ?? 'UTC';
+  const date = localDate(target.schedDep,tz);
+  // Reconcile on the target's independently known origin-local service date,
+  // not an unverified timezone from each historical provider row.
+  const eligible = (history ?? []).filter(l => sameFlightHistory(target,l) &&
+    legSeenBy(l,T) && Math.abs(l.schedDep)<=8.64e15).map(l => ({...l,
+      key: target.flight + '|' + target.origin + '|' + localDate(l.schedDep,tz)}));
+  return mergeLegs(eligible).filter(l => !l.identityConflict &&
+    localDate(l.schedDep,tz) >= addDays(date,-29) && localDate(l.schedDep,tz) < date);
+}
+
+/** A persisted history envelope cannot prove rows received after its own
+ * original response or after the current source cutoff. Old bytes remain
+ * untouched; unsupported rows never trigger additional aircraft lookups. */
+export function historyReceiptRows(target,record,T) {
+  if (!Number.isFinite(T) || !Number.isFinite(record?.pulledAt) ||
+      record.pulledAt>T || !Array.isArray(record.legs)) return [];
+  return visibleFlightHistoryRows(target,record.legs,record.pulledAt);
+}
+
 /** Flight number's recent record (train_model.py add_recent_record) and usual plane (z_ftyp_*), from its history. */
 export function flightHistory(target, history, aircraftByReg, T) {
   if (!Number.isFinite(T)) throw Error('Original history requires an explicit as-of cutoff');
   const date = localDate(target.schedDep, target.originTz);
   const recent = { n: 0, disrupted: 0 };
   const seats = [], ages = [];
-  // History endpoints may repeat one operating flight, including conflicting
-  // schedule versions. Filter receipt clocks BEFORE reconciling so a later
-  // row cannot erase or augment the information known at this cutoff.
-  const eligible = (history ?? []).filter(l => sameFlightHistory(target,l) &&
-    legSeenBy(l,T)).map(l => ({...l,
-      key: target.flight + '|' + target.origin + '|' +
-        localDate(l.schedDep,target.originTz ?? 'UTC')}));
-  const unique = mergeLegs(eligible).filter(l => !l.identityConflict &&
-    localDate(l.schedDep,target.originTz ?? 'UTC') >= addDays(date,-29) &&
-    localDate(l.schedDep,target.originTz ?? 'UTC') < date);
+  const unique = visibleFlightHistoryRows(target,history,T);
   for (const l of unique) {
     // The provider history endpoint is a *search*, not proof that every
     // returned item is the same operating flight and route. In particular,
     // marketing/operating codeshares and reused flight numbers may appear in
     // responses. Never use unrelated legs for this flight's disruption rate.
     if (!sameFlightHistory(target, l) || !legSeenBy(l,T)) continue;
-    const d = localDate(l.schedDep, l.originTz ?? target.originTz);
+    const d = localDate(l.schedDep, target.originTz ?? 'UTC');
     if (d >= date) continue;
     if (d >= addDays(date, -14)) {
       // A provider revised/arrival timestamp alone is not observed gate-out.

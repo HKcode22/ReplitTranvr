@@ -9,7 +9,7 @@ import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
 import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
 import { fetchPoint } from './nws.mjs';
-import { buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt, scheduleBoardCovered } from './inputs.mjs';
+import { buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt, normalizedRegistration, aircraftResponseMatchesRegistration, historyReceiptRows, scheduleBoardCovered } from './inputs.mjs';
 import { loadModel, score, dueHorizon, missedHorizons, freeze } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
 import { gradeRows, frozenOutcomeCoverage } from './grading.mjs';
@@ -284,10 +284,12 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           (l.flight === bookedNumber || `${l.marketing}${l.digits}` === bookedNumber);
         let candidates = network.filter(matchesBooking);
         if (!candidates.length) {
+          const startedAt = now();
+          if (!Number.isFinite(startedAt) || startedAt<T) throw Error('Direct flight request clock reversed or invalid');
           const r = await adb.flight(`${a.f.carrier}${a.f.flightNumber}`, a.f.date);
           const list = Array.isArray(r) ? r : r ? [r] : [];
           const receivedAt = now();
-          if (receivedAt < T) throw Error('Direct flight source clock reversed');
+          if (!Number.isFinite(receivedAt) || receivedAt < startedAt) throw Error('Direct flight source clock reversed or invalid');
           // Merge before selection so conflicting copies of one operating
           // identity remain quarantined instead of choosing response order.
           candidates = mergeLegs(list.map(x => legFromAdb(x, { seenAt: receivedAt, known })))
@@ -314,7 +316,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         }
         // plane: today's legs (2 and 6 h), last night, and its facts
         let planeLegs = null, planeLegsYesterday = null, aircraft = null;
-        if (leg.reg && a.hoursLeft <= 8) {
+        if (normalizedRegistration(leg.reg) === leg.reg && leg.reg && a.hoursLeft <= 8) {
           planeLegs = await cachedReg(leg.reg, oDate, T, known, 30);
           planeLegsYesterday = await cachedReg(leg.reg, addDays(oDate, -1), T, known, 24 * 60);
           aircraft = await aircraftInfo(leg.reg);
@@ -322,9 +324,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         const history = await cachedHistory(leg, a.f, oDate, known);
         const aircraftByReg = {};
         let lookups = 0;
-        for (const r of [...new Set((history ?? []).map(l => l.reg).filter(Boolean))]) {
+        for (const r of [...new Set((history ?? []).map(l => l.reg).filter(r=>r && normalizedRegistration(r)===r))]) {
           const c = await readJson(store, `cache/aircraft/${r}.json`);
-          if (c) aircraftByReg[r] = aircraftFactsReceipt(c);
+          if (c) aircraftByReg[r] = aircraftFactsReceipt(c,r);
           else if (lookups < cfg.maxAircraftLookups) { lookups++; aircraftByReg[r] = await aircraftInfo(r); }
         }
         const pulls = await pullsIndex([...dates, ...Array.from({ length: 30 }, (_, k) => addDays(oDate, -3 - k))]);
@@ -428,9 +430,11 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const old = await readJson(store, p);
     if (old && Number.isFinite(old.pulledAt) && old.pulledAt > now()) return null;
     if (old && Number.isFinite(old.pulledAt) && T - old.pulledAt < maxAgeMin * MIN) return old.legs;
+    const startedAt = now();
+    if (!Number.isFinite(startedAt) || startedAt<T) throw Error('Rotation request clock reversed or invalid');
     const r = await adb.flightsByReg(reg, date);
     const receivedAt = now();
-    if (!Number.isFinite(receivedAt) || receivedAt < T) throw Error('Rotation source clock reversed or invalid');
+    if (!Number.isFinite(receivedAt) || receivedAt < startedAt) throw Error('Rotation source clock reversed or invalid');
     const legs = (Array.isArray(r) ? r : r ? [r] : []).map(x => legFromAdb(x, { seenAt: receivedAt, known })).filter(Boolean);
     await writeJson(store, p, { pulledAt: receivedAt, legs });
     return legs;
@@ -438,18 +442,19 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   async function aircraftInfo(reg) {
     const p = `cache/aircraft/${reg}.json`;
     const c = await readJson(store, p);
-    if (c) return aircraftFactsReceipt(c);
+    if (c) return aircraftFactsReceipt(c,reg);
     const startedAt = now();
     const r = await adb.aircraft(reg);
     const receivedAt = now();
     if (!Number.isFinite(startedAt) || !Number.isFinite(receivedAt) || receivedAt < startedAt)
       throw Error('Aircraft facts receiver clock reversed or invalid');
-    const data = r ? { numSeats: r.numSeats ?? null, ageYears: r.ageYears ?? null, numEngines: r.numEngines ?? r.numOfEngines ?? null,
+    const responseRegistrationVerified = aircraftResponseMatchesRegistration(r,reg);
+    const data = responseRegistrationVerified ? { numSeats: r.numSeats ?? null, ageYears: r.ageYears ?? null, numEngines: r.numEngines ?? r.numOfEngines ?? null,
       manufacturer: r.manufacturer ?? null, typeName: r.typeName ?? null, model: r.model ?? r.modelCode ?? null,
       firstFlightDate: r.firstFlightDate ?? null, deliveryDate: r.deliveryDate ?? null } : null;
-    const record = { at: receivedAt, data };
+    const record = { at: receivedAt, registration: reg, responseRegistrationVerified, data };
     await writeJson(store, p, record);
-    return aircraftFactsReceipt(record);
+    return aircraftFactsReceipt(record,reg);
   }
   async function cachedHistory(leg, f, date, known) {
     const p = `history/${leg.flight}-${date}.json`;
@@ -457,17 +462,20 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     // Do not trust an earlier cache or an operating/marketing-number search
     // to contain only this flight. Keep existing persisted cache bytes intact;
     // qualify rows in memory before feature calculation and aircraft lookups.
-    if (old) return (Array.isArray(old.legs) ? old.legs : [])
-      .filter(l => sameFlightHistory(leg,l));
+    const startedAt = now();
+    if (!Number.isFinite(startedAt)) throw Error('History request clock invalid');
+    if (old) return historyReceiptRows(leg,old,startedAt);
     const r = await adb.flightHistory(`${f.carrier}${f.flightNumber}`, addDays(date, -29), addDays(date, -1));
     // One HTTP response has one receiver clock. Per-row clocks would give
     // contradictory duplicates artificial precedence during reconciliation.
     const receivedAt = now();
+    if (!Number.isFinite(receivedAt) || receivedAt < startedAt) throw Error('History source clock reversed or invalid');
     const legs = (Array.isArray(r) ? r : r ? [r] : [])
       .map(x => legFromAdb(x, { seenAt: receivedAt, known }))
       .filter(l => sameFlightHistory(leg,l));
-    await writeJson(store, p, { pulledAt: receivedAt, legs });
-    return legs;
+    const record = { pulledAt: receivedAt, legs };
+    await writeJson(store, p, record);
+    return historyReceiptRows(leg,record,receivedAt);
   }
 
   async function finalPulls(T, known, report) {

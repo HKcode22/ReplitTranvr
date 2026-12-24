@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {legSeenBy,depStateAt,arrStateAt,boardResponseShapeQualified,mergeVisibleLegs} from '../server/live/normalize.mjs';
-import {inboundState,logFeatures,eveningBefore,flightHistory,buildInput,planeFacts,aircraftFactsReceipt} from '../server/live/inputs.mjs';
+import {inboundState,logFeatures,eveningBefore,flightHistory,buildInput,planeFacts,aircraftFactsReceipt,aircraftResponseMatchesRegistration,normalizedRegistration,historyReceiptRows} from '../server/live/inputs.mjs';
 const M=60_000,H=3_600_000,T=Date.parse('2026-12-22T16:10:00Z');
 const target={key:'WN1234|STL|2026-12-22',flight:'WN1234',carrier:'WN',
   origin:'STL',dest:'DEN',originTz:'UTC',destTz:'UTC',
@@ -219,4 +219,33 @@ test('a later source identity contradiction cannot erase the earlier visible ope
  const both=mergeVisibleLegs([first,later],T+M);
  assert.equal(both.length,1);
  assert.equal(both[0].identityConflict,true);
+});
+
+
+test('aircraft facts require explicit matching response and cache registration for live consumers',()=>{
+ const reg='N12345',raw={numSeats:180};
+ assert.equal(normalizedRegistration('n 12345'),reg);
+ assert.equal(normalizedRegistration('../N12345'),null);
+ for(const body of [{},{reg:'N54321'},{reg,registration:'N54321'},{reg:[reg]},null])
+  assert.equal(aircraftResponseMatchesRegistration(body,reg),false);
+ for(const body of [{reg},{registration:'n 12345'},{reg,registration:reg}])
+  assert.equal(aircraftResponseMatchesRegistration(body,reg),true);
+ const valid={at:T,data:raw,registration:reg,responseRegistrationVerified:true};
+ assert.equal(aircraftFactsReceipt(valid,reg).numSeats,180);
+ for(const record of [{at:T,data:raw},{...valid,registration:'N54321'},
+  {...valid,responseRegistrationVerified:false},{...valid,data:null}])
+  assert.equal(aircraftFactsReceipt(record,reg),null);
+});
+test('history source envelope rejects future rows and reconciles eligible aircraft before lookup',()=>{
+ const pastDep=target.schedDep-3*24*H;
+ const prior={...target,key:'prior',schedDep:pastDep,schedArr:pastDep+2*H,
+  seenAt:T-M,actDep:pastDep,actArr:pastDep+2*H,status:'Arrived',reg:'N12345'};
+ const far={...prior,key:'far',schedDep:pastDep-40*24*H,schedArr:pastDep-40*24*H+2*H,reg:'NFAR'};
+ const future={...prior,seenAt:T+1,reg:'NFUTURE'};
+ const r=historyReceiptRows(target,{pulledAt:T,legs:[prior,far,future]},T);
+ assert.equal(r.length,1);assert.equal(r[0].reg,'N12345');
+ assert.deepEqual(historyReceiptRows(target,{pulledAt:T+1,legs:[prior]},T),[]);
+ assert.deepEqual(historyReceiptRows(target,{legs:[prior]},T),[]);
+ const contested=historyReceiptRows(target,{pulledAt:T,legs:[prior,{...prior,reg:'N54321'}]},T);
+ assert.equal(contested.length,1);assert.equal(contested[0].reg,null);
 });
