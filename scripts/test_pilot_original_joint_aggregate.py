@@ -16,6 +16,8 @@ class HistoricalOriginalAggregateAudit(unittest.TestCase):
   self.assertEqual(q['targets']['cancellation']['known']['development'],51878)
   self.assertEqual(q['targets']['cancellation']['events']['development'],1124)
   self.assertEqual(q['targets']['material_60']['events']['development'],5584)
+  self.assertAlmostEqual(q['targets']['material_60']['fixedEnsembles']['MEAN_UNWEIGHTED']['calibratedBrier'],0.08328076585492451,places=9)
+  self.assertIn('0.083281',markdown(q))
   self.assertTrue(q['targets']['cancellation']['models']['CatBoost_UNWEIGHTED']['calibrationWorsenedBrier'])
   self.assertFalse(q['customerReady'])
   m=markdown(q)

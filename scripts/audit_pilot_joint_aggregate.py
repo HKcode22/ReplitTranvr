@@ -170,11 +170,15 @@ def audit(report):
                 'brierSkillVsTrainPrevalence':1-m['developmentCalibrated']['brier']/baseline['brier']}
         ens=p.get('fixedEnsembles',{})
         insist(type(ens) is dict and set(ens)==set(ENSEMBLES),head+' ensemble mismatch')
+        ensembleCalc={}
         for name,m in ens.items():
             insist(m.get('weights')==[.5,.5] and m.get('weightsLearnedFromDevelopment') is False,
                    head+' wrong fixed ensemble')
             validate_metrics(m.get('developmentCalibrated'),known['development'],events['development'],
                              head+' '+name)
+            ensembleCalc[name]={
+                'calibratedBrier':m['developmentCalibrated']['brier'],
+                'brierSkillVsTrainPrevalence':1-m['developmentCalibrated']['brier']/baseline['brier']}
         caps=p.get('allScheduledAdvisorCapacity',{})
         insist(caps.get('denominator')=='ALL_SCHEDULED_INCLUDING_UNKNOWN_LABELS' and
                caps.get('selectedUsingLabels') is False and
@@ -224,7 +228,7 @@ def audit(report):
                                   known['development'],events['development'],head+' guard '+frac)
                 insist(len(model_scores)==13,head+' guard ranking variants mismatch')
         result['targets'][head]={'scheduled':scheduled,'known':known,'events':events,
-            'baselineBrier':baseline['brier'],'models':calc,
+            'baselineBrier':baseline['brier'],'models':calc,'fixedEnsembles':ensembleCalc,
             'predeclaredIncumbent':prior,
             'tenPercentCaptures':{k:v['caughtKnownEvents'] for k,v in capmap['0.1']['models'].items()},
             'sourceFeatureCoverageDev':{
@@ -239,9 +243,8 @@ def markdown(receipt):
       '| Target | Original incumbent | Train / Cal / Development known | Development events | Calibrated Brier | Train-prevalence baseline Brier | Brier skill vs baseline |',
       '|---|---|---|---:|---:|---:|---:|']
     for head,p in receipt['targets'].items():
-        m=p['models'].get(p['predeclaredIncumbent'],{})
-        # Material60 incumbent is a prespecified mean ensemble. For its
-        # Brier comparison the source report's separate ensemble is required.
+        m=p['models'].get(p['predeclaredIncumbent'],
+            p['fixedEnsembles'].get(p['predeclaredIncumbent'],{}))
         value=m.get('calibratedBrier')
         lines.append('| '+head+' | '+p['predeclaredIncumbent']+
           ' | '+ '/'.join(str(p['known'][k]) for k in SPLITS)+

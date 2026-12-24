@@ -10,7 +10,7 @@ import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
 import { fetchPoint } from './nws.mjs';
 import { buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt, normalizedRegistration, aircraftResponseMatchesRegistration, historyReceiptRows, scheduleBoardCovered } from './inputs.mjs';
-import { loadModel, score, dueHorizon, missedHorizons, freeze } from './scoring.mjs';
+import { loadModel, score, dueHorizon, missedHorizons, freeze, reconcileFrozenChainHead } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
 import { gradeRows, frozenOutcomeCoverage } from './grading.mjs';
 import { frozenReviewCapacity } from './frozen-review-capacity.mjs';
@@ -180,11 +180,16 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   }
 
   async function runCycle() {
+    // Verify immutable original score custody before any paid source calls or
+    // model grading. Recover a head-only crash gap but never alter score rows.
+    const chainHead = await reconcileFrozenChainHead(store);
     const T = now();
     const today = new Date(T).toISOString().slice(0, 10);
     const watch = await loadWatchlist({ readTrips, watchlistFile: cfg.watchlistFile });
     const known = {};
     const report = { at: T, watched: 0, scored: 0, frozen: 0, alerts: 0, graded: 0, errors: [] };
+    if (chainHead.recovered) report.recoveredVerifiedFrozenScoreHead = {
+      originalCount: chainHead.previousHeadCount, verifiedRows: chainHead.count };
     // 1. which flights matter now
     const active = [];
     for (const w of watch) {

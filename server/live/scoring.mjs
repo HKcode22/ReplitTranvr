@@ -80,6 +80,45 @@ export function score(bundle, input, hoursLeft, fixedH) {
     coverageByHead: inputCoverageByHead(bundle, input, s.horizonHours) };
 }
 
+
+/**
+ * Repair ONLY the write-order window where a SHA-valid score was appended
+ * before its separate head.json pointer could be persisted. The local feed
+ * holds one exclusive lease; run this ONCE at cycle admission, before any
+ * provider call. Never truncate/rewrite a scored row or accept a forged head
+ * that is not a prefix of the surviving immutable hash chain.
+ */
+export async function reconcileFrozenChainHead(store) {
+  const files=(await store.list('scores/')).filter(f=>/^scores\/\d{4}-\d{2}-\d{2}\.jsonl$/.test(f)).sort();
+  let previous='genesis',count=0,last=null;
+  const historicalHashes=['genesis'];
+  for(const f of files) {
+    const raw=await store.read(f);
+    if(typeof raw!=='string') throw Error('PILOT_FROZEN_CHAIN_MISSING_SOURCE_LOG');
+    for(const line of raw.split('\n').filter(Boolean)) {
+      let row;
+      try { row=JSON.parse(line); } catch { throw Error('PILOT_FROZEN_CHAIN_INVALID_JSON'); }
+      if(!row || typeof row!=='object' || Array.isArray(row) ||
+         typeof row.hash!=='string' || !/^[0-9a-f]{64}$/.test(row.hash) ||
+         row.prevHash!==previous) throw Error('PILOT_FROZEN_CHAIN_INTEGRITY_REFUSED');
+      const {hash,...body}=row;
+      if(sha256(canonical(body))!==hash) throw Error('PILOT_FROZEN_CHAIN_INTEGRITY_REFUSED');
+      previous=hash;count++;historicalHashes.push(hash);
+      last=row.flightKey+'@'+row.horizon;
+    }
+  }
+  const head=await readJson(store,'scores/head.json',{hash:'genesis',count:0});
+  if(!head || !Number.isSafeInteger(head.count) || head.count<0 ||
+     typeof head.hash!=='string' || head.count>count ||
+     historicalHashes[head.count]!==head.hash)
+    throw Error('PILOT_FROZEN_CHAIN_HEAD_NOT_PREFIX_OF_VERIFIED_LOG');
+  if(head.count===count) return {recovered:false,count,headHash:previous};
+  // This head is an actual earlier prefix: a process crash after appending
+  // scores, not malicious deletion/corruption. Repair the pointer only.
+  await writeJson(store,'scores/head.json',{hash:previous,count,last});
+  return {recovered:true,count,previousHeadCount:head.count,headHash:previous};
+}
+
 /**
  * Appends one frozen score. record: { flightKey, tripIds, horizon, scoredAt, departure, input, missing, score }.
  * Returns the stored row with its chain hash.
