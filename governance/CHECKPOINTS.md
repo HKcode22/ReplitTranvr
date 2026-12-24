@@ -8,6 +8,8 @@
 
 | What do you want to see? | Click the actual GitHub run | Why it matters |
 |---|---|---|
+| **Current continuation exact-head offline regression** | **[51509005815](https://github.com/HKcode22/ReplitTranvr/actions/runs/51509005815)** | At `cc02d08b7f62`, the current pilot HEAD passed syntax, isolated model/demo regression, checkpoint and TIERS gates. This verifies the checked-out source; it does not establish customer readiness. |
+| **Current continuation immutable ML evidence trace** | **[51509005797](https://github.com/HKcode22/ReplitTranvr/actions/runs/51509005797)** | At `cc02d08b7f62`, pinned historical run conclusions and exact SHAs were rechecked. This does not establish source rights, prospective value or TravelPlex acceptance. |
 | **Prior report/governance commit offline regression** | **[51505552009](https://github.com/HKcode22/ReplitTranvr/actions/runs/51505552009)** | At `b902b3fa9916`, documentation/report-only commit passed **721/721** tests, zero failures. |
 | **Prior report/governance commit ML evidence trace** | **[51505552051](https://github.com/HKcode22/ReplitTranvr/actions/runs/51505552051)** | At `b902b3fa9916`, all pinned historical run conclusions/exact SHAs rechecked; no model promotion. |
 | **Report-base offline regression** | **[51506029488](https://github.com/HKcode22/ReplitTranvr/actions/runs/51506029488)** | At `4933f696ae8e`, exact-head offline workflow succeeded; the commit changed reports/governance, not application scoring or weights. |

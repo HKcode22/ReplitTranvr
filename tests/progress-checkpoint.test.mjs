@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {readFileSync,mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {checkpointFilename,renderCheckpoint,indexMarkdown,dayMarkdown} from '../scripts/write-pilot-checkpoint.mjs';
+import {checkpointFilename,renderCheckpoint,indexMarkdown,dayMarkdown,changedFileInventory} from '../scripts/write-pilot-checkpoint.mjs';
 import {verifyLatestCommit,verifyProgressFiles} from '../scripts/verify-pilot-checkpoints.mjs';
 const at=new Date('2026-12-19T12:09:00.000Z'),sha='a'.repeat(40),name=checkpointFilename(at,sha);
 const entry=()=>({at,baseSha:sha,summary:'Actually implemented meaningful pilot backend features',
@@ -64,13 +65,34 @@ test('full committed checkpoint history refuses modified heading, not just filen
 });
 
 test('new report contains actual change table and dating navigation',()=>{
- const report=renderCheckpoint({...entry(),changes:['server/ml/check.mjs — added source-aware model verification']});
+ const report=renderCheckpoint({...entry(),changes:['server/ml/check.mjs — added source-aware model verification'],
+  fileInventory:[{status:'M',path:'server/ml/check.mjs'},{status:'??',path:'reports/current.md'}]});
  assert.match(report,/Files or code changed/);
  assert.match(report,/server\/ml\/check.mjs/);
+ assert.match(report,/Exact file inventory visible at checkpoint authoring/);
+ assert.match(report,/reports\/current\.md/);
  assert.match(report,/Real pilot progress and readiness/);
  const index=indexMarkdown(['2026-12-19/'+name]);
  assert.match(index,/LATEST_PILOT_HANDOFF/);
  assert.match(index,/2026-12-19\/README.md/);
  assert.match(dayMarkdown('2026-12-19',[name]),/Latest first/);
  assert.throws(()=>dayMarkdown('2026-12-20',[name]),/Invalid/);
+});
+
+test('changed-file inventory reads the real Git worktree and includes untracked files',()=>{
+ const root=mkdtempSync(join(tmpdir(),'travnr-inventory-'));
+ try{
+  execFileSync('git',['init','-q'],{cwd:root});
+  execFileSync('git',['config','user.email','test@example.invalid'],{cwd:root});
+  execFileSync('git',['config','user.name','test'],{cwd:root});
+  writeFileSync(join(root,'tracked.txt'),'before\n');
+  execFileSync('git',['add','tracked.txt'],{cwd:root});
+  execFileSync('git',['commit','-qm','base'],{cwd:root});
+  const base=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
+  writeFileSync(join(root,'tracked.txt'),'after\n');
+  writeFileSync(join(root,'new.txt'),'new\n');
+  assert.deepEqual(changedFileInventory(root,base),[
+   {status:'??',path:'new.txt'},{status:'M',path:'tracked.txt'}
+  ]);
+ }finally{rmSync(root,{recursive:true,force:true})}
 });

@@ -14,7 +14,26 @@ export const checkpointFilename=(stamp,sha)=>{
     !/^[a-f0-9]{40}$/.test(sha))throw Error('Invalid UTC time/base Git SHA');
  return stamp.toISOString().replace(/[:.]/g,'-')+'-'+sha.slice(0,12)+'.md';
 };
-export function renderCheckpoint({at,baseSha,summary,changes,ciRuns,tiers}){
+export function changedFileInventory(root,baseSha){
+ const rows=new Map();
+ const parse=(raw,untracked=false)=>raw.split('\n').filter(Boolean).forEach(line=>{
+  const parts=line.split('\t');
+  const status=untracked?(line.slice(0,2).trim()||'??'):parts.shift();
+  const path=untracked?line.slice(3).trim():parts.join('\t').trim();
+  if(path)rows.set(path,{status,path});
+ });
+ try{parse(execFileSync('git',['diff','--name-status',baseSha,'--'],{cwd:root,encoding:'utf8'}).trim())}catch{}
+ try{parse(execFileSync('git',['status','--short','--untracked-files=all'],{cwd:root,encoding:'utf8'}).trimEnd(),true)}catch{}
+ return [...rows.values()].sort((a,b)=>a.path.localeCompare(b.path));
+}
+const inventoryMarkdown=rows=>{
+ if(!Array.isArray(rows)||rows.length===0)
+  return '- No uncommitted file changes were visible when this checkpoint was authored; inspect the bound parent commit for the preceding batch.';
+ const tick=String.fromCharCode(96);
+ return '| Status | Exact path |\n|---|---|\n'+rows.map(x=>
+  '| '+String(x.status).replaceAll('|','\\|')+' | '+tick+String(x.path).replaceAll(tick,'\\'+tick)+tick+' |').join('\n');
+};
+export function renderCheckpoint({at,baseSha,summary,changes,ciRuns,tiers,fileInventory=[]}){
  if(!(at instanceof Date)||!Number.isFinite(at.getTime())||
     !/^[a-f0-9]{40}$/.test(baseSha)||typeof summary!=='string'||
     summary.length<12||summary.length>600||!Array.isArray(changes)||
@@ -49,6 +68,11 @@ export function renderCheckpoint({at,baseSha,summary,changes,ciRuns,tiers}){
     const outcome=split>0?x.slice(split+3):x;
     return '| '+path.replaceAll('|','\\|')+' | '+outcome.replaceAll('|','\\|')+' |';
   }).join('\n')+'\n\n'+
+  '## Owner-readable current snapshot\n\n'+
+  '- [Current exact-head owner progress snapshot](../../reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md)\n'+
+  '- [Current status](../CURRENT_STATUS.md) and [latest handoff](../LATEST_PILOT_HANDOFF.md)\n\n'+
+ '## Exact file inventory visible at checkpoint authoring\n\n'+
+ inventoryMarkdown(fileInventory)+'\n\n'+
   '## Real pilot progress and readiness\n\n'+
   '| Area | Evidence boundary today | Evidence needed next |\n|---|---|---|\n'+
   '| Historical ML | Completed source-backed experiments require exact CI and real artifact proof | Future unseen cutoff-valid probabilities and calibration |\n'+
@@ -133,7 +157,8 @@ export function writeCheckpoint({root=ROOT,at=new Date(),baseSha,summary,changes
     .filter(name=>REPORT.test(name)).map(name=>x.name+'/'+name));
  const currentDay=readdirSync(dayDir).filter(name=>REPORT.test(name));
  // Validate all output before creating the first immutable source report.
- const page=renderCheckpoint({at,baseSha,summary,changes,ciRuns,tiers});
+ const fileInventory=changedFileInventory(root,baseSha);
+ const page=renderCheckpoint({at,baseSha,summary,changes,ciRuns,tiers,fileInventory});
  const index=indexMarkdown([...previous,day+'/'+file]);
  const perDay=dayMarkdown(day,[...currentDay,file]);
  writeFileSync(join(dayDir,file),page,{flag:'wx',mode:0o644});

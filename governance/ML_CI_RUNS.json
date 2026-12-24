@@ -2,9 +2,29 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-24T04:21:31Z",
-  "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Latest report-head offline/evidence checks and original-source eight-fit readback verified through 2026-12-24T04:21:31Z.",
+  "verifiedThroughUtc": "2026-12-24T04:27:28Z",
+  "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Exact current pilot HEAD cc02d08b7f625da207360c814d6a907e96342679 passed offline and immutable evidence trace through 2026-12-24T04:27:28Z.",
   "runs": [
+    {
+      "runId": 51509005815,
+      "sha": "cc02d08b7f625da207360c814d6a907e96342679",
+      "conclusion": "success",
+      "stage": "exact_head_offline_regression",
+      "what": "Exact-head offline syntax, isolated model/demo regression and checkpoint/TIERS gates completed successfully",
+      "how": "GitHub Actions run readback confirmed completed success and exact triggering SHA; no model weights or live sources changed",
+      "why": "Verify the current pilot head before recording the owner-readable progress snapshot",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51509005797,
+      "sha": "cc02d08b7f625da207360c814d6a907e96342679",
+      "conclusion": "success",
+      "stage": "exact_head_immutable_ml_evidence_trace",
+      "what": "Exact-head ML evidence catalog links and pinned historical run conclusions rechecked successfully",
+      "how": "GitHub Actions API readback confirmed completed success and exact triggering SHA; no model promotion",
+      "why": "Keep the owner report bound to the actual current branch head and preserve the distinction between evidence trace and customer readiness",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
     {
       "runId": 51506029488,
       "sha": "4933f696ae8e6177c77458965ea7b5f682845d45",

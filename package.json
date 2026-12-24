@@ -50,6 +50,7 @@
     "rules:example": "node scripts/rules-check.mjs examples/rules-check-synthetic.json",
     "research:compare:partner": "python3 scripts/compare_partner_candidate.py",
     "repo:names": "node scripts/pilot-repository-map.mjs --names",
-    "team:audit": "node scripts/audit-pilot-team-pr-preservation.mjs"
+    "team:audit": "node scripts/audit-pilot-team-pr-preservation.mjs",
+    "progress:report": "node scripts/pilot-owner-progress.mjs"
   }
 }
