@@ -22,9 +22,9 @@ async function main(){
  const env=process.env;
  if(process.argv.length!==3||process.argv[2]!=="--once"||!protectedRetentionApplyHostApproved(env))throw Error("PROTECTED_MAIN_REQUIRED");
  if(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim()!==env.GITHUB_SHA)throw Error("EXECUTABLE_DRIFT");
- // The clean branch deliberately has no legacy runner. It must never
- // activate this path; full-main integration retains the existing verifier.
- const {admitP5PrimaryExpiryGithub,verifyP5PrimaryExpiryActor}=await import("./v39_phase5_primary_fids_expiry_github_v39.mjs");
+ // This remains the original main-only admission path. The immutable
+ // verifier is now branch-contained; no branch host impersonation.
+ const {admitP5PrimaryExpiryGithub,verifyP5PrimaryExpiryActor}=await import("./uv022-retention-native/v39_phase5_primary_fids_expiry_github_v39.mjs");
  const admission=admitP5PrimaryExpiryGithub(env),controller=new AbortController(),stop=()=>controller.abort();
  if(admission.apply!==true||admission.privateExpiry?.commission===true)throw Error("PROTECTED_APPLY_REQUIRED");
  process.once("SIGINT",stop);process.once("SIGTERM",stop);

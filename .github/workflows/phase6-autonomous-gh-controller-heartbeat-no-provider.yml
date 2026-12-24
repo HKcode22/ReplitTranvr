@@ -685,6 +685,67 @@ jobs:
           rm -f -- "$RUNNER_TEMP/uv022-post-selection-$GITHUB_RUN_ID.json"
 
 
+  protected-branch-retention-due-only:
+    # Separate protected nonpaid branch adoption candidate. Existing original
+    # legal retention and managed Cron backup remain active until separately
+    # reviewed cutover; no schedule, paid credentials or new DB actor here.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          (inputs.confirm == 'UV022_VERIFY_BRANCH_RETENTION_NO_WRITES' ||
+           inputs.confirm == 'UV022_APPLY_BRANCH_RETENTION_DUE_ONLY_NO_PROVIDER') &&
+          vars.UV022_BRANCH_RETENTION_APPROVED_CODE_SHA == github.sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency:
+      group: uv022-independent-retention-due-only
+      cancel-in-progress: false
+    env:
+      UV022_BRANCH_RETENTION_CONFIRM: ${{ inputs.confirm }}
+      UV022_BRANCH_RETENTION_APPROVED_CODE_SHA: ${{ vars.UV022_BRANCH_RETENTION_APPROVED_CODE_SHA }}
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      V39_PHASE6_OWNER_APPROVED: '0'
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_API_KEY: ''
+      RAPIDAPI_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify exact native retention source and tests without credentials
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = 0:0:0
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET$GH_TOKEN$GITHUB_TOKEN"
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test tests/uv022-branch-retention-runtime.test.mjs tests/production-retention.test.mjs
+      - name: Independently commission existing retention actors and run bounded verified scope
+        shell: bash
+        env:
+          UV022_BRANCH_RETENTION_APPLY_ENABLED: ${{ vars.UV022_BRANCH_RETENTION_APPLY_ENABLED }}
+          P5_PRIMARY_FIDS_EXPIRY_ENABLED: ${{ vars.P5_PRIMARY_FIDS_EXPIRY_ENABLED }}
+          P5_PRIMARY_FIDS_EXPIRY_APPROVAL: ${{ vars.P5_PRIMARY_FIDS_EXPIRY_APPROVAL }}
+          P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256: ${{ vars.P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256 }}
+          P5_PRIMARY_FIDS_DEADLINE_PROFILE: ${{ vars.P5_PRIMARY_FIDS_DEADLINE_PROFILE }}
+          P6_PRIVATE_EPOCH_EXPIRY_MODE: ${{ vars.P6_PRIVATE_EPOCH_EXPIRY_MODE }}
+          P6_PRIVATE_EPOCH_EXPIRY_MANIFEST_SHA256: ${{ vars.P6_PRIVATE_EPOCH_EXPIRY_MANIFEST_SHA256 }}
+          P6_PRIVATE_EPOCH_EXPIRY_APPROVAL: ${{ vars.P6_PRIVATE_EPOCH_EXPIRY_APPROVAL }}
+          P6_PRIVATE_EPOCH_DEADLINE_PROFILE: ${{ vars.P6_PRIVATE_EPOCH_DEADLINE_PROFILE }}
+          P5_PRIMARY_FIDS_SWEEP_DATABASE_URL: ${{ secrets.P5_PRIMARY_FIDS_SWEEP_DATABASE_URL }}
+          P5_RETENTION_READER_DATABASE_URL: ${{ secrets.P5_RETENTION_READER_DATABASE_URL }}
+        run: node scripts/uv022-branch-retention-runtime.mjs --once
+
   protected-branch-signed-post-settlement:
     # S158: independent nonpaid custody sweep must not wait behind a paid GET.
     # A not-yet-reserved original is reconsidered on the next bounded wake.

@@ -1,1 +1,1 @@
-UV022 S171 exact overlay compiler dependency and early fixture repair; offline only
+UV022 S172 branch-owned native legal retention; offline only
