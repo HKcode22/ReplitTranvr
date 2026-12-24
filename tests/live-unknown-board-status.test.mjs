@@ -51,3 +51,18 @@ test('known phase disagreements still quarantine, while later chronological stat
  assert.equal(safe.identityConflict,undefined);
  assert.equal(safe.status,'Departed');
 });
+
+test('numeric-only carrier-looking prefix cannot split a bare flight into false airline identity',()=>{
+ const base={number:'1234',status:'Scheduled',airline:{iata:'WN',icao:'SWA'},
+   departure:{airport:{iata:'STL',timeZone:'UTC',countryCode:'US'},
+     scheduledTime:{utc:'2026-12-22 15:00Z'}},
+   arrival:{airport:{iata:'DEN',timeZone:'UTC',countryCode:'US'},
+     scheduledTime:{utc:'2026-12-22 17:00Z'}}};
+ for(const number of ['1234','001234','1234A']){
+   const row=legFromAdb({...base,number},{seenAt:Date.parse('2026-12-22T16:00:00Z')});
+   assert.equal(row.flight,'WN1234',number);
+ }
+ for(const number of ['991234','9912345','0012345']){
+   assert.equal(legFromAdb({...base,number},{seenAt:Date.parse('2026-12-22T16:00:00Z')}),null,number);
+ }
+});

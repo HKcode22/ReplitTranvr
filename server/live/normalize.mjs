@@ -14,7 +14,10 @@ const CANCELLED = new Set(['Canceled']);
 function splitNumber(num, airline) {
   const s = String(num ?? '').trim().toUpperCase();
   const m = /^([A-Z0-9]{2})\s*0*(\d{1,4})[A-Z]?$/.exec(s);
-  if (m) return { marketing: m[1], digits: m[2] };
+  // A bare four-digit number is NOT a two-character numeric airline code.
+  // At least one letter is required in a prefixed marketing designator;
+  // numeric-only flight numbers use the separately qualified carrier field.
+  if (m && /[A-Z]/.test(m[1])) return { marketing: m[1], digits: m[2] };
   // A free-text substring is not a flight number. "WN12345", "WN1234/2"
   // or arbitrary text with embedded digits used to masquerade as WN1234,
   // incorrectly joining different flights and even booked identities.
