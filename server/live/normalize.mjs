@@ -51,6 +51,12 @@ export function legFromAdb(f, { seenAt, known = {} } = {}) {
   const arrived = status === 'Arrived' || parseAdbTime(arr.runwayTime) !== null;
   const revDep = parseAdbTime(dep.revisedTime), runDep = parseAdbTime(dep.runwayTime);
   const revArr = parseAdbTime(arr.revisedTime), runArr = parseAdbTime(arr.runwayTime);
+  // A single provider response may contradict its own operational state.
+  // Quarantine impossible physical events before any cross-board merge.
+  const sourceStateConflict =
+    ((status === 'Canceled' || status === 'CanceledUncertain') &&
+     (runDep !== null || runArr !== null)) ||
+    (runDep !== null && runArr !== null && runArr < runDep);
   const live = [dep.quality, arr.quality].flat().filter(Boolean).some(q => q === 'Live');
   const dist = f.greatCircleDistance?.mile ?? miles(o.loc, d.loc);
   return {
@@ -62,14 +68,15 @@ export function legFromAdb(f, { seenAt, known = {} } = {}) {
     // These are *provider departure timing proxies*, NOT verified physical gate-out.
     // Revised time can be a provider estimate, runway time is take-off, never
     // treat either as BTS actual gate-out truth for material60 grading.
-    actDep: departed ? (revDep ?? runDep) : null,
+    actDep: sourceStateConflict ? null : (departed ? (revDep ?? runDep) : null),
     estDep: departed ? null : revDep,
-    actArr: arrived ? (revArr ?? runArr) : null,
+    actArr: sourceStateConflict ? null : (arrived ? (revArr ?? runArr) : null),
     estArr: arrived ? null : revArr,
-    taxiOutMin: departed && revDep !== null && runDep !== null && runDep > revDep && runDep - revDep < 120 * MIN ? (runDep - revDep) / MIN : null,
+    taxiOutMin: !sourceStateConflict && departed && revDep !== null && runDep !== null && runDep > revDep && runDep - revDep < 120 * MIN ? (runDep - revDep) / MIN : null,
     status, cancelled: CANCELLED.has(status), cancelUncertain: status === 'CanceledUncertain', diverted: status === 'Diverted', live,
-    reg: f.aircraft?.reg ? String(f.aircraft.reg).toUpperCase().replace(/\s+/g, '') : null,
-    model: f.aircraft?.model ?? null,
+    reg: !sourceStateConflict && f.aircraft?.reg ? String(f.aircraft.reg).toUpperCase().replace(/\s+/g, '') : null,
+    model: sourceStateConflict ? null : (f.aircraft?.model ?? null),
+    ...(sourceStateConflict ? {identityConflict:true, sourceStateConflict:true} : {}),
     distanceMiles: Number.isFinite(dist) ? dist : null,
     seenAt: seenAt ?? Date.now(),
   };
