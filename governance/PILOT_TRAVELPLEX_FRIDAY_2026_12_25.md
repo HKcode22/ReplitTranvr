@@ -1,6 +1,10 @@
 # Friday December 25 TravelPlex pilot — SINGLE CLOSEOUT / SHIP BOARD
 
-## Exact-head preservation audits closed — December 24 UTC
+## Current source head and owner summary — December 24 UTC
+
+Current reviewed source head is `5b0397d58c00f87a9b277e66a8c785fd72a14eda`. Exact-head offline [#51501830935](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830935) passed 721/721, evidence trace [#51501830898](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830898) passed, and registered synthetic preview [#51501862125](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501862125) passed. Read the [detailed December 24 owner progress report](../reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md) for saved models, source/feature families, actual recent file changes, results and owner-side open gates. These results leave `customerReady=false`; the verified demo is synthetic-only.
+
+## Previous exact-head preservation audit — December 24 UTC
 
 At source SHA `afebeb816383665ea4f3554e8a1bf33d5909e09f`, exact-head offline [#51501025996](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501025996) passed and registered-model/synthetic TravelPlex preview [#51501053811](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501053811) passed. The preview emitted exact-SHA artifact [#17734335473](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501053811/artifacts/17734335473), a 3,100-byte `VERIFIED_SYNTHETIC_DEMO_ONLY` packet with GitHub API digest `ae53025787664894e3dbf3a13fb78b59e1690624aeae10ae5fdd753ee4969f42`. Earlier preservation CI confirmed 1,136 baseline paths, 192 moves, 314 byte-identical original checkpoints and 350 teammate PR-path records. `customerReady=false` remains.
 

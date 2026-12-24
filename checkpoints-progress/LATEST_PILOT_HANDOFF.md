@@ -1,5 +1,13 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+## Current owner summary — December 24 UTC
+
+**The synthetic software demonstration is verified; customer-live readiness is not.** Current source head: `5b0397d58c00f87a9b277e66a8c785fd72a14eda`. Its recorded exact-head offline run [#51501830935](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830935) passed 721/721; evidence trace [#51501830898](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830898) passed; registered synthetic preview [#51501862125](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501862125) passed. These results verify code and fictional cases, not a TravelPlex customer test.
+
+The repository contains saved V1/V2/V3 combined-model weights, two public-BTS registry artifacts, a sparse-logistic research candidate and many separate historical experiment reports. Most recent ML decision: do not promote 45D/90D/180D recency weighting; each caught fewer events than uniform at the fixed daily 10% review capacity on already exposed April–June 2026 data. No saved combined weights changed in the recent reporting commits. The [detailed progress report](../reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md) explains what each model is, what has changed, the feature/source families and the external gates still open.
+
+**Still required for a real TravelPlex trial:** authorized source and data rights, valid flight-specific before-cutoff receipts, traveler/privacy/hosting approval, a prospective evaluation and partner approval. The owner should use the synthetic packet as a demo only until those are evidenced. `customerReady=false` remains.
+
 ## Exact-head offline and synthetic delivery CI closed — December 24 UTC
 
 At exact source head `afebeb816383665ea4f3554e8a1bf33d5909e09f`, offline [#51501025996](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501025996) passed the complete offline suite and canonical checkpoint, repository, layout/name and teammate-preservation gates. The workflow also verified 1,136 baseline paths, 192 moves, 314 byte-identical original checkpoint blobs, and retained 350 teammate PR-path records. Registered historical-model plus fictional TravelPlex preview [#51501053811](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501053811) then passed against that exact SHA. It built and uploaded the exact-source [3,100-byte handoff artifact #17734335473](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501053811/artifacts/17734335473), GitHub API digest `sha256:ae53025787664894e3dbf3a13fb78b59e1690624aeae10ae5fdd753ee4969f42`, with 30-day retention through 2027-01-23. The artifact is labeled `VERIFIED_SYNTHETIC_DEMO_ONLY`, with `customerReady=false`; it does not prove partner receipt or authorize live use.

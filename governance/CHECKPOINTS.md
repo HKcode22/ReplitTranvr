@@ -8,6 +8,9 @@
 
 | What do you want to see? | Click the actual GitHub run | Why it matters |
 |---|---|---|
+| **Latest exact-head offline regression** | **[51501830935](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830935)** | At `5b0397d58c00`, full offline run passed **721/721**, zero failures. This checks code/governance, not customer readiness. |
+| **Latest exact-head ML evidence trace** | **[51501830898](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830898)** | At `5b0397d58c00`, pinned model/evidence trace succeeded; no new training or model-quality claim. |
+| **Latest exact-head registered synthetic preview** | **[51501862125](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501862125)** and [artifact #17733759128](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501862125/artifacts/17733759128) | At `5b0397d58c00`, registered historical model and five fictional advisor cases passed. `VERIFIED_SYNTHETIC_DEMO_ONLY`, `customerReady=false`. |
 | **Exact-head registered historical model + TravelPlex synthetic handoff** | **[51501053811](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501053811)** and [artifact #17734335473](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501053811/artifacts/17734335473) | At `afebeb816383`, real local model HTTP/scoring and synthetic advisor checks passed; packet is `VERIFIED_SYNTHETIC_DEMO_ONLY`, `customerReady=false`. |
 | **Exact-head offline and preservation validation** | **[51501025996](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501025996)** | Full offline suite and checkpoint/repository/layout/team-preservation gates passed at `afebeb816383`. |
 | **Latest exact-head offline regression and preservation audit** | **[51498866106](https://github.com/HKcode22/ReplitTranvr/actions/runs/51498866106)** | **721/721 Node tests pass** with checkpoint, repository, layout/name and teammate-preservation gates at `f959fe115a09`. |

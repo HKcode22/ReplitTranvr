@@ -2,9 +2,39 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-24T03:29:18Z",
+  "verifiedThroughUtc": "2026-12-24T03:37:03Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
   "runs": [
+    {
+      "runId": 51501830935,
+      "sha": "5b0397d58c00f87a9b277e66a8c785fd72a14eda",
+      "conclusion": "success",
+      "stage": "latest_exact_head_offline_regression",
+      "what": "Complete offline regression and repository/checkpoint governance gates; 721 tests passed, zero failed",
+      "how": "GitHub Actions log readback at the exact pilot source SHA; full Node test summary and canonical governance/checkpoint checks",
+      "why": "Verify the current code and preserved research before the owner progress report; this is engineering validation, not a customer trial or accuracy claim",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
+    {
+      "runId": 51501830898,
+      "sha": "5b0397d58c00f87a9b277e66a8c785fd72a14eda",
+      "conclusion": "success",
+      "stage": "latest_exact_head_immutable_ml_evidence_trace",
+      "what": "Pinned model and historical ML evidence catalog trace completed at the exact current pilot source SHA",
+      "how": "GitHub Actions API readback verified completed success and exact SHA",
+      "why": "Keep model identity/evidence links auditable; does not prove model quality, live source availability or customer readiness",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
+    {
+      "runId": 51501862125,
+      "sha": "5b0397d58c00f87a9b277e66a8c785fd72a14eda",
+      "conclusion": "success",
+      "stage": "latest_exact_head_registered_synthetic_preview",
+      "what": "Registered historical-model HTTP and fictional TravelPlex advisor preview passed; 2 fictional itineraries, 3 legs and 5 fictional advisor cases",
+      "how": "GitHub Actions API readback verified completed success and exact SHA; workflow artifact 17733759128 is 3,100 bytes, synthetic-only",
+      "why": "Confirms the demo path only; no real passenger, message, booking, provider call or customer approval is evidenced",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
     {
       "runId": 51495414834,
       "sha": "158b69d617dd1d80531f1e2a59e7b2e35c32ff47",

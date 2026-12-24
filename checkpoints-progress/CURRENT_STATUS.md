@@ -1,6 +1,14 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
-## Latest exact-head and study state — December 24 UTC
+## START HERE — plain-language owner summary
+
+**The historical model and fictional advisor demo work; a TravelPlex customer trial is not yet qualified.** The current source head is `5b0397d58c00f87a9b277e66a8c785fd72a14eda`. At that head, offline CI [#51501830935](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830935) passed 721/721, the ML evidence trace [#51501830898](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830898) passed, and registered preview [#51501862125](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501862125) passed. The preview is synthetic-only; `customerReady=false`.
+
+There are three preserved combined model generations (V1/V2/V3), two registered public-BTS baselines, a separate sparse-logistic candidate, and many archived research fits. This is a model inventory, not proof that those models have been promoted or use the same target. The latest 45D recency challenger did worse than uniform weighting on the exposed cohort; no new model was promoted. See the [detailed owner progress report](../reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md) for the model map, feature families, recent changed files, measured results and remaining gates.
+
+**Customer-readiness gates still open:** authorized real source/provider access and flight-specific before-cutoff receipts; privacy/consent and hosting approval; independently prospective results; and TravelPlex approval of a human-run trial. There is no responsible overall completion percentage until those gates have evidence. Deadlines in the master prompt remain the science freeze Dec 24 6 PM PST, code/evidence freeze Dec 25 8 PM PST, and final handoff Dec 25 11:59 PM PST.
+
+## Prior exact-head demo and latest study state — December 24 UTC
 
 At exact source head `afebeb816383665ea4f3554e8a1bf33d5909e09f`, offline [#51501025996](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501025996) passed the complete offline suite and repository/checkpoint/team-preservation gates. Registered historical-model plus synthetic TravelPlex preview [#51501053811](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501053811) passed at the same source SHA and uploaded the [3,100-byte exact-source demo artifact #17734335473](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501053811/artifacts/17734335473), digest `ae53025787664894e3dbf3a13fb78b59e1690624aeae10ae5fdd753ee4969f42`. It is explicitly `VERIFIED_SYNTHETIC_DEMO_ONLY` and `customerReady=false`. Earlier repository readback verified 1,136 original paths, 192 moves, 314 byte-identical checkpoints and 350 teammate PR-path records.
 

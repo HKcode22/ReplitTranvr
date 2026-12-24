@@ -1,5 +1,7 @@
 # Historical results by evidence period
 
+**Project owner: start with the [December 24 progress report](TRAVNR_PILOT_PROGRESS_2026-12-24.md)** for a plain-language model inventory, recent file changes, measured results and remaining TravelPlex gates.
+
 These are immutable science history, not redundant junk: targets, populations, clocks and model versions differ. Negative model findings remain important. For current evidence see the [scientific decision board](../docs/PILOT_ENGINEERING_AND_SCIENCE_DECISION_BOARD_2026_12_21.md).
 
 ## 2023 source transfer studies (3)
