@@ -181,3 +181,23 @@ test("auto POST preflight future/due/closed; only valid custody can recover afte
  assert.throws(()=>inspectCurrentRunSignedPostLifecycle({...e,UV022_POST_REVIEWED_ROUTE_SHA256:h("0")},sha,trust,clock));
  assert.throws(()=>readCurrentRunSignedPostRecoveryReference(e,sha,trust,"2026-12-22T15:46:00.000Z"));
 });
+
+test("S141 bounded reviewed route inventory authenticates each entry, counts terminal and expired peers, never spends",async()=>{
+ const {inspectReviewedPostRouteInventory}=await import("../scripts/uv022-branch-post-current-run-review.mjs");
+ const first=fixture(),second=fixture();
+ // Two distinct physical routes must have independently signed geometry.
+ // This fixture intentionally keeps equal geometry to exercise duplicate refusal.
+ const catalog=entries=>attach({schema:"v39.uv022.detached-post-route-inventory.v1",entries});
+ assert.throws(()=>inspectReviewedPostRouteInventory(catalog([first,second]),sha,trust,clock),/INVENTORY_DUPLICATE/);
+ const e=catalog([first]);
+ const r=inspectReviewedPostRouteInventory(e,sha,trust,clock);
+ assert.equal(r.due,1);assert.equal(r.privateDue.length,1);assert.equal(r.paidGo,false);assert.equal(r.providerCalls,0);
+ assert.equal(Object.keys(r).includes("privateDue"),false);
+ assert.equal(inspectReviewedPostRouteInventory(e,sha,trust,clock,[first.route.requestSha256]).terminal,1);
+ assert.equal(inspectReviewedPostRouteInventory(e,sha,trust,"2026-12-22T15:25:00.000Z").future,1);
+ assert.equal(inspectReviewedPostRouteInventory(e,sha,trust,"2026-12-22T15:36:00.000Z").recoverable,1);
+ assert.equal(inspectReviewedPostRouteInventory(e,sha,trust,"2026-12-22T15:46:00.000Z").expired,1);
+ const bad=structuredClone(first);bad.wire.signatureBase64=Buffer.alloc(64,1).toString("base64");
+ assert.equal(inspectReviewedPostRouteInventory(catalog([bad]),sha,trust,clock).unverified,1);
+ assert.throws(()=>inspectReviewedPostRouteInventory({...e,UV022_POST_REVIEWED_ROUTE_SHA256:h("0")},sha,trust,clock),/INVENTORY_DIGEST/);
+});

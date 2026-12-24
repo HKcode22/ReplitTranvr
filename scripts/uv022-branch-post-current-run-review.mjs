@@ -82,3 +82,51 @@ export function readCurrentRunSignedPostRecoveryReference(e,code,trust,observedA
  need(p.withinSignedDispatchWindow===true||p.dispatchWindowClosed===true,"RECOVERY_BEFORE_DISPATCH");
  return structuredClone(p.reference);
 }
+
+// G10 bounded independently reviewed route inventory. Reuse the existing
+// route package/digest; this is planning only, not a reservation or GET.
+// The caller must obtain excluded physical identities from a separately
+// authenticated durable terminal census, never a local "attempted" flag.
+// A finite package is not a complete continuous reviewer feed.
+export function inspectReviewedPostRouteInventory(e,code,sourceTrust,observedAtUtc,excludedPhysicalRequests=[]){
+ need(e&&sha40(code)&&e.GITHUB_SHA===code&&runId(e.GITHUB_RUN_ID)&&e.GITHUB_REF==="refs/heads/phase6b/uv022-clean-restart"&&
+  e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1","HOST");
+ const enc=e.UV022_POST_REVIEWED_ROUTE_BASE64,pin=e.UV022_POST_REVIEWED_ROUTE_SHA256;
+ need(typeof enc==="string"&&enc.length>=32&&enc.length<=48000&&/^[A-Za-z0-9+/]+={0,2}$/.test(enc)&&sha64(pin),"INVENTORY_PIN");
+ const b=Buffer.from(enc,"base64");
+ need(b.length<=36000&&b.toString("base64")===enc&&hash(b)===pin,"INVENTORY_DIGEST");
+ const obj=JSON.parse(b.toString("utf8"));
+ const entries=obj?.schema==="v39.uv022.detached-post-route-inventory.v1"?
+  (need(exact(obj,["schema","entries"])&&Array.isArray(obj.entries)&&obj.entries.length>=1&&obj.entries.length<=12,"INVENTORY_SCOPE"),obj.entries):[obj];
+ const at=Date.parse(observedAtUtc);
+ need(typeof observedAtUtc==="string"&&Number.isFinite(at)&&new Date(at).toISOString()===observedAtUtc&&Array.isArray(excludedPhysicalRequests)&&excludedPhysicalRequests.length<=384&&excludedPhysicalRequests.every(sha64)&&new Set(excludedPhysicalRequests).size===excludedPhysicalRequests.length,"INVENTORY_CLOCK_OR_EXCLUSIONS");
+ const excluded=new Set(excludedPhysicalRequests),seen=new Set(),due=[],recoverable=[];
+ let future=0,expired=0,terminal=0,unverified=0;
+ for(const [index,item] of entries.entries()){
+  need(exact(item,keys)&&sha64(item.route?.requestSha256)&&!seen.has(item.route.requestSha256),"INVENTORY_DUPLICATE_OR_SHAPE");
+  const request=item.route.requestSha256;seen.add(request);
+  const raw=Buffer.from(JSON.stringify(item));
+  const one={...e,UV022_POST_REVIEWED_ROUTE_BASE64:raw.toString("base64"),UV022_POST_REVIEWED_ROUTE_SHA256:hash(raw)};
+  let p;
+  try{p=readCurrentRunSignedPostPackage(one,code,sourceTrust,observedAtUtc);}
+  catch{
+   // No expired or malformed signature becomes authority. Count all
+   // unverifiable entries separately; a peer cannot erase this evidence.
+   if(Number.isFinite(Date.parse(item.wire?.review?.validUntilUtc))&&at>=Date.parse(item.wire.review.validUntilUtc))expired++;
+   else unverified++;
+   continue;
+  }
+  const entry=Object.freeze({index,reference:p.reference,input:p.input,publisherTrust:p.publisherTrust,
+   reviewedPackageSha256:p.reviewedPackageSha256});
+  if(p.dispatchWindowClosed){recoverable.push(entry);continue}
+  if(!p.withinSignedDispatchWindow){future++;continue}
+  if(excluded.has(request)){terminal++;continue}
+  due.push(entry);
+ }
+ due.sort((a,b)=>a.input.route.postDispatchHardLatestUtc.localeCompare(b.input.route.postDispatchHardLatestUtc)||a.reference.runDayIndex-b.reference.runDayIndex||a.index-b.index);
+ const out={status:unverified?"POST_ROUTE_INVENTORY_PARTIAL_NO_GO":"POST_ROUTE_INVENTORY_READ_ONLY_NO_GO",selected:entries.length,due:due.length,recoverable:recoverable.length,future,expired,terminal,unverified,providerCalls:0,databaseWrites:0,paidGo:false};
+ need(out.selected===out.due+out.recoverable+future+expired+terminal+unverified,"INVENTORY_ACCOUNTING");
+ // These are only private candidate route inputs. A current-run locator
+ // is NOT evidence of custody from a prior acquisition run.
+ return Object.freeze(Object.defineProperties(out,{privateDue:{value:Object.freeze(due),enumerable:false},privateClosed:{value:Object.freeze(recoverable),enumerable:false}}));
+}

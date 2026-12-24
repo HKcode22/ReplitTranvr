@@ -1987,5 +1987,9 @@ try{
  {const {buildCycleEpochNamespaceCandidate}=await import("../scripts/uv022-cycle-epoch-namespace.mjs");
   const {probeCycleEpochNamespace}=await import("./cycle-epoch-namespace-pg16.mjs");
   const client=await admin.connect();try{await probeCycleEpochNamespace({client,assert,build:buildCycleEpochNamespaceCandidate,c1:manifest,c2:hash("fixture second study"),hash})}finally{client.release(true)}}
+ // S141 separate B0062 namespace trial; no live install or new roles.
+ {const {buildCycleCalendarDrawNamespaceCandidate}=await import("../scripts/uv022-cycle-calendar-draw-namespace.mjs");
+  const {probeCycleCalendarDrawNamespace}=await import("./cycle-calendar-draw-namespace-pg16.mjs");
+  const client=await admin.connect();try{await probeCycleCalendarDrawNamespace({client,assert,build:buildCycleCalendarDrawNamespaceCandidate,c1:cal,c2:hash("fixture second calendar")})}finally{client.release(true)}}
  console.log("UV022_AUTHENTIC_B0062_V0078_V0079_V0080_V0082_V0083_V0103_V0104_V0107_V0129_PG16_55_OVERDUE_RECOVERY_ONE_SOURCE_ONE_POST_EXACT_ORIGINAL_AND_MEMBERS_NO_PROVIDER");
 }finally{await Promise.all(pools.map(p=>p.end()));await admin.end();}
