@@ -101,7 +101,7 @@ test("S078 protected one-wake scientific settlement has no provider or signer, n
 test("S079 no-due or POST_TICK_COMPLETE cannot mask processed but not independently verified settlement",()=>{
  assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:1,processed:1,verified:1,pending:0,unverified:0}),0);
  assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:1,processed:1,verified:0,pending:0,unverified:0}),2);
- assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:1,processed:0,verified:0,pending:0,unverified:0}),0);
+ assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:1,processed:0,verified:0,pending:0,unverified:0}),2);
  assert.equal(postSettlementExitCode({status:"NO_DUE_WORK",selected:1,processed:0,verified:0}),2);
  assert.equal(postSettlementExitCode({status:"NO_DUE_WORK",selected:0,processed:1,verified:1}),2);
 });
@@ -109,5 +109,7 @@ test("S079 no-due or POST_TICK_COMPLETE cannot mask processed but not independen
 test("S140 bounded nonpaid multi-group settlement requires independently verified results",()=>{
  assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:8,processed:8,verified:8}),0);
  assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:8,processed:8,verified:7}),2);
+ assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:8,processed:7,verified:7}),2);
+ assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:8,processed:0,verified:0}),2);
  assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:9,processed:9,verified:9}),2);
 });
