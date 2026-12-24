@@ -44,6 +44,7 @@
     "sunday:check": "node scripts/sunday-demo-check.mjs",
     "sunday:selftest": "node scripts/sunday-selftest.mjs",
     "shadow:audit": "node scripts/audit-prospective-observations.mjs",
+    "shadow:airline:audit": "node scripts/audit-airline-originals.mjs",
     "shadow:weather:audit": "node scripts/review-noaa-shadow-journal.mjs",
     "shadow:weather:census": "node scripts/noaa-horizon-census.mjs",
     "shadow:compare:t2": "node scripts/audit-t2-comparison.mjs",
