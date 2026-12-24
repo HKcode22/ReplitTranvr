@@ -59,7 +59,7 @@ jobs:
               assert h['allComparisonSchedules']==285714
               assert h['knownRows']['comparison']+h['unknownComparisonLabels']==285714
               assert len(h['featureColumns'])==23
-              assert set(h['models'])=={'UNIFORM','HALF_LIFE_90D','HALF_LIFE_180D'}
+              assert set(h['models'])=={'UNIFORM','HALF_LIFE_45D','HALF_LIFE_90D','HALF_LIFE_180D'}
               for mode,m in h['models'].items():
                   w=m['weightAudit']
                   assert w['uniqueFitRows']==h['knownRows']['train'] and math.isclose(w['weightMean'],1,abs_tol=1e-10)
@@ -70,8 +70,8 @@ jobs:
                   assert set(m['comparisonMonthlyCalibrated'])=={'2026-04','2026-05','2026-06'}
                   assert sum(x['rows'] for x in m['comparisonMonthlyCalibrated'].values())==h['knownRows']['comparison']
                   assert all(0<=m['comparisonCalibrated'][key]<=1 for key in ('brier','rocAuc','averagePrecision','ece'))
-              w=[h['models'][m]['weightAudit']['effectiveSampleSizeKish'] for m in ('HALF_LIFE_90D','HALF_LIFE_180D','UNIFORM')]
-              assert w[0]<w[1]<w[2]+1e-6
+              w=[h['models'][m]['weightAudit']['effectiveSampleSizeKish'] for m in ('HALF_LIFE_45D','HALF_LIFE_90D','HALF_LIFE_180D','UNIFORM')]
+              assert w[0]<w[1]<w[2]<w[3]+1e-6
               top=h['allScheduledDailyReview']['capacities']['0.1']
               assert top['scheduledFlights']==285714 and top['unknownOutcomes']==h['unknownComparisonLabels']
               assert top['knownPositiveEvents']==h['events']['comparison']

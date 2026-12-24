@@ -11,7 +11,7 @@ class RecencyProtocolTests(unittest.TestCase):
     def test_uniform_and_fixed_half_life(self):
         d = ['2025-07-04', '2025-10-02', '2025-12-31']
         np.testing.assert_array_equal(training_weights(d, 'UNIFORM'), [1, 1, 1])
-        for mode, expected in [('HALF_LIFE_90D', 2), ('HALF_LIFE_180D', np.sqrt(2))]:
+        for mode, expected in [('HALF_LIFE_45D', 2), ('HALF_LIFE_90D', 2), ('HALF_LIFE_180D', np.sqrt(2))]:
             w = training_weights(d, mode)
             self.assertAlmostEqual(w[2]/w[1], expected)
             self.assertAlmostEqual(w[1]/w[0], expected)
@@ -20,7 +20,7 @@ class RecencyProtocolTests(unittest.TestCase):
 
     def test_input_order_and_label_blind_assignment(self):
         d = ['2025-01-01', '2025-06-01', '2025-12-31']
-        for mode in ('UNIFORM', 'HALF_LIFE_90D', 'HALF_LIFE_180D'):
+        for mode in ('UNIFORM', 'HALF_LIFE_45D', 'HALF_LIFE_90D', 'HALF_LIFE_180D'):
             w = training_weights(d, mode)
             np.testing.assert_allclose(w, training_weights(d[::-1], mode)[::-1])
             a, b = weight_card(d, [0, 1, 0], w), weight_card(d, [1, 0, 1], w)

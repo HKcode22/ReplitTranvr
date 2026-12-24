@@ -19,7 +19,7 @@ from compare_large_priority import load, rate_features, HEADS, FIELDS
 from pilot_large_priority_lgbm import fit_categories, encoded, new_model
 from review_budget import evaluate_all_scheduled_review_budget
 
-MODES = {'UNIFORM': None, 'HALF_LIFE_90D': 90, 'HALF_LIFE_180D': 180}
+MODES = {'UNIFORM': None, 'HALF_LIFE_45D': 45, 'HALF_LIFE_90D': 90, 'HALF_LIFE_180D': 180}
 ANCHOR = pd.Timestamp('2025-12-31')
 
 

@@ -782,3 +782,4 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | S009 | VERIFIED | Use read-only port diagnosis and independently tested 8800 rather than kill an unidentified Replit listener or change hamza-live. | F016 I020 |
 | S010 | VERIFIED | Manual prospective research recorder reuses Node and ignored private storage; no new scheduler, paid data provider, GDS, database or live actor role. | I024 C012 |
 | S011 | VERIFIED | Pilot reuses Node and small local JSONL; no new Git-agent, scheduler, database, paid provider or process kill to fix sync and audit. | I025 I026 |
+\n\nT206 follow-on: 45-day recency challenger is predeclared for the same 21-month source cohort; it is research-only, train-weighted, not a holdout or promotion decision.\n
