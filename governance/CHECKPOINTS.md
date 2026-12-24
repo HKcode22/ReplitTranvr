@@ -8,6 +8,8 @@
 
 | What do you want to see? | Click the actual GitHub run | Why it matters |
 |---|---|---|
+| **Final evidence-publication offline regression** | **[51511965395](https://github.com/HKcode22/ReplitTranvr/actions/runs/51511965395)** | At `1a99d74f2524`, the final documentation/checkpoint publication passed offline syntax, model/demo regression, checkpoint and TIERS gates. No application code or weights changed. |
+| **Final evidence-publication immutable ML trace** | **[51511965498](https://github.com/HKcode22/ReplitTranvr/actions/runs/51511965498)** | At `1a99d74f2524`, all pinned historical ML conclusions and exact SHAs were rechecked. No model promotion or customer-readiness claim is implied. |
 | **Pushed current-head offline regression** | **[51511477086](https://github.com/HKcode22/ReplitTranvr/actions/runs/51511477086)** | At `eb133cdd4c03`, the pushed owner-progress/checkpoint batch passed syntax, isolated model/demo regression, checkpoint and TIERS gates. This verifies engineering source, not customer readiness. |
 | **Pushed current-head immutable ML evidence trace** | **[51511477064](https://github.com/HKcode22/ReplitTranvr/actions/runs/51511477064)** | At `eb133cdd4c03`, pinned historical run conclusions and exact SHAs were rechecked. This does not establish source rights, prospective value or TravelPlex acceptance. |
 | **Pushed current-head registered synthetic preview** | **[51511477082](https://github.com/HKcode22/ReplitTranvr/actions/runs/51511477082)** | At `eb133cdd4c03`, registered historical model HTTP/scoring and fictional advisor cases passed. The packet remains `VERIFIED_SYNTHETIC_DEMO_ONLY`, `customerReady=false`. |

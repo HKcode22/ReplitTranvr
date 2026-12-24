@@ -2,9 +2,29 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-24T04:44:36Z",
-  "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview through 2026-12-24T04:44:36Z.",
+  "verifiedThroughUtc": "2026-12-24T04:47:50Z",
+  "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z.",
   "runs": [
+    {
+      "runId": 51511965395,
+      "sha": "1a99d74f25246bab8a7f1522ca0841f8176172de",
+      "conclusion": "success",
+      "stage": "final_evidence_publication_offline_regression",
+      "what": "Final evidence-publication head passed offline syntax, model/demo regression and checkpoint/TIERS gates",
+      "how": "GitHub Actions run readback confirmed completed success and exact triggering SHA; this commit changed only evidence and handoff documents",
+      "why": "Verify the final published progress/checkpoint state without changing application scoring or model weights",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51511965498,
+      "sha": "1a99d74f25246bab8a7f1522ca0841f8176172de",
+      "conclusion": "success",
+      "stage": "final_evidence_publication_immutable_ml_trace",
+      "what": "Final evidence-publication head rechecked all pinned historical ML conclusions and exact SHAs",
+      "how": "GitHub Actions API readback confirmed completed success and exact triggering SHA; no model promotion",
+      "why": "Keep the current report and governance catalog traceable after the final documentation publication",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
     {
       "runId": 51511477086,
       "sha": "eb133cdd4c038ee5f24cc334937471c81b63549f",
