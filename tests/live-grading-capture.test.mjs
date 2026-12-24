@@ -447,3 +447,24 @@ test('unrankable scores and unknown-only cohorts do not invent random skill or r
  assert.equal(none.precisionUpperBoundAllMissingLabelAssignments,null);
  assert.equal(none.randomExpectedKnownCatchesSameDatedRankablePool,0);
 });
+
+
+test('nominal frozen review horizon admits only actual H to H-minus-15min lead across all heads',()=>{
+ for(const horizon of [2,6,24]){
+  const scores=[0,1,-899999,-900000,-900001].map((delta,i)=>({
+   ...reviewed('boundary-'+i,1-i/10),horizon,scoredAt:T-horizon*H-delta}));
+  const grades=scores.map((s,i)=>receipt(s,i===1?1:0));
+  const status=Object.fromEntries(scores.map(s=>[s.hash,'graded']));
+  const p=frozenReviewCapacity(scores,grades,status).partitions[0];
+  assert.equal(p.datedFrozenFlights,5);
+  assert.equal(p.outsideNominalHorizonGroups,3);
+  for(const head of ['cancel','dot','material']){
+   const h=p.byHead[head];
+   assert.equal(h.rankableFlights,2);
+   assert.equal(h.unrankableFlights,3);
+   assert.equal(h.knownEvents,1);
+   assert.equal(h.capacities['0.1'].missedKnownEvents,1);
+   assert.equal(h.capacities['0.1'].caughtKnownEvents,0);
+  }
+ }
+});

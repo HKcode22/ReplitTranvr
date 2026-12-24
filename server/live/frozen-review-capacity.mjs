@@ -3,6 +3,8 @@
 const HEADS=['cancel','material','dot'];
 const validP=p=>Number.isFinite(p)&&p>=0&&p<=1;
 const knownY=y=>y===0||y===1;
+// Same inclusive upper / exclusive lower 15-minute window as dueHorizon.
+const inNominalWindow=s=>{const lead=s.departure-s.scoredAt;return lead<=s.horizon*3_600_000&&lead>(s.horizon-.25)*3_600_000;};
 const version=r=>typeof r.modelVersion==='string'&&r.modelVersion?r.modelVersion:null;
 const probabilities=r=>HEADS.map(h=>validP(r.score?.[h])?r.score[h]:null);
 const labels=r=>HEADS.map(h=>knownY(r.outcome?.[h])?r.outcome[h]:null);
@@ -62,12 +64,14 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
    const sameScoringTime=copies.every(x=>x.s.scoredAt===s.scoredAt);
    const id=flightIdentity(s);
    const sameIdentity=id!==null&&copies.every(x=>flightIdentity(x.s)===id);
-   const stable=sameScore&&sameScoringTime&&sameIdentity;
+   const withinHorizon=copies.every(x=>inNominalWindow(x.s));
+   const stable=sameScore&&sameScoringTime&&sameIdentity&&withinHorizon;
    partitions.get(partitionKey).rows.push({id:s.flightKey,
      day:sameDeparture?new Date(s.departure).toISOString().slice(0,10):null,
      p:stable&&!s.score?.abstain?probabilities(s):HEADS.map(()=>null),
      y:sameLabel&&sameDeparture&&sameScoringTime&&sameIdentity?y:HEADS.map(()=>null),
      identityUnqualified:!sameIdentity,scoringTimeConflict:!sameScoringTime,
+     outsideNominalHorizon:!withinHorizon,
      conflict:!sameDeparture||!sameScore||!sameLabel||!sameScoringTime||!sameIdentity});
  }
  const result=[];
@@ -134,12 +138,13 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
      ambiguousDepartureGroups:part.rows.length-eligible.length,
      conflictingGroups:part.rows.filter(r=>r.conflict).length,
      identityUnqualifiedGroups:part.rows.filter(r=>r.identityUnqualified).length,
-     scoringTimeConflictGroups:part.rows.filter(r=>r.scoringTimeConflict).length,byHead});
+     scoringTimeConflictGroups:part.rows.filter(r=>r.scoringTimeConflict).length,
+     outsideNominalHorizonGroups:part.rows.filter(r=>r.outsideNominalHorizon).length,byHead});
  }
  return {schema:'travnr-pilot-frozen-review-capacity-v1',
    denominator:'DATED_FROZEN_FLIGHT_HORIZON_PER_MODEL_VERSION_NOT_ALL_ELIGIBLE_FLIGHTS',
    reviewDay:'UTC_SCHEDULED_DEPARTURE_DATE_PROXY',selectedUsingLabels:false,
    invalidFrozenRows,unversionedFrozenRows,unmatchedGradeReceipts,
    partitions:result,customerReady:false,qualifiedGateOutTruth:false,
-   note:'Descriptive research only; distinct model versions may have different cohorts. Outcome bounds allocate pending/censored labels adversarially; same-rankable-pool random comparator assumes known-label observation is unbiased, which is NOT proven. No advisor intervention or customer benefit inferred.'};
+   note:'Descriptive research only; distinct model versions may have different cohorts. Out-of-window frozen scores retain dated workload but cannot fill review slots. Outcome bounds allocate pending/censored labels adversarially; same-rankable-pool random comparator assumes known-label observation is unbiased, which is NOT proven. No advisor intervention or customer benefit inferred.'};
 }

@@ -1,5 +1,7 @@
 # Pilot branch instructions
 
+**Frozen advisor timing prevention:** a predeparture score is not necessarily a nominal horizon score. Enforce inclusive H / exclusive H−15 min before ranking; retain dated workload, matched known outcomes and report excluded groups. Prior exact-head four workflows passed, corrected NOAA 6/6 each. No repeat probe or refit absent new evidence.
+
 **Public source probe deadline prevention:** original #51370083255 ZIP independently verified; METAR took 8,194 ms, deliberate rate gap 1,100 ms, both family deadlines had begun simultaneously (9,000 ms), leaving no TAF opportunity. Start each serial family's own deadline after prior completion and gap. Preserve failed HTTP/transport/decode/abort attempts, never silently drop them. One bounded corrected public recheck, no blind retries or paid requests. Parent 654/654 and three workflows passed.
 
 **Deadline execution and source integrity:** finish remaining predeadline-completable code/science/product work in substantive batches, run independent useful CI jobs concurrently where possible, and preserve failures. No null/partial board as fresh zero evidence; filter visible original rows before merging; future cache receipt must not trigger a paid replacement. No new gates, repeated completed training or protected outcome tuning. Escalate only actual owner/partner/source-rights dependencies. Parent timetable batch passed 650/650 and three exact-head workflows.
