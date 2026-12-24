@@ -1,5 +1,36 @@
 > **Current progress reporting:** [Timestamped checkpoints-progress folder](../checkpoints-progress/README.md). This file preserves the earlier consolidated evidence history; every substantive engineering commit adds its own dated report. [Actual CI source/run links](ML_CI_EVIDENCE.md).
 
+## December 24 — recent exact CI links and preserved publication failures
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| offline_readback_repair | [51564853749](https://github.com/HKcode22/ReplitTranvr/actions/runs/51564853749) | `f449069db27435b001a1711370b40512ba4fbd52` | SUCCESS: 761/761 native Node regressions plus canonical checkpoint/TIERS passed |
+| bounded_current_noaa_originals | [51564853681](https://github.com/HKcode22/ReplitTranvr/actions/runs/51564853681) | `f449069db27435b001a1711370b40512ba4fbd52` | SUCCESS: Two original public NOAA bodies, four rows, independently downloaded ZIP digest matches; no flight qualification |
+| combined_calibration_source_head_offline | [51564059874](https://github.com/HKcode22/ReplitTranvr/actions/runs/51564059874) | `1b1a8c337cf0861e7f17340b7c018e3c30600e56` | SUCCESS: Exact source head offline regression passed |
+| faa_network_source_head_offline | [51559295613](https://github.com/HKcode22/ReplitTranvr/actions/runs/51559295613) | `a8c5c03d1e2eae1858de9b12df7a2419718214d4` | SUCCESS: Exact network feature source head offline regression passed |
+| faa_network_eight_actual_fits | [51559295738](https://github.com/HKcode22/ReplitTranvr/actions/runs/51559295738) | `a8c5c03d1e2eae1858de9b12df7a2419718214d4` | SUCCESS: Eight real historical matched FAA network context fits passed |
+| expanded_destination_eight_actual_fits | [51556743640](https://github.com/HKcode22/ReplitTranvr/actions/runs/51556743640) | `632690f6977f522ff74bf5083a31f98666f164ba` | SUCCESS: Eight real matched destination weather coverage fits passed |
+| expanded_destination_source_head_offline | [51556743401](https://github.com/HKcode22/ReplitTranvr/actions/runs/51556743401) | `632690f6977f522ff74bf5083a31f98666f164ba` | SUCCESS: Exact destination feature source head offline passed |
+| destination_earlier_twelve_actual_fits | [51551000883](https://github.com/HKcode22/ReplitTranvr/actions/runs/51551000883) | `8dfce2d81c53084fd68922328cb101e5fe40dbad` | SUCCESS: Twelve actual matched destination and earlier-context fits passed |
+| exporter_brace_failure | [50476883156](https://github.com/HKcode22/ReplitTranvr/actions/runs/50476883156) | `e3afe3c7f867af705e61c4ad7a730fe7152ebf64` | FAILURE: Initial six-head CatBoost exporter syntax failure |
+| int8_calibration_failure | [50476983417](https://github.com/HKcode22/ReplitTranvr/actions/runs/50476983417) | `f0dd3ee560b951b7dcd9e6c32f0572e3ee0752a8` | FAILURE: Initial Python CatBoost calibration overflow |
+| catboost_attribute_failure | [50478933655](https://github.com/HKcode22/ReplitTranvr/actions/runs/50478933655) | `10efc927a9adafc918b6b9c84f69db907482c764` | FAILURE: Real model readback unsupported CatBoost property |
+| transfer_python_syntax_failure | [50479128176](https://github.com/HKcode22/ReplitTranvr/actions/runs/50479128176) | `2c288aed79b649fecf5c48c7017e482e99178c9e` | FAILURE: Initial May–Jun transfer Python syntax preflight |
+| transfer_basename_failure | [50479251398](https://github.com/HKcode22/ReplitTranvr/actions/runs/50479251398) | `8b8f02f2e96d5a748a27b8fdfb102f908887e9f0` | FAILURE: May–Jun transfer file-name callback failure |
+| checkpoint_initial_title_mismatch | [50485724222](https://github.com/HKcode22/ReplitTranvr/actions/runs/50485724222) | `2c9c697c7517c411eaca631ff075585973573307` | FAILURE: First new pilot chronological checkpoint CI failed Markdown title contract |
+| checkpoint_newline_test_overescaped | [50485839193](https://github.com/HKcode22/ReplitTranvr/actions/runs/50485839193) | `41a4e6e28e976d52170a6a4e73b68ce83fa17f8a` | FAILURE: Checkpoint generated Markdown test failed because regex matched literal escaped delimiters |
+| checkpoint_stale_newline_test_before_fix | [50485955738](https://github.com/HKcode22/ReplitTranvr/actions/runs/50485955738) | `56a72b32e3f3b639a83bb4bee04669e1c51333d1` | FAILURE: Separate new source-model commit's offline job inherited still failing Markdown test |
+| checkpoint_shallow_checkout_parent_missing | [50486056121](https://github.com/HKcode22/ReplitTranvr/actions/runs/50486056121) | `3e0a92764a03343c36075ecf31f967530a41d09f` | FAILURE: New pilot checkpoint gate failed only at first-parent Git SHA lookup in GitHub runner |
+| checkpoint_title_metadata_ci_failure | [50698966805](https://github.com/HKcode22/ReplitTranvr/actions/runs/50698966805) | `ace6e2da17a420f7db716c7daabd2868feb5ddeb` | FAILURE: Fast offline 294 Node tests passed but two older progress reports lacked required canonical headings; metadata repaired in next commit. |
+| pilot_faa_source_archive_mock_body_failure | [50701601402](https://github.com/HKcode22/ReplitTranvr/actions/runs/50701601402) | `10b9009c3ef853e0555442fa3d859687b15fd70c` | FAILURE: New FAA original source runner stopped before HTTP on deliberately malformed short fake HTML source test; no source readback performed |
+| pilot_faa_source_archive_header_literal_prefetch_failure | [50701708775](https://github.com/HKcode22/ReplitTranvr/actions/runs/50701708775) | `1c54959e0c21efa4d96c82733b2ccf281bd6c19e` | FAILURE: FAA original-source CI stopped before fetch because denied original header error message test expected reversed word order; actual strict refusal was correct |
+| receipt_readback_offline_link_index_failure | [51566191318](https://github.com/HKcode22/ReplitTranvr/actions/runs/51566191318) | `c8ced2d1e3a7ea14f3237b1aec299e96575f5897` | FAILURE: Native 765 tests: 763 passed, 2 evidence catalog cross-link assertions failed; new receipt tests passed |
+| receipt_readback_trace_link_index_failure | [51566191334](https://github.com/HKcode22/ReplitTranvr/actions/runs/51566191334) | `c8ced2d1e3a7ea14f3237b1aec299e96575f5897` | FAILURE: Two local trace assertions failed before online verification because catalog entries were missing Markdown direct links |
+| receipt_readback_combined_team_regression | [51566191311](https://github.com/HKcode22/ReplitTranvr/actions/runs/51566191311) | `c8ced2d1e3a7ea14f3237b1aec299e96575f5897` | SUCCESS: Existing Raya and Mahid advisor integration regression passed; internal fixture scope only |
+| receipt_readback_registered_preview | [51566191326](https://github.com/HKcode22/ReplitTranvr/actions/runs/51566191326) | `c8ced2d1e3a7ea14f3237b1aec299e96575f5897` | SUCCESS: Registered historical-model preview passed; internal software scope only |
+
+
+
 # Travnr pilot — engineering checkpoints, December 18 Pacific / December 19 UTC
 
 ## READ THIS FIRST — ML research, training, actual CI run links and failure explanations

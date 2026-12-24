@@ -2,8 +2,8 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-24T10:29:03.000Z",
-  "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z. December 24 10:29 UTC addendum: verified recent completed destination/earlier, expanded destination, FAA network, offline and bounded NOAA runs; still-running combined experiment intentionally excluded.",
+  "verifiedThroughUtc": "2026-12-24T10:33:00.000Z",
+  "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z. December 24 10:29 UTC addendum: verified recent completed destination/earlier, expanded destination, FAA network, offline and bounded NOAA runs; still-running combined experiment intentionally excluded. 10:33 UTC: preserved both catalog cross-link failures and successful internal team/preview jobs; repair all missing links in both canonical Markdown references.",
   "runs": [
     {
       "runId": 51564853749,
@@ -1514,6 +1514,46 @@
       "how": "Actual GitHub Actions job completed/conclusion verified at exact GitHub commit, true aggregate original-source and original-v3-model evidence artifact downloaded, parsed and enumerated",
       "why": "Keep distinct genuine archived model inference/peer retrospective DOT grade, original aircraft/FAA/NWS source pre-cutoff custody, original training logs and future live customer release; make exact evidence accessible to owner",
       "report": "docs/PILOT_COMBINED_V3_INBOUND_AUDIT.md"
+    },
+    {
+      "runId": 51566191318,
+      "sha": "c8ced2d1e3a7ea14f3237b1aec299e96575f5897",
+      "conclusion": "failure",
+      "stage": "receipt_readback_offline_link_index_failure",
+      "what": "Native 765 tests: 763 passed, 2 evidence catalog cross-link assertions failed; new receipt tests passed",
+      "how": "Exact GitHub Actions job status and failure log readback",
+      "why": "Preserve the real run outcome and distinguish engineering regression from customer evidence",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51566191334,
+      "sha": "c8ced2d1e3a7ea14f3237b1aec299e96575f5897",
+      "conclusion": "failure",
+      "stage": "receipt_readback_trace_link_index_failure",
+      "what": "Two local trace assertions failed before online verification because catalog entries were missing Markdown direct links",
+      "how": "Exact GitHub Actions job status and failure log readback",
+      "why": "Preserve the real run outcome and distinguish engineering regression from customer evidence",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51566191311,
+      "sha": "c8ced2d1e3a7ea14f3237b1aec299e96575f5897",
+      "conclusion": "success",
+      "stage": "receipt_readback_combined_team_regression",
+      "what": "Existing Raya and Mahid advisor integration regression passed; internal fixture scope only",
+      "how": "Exact GitHub Actions job status and failure log readback",
+      "why": "Preserve the real run outcome and distinguish engineering regression from customer evidence",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51566191326,
+      "sha": "c8ced2d1e3a7ea14f3237b1aec299e96575f5897",
+      "conclusion": "success",
+      "stage": "receipt_readback_registered_preview",
+      "what": "Registered historical-model preview passed; internal software scope only",
+      "how": "Exact GitHub Actions job status and failure log readback",
+      "why": "Preserve the real run outcome and distinguish engineering regression from customer evidence",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
     }
   ]
 }

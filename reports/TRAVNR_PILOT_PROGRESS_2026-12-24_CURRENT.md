@@ -1,5 +1,11 @@
 # Travnr pilot — exact owner progress snapshot
 
+## 02:33 PST verification correction
+
+**December 24 Pacific — evidence trace publication repair:** Exact parent c8ced2d1e3a7ea14f3237b1aec299e96575f5897 [offline #51566191318](https://github.com/HKcode22/ReplitTranvr/actions/runs/51566191318) failed 2/765 (763 passed, zero skipped); new receipt readback tests passed, both failures are the missing direct CI links in governance/ML_CI_EVIDENCE.md and governance/CHECKPOINTS.md. [Trace #51566191334](https://github.com/HKcode22/ReplitTranvr/actions/runs/51566191334) failed same local assertions, online metadata check skipped. Existing [team integration #51566191311](https://github.com/HKcode22/ReplitTranvr/actions/runs/51566191311) and [registered preview #51566191326](https://github.com/HKcode22/ReplitTranvr/actions/runs/51566191326) passed internal-only scope. Reconciled all 24 missing direct links in both existing Markdown references, preserved the two actual failed runs and two success receipts, checked complete proposed catalog against mirrored local validator conditions (129 successful, 26 failed entries; not native CI). Prevention: update catalog, both indexes, and run `node --test tests/verify-ml-ci-links.test.mjs` plus `npm run evidence:check` before next catalog commit; do not change validator or discard failures. New exact-head CI pending. No new paid requests, new model fit, source qualification or release. Combined ML still independent; customerReady=false.
+
+[Repair checkpoint](../checkpoints-progress/2026-12-24/2026-12-24T10-33-00-000Z-c8ced2d1e3a7.md).
+
 ## December 24, 02:29 PST — current verified progress and TravelPlex readiness addendum
 
 This addendum supersedes the older status snapshot below without rewriting its historical measurements. Exact inspected source `f449069db27435b001a1711370b40512ba4fbd52`. New code is pending exact-head native CI at authoring. Deadline **December 28, 11:59 PM PST**; experiment freeze December 27, 6 PM; code/evidence freeze December 28, 8 PM.
