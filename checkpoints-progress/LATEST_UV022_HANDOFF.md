@@ -10,6 +10,16 @@
 
 ---
 
+# UV022 — S136 CURRENT HANDOFF (December 24, 2026 UTC)
+
+The latest engineering action found and fixed a real branch-only approval scope collision. The protected actor audit [#51513255233](https://github.com/HKcode22/ReplitTranvr/actions/runs/51513255233) used `phase6-protected-runtime`, where the environment-scoped source pin overrode the repository-scoped source pin. It reported source pin HOLD, PRE pin MATCH, six restricted actor sessions observed, and no independently approved role-plan artifact. It was non-paid/read-only and did not write to the database.
+
+The new guarded helper [`scripts/uv022-owner-rebind-branch-code-pins.sh`](../scripts/uv022-owner-rebind-branch-code-pins.sh) now checks exact-head 4/4 CI, updates both existing code-pin names in both relevant scopes, and dispatches only the no-paid actor census. Because it changes the branch SHA, run the fresh exact-head CI first and then run the helper from the repository checkout (or invoke it by absolute path). If the current GitHub token cannot write environment secrets, the helper will stop at that owner-only action instead of claiming a deployment.
+
+The full governing set remains G01–G13; no G14. G10 still needs genuine independent POST route/settlement authority. G11 still needs an independently signed Cycle 2 successor, rights/budget and no-replay rollover. UV022 is not yet called deployed.
+
+---
+
 # UV022 — S134 CURRENT CONTROLLING CLOSURE (December 23, 2026, Pacific)
 
 **Deadline:** Wednesday December 23 2026, 11:59 PM America/Los_Angeles. **Only original G01–G13, no new gates.** This S134 section SUPERSEDES older S127/S128 controlling snapshots retained verbatim below for historical audit.

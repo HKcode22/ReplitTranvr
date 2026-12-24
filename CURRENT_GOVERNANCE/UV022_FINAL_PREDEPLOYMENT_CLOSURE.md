@@ -1,3 +1,13 @@
+# UV022 — S136 BRANCH PIN SCOPE REPAIR (December 24, 2026, UTC)
+
+**Result:** The governing-document audit still finds no mandatory predeployment category outside **G01–G13**; no G14 is created. A concrete protected-readback defect was found and repaired in engineering tooling: the existing-actor job runs in `phase6-protected-runtime`, so its environment-scoped `UV022_APPROVED_SOURCE_CODE_SHA` overrides a repository-scoped value. The prior exact-head actor audit [#51513255233](https://github.com/HKcode22/ReplitTranvr/actions/runs/51513255233) therefore reported `SOURCE_CODE_PIN_CURRENT HOLD` while `PRE_CODE_PIN_CURRENT MATCH`. The audit also confirmed six existing restricted sessions but no configured independently approved role-plan artifact. This is a branch-pin scope/configuration defect, not a new governing gate.
+
+Added [`scripts/uv022-owner-rebind-branch-code-pins.sh`](../scripts/uv022-owner-rebind-branch-code-pins.sh) with a regression test. It requires one exact-head successful four-job CI run before updating the two existing branch-only code pin names in both repository and `phase6-protected-runtime` scopes, then dispatches only the existing no-paid actor census. The new commit must receive fresh exact-head CI and protected readback before it can replace the previously accepted executable. No paid/provider action, SQL grant, role-plan fabrication, or deployment claim is made. See the [S136 checkpoint](../checkpoints-progress/2026-12-24/2026-12-24_S136_BRANCH_PIN_SCOPE_REPAIR.md).
+
+G10 and G11 remain the already-recorded full-scope independent-authority requirements: authentic current POST route/settlement review for G10, and independently signed Cycle 2 rights/budget/rollover for G11. They are not additional gates and are not silently closed by this repair.
+
+---
+
 # UV022 — S135 PREDEPLOYMENT REQUIREMENTS AUDIT (December 23, 2026, Pacific)
 
 **Audit result:** No additional predeployment gate is required. The complete governing set remains **G01–G13**; no G14 is created. This addendum records the audit-baseline evidence refresh and reconciles the governing-document requirements with the existing register. It does not widen Cycle 1, create scientific authority, or claim deployment. Because this synchronization changes Markdown and the CI trigger, the resulting commit must receive fresh exact-head CI before any protected rebind.
