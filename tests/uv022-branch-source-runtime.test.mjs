@@ -64,6 +64,14 @@ test("I428/T425: independently pinned public Ed25519 day/query trust cannot be f
   V39_P5_RELEASE_SHA256:t.releaseSha256,V39_P5_RIGHTS_SHA256:t.rightsSha256,
   P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify(t)).toString("base64")};
  assert.deepEqual(readBranchPinnedSignedSourceTrust(e,code),t);
+ for(const namespace of [1,2]){
+  const scoped={...t,cycleNamespace:namespace};
+  assert.deepEqual(readBranchPinnedSignedSourceTrust({...e,P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify(scoped)).toString("base64")},code),scoped);
+ }
+ for(const namespace of [0,3,"2",null]){
+  const scoped={...t,cycleNamespace:namespace};
+  assert.throws(()=>readBranchPinnedSignedSourceTrust({...e,P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify(scoped)).toString("base64")},code),/UV022_BRANCH_SOURCE/);
+ }
  // OWNER OVERRIDE: current branch code still needs exact SHA approval;
  // the existing ORIGINAL study may carry its prior approved reviewedCodeSha.
  const inherited={...t,reviewedCodeSha:"c".repeat(40)};

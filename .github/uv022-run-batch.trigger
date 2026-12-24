@@ -1,1 +1,1 @@
-UV022 S149 canonical publication of S137-S148 and preservation policy; four exact-head offline jobs; no deployment or provider GO
+UV022 S153 verify S150 preservation, S151 native census recovery, S152 scoped signed day; S149 native four-job green preserved; offline only
