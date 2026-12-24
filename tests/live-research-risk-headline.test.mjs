@@ -43,3 +43,32 @@ test('older cards with apparently confirmed ticket cause remain unqualified afte
  assert.equal(card.rulesCheck.check.disruption.status,'predicted');
  assert.equal(card.rulesCheck.check.disruption.cause,'unknown');
 });
+
+test('archived unsafe score claims and invalid levels are quarantined on readback, not rewritten',()=>{
+ const original={headline:'87% chance of cancellation CONFIRMED by airline',level:'act',
+  lowData:false,rulesCheck:{tripId:'fictional',check:{affectedFlight:0,
+    disruption:{kind:'airline_cancellation',status:'confirmed',cause:'weather'}}}};
+ const before=JSON.stringify(original);
+ const readback=researchOnlyAdvisorCard(original);
+ assert.equal(JSON.stringify(original),before);
+ assert.match(readback.headline,/Archived unqualified model alert/);
+ assert.doesNotMatch(readback.headline,/87% chance/);
+ assert.equal(readback.lowData,true);
+ assert.match(readback.precisionNote,/Historical research only/);
+ assert.equal(readback.rulesCheck.check.disruption.status,'predicted');
+ assert.equal(readback.rulesCheck.check.disruption.cause,'unknown');
+ assert.equal(researchOnlyAdvisorCard({...original,level:'<img onerror=alert(1)>'}).level,'unscored');
+ assert.equal(researchOnlyAdvisorCard(readback).headline,readback.headline);
+});
+test('invalid numeric coverage cannot pass as complete historical model inputs',()=>{
+ const s={dot:.8,material:.5,cancel:.2,horizonHours:2};
+ for(const v of [NaN,Infinity,-Infinity,-1,1.01,'1',null,undefined]){
+   const card=make({...s,coverage:{share:v}});
+   assert.equal(card.lowData,true,'legacy coverage '+String(v));
+ }
+ const by=share=>Object.fromEntries(['dot','cancel','material'].map(h=>
+   [h,{share,explicitInputShare:share,structuralWarningCount:0,implicitDefaultNames:[]}]));
+ assert.equal(make({...s,coverageByHead:by(1.25)}).lowData,true);
+ assert.equal(make({...s,coverageByHead:by(1)}).lowData,false);
+ assert.equal(make({...s,coverage:{share:1}}).lowData,false);
+});

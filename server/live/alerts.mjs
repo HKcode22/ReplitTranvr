@@ -105,7 +105,20 @@ export function researchOnlyAdvisorCard(alert) {
         causeNote: 'Cause is UNKNOWN for policy checking. Historical model FAA/weather/inbound hints are not a verified airline action, current waiver or source receipt. Confirm with the airline before acting.'
       }
     : null;
+  // A pre-existing stored advisor card may come from an older build that
+  // presented a historical score or inferred cause as a live probability.
+  // Re-label on READ only: retain the immutable stored record and its original
+  // hash, but never republish an unqualified old headline to an advisor.
+  const safeHeadline = typeof alert.headline === 'string' && (
+    alert.headline.startsWith('Historical research model scores only—not validated live flight probabilities:') ||
+    alert.headline.startsWith('Not scored:'));
+  const level = Object.hasOwn(LEVELS, alert.level) ? alert.level : 'unscored';
   return {...alert,
+    level,
+    headline: safeHeadline ? alert.headline :
+      'Archived unqualified model alert: its original headline is not a validated live flight probability, confirmed disruption, or verified airline status. Review manually.',
+    lowData: safeHeadline ? Boolean(alert.lowData) : true,
+    precisionNote: level === 'unscored' ? null : RESEARCH_PRECISION_NOTE,
     researchOnly:true,
     qualifiedLivePrediction:false,
     sourceReceiptsIndependentlyVerified:false,
@@ -132,14 +145,16 @@ export function buildAlert({ trip, flightIndex, leg, score, input, missing, scor
   const malformedNumericSource=score?.coverageByHead ?
     ['dot','cancel','material'].some(h=>
       (score.coverageByHead[h]?.structuralWarningCount??0)>0) : false;
+  const validShare = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
   const lowData=Boolean(implicitSourceUnknown || malformedNumericSource || (shares ?
     shares.some((share,i)=>{
       const h=['dot','cancel','material'][i],card=score.coverageByHead[h];
       const explicit=card?.explicitInputShare;
-      return !Number.isFinite(share)||share<THRESHOLDS.lowCoverage||
-        (explicit!==undefined&&(!Number.isFinite(explicit)||
+      return !validShare(share)||share<THRESHOLDS.lowCoverage||
+        (explicit!==undefined&&(!validShare(explicit)||
           explicit<THRESHOLDS.lowCoverage));
-    }) : (score?.coverage ? score.coverage.share < THRESHOLDS.lowCoverage : true)));
+    }) : (score?.coverage ?
+      !validShare(score.coverage.share) || score.coverage.share < THRESHOLDS.lowCoverage : true)));
   const pct = p => p >= 0.995 ? 'over 99%' : p < 0.005 ? 'under 1%' : `${Math.round(p * 100)}%`;
   const H = score?.horizonHours;
   const headline = level === 'unscored'
