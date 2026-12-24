@@ -2,9 +2,9 @@
 
 ## Latest exact-head and study state — December 24 UTC
 
-Exact head `90942c9f06b84d60c2ed6eccb1bdb5e5484c83df` passed offline [#51498261727](https://github.com/HKcode22/ReplitTranvr/actions/runs/51498261727), including all 721 Node tests and canonical checkpoint/repository/team-preservation gates. Exact readback confirms 1,136 original paths, 192 moves, 314 original checkpoint blobs, 350 teammate PR-path records and 448 validated reports across six folders. The preceding recency audit [#51496629462](https://github.com/HKcode22/ReplitTranvr/actions/runs/51496629462) passed 13 Python tests. `I192`, `T199`, and `T200` remain verified; `I193` is verified at the new head.
+Starting exact head `f959fe115a09ac2328a0cdf7d8903efbf2a95e75` passed offline [#51498866106](https://github.com/HKcode22/ReplitTranvr/actions/runs/51498866106), including all 721 Node tests, checkpoint, repository, layout/name and teammate-preservation gates. It follows [#51498261727](https://github.com/HKcode22/ReplitTranvr/actions/runs/51498261727), which verified 1,136 original paths, 192 moves, 314 original checkpoint blobs, 350 teammate PR-path records and 448 validated reports across six folders. The recency audit [#51496629462](https://github.com/HKcode22/ReplitTranvr/actions/runs/51496629462) passed all 13 Python tests. `I192`, `T199`, `T200`, and `I193` are verified against their recorded exact CI evidence.
 
-Corrected study [#51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834) cleared source-free protocol checks and remains in approved BTS acquisition before model fitting. It has no result. `customerReady=false` remains.
+Corrected study [#51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834) completed eight actual fits. Digest-checked aggregate readback showed 45D worsened Brier/AUC/AP on both targets; all weighted policies caught fewer events than UNIFORM at daily 10% review capacity. Q2-2026 was already exposed development, so this does not qualify an independent model or customer use. See the [complete scorecard and audit limits](../docs/PILOT_21MONTH_FIXED_RECENCY_45D_RESULTS.md). No policy was promoted; `customerReady=false` remains.
 
 ## Current exact-head CI repair — December 24 UTC
 

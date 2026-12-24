@@ -8,6 +8,8 @@
 
 | What do you want to see? | Click the actual GitHub run | Why it matters |
 |---|---|---|
+| **Latest exact-head offline regression and preservation audit** | **[51498866106](https://github.com/HKcode22/ReplitTranvr/actions/runs/51498866106)** | **721/721 Node tests pass** with checkpoint, repository, layout/name and teammate-preservation gates at `f959fe115a09`. |
+| **Completed 21-month fixed-recency comparison and 45D result** | **[51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834)** | Eight actual LightGBM fits. Weighted policies all caught fewer events than UNIFORM on exposed Q2-2026. [Full metrics and aggregate-audit limits](../docs/PILOT_21MONTH_FIXED_RECENCY_45D_RESULTS.md). |
 | Full 34-month source, 1m challenger exploration | [50433523105](https://github.com/HKcode22/ReplitTranvr/actions/runs/50433523105) | Broader seasonal history, unmatched research comparison; no real T−6. |
 | Jan–Apr source cleaning, schedule-first six-target data audit | [50475016369](https://github.com/HKcode22/ReplitTranvr/actions/runs/50475016369) | 2.24m official BTS rows; 120k selected; April sealed. |
 | Feature experiment after data cleaning | [50476070226](https://github.com/HKcode22/ReplitTranvr/actions/runs/50476070226) | Five interactions made all six Brier scores worse; hash collisions measured. |

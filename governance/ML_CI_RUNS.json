@@ -2,9 +2,19 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-21T07:32:03.811Z",
+  "verifiedThroughUtc": "2026-12-24T03:29:18Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
   "runs": [
+    {
+      "runId": 51495414834,
+      "sha": "158b69d617dd1d80531f1e2a59e7b2e35c32ff47",
+      "conclusion": "success",
+      "stage": "21_month_fixed_recency_weighting",
+      "what": "Eight actual LightGBM fits across UNIFORM, 45D, 90D and 180D policies for cancellation and Material60",
+      "how": "Official public BTS schedule cohort; existing 23 features; 2025 training, 2026 Q1 calibration and exposed Q2 comparison",
+      "why": "45D worsened Brier/AUC/AP on both targets and every weighted policy caught fewer events than UNIFORM at 10%; no promotion",
+      "report": "docs/PILOT_21MONTH_FIXED_RECENCY_45D_RESULTS.md"
+    },
     {
       "runId": 50433523105,
       "sha": "11e4734298b8290a18be17fda2bce1787d021ddc",

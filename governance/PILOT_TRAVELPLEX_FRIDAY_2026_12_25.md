@@ -4,7 +4,7 @@
 
 At exact head `90942c9f06b84d60c2ed6eccb1bdb5e5484c83df`, offline [#51498261727](https://github.com/HKcode22/ReplitTranvr/actions/runs/51498261727) passed all 721 Node tests and the required repository, checkpoint, and teammate-preservation audits. It confirms 1,136 original baseline paths, 192 moved paths, 314 original checkpoint blobs, 350 teammate PR-path records, and 448 checkpoint reports across six date folders. The prior exact-head recency audit [#51496629462](https://github.com/HKcode22/ReplitTranvr/actions/runs/51496629462) passed all 13 Python tests, including the synthetic eight-fit pipeline preflight. `I192`, `T199`, and `T200` remain verified; `I193` is now verified at the new exact head.
 
-Corrected historical study [#51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834) remains in acquisition of the same approved public BTS months; its fitting step has not started and it has no result. Synthetic output is software-test evidence only. `customerReady=false`.
+Corrected historical study [#51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834) completed eight actual fits across four fixed-recency policies and two targets. On exposed Q2-2026 outcomes, 45D worsened Brier/AUC/AP on both targets; 45D/90D/180D each caught fewer events than UNIFORM at the 10% all-scheduled daily review capacity. The [full evidence record](../docs/PILOT_21MONTH_FIXED_RECENCY_45D_RESULTS.md) includes exact artifact/report/census hashes and states the aggregate-only readback limit. This closes the bounded weighting line; no model promotion is supported. `customerReady=false`.
 
 ## Exact-head CI repair — December 24 UTC
 
