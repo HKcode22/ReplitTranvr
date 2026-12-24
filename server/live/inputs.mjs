@@ -41,7 +41,14 @@ export function inboundState(target, planeLegs, T) {
     .sort((a, b) => a.schedDep - b.schedDep);
   res.legsToday = legs.filter(l => localDate(l.schedDep, l.originTz ?? 'UTC') === localDate(target.schedDep, target.originTz ?? 'UTC')).length;
   const i = legs.findIndex(l => l.key === target.key || (l.flight === target.flight && l.origin === target.origin && Math.abs(l.schedDep - target.schedDep) < 30 * MIN));
-  const before = (i >= 0 ? legs.slice(0, i) : legs.filter(l => l.schedDep < target.schedDep)).filter(l => localDate(l.schedDep, target.originTz ?? 'UTC') === localDate(target.schedDep, target.originTz ?? 'UTC'));
+  // A genuine overnight inbound predecessor may have departed yesterday in
+  // its own origin-local time zone and arrived before this morning's watched
+  // flight. The old target-date filter discarded valid already-qualified
+  // prior-day rotation rows. Limit the lookback to 24h and require actual
+  // ordering; caller must supply two independently qualified days together.
+  const before = (i >= 0 ? legs.slice(0, i) : legs.filter(l => l.schedDep < target.schedDep))
+    .filter(l => Number.isFinite(l.schedDep) && l.schedDep < target.schedDep &&
+      target.schedDep - l.schedDep <= DAY);
   const p = before.at(-1);
   if (!p || p.dest !== target.origin || !validArrival(p) || p.schedArr > target.schedDep) return { ...res, known: true };
   if (p.status === 'CanceledUncertain') return { ...res, known: true, sourceUncertain: true };
@@ -479,7 +486,13 @@ export function buildInput(ctx) {
   if (arrivalKnown && !scheduleCovered(target.dest,destArrDate,bankWindow(target.schedArr))) {
     extra.x_dest_arr_bank = null; missing.push('destination schedule bank');
   }
-  const inb = inboundState(target, ctx.planeLegs, T);
+  // The live feed qualifies each registration-response day and their joint
+  // no-overlap identity first. Only combine yesterday if the current-day
+  // assignment itself was verified; otherwise no historic inference.
+  const qualifiedRotation = Array.isArray(ctx.planeLegs)
+    ? [...ctx.planeLegs,...(Array.isArray(ctx.planeLegsYesterday) ? ctx.planeLegsYesterday : [])]
+    : null;
+  const inb = inboundState(target, qualifiedRotation, T);
   if (!inb.known) missing.push('plane legs today');
   if (inb.sourceUncertain) missing.push('inbound previous departure state');
   // where the inbound plane is coming from: that airport's departures so far today (build_features.py x_up_*)
