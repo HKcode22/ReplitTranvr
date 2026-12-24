@@ -6,7 +6,7 @@ import {validateProspectiveObservation} from './prospective-observation.mjs';
 // Input has already passed validateProspectiveObservation. Canonicalize only
 // the key, not the historical original: Z and .000Z are the same instant.
 export function scheduleKey(f){
- return [f.operatingCarrier,f.flightNumber,f.origin,f.dest,
+ return [f.operatingCarrier,String(Number(f.flightNumber)),f.origin,f.dest,
   new Date(f.scheduledDepartureUtc).toISOString()].join('|');
 }
 export function auditProspectiveObservations(records){
@@ -16,8 +16,8 @@ export function auditProspectiveObservations(records){
  const manualWindowSchedules={T_MINUS_24:new Set(),T_MINUS_6:new Set(),T_MINUS_2:new Set(),T_MINUS_90:new Set()};
  // A schedule key includes scheduledDepartureUtc. An amended schedule becomes
  // a different key; do not claim that two versions prove the SAME flight watch.
- const manualWindowsBySchedule=new Map();
- let duplicateExact=0;
+ const manualWindowsBySchedule=new Map(), manualUnambiguousWindowsBySchedule=new Map();
+ let duplicateExact=0,manualAmbiguousWindowRows=0;
  for(let i=0;i<records.length;i++){
   try{
    const observation=validateProspectiveObservation(records[i]);
@@ -36,15 +36,24 @@ export function auditProspectiveObservations(records){
     if(!manualWindowsBySchedule.has(schedule))manualWindowsBySchedule.set(schedule,new Set());
     const observed=manualWindowsBySchedule.get(schedule);
     for(const w of windows){manualWindowSchedules[w].add(schedule);observed.add(w)}
+    // Closed +/-15-minute density windows touch at T-105m. One capture
+    // must not count as two separate horizon observations in overlap counts.
+    if(!manualUnambiguousWindowsBySchedule.has(schedule))manualUnambiguousWindowsBySchedule.set(schedule,new Set());
+    if(windows.length===1)manualUnambiguousWindowsBySchedule.get(schedule).add(windows[0]);
+    if(windows.length>1)manualAmbiguousWindowRows++;
    }
   }catch(e){if(errors.length<20)errors.push({line:i+1,reason:e.message});}
  }
  const rejected=records.length-sources.SYNTHETIC_EXAMPLE-sources.MANUAL_OPERATOR_ENTRY;
  const withAll=[...manualWindowsBySchedule.values()];
- const combination=(...windows)=>withAll.filter(set=>windows.every(w=>set.has(w))).length;
+ const unambiguous=[...manualUnambiguousWindowsBySchedule.values()];
+ const combination=(...windows)=>unambiguous.filter(set=>windows.every(w=>set.has(w))).length;
  const windowCandidateCoverage={
    scheduleKeysWithAnyWindow:withAll.filter(set=>set.size>0).length,
    scheduleKeysOutsideAllWindows:withAll.filter(set=>set.size===0).length,
+   ambiguousWindowRows:manualAmbiguousWindowRows,
+   scheduleKeysWithUnambiguousWindow:unambiguous.filter(set=>set.size>0).length,
+   overlapPolicy:'DISTINCT_UNAMBIGUOUS_HORIZON_CAPTURES_ONLY',
    scheduleKeysWithT24AndT6:combination('T_MINUS_24','T_MINUS_6'),
    scheduleKeysWithT6AndT90:combination('T_MINUS_6','T_MINUS_90'),
    scheduleKeysWithT6AndT2:combination('T_MINUS_6','T_MINUS_2'),

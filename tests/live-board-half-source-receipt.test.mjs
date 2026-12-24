@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {halfCovered} from '../server/live/feed.mjs';
+import {halfCovered,boardCoverageReceipt} from '../server/live/feed.mjs';
 import {buildInput} from '../server/live/inputs.mjs';
 import {zonedToUtc} from '../server/live/util.mjs';
 const M=60_000;
@@ -69,4 +69,19 @@ test('cutoff-ineligible board cannot turn missing airport coverage into zero pre
   const input=buildInput({T,target,network:[prior],log:[],covered}).input;
   assert.equal(input.counts.o_today.n,null);
   assert.equal(input.extra.x_origin_daily_deps,null);
+});
+
+
+test('legacy and misfiled board envelopes cannot establish aggregate coverage',()=>{
+ const path='boards/2026-12-22/STL-1.json';
+ const good={airport:'STL',date,half:1,pulledAt:T,legs:[],responseShapeQualified:true,responseAirportScopeQualified:true};
+ assert.deepEqual(boardCoverageReceipt(path,good),{pulledAt:T});
+ for(const row of [{...good,responseAirportScopeQualified:undefined},
+  {...good,responseShapeQualified:false},{...good,airport:'DEN'},
+  {...good,date:'2026-12-21'},{...good,half:0},
+  {...good,pulledAt:NaN},{...good,legs:null},null]){
+  assert.equal(boardCoverageReceipt(path,row),null);
+  assert.equal(halfCovered(boardCoverageReceipt(path,row),date,1,tz,T),false);
+ }
+ assert.equal(boardCoverageReceipt('boards/2026-12-22/DEN-1.json',good),null);
 });

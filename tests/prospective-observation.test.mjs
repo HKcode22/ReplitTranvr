@@ -108,3 +108,12 @@ test('two-hour as-captured window obeys 120m +/-15m and never asserts a source-i
   ['T_MINUS_90']);
  assert.deepEqual(prospectiveObservation(flight,at(135.1)).horizonWindowCandidates,[]);
 });
+
+
+test('manual schedule identity requires scalar strings, not coerced arrays or numeric values',()=>{
+ const clock=new Date('2026-12-20T00:00:00Z');
+ for(const extra of [{operatingCarrier:['AA']},{flightNumber:123},{flightNumber:['123']},
+  {origin:['STL']},{dest:['BOS']},{flightNumber:'0000'}])
+  assert.throws(()=>prospectiveObservation({...input(),flight:{...input().flight,...extra}},clock),/Invalid anonymous/);
+ assert.equal(prospectiveObservation({...input(),flight:{...input().flight,flightNumber:'0123'}},clock).flight.flightNumber,'0123');
+});

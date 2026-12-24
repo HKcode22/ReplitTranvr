@@ -1,5 +1,7 @@
 # Pilot branch instructions
 
+**Board cache and manual capture denominator prevention:** use only correctly keyed shape/scope-qualified board receipts for coverage; preserve legacy observations and do not force paid refresh merely to repair missing qualification. Manual schedule identity must be scalar strings, deduplicate zero-padded flight numbers, and never count the same shared T2/T90 boundary capture as two independent horizon observations. Parent exact-head 664/664 and 115/115 integration passed. Do not reopen completed weighting experiment.
+
 **Cross-day rotation and weighting closure:** parent exact-head 663/663 and both integrations succeeded; original eight fits independently ZIP-verified, all weighted challengers lost 10% captures against incumbent, archive mixed/negative; no repeat. Validate adjacent registration responses jointly after independent local-date qualification, fail closed on cross-day schedule contradiction while preserving current-only support if prior missing. Never claim native CI from focused preflight.
 
 **Rotation service-date prevention:** registration query `dateLocalRole=Departure` must match every leg's own origin-local departure date, including prior-day data. Reject missing/invalid timezone and explicit target carrier mismatch; do not substitute UTC date or claim source authorization. Parent provider-clock and board-scope CI 662/662 and both integrations succeeded. Preserve running independent event-weighting experiment.

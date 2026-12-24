@@ -28,7 +28,8 @@ export function validateScheduledFlight(input){
   throw Error('Only manual or explicitly synthetic schedule input supported');
  const f=input.flight;
  exactKeys(f,['operatingCarrier','flightNumber','origin','dest','scheduledDepartureUtc'], 'flight');
- if(!/^[A-Z0-9]{2,3}$/.test(f.operatingCarrier)||!/^[0-9]{1,4}$/.test(f.flightNumber)||
+ if(!['operatingCarrier','flightNumber','origin','dest'].every(k=>typeof f[k]==='string')||
+   !/^[A-Z0-9]{2,3}$/.test(f.operatingCarrier)||!/^[0-9]{1,4}$/.test(f.flightNumber)||Number(f.flightNumber)===0||
    !IATA.test(f.origin)||!IATA.test(f.dest)||f.origin===f.dest)
   throw Error('Invalid anonymous operating-leg schedule');
  dateMs(f.scheduledDepartureUtc,'scheduledDepartureUtc');

@@ -97,6 +97,18 @@ export function halfCovered(pull, date, half, tz, T) {
     pull.pulledAt >= Math.min(end, T) - 60 * MIN;
 }
 
+// A timestamp alone is not evidence that a complete, correctly scoped board
+// was received. Old cache rows remain untouched and may supply separately
+// observed legs, but never establish aggregate timetable/outcome coverage.
+export function boardCoverageReceipt(path, row) {
+  if (!row || !Array.isArray(row.legs) || row.responseShapeQualified !== true ||
+      row.responseAirportScopeQualified !== true || !Number.isFinite(row.pulledAt) ||
+      !/^[A-Z]{3}$/.test(row.airport ?? '') || !/^\d{4}-\d{2}-\d{2}$/.test(row.date ?? '') ||
+      ![0,1].includes(row.half) ||
+      path !== `boards/${row.date}/${row.airport}-${row.half}.json`) return null;
+  return { pulledAt: row.pulledAt };
+}
+
 export function createFeed({ adb, store, env = process.env, fetch = globalThis.fetch, readTrips = null, now = () => Date.now(), log = () => {} }) {
   const cfg = settings(env);
   const state = { units: 0, errors: [] };
@@ -143,7 +155,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       throw Error('Board response unavailable or incomplete; no fresh receipt recorded (including wrong airport scope)');
     const legs = legsFromBoard(r, { airport: iata, seenAt: receivedAt, known });
     const merged = mergeVisibleLegs([...(old?.legs ?? []), ...legs], receivedAt);
-    const rec = { airport: iata, date, half, pulledAt: receivedAt, responseShapeQualified: true, pulls: (old?.pulls ?? 0) + 1, legs: merged };
+    const rec = { airport: iata, date, half, pulledAt: receivedAt, responseShapeQualified: true, responseAirportScopeQualified: true, pulls: (old?.pulls ?? 0) + 1, legs: merged };
     await writeJson(store, p, rec);
     return rec;
   }
@@ -161,7 +173,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const idx = new Map();
     for (const d of dates) for (const f of await store.list(`boards/${d}/`)) {
       const r = await readJson(store, f);
-      if (r) idx.set(`${r.airport}|${r.date}|${r.half}`, { pulledAt: r.pulledAt });
+      const receipt = boardCoverageReceipt(f,r);
+      if (receipt) idx.set(`${r.airport}|${r.date}|${r.half}`, receipt);
     }
     return idx;
   }

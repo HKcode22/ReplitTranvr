@@ -17,6 +17,8 @@ test('slow HTTP response does not backdate first-seen provider sources or saved 
  const boards=(await store.list('boards/')).map(k=>JSON.parse(store.files.get(k)));
  for(const b of boards){
    assert.ok(b.pulledAt>FAKE_NOW);
+   assert.equal(b.responseShapeQualified,true);
+   assert.equal(b.responseAirportScopeQualified,true);
    for(const l of b.legs)assert.ok(l.seenAt>=FAKE_NOW+10_000&&l.seenAt<=b.pulledAt);
  }
  const frozen=await readJsonl(store,'scores/2026-12-22.jsonl');

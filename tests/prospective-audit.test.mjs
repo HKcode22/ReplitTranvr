@@ -143,3 +143,27 @@ test('all four manual T24/T6/T2/T90 clock candidates use one flight schedule key
  assert.equal(r.qualifiedTMinusObservations,0);
  assert.equal(r.customerReady,false);
 });
+
+
+test('flight number zero-padding preserves original rows but cannot inflate manual schedule coverage',()=>{
+ const flight={...sample().flight};
+ const make=(number,clock)=>prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',
+  sourceKind:'MANUAL_OPERATOR_ENTRY',flight:{...flight,flightNumber:number}},new Date(clock));
+ const a=make('0123','2026-12-20T00:00:00Z'),b=make('123','2026-12-20T00:00:00Z');
+ const r=auditProspectiveObservations([a,b]);
+ assert.equal(r.accepted,2);assert.equal(r.duplicateExact,1);assert.equal(r.uniqueManualScheduleKeys,1);
+ assert.equal(r.manualCandidateScheduleKeys.T_MINUS_6,1);assert.equal(a.flight.flightNumber,'0123');
+});
+test('one touching T2/T90 density window never proves two separate observations',()=>{
+ const flight=sample().flight;
+ const make=clock=>prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',
+  sourceKind:'MANUAL_OPERATOR_ENTRY',flight},new Date(clock));
+ const overlap=make('2026-12-20T04:15:00Z'),t2=make('2026-12-20T04:00:00Z'),t90=make('2026-12-20T04:30:00Z');
+ const a=auditProspectiveObservations([overlap,t2]);
+ assert.equal(a.manualCandidateScheduleKeys.T_MINUS_2,1);assert.equal(a.manualCandidateScheduleKeys.T_MINUS_90,1);
+ assert.equal(a.manualOverlapCandidateCoverage.ambiguousWindowRows,1);
+ assert.equal(a.manualOverlapCandidateCoverage.scheduleKeysWithT2AndT90,0);
+ const b=auditProspectiveObservations([overlap,t2,t90]);
+ assert.equal(b.manualOverlapCandidateCoverage.scheduleKeysWithT2AndT90,1);
+ assert.equal(b.qualifiedTMinusObservations,0);
+});
