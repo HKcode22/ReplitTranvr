@@ -8,6 +8,8 @@
 
 | What do you want to see? | Click the actual GitHub run | Why it matters |
 |---|---|---|
+| **Latest report/governance commit offline regression** | **[51505552009](https://github.com/HKcode22/ReplitTranvr/actions/runs/51505552009)** | At `b902b3fa9916`, documentation/report-only commit passed **721/721** tests, zero failures. |
+| **Latest report/governance commit ML evidence trace** | **[51505552051](https://github.com/HKcode22/ReplitTranvr/actions/runs/51505552051)** | At `b902b3fa9916`, all pinned historical run conclusions/exact SHAs rechecked; no model promotion. |
 | **Latest exact-head offline regression** | **[51501830935](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830935)** | At `5b0397d58c00`, full offline run passed **721/721**, zero failures. This checks code/governance, not customer readiness. |
 | **Latest exact-head ML evidence trace** | **[51501830898](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830898)** | At `5b0397d58c00`, pinned model/evidence trace succeeded; no new training or model-quality claim. |
 | **Latest exact-head registered synthetic preview** | **[51501862125](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501862125)** and [artifact #17733759128](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501862125/artifacts/17733759128) | At `5b0397d58c00`, registered historical model and five fictional advisor cases passed. `VERIFIED_SYNTHETIC_DEMO_ONLY`, `customerReady=false`. |

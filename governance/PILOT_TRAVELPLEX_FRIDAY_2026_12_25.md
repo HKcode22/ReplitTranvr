@@ -2,7 +2,7 @@
 
 ## Current source head and owner summary — December 24 UTC
 
-Current reviewed source head is `5b0397d58c00f87a9b277e66a8c785fd72a14eda`. Exact-head offline [#51501830935](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830935) passed 721/721, evidence trace [#51501830898](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830898) passed, and registered synthetic preview [#51501862125](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501862125) passed. Read the [detailed December 24 owner progress report](../reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md) for saved models, source/feature families, actual recent file changes, results and owner-side open gates. These results leave `customerReady=false`; the verified demo is synthetic-only.
+The latest model/demo code head is `5b0397d58c00f87a9b277e66a8c785fd72a14eda`; the newer branch head `b902b3fa9916d016e799c447f650e6443bfe3fa7` contains reporting/governance updates only. The latest exact report-commit offline [#51505552009](https://github.com/HKcode22/ReplitTranvr/actions/runs/51505552009) passed 721/721, and evidence trace [#51505552051](https://github.com/HKcode22/ReplitTranvr/actions/runs/51505552051) passed. Registered synthetic preview [#51501862125](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501862125) passed at the model/demo code head. Read the [detailed December 24 owner progress report](../reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md) for saved models, source/feature families, actual recent file changes, results and owner-side open gates. These results leave `customerReady=false`; the verified demo is synthetic-only.
 
 ## Previous exact-head preservation audit — December 24 UTC
 

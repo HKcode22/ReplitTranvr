@@ -2,7 +2,9 @@
 
 **Audience:** project owner and TravelPlex pilot stakeholders  
 **Repository:** `HKcode22/ReplitTranvr`, branch `pilot`  
-**Evidence snapshot:** source head `5b0397d58c00f87a9b277e66a8c785fd72a14eda`  
+**Model/demo code evidence snapshot:** source head `5b0397d58c00f87a9b277e66a8c785fd72a14eda`
+
+**Latest report/governance commit at time of this update:** `b902b3fa9916d016e799c447f650e6443bfe3fa7`
 **Decision:** `VERIFIED_SYNTHETIC_DEMO_ONLY`; `customerReady=false`; customer-live use stays on hold.
 
 ## Start here: where the project stands
@@ -23,16 +25,18 @@ There is no honest single completion percentage yet: the software demo milestone
 
 ## Latest verification
 
-At source head `5b0397d58c00f87a9b277e66a8c785fd72a14eda`, the recorded exact-head runs are:
+The latest model/demo code evidence is at source head `5b0397d58c00f87a9b277e66a8c785fd72a14eda`. The report/governance-only commit `b902b3fa9916d016e799c447f650e6443bfe3fa7` also passed its exact-head offline and evidence-trace checks; it changed no application code or model weights.
 
 | Check | Result | Meaning |
 |---|---|---|
+| [Report-commit offline suite #51505552009](https://github.com/HKcode22/ReplitTranvr/actions/runs/51505552009) | **Success, 721/721** | Documentation/report commit passed the full offline suite and checkpoint/governance gates at exact SHA `b902b3fa`. |
+| [Report-commit evidence trace #51505552051](https://github.com/HKcode22/ReplitTranvr/actions/runs/51505552051) | **Success** | Rechecked the pinned historical GitHub conclusions and exact SHAs; no model promotion. |
 | [Offline suite #51501830935](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830935) | **Success, 721/721** | Software, regression, repository and required checkpoint checks passed at the recorded source head. |
 | [ML evidence trace #51501830898](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830898) | **Success** | Pinned model/evidence catalog links were checked. This does not prove model quality or customer readiness. |
 | [Registered preview #51501862125](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501862125) | **Success** | Synthetic package validation completed at the recorded source head. It is not a TravelPlex acceptance test. |
 | [Fixed-recency study #51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834) | **Success, eight real fits** | Four training-date weighting rules were fitted for two targets; the exposed comparison did not support promotion. |
 
-The synthetic preview package was 3,100 bytes and was explicitly classified `VERIFIED_SYNTHETIC_DEMO_ONLY`. A preview artifact proves that the specified demo ran; it does not prove a partner received it or approved real use.
+The latest synthetic preview artifact was [#17733759128](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501862125/artifacts/17733759128), 3,100 bytes, digest `e9aeb783ce556d1593e1064b08c6f1d1d7cadd2faf6eba35beffe8f5683443d8`, explicitly classified `VERIFIED_SYNTHETIC_DEMO_ONLY`. A preview artifact proves that the specified demo ran; it does not prove a partner received it or approved real use.
 
 ## Models: what exists and what each family means
 

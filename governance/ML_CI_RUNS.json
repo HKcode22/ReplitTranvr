@@ -2,9 +2,29 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-24T03:37:03Z",
+  "verifiedThroughUtc": "2026-12-24T04:03:35Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
   "runs": [
+    {
+      "runId": 51505552009,
+      "sha": "b902b3fa9916d016e799c447f650e6443bfe3fa7",
+      "conclusion": "success",
+      "stage": "latest_report_commit_offline_regression",
+      "what": "Documentation/report commit passed the complete offline regression suite, 721 tests passed and zero failed",
+      "how": "GitHub Actions exact-head run readback at the report commit; isolated Node regression and canonical checkpoint/TIERS gates",
+      "why": "Verify the detailed owner report and its governance index without changing model weights or application behavior",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
+    {
+      "runId": 51505552051,
+      "sha": "b902b3fa9916d016e799c447f650e6443bfe3fa7",
+      "conclusion": "success",
+      "stage": "latest_report_commit_immutable_evidence_trace",
+      "what": "Pinned historical GitHub run conclusions and exact SHAs were rechecked successfully at the reporting commit",
+      "how": "GitHub Actions API verified all cataloged run metadata and SHA links; no model training or promotion",
+      "why": "Ensure the expanded model/evidence report links to immutable receipts and preserves failed historical runs",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
     {
       "runId": 51501830935,
       "sha": "5b0397d58c00f87a9b277e66a8c785fd72a14eda",
