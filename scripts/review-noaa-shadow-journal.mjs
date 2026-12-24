@@ -5,6 +5,7 @@ import {readFileSync,lstatSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
+import {readPrivateProspectiveJournal} from './read-private-prospective-journal.mjs';
 import {auditProspectiveObservations,scheduleKey} from '../server/ml/prospective-audit.mjs';
 import {reviewNoaaForSchedule,validateNoaaSourceReport,latestStationRow} from '../server/ml/noaa-shadow-join.mjs';
 import {decodeBoundedTafSegment} from '../server/ml/taf-segment.mjs';
@@ -275,13 +276,13 @@ async function main(){
   }
  }
  let records=[];
- try{
-  const raw=checkedFile('pilot-private/prospective-observations.jsonl',2*1024*1024,true);
+ const raw=readPrivateProspectiveJournal();
+ if(raw.length){
   const lines=raw.toString('utf8').split('\n');
   if(lines.at(-1)==='')lines.pop();
   if(lines.length>10000)refuse('Too many private journal rows');
   records=lines.map(line=>JSON.parse(line));
- }catch(e){if(e.code!=='ENOENT')throw e}
+ }
  const result=auditNoaaManualJournal(records,manifest,bodies);
  console.log(JSON.stringify(result,null,2));
 }
