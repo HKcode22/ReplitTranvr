@@ -4,7 +4,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { localDate, localMinutes, addDays, zonedToUtc, MIN, HOUR, DAY } from './util.mjs';
-import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationRows, isDomestic, boardResponseShapeQualified, mergeVisibleLegs, legSeenBy } from './normalize.mjs';
+import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationRows, isDomestic, boardResponseScopeQualified, mergeVisibleLegs, legSeenBy } from './normalize.mjs';
 import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
 import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
@@ -107,6 +107,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     if (!a) {
       const r = await adb.airport(iata);
       if (!r) throw Error(`Unknown airport ${iata}`);
+      if (r.iata != null && (typeof r.iata !== 'string' || r.iata.trim().toUpperCase() !== iata))
+        throw Error(`Airport response identity conflicts with requested ${iata}`);
       // Only the provider's actual countryCode can prove domestic scope.
       // Earlier cache rows wrote an inferred US default without provenance:
       // never silently grandfather that guessed country into real scoring.
@@ -137,8 +139,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const r = await adb.board(iata, `${date}T${from}`, `${date}T${to}`);
     const receivedAt = now();
     if (!Number.isFinite(receivedAt) || receivedAt < T) throw Error('Board source clock reversed or invalid');
-    if (!boardResponseShapeQualified(r))
-      throw Error('Board response unavailable or incomplete; no fresh receipt recorded');
+    if (!boardResponseScopeQualified(r,iata,known))
+      throw Error('Board response unavailable or incomplete; no fresh receipt recorded (including wrong airport scope)');
     const legs = legsFromBoard(r, { airport: iata, seenAt: receivedAt, known });
     const merged = mergeVisibleLegs([...(old?.legs ?? []), ...legs], receivedAt);
     const rec = { airport: iata, date, half, pulledAt: receivedAt, responseShapeQualified: true, pulls: (old?.pulls ?? 0) + 1, legs: merged };

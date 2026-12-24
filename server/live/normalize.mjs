@@ -79,6 +79,27 @@ export function legFromAdb(f, { seenAt, known = {} } = {}) {
  * empty array is allowed; a 204/404/null, error object or omitted direction
  * cannot establish a fresh observed board receipt. This is shape evidence,
  * not proof of pagination completeness or commercial source rights. */
+function sideAirportMatches(a, requested, known) {
+  if (a == null) return true; // documented board-side airport omission
+  if (typeof a !== 'object' || Array.isArray(a)) return false;
+  const eq=(value,expected)=>typeof value==='string' && value.trim().toUpperCase()===expected;
+  if (a.iata != null && !eq(a.iata,requested)) return false;
+  if (a.icao != null && known?.icao && !eq(a.icao,known.icao)) return false;
+  if (a.countryCode != null && known?.country && !eq(a.countryCode,known.country)) return false;
+  return true;
+}
+function boardRowScopeMatches(f,side,airport,known) {
+  const key=side==='departures'?'departure':'arrival';
+  return sideAirportMatches(f?.[key]?.airport,airport,known) &&
+    sideAirportMatches(f?.movement?.airport,airport,known);
+}
+export function boardResponseScopeQualified(board, airport, known = {}) {
+  return typeof airport==='string' && /^[A-Z]{3}$/.test(airport) &&
+    boardResponseShapeQualified(board) &&
+    ['departures','arrivals'].every(side=>board[side].every(row=>
+      boardRowScopeMatches(row,side,airport,known[airport])));
+}
+
 export function boardResponseShapeQualified(board) {
   return Boolean(board && typeof board === 'object' && !Array.isArray(board) &&
     ['departures','arrivals'].every(side=>Array.isArray(board[side]) &&
@@ -97,10 +118,14 @@ export function legsFromBoard(board, { airport, seenAt, known = {} } = {}) {
   const self = known[airport] ?? { iata: airport };
   for (const side of ['departures', 'arrivals']) {
     for (const f of board?.[side] ?? []) {
+      if (!boardRowScopeMatches(f,side,airport,self)) continue;
       const g = { ...f };
-      // Some board items leave the queried airport out of its own movement; fill it in.
-      if (side === 'departures') g.departure = { ...(f.departure ?? f.movement ?? {}), airport: f.departure?.airport ?? self };
-      if (side === 'arrivals') g.arrival = { ...(f.arrival ?? f.movement ?? {}), airport: f.arrival?.airport ?? self };
+      // Preserve explicitly supplied movement airport metadata. Fill a
+      // genuinely omitted query-side airport only, never overwrite a conflict.
+      const key=side==='departures'?'departure':'arrival';
+      const movement=f[key]??f.movement??{};
+      const supplied=movement.airport??f.movement?.airport??{};
+      g[key]={...movement,airport:{...self,...supplied,iata:airport}};
       const leg = legFromAdb(g, { seenAt, known });
       if (leg && isDomestic(leg)) out.push(leg);
     }
