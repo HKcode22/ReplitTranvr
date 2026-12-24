@@ -1,12 +1,8 @@
 name: Pilot — authentic original FAA ATCSCC × six hub BTS matched T2/T6 modeling
 on:
+  # Existing completed, source-expensive BTS/FAA/IEM studies remain manually runnable.
+  # pilot-ml-label-integrity.yml performs independent cheap push preflights.
   workflow_dispatch:
-  push:
-    branches: [pilot]
-    paths:
-      # Workflow-only maintenance does not rerun a completed historical fit; dispatch explicitly if needed.
-      - 'scripts/pilot_six_hub_faa.py'
-      - 'scripts/test_pilot_six_hub_faa.py'
 permissions:
   contents: read
 jobs:

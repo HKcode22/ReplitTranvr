@@ -14,7 +14,7 @@ import numpy as np,pandas as pd
 from catboost import CatBoostClassifier
 from pilot_six_hub_methistory import cohort,source_local_to_utc,HUBS,HORIZONS
 from pilot_original_faa_census import EVENT_COLS,PLAN_COLS,TARGETS,dig,audit_frame
-from compare_family_catboost import FIELDS,metrics,calibrate,paired_day_ci
+from compare_family_catboost import binary_labels,FIELDS,metrics,calibrate,paired_day_ci
 from review_budget import evaluate_review_budget
 # Exact observed-source numerical input columns: retained-advisory counts
 # do NOT equate to absence/presence of restrictions for empty archives.
@@ -230,7 +230,7 @@ def fit(cohort_dir,source_dir,out):
  for head in ('cancellation','material_60'):
   parts={part:((df.split==part)&df[head].notna()).to_numpy()
     for part in ('train','calibration','comparison')}
-  y={role:df.loc[v,head].to_numpy(dtype=np.int8)
+  y={role:binary_labels(df.loc[v,head].to_numpy())
     for role,v in parts.items()}
   need(all(len(v)>100 and set(np.unique(v))=={0,1} for v in y.values()),
    'Actual known source labels for each independent target and date cohort')

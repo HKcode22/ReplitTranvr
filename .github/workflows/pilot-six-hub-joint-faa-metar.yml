@@ -1,14 +1,8 @@
 name: Pilot — original six-hub FAA + IEM weather matched joint and availability-robust CatBoost
 on:
+  # Existing completed, source-expensive BTS/FAA/IEM studies remain manually runnable.
+  # pilot-ml-label-integrity.yml performs independent cheap push preflights.
   workflow_dispatch:
-  push:
-    branches: [pilot]
-    paths:
-      # Workflow-only maintenance does not rerun a completed historical fit; dispatch explicitly if needed.
-      - 'scripts/pilot_six_hub_joint_faa_metar.py'
-      - 'scripts/test_pilot_six_hub_joint_faa_metar.py'
-      - 'scripts/pilot_six_hub_faa.py'
-      - 'scripts/test_pilot_six_hub_faa.py'
 concurrency:
   group: pilot-joint-source-faa-iem-six-hub
   cancel-in-progress: false

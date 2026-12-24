@@ -17,7 +17,7 @@ from catboost import CatBoostClassifier
 from metar_history_study import (
  WX,TREND_COLUMNS,parse_observations,select_observation,recent_trends)
 from weather_archive_probe import retrieve
-from compare_family_catboost import FIELDS,metrics,calibrate,paired_day_ci
+from compare_family_catboost import binary_labels,FIELDS,metrics,calibrate,paired_day_ci
 from review_budget import evaluate_review_budget
 HUBS={
  'STL':('MO_ASOS','America/Chicago'),
@@ -211,7 +211,7 @@ def fit_models(df,manifest,weather_dir,out):
  masks={s:df.split.eq(s) for s in ('train','calibration','comparison')}
  for head in ('cancellation','material_60'):
   known={s:(mask&df[head].notna()) for s,mask in masks.items()}
-  y={s:df.loc[v,head].to_numpy(dtype=np.int8) for s,v in known.items()}
+  y={s:binary_labels(df.loc[v,head].to_numpy()) for s,v in known.items()}
   need(all(len(x)>100 and set(np.unique(x))=={0,1} for x in y.values()),
    'Actual same-flight target train/calibration/comparison population')
   dates=df.loc[known['comparison'],'date'].to_numpy()

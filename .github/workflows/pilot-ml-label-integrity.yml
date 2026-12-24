@@ -1,0 +1,59 @@
+name: Pilot — independent source-label integrity and actual synthetic ML preflight
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-ml-label-integrity.yml'
+      - 'scripts/test_pilot_source_label_integrity.py'
+      - 'scripts/pilot_source_evolution_models.py'
+      - 'scripts/pilot_six_hub_methistory.py'
+      - 'scripts/pilot_six_hub_joint_faa_metar.py'
+      - 'scripts/pilot_six_hub_faa.py'
+      - 'scripts/diagnose_catboost_calibration.py'
+      - 'scripts/compare_family_catboost.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pilot-ml-label-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  historical-source-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install pyarrow==18.1.0
+      - name: Strict original binary source labels and all source adapter shape tests
+        run: |
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_source_label_integrity.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_faa.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_joint_faa_metar.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_methistory.py -v
+  synthetic-fits-and-diagnostics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install pyarrow==18.1.0
+      - name: Original-code 8-fit synthetic source evolution plus historical calibration diagnostics
+        run: |
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_source_evolution_models.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_diagnose_catboost_calibration.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_joint_event_weighting.py -v

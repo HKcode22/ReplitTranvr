@@ -12,7 +12,7 @@ from lightgbm import LGBMClassifier
 from catboost import CatBoostClassifier
 from pilot_six_hub_joint_faa_metar import qualify,check_arrays,frame,sha,HEADS,FAA,WX
 from pilot_six_hub_methistory import cohort
-from compare_family_catboost import FIELDS,metrics,calibrate,paired_day_ci
+from compare_family_catboost import binary_labels,FIELDS,metrics,calibrate,paired_day_ci
 from review_budget import evaluate_all_scheduled_review_budget
 
 DELTAS=('wx_tmpf','wx_dwpf','wx_sknt','wx_gust','wx_vsby',
@@ -62,7 +62,7 @@ def fixed_mean(a,b):
     return (a+b)/2
 
 def fit_candidate(x,d,target,algorithm,mask,known,outdir):
-    y={k:d.loc[m,target].to_numpy(dtype=np.int8) for k,m in known.items()}
+    y={k:binary_labels(d.loc[m,target].to_numpy()) for k,m in known.items()}
     if any(len(v)<100 or len(np.unique(v))!=2 for v in y.values()):
         raise ValueError('Insufficient known real outcomes')
     if algorithm=='LightGBM':
@@ -103,7 +103,7 @@ def fit_candidate(x,d,target,algorithm,mask,known,outdir):
         for val in sorted(set(values)):
             sel=(values==val)&good
             if sel.any():
-                r[key][str(val)]=metrics(dev.loc[sel,target].to_numpy(dtype=np.int8),cal_all[sel])
+                r[key][str(val)]=metrics(binary_labels(dev.loc[sel,target].to_numpy()),cal_all[sel])
     return r,cal_all
 
 def run(a):
@@ -134,6 +134,10 @@ def run(a):
     fit_receipts=[]
     for target in HEADS:
         mask,known=roles(d,target); dev=d.loc[mask['development']]
+        # Validate original known outcomes before any int/float narrowing, even
+        # when the downstream learner is skipped or no model fits are emitted.
+        for role in ('train','calibration','development'):
+            binary_labels(d.loc[known[role],target].to_numpy())
         labels=[None if pd.isna(v) else int(v) for v in dev[target]]
         part={'scheduledRowsByRole':{k:int(v.sum()) for k,v in mask.items()},
               'knownRowsByRole':{k:int(v.sum()) for k,v in known.items()},
@@ -160,7 +164,7 @@ def run(a):
         # Fixed 50/50 averages are specified BEFORE development outcomes.
         # Neither fitted component nor ensemble weights use February/March labels.
         good=dev[target].notna().to_numpy()
-        ydev=dev.loc[good,target].to_numpy(dtype=np.int8)
+        ydev=binary_labels(dev.loc[good,target].to_numpy())
         days=dev.date.to_numpy()[good]
         constant=float(d.loc[known['train'],target].mean())
         part['trainPrevalenceBaseline']=metrics(ydev,np.full(len(ydev),constant))

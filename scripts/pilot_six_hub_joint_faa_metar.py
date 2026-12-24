@@ -8,7 +8,7 @@ import numpy as np,pandas as pd
 from catboost import CatBoostClassifier
 from pilot_six_hub_methistory import cohort,HORIZONS,COLUMNS as WX
 from pilot_six_hub_faa import FEATURES as FAA
-from compare_family_catboost import FIELDS,metrics,calibrate,paired_day_ci
+from compare_family_catboost import binary_labels,FIELDS,metrics,calibrate,paired_day_ci
 from review_budget import evaluate_review_budget
 HEADS=('cancellation','material_60')
 GROUPS=('STATIC','FAA','METAR','JOINT')
@@ -199,7 +199,7 @@ def run(a):
  for name in HEADS:
   masks={p:((d.split==p)&d[name].notna()).to_numpy()
    for p in ('train','calibration','comparison')}
-  y={p:d.loc[mask,name].to_numpy(dtype=np.int8) for p,mask in masks.items()}
+  y={p:binary_labels(d.loc[mask,name].to_numpy()) for p,mask in masks.items()}
   need(all(len(z)>100 and set(np.unique(z))=={0,1} for z in y.values()),
    'Separate known and observed real outcomes required')
   days=d.loc[masks['comparison'],'date'].to_numpy()
