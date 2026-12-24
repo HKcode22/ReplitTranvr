@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Audit CURRENT clock against previously captured private manual schedules
 // and an ephemeral genuine NOAA artifact. No model, passenger output or provider call.
-import {readFileSync,lstatSync} from 'node:fs';
+import {lstatSync} from 'node:fs';
+import {readBoundedAuditFile,parseAuditJson,decodeAuditUtf8,noaaOriginalInventory} from './read-bounded-audit-file.mjs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -81,7 +82,7 @@ export function verifyNoaaOriginalBodies(manifest,bodies){
      raw.length!==p.originalBytes||hash(raw)!==p.originalBodySha256||
      !Array.isArray(p.rows)||p.rows.length>400)refuse('Original product SHA or size mismatch');
   let parsed;
-  try{parsed=JSON.parse(raw.toString('utf8'))}catch{refuse('Original bytes not valid JSON')}
+  try{parsed=parseAuditJson(raw)}catch{refuse('Original bytes not valid JSON')}
   if(!Array.isArray(parsed)||parsed.length!==p.rows.length||
      parsed.some(x=>!x||typeof x!=='object'||Array.isArray(x)))
    refuse('Original source row denominator mismatch');
@@ -122,7 +123,7 @@ export function reviewVerifiedTafSegment(observation,manifest,bodies,now=new Dat
  const product=manifest.products.find(p=>p.product==='taf');
  const {row}=latestStationRow(product,review.stationIcao,Date.parse(product.fetchedStartedUtc));
  if(!row)return absent;
- const raw=JSON.parse(bodies.taf.toString('utf8'))[product.rows.indexOf(row)];
+ const raw=parseAuditJson(bodies.taf)[product.rows.indexOf(row)];
  return decodeBoundedTafSegment(raw,new Date(observation.flight.scheduledDepartureUtc));
 }
 export function auditNoaaManualJournal(records,manifest,bodies,now=new Date()){
@@ -240,12 +241,6 @@ export function auditNoaaManualJournal(records,manifest,bodies,now=new Date()){
   sourceRightsCommercialVerified:false,customerReady:false,
   note:'Current-time manual schedule and real publicly fetched weather clock feasibility only. Duplicates/fictional schedule excluded. No operating-leg receipts, valid TAF segment weather, customer permission, outcome labels or trained model score.'};
 }
-function checkedFile(path,limit,privateOnly=false){
- const st=lstatSync(path);
- if(!st.isFile()||st.isSymbolicLink()||st.size<1||st.size>limit||
-   (privateOnly&&(st.mode&0o077)!==0))refuse('Missing/oversize/permissive or nonregular source file');
- return readFileSync(path);
-}
 export function resolveLocalWeatherAudit(args,{stat=lstatSync}={}){
  if(args.length!==0&&args.length!==2)
   refuse('Usage: npm run shadow:weather:audit [-- NOAAMANIFEST.json NOAAORIGINALS_DIRECTORY]');
@@ -267,25 +262,23 @@ async function main(){
  const selected=resolveLocalWeatherAudit(process.argv.slice(2));
  if(!selected.paths){console.log(JSON.stringify(selected,null,2));return}
  const args=selected.paths;
- const manifest=JSON.parse(checkedFile(args[0],1024*1024));
+ const manifest=parseAuditJson(readBoundedAuditFile(args[0],1024*1024));
+ const inventory=noaaOriginalInventory(manifest);
+ validateNoaaSourceReport(manifest);
  const bodies={};
- for(const p of manifest.products||[]){
-  if(p.status==='ORIGINAL_FETCHED_RESEARCH_ONLY'){
-   if(p.originalFile!==p.product+'.json')refuse('Noncanonical original filename');
-   bodies[p.product]=checkedFile(join(args[1],p.originalFile),1024*1024);
-  }
- }
+ for(const {product,filename} of inventory)
+  bodies[product]=readBoundedAuditFile(join(args[1],filename),1024*1024);
  let records=[];
  const raw=readPrivateProspectiveJournal();
  if(raw.length){
-  const lines=raw.toString('utf8').split('\n');
+  const lines=decodeAuditUtf8(raw).split('\n');
   if(lines.at(-1)==='')lines.pop();
   if(lines.length>10000)refuse('Too many private journal rows');
-  records=lines.map(line=>JSON.parse(line));
+  records=lines.map(line=>parseAuditJson(Buffer.from(line,'utf8')));
  }
  const result=auditNoaaManualJournal(records,manifest,bodies);
  console.log(JSON.stringify(result,null,2));
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- main().catch(e=>{console.error('SHADOW_NOAA_AUDIT_FAILED:',e.message);process.exitCode=1});
+ main().catch(()=>{console.error('SHADOW_NOAA_AUDIT_FAILED: inspect bounded original files, manifest, journal and custody clocks locally.');process.exitCode=1});
 }

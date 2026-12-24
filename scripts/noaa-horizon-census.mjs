@@ -1,11 +1,12 @@
 // A fixed-denominator, fictional eight-probe census of real bounded NOAA
 // original-source research. Source identity/receipt are checked by the shared
 // journal audit; this does not establish a forecast for a genuine flight.
-import {readFileSync,writeFileSync} from 'node:fs';
+import {writeFileSync} from 'node:fs';
+import {readBoundedAuditFile,parseAuditJson,noaaOriginalInventory} from './read-bounded-audit-file.mjs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prospectiveObservation} from '../server/ml/prospective-observation.mjs';
-import {reviewNoaaForSchedule} from '../server/ml/noaa-shadow-join.mjs';
+import {reviewNoaaForSchedule,validateNoaaSourceReport} from '../server/ml/noaa-shadow-join.mjs';
 import {verifyNoaaOriginalBodies,reviewVerifiedTafSegment} from './review-noaa-shadow-journal.mjs';
 
 const HORIZONS=Object.freeze([
@@ -66,14 +67,12 @@ function main(){
  const args=process.argv.slice(2);
  if(args.length!==3)throw Error('Usage: node scripts/noaa-horizon-census.mjs MANIFEST ORIGINALS_DIR OUTPUT_JSON');
  const [manifestFile,originalsDir,outFile]=args;
- const manifest=JSON.parse(readFileSync(manifestFile,'utf8'));
+ const manifest=parseAuditJson(readBoundedAuditFile(manifestFile,1024*1024));
+ const inventory=noaaOriginalInventory(manifest);
+ validateNoaaSourceReport(manifest);
  const bodies={};
- for(const p of manifest.products){
-  if(p.status==='ORIGINAL_FETCHED_RESEARCH_ONLY'){
-   if(p.originalFile!==p.product+'.json')throw Error('Noncanonical NOAA original');
-   bodies[p.product]=readFileSync(join(originalsDir,p.originalFile));
-  }
- }
+ for(const {product,filename} of inventory)
+  bodies[product]=readBoundedAuditFile(join(originalsDir,filename),1024*1024);
  const result=censusNoaaTafHorizons(manifest,bodies);
  writeFileSync(outFile,JSON.stringify(result,null,2)+'\n',{flag:'wx',mode:0o600});
  console.log('REAL_NOAA_EIGHT_HORIZON_CENSUS '+JSON.stringify({
@@ -81,4 +80,4 @@ function main(){
   status:result.status,customerReady:result.customerReady}));
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))
- try{main()}catch(error){console.error('NOAA_HORIZON_CENSUS_FAILED:',error.message);process.exitCode=1}
+ try{main()}catch{console.error('NOAA_HORIZON_CENSUS_FAILED: inspect bounded original files, manifest and custody clocks locally.');process.exitCode=1}
