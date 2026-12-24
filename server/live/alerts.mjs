@@ -148,7 +148,7 @@ export function buildAlert({ trip, flightIndex, leg, score, input, missing, scor
       : (inconsistentNestedRiskHeads(score)
         ? 'Not scored: cancellation risk exceeds a broader disruption risk. Model outputs disagree; check manually.'
         : 'Not scored: one or more model probabilities were missing or invalid. Check the flight by hand.'))
-    : `${pct(score.dot)} chance of 15+ minutes late, cancelled or diverted; ${pct(score.material)} of cancelled or 60+ minutes late; ${pct(score.cancel)} of cancelled.`;
+    : `Historical research model scores only—not validated live flight probabilities: DOT 15+ minute delay/cancellation/diversion proxy ${pct(score.dot)}; cancellation-or-departure-60+ proxy ${pct(score.material)}; cancellation proxy ${pct(score.cancel)}. Confirm current airline status independently.`;
   const cause = input ? suggestedCause(input) : 'unknown';
   return researchOnlyAdvisorCard({
     id: `${trip?.id ?? 'watch'}:${flightIndex}:${leg.key}`,
