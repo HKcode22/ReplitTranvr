@@ -1,3 +1,11 @@
+# S156 — owner-authorized scientific preservation gates (December 24, 2026 PST)
+
+This controlling amendment supersedes earlier no-new-G wording solely for the owner-requested scientific preservation class. G01–G13 accepted historical scopes remain intact. G10/G11 and G14–G17 are OPEN, full predeployment deadline Dec24 23:59 PST. 11 existing scoped closures / 6 full-scope open gates; current exact release rebind still required under G12/G13, not a reopening of accepted S128 scope. No Stage C outcomes demanded.
+
+S153 [51567179935](https://github.com/HKcode22/ReplitTranvr/actions/runs/51567179935), S154 [51568632047](https://github.com/HKcode22/ReplitTranvr/actions/runs/51568632047) and S155 [51568977076](https://github.com/HKcode22/ReplitTranvr/actions/runs/51568977076) all four native hosted jobs SUCCESS per direct readback. Preserve these accepted scopes. Owner four-scope inventory confirms six missing POST config names, code-pin name present repository + environment secrets; no repeat request. No authentic package located, no values invented. Permanent GitHub-only configuration; Replit database + temporary shell only.
+
+[Dedicated scientific preservation master prompt](UV022_SCIENTIFIC_PRESERVATION_MASTER_PROMPT.md). The controlling status remains CURRENT_GOVERNANCE/UV022_FINAL_PREDEPLOYMENT_CLOSURE.md; earlier snapshots are historical.
+
 # UV022 — S135 PREDEPLOYMENT REQUIREMENTS AUDIT (December 23, 2026, Pacific)
 
 **Audit result:** No additional predeployment gate is required. The complete governing set remains **G01–G13**; no G14 is created. This is an audit-baseline evidence refresh, not a deployment or scientific-result claim. The documentation/trigger synchronization itself requires fresh exact-head CI before protected rebind.
