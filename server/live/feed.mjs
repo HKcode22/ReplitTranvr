@@ -4,7 +4,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { localDate, localMinutes, addDays, zonedToUtc, MIN, HOUR, DAY } from './util.mjs';
-import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationRows, isDomestic, boardResponseScopeQualified, mergeVisibleLegs, legSeenBy } from './normalize.mjs';
+import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationDays, isDomestic, boardResponseScopeQualified, mergeVisibleLegs, legSeenBy } from './normalize.mjs';
 import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
 import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
@@ -340,9 +340,10 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         // errors. A registration-query row can refer to another plane or stale
         // flight version; never pass those rows as known predecessor features.
         // Preserve the other independent feature families and research-only mode.
-        const matchedToday = consistentRotationRows(planeLegs, leg, capturedAt, {expectedDepartureDate:oDate});
-        const matchedYesterday = matchedToday
-          ? consistentRotationRows(planeLegsYesterday, leg, capturedAt, { requireTarget: false, expectedDepartureDate:addDays(oDate,-1) }) : null;
+        const {today: matchedToday, yesterday: matchedYesterday, crossDayConflict} =
+          consistentRotationDays(planeLegs, planeLegsYesterday, leg, capturedAt, oDate, addDays(oDate,-1));
+        if (crossDayConflict)
+          report.crossDayRotationConflicts = (report.crossDayRotationConflicts ?? 0) + 1;
         if (planeLegs && !matchedToday)
           report.unqualifiedRotationResponses = (report.unqualifiedRotationResponses ?? 0) + 1;
         if (planeLegsYesterday && matchedToday && !matchedYesterday)

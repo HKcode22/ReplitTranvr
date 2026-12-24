@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mergeLegs,depStateAt,arrStateAt,outcomeOf,consistentRotationRows} from '../server/live/normalize.mjs';
+import {mergeLegs,depStateAt,arrStateAt,outcomeOf,consistentRotationRows,consistentRotationDays} from '../server/live/normalize.mjs';
 import {flightHistory,inboundState,buildInput,logFeatures} from '../server/live/inputs.mjs';
 const T=Date.parse('2026-12-22T16:00:00Z'),M=60000;
 const l={key:'WN333|STL|2026-12-22',flight:'WN333',carrier:'WN',origin:'STL',
@@ -157,4 +157,21 @@ test('rotation query day is independently checked in each origin local timezone'
  }
  assert.equal(consistentRotationRows([prior,target],target,T,today),null);
  assert.equal(consistentRotationRows([previous,{...target,carrier:'UA'}],target,T,today),null);
+});
+
+
+test('cross-day rotation contradictions cannot supply either inbound or evening aircraft features',()=>{
+ const target={...l,key:'target',originTz:'America/Chicago',schedDep:Date.parse('2026-12-22T07:00:00Z'),schedArr:Date.parse('2026-12-22T09:00:00Z')};
+ const prior={...l,key:'prior',originTz:'America/Chicago',schedDep:Date.parse('2026-12-22T05:00:00Z'),schedArr:Date.parse('2026-12-22T08:00:00Z')};
+ const run=(a,b)=>consistentRotationDays(a,b,target,T,'2026-12-22','2026-12-21');
+ assert.equal(consistentRotationRows([target],target,T,{expectedDepartureDate:'2026-12-22'}).length,1);
+ assert.equal(consistentRotationRows([prior],target,T,{requireTarget:false,expectedDepartureDate:'2026-12-21'}).length,1);
+ assert.deepEqual(run([target],[prior]),{today:null,yesterday:null,crossDayConflict:true});
+ const clean={...prior,schedArr:target.schedDep};
+ assert.deepEqual(run([target],[clean]),{today:[target],yesterday:[clean],crossDayConflict:false});
+ assert.deepEqual(run([target],null),{today:[target],yesterday:null,crossDayConflict:false});
+ const canceled={...prior,status:'Canceled',cancelled:true,actDep:null,actArr:null};
+ assert.deepEqual(run([target],[canceled]),{today:[target],yesterday:[canceled],crossDayConflict:false});
+ const uncertain={...canceled,status:'CanceledUncertain',cancelUncertain:true};
+ assert.deepEqual(run([target],[uncertain]),{today:null,yesterday:null,crossDayConflict:true});
 });

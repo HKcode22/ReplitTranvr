@@ -309,6 +309,20 @@ export function consistentRotationRows(rows, target, cutoff, { requireTarget = t
   return rows;
 }
 
+/** Qualify the two registration-query days independently, then reject
+ * contradictions across their service-day boundary. Missing yesterday
+ * alone must not erase an otherwise qualified current rotation. */
+export function consistentRotationDays(todayRows, yesterdayRows, target, cutoff, todayDate, yesterdayDate) {
+  const today = consistentRotationRows(todayRows, target, cutoff, {expectedDepartureDate: todayDate});
+  const yesterday = today ? consistentRotationRows(yesterdayRows, target, cutoff, {
+    requireTarget: false, expectedDepartureDate: yesterdayDate
+  }) : null;
+  const crossDayConflict = Boolean(today && yesterday &&
+    !consistentRotationRows([...today, ...yesterday], target, cutoff));
+  return {today: crossDayConflict ? null : today,
+    yesterday: crossDayConflict ? null : yesterday, crossDayConflict};
+}
+
 /** Outcome labels once a leg is over, matching the model heads. null while still unknown. */
 export function outcomeOf(leg, at) {
   if (leg.identityConflict || leg.status === 'CanceledUncertain') return null;

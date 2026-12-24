@@ -1,5 +1,7 @@
 # Pilot branch instructions
 
+**Cross-day rotation and weighting closure:** parent exact-head 663/663 and both integrations succeeded; original eight fits independently ZIP-verified, all weighted challengers lost 10% captures against incumbent, archive mixed/negative; no repeat. Validate adjacent registration responses jointly after independent local-date qualification, fail closed on cross-day schedule contradiction while preserving current-only support if prior missing. Never claim native CI from focused preflight.
+
 **Rotation service-date prevention:** registration query `dateLocalRole=Departure` must match every leg's own origin-local departure date, including prior-day data. Reject missing/invalid timezone and explicit target carrier mismatch; do not substitute UTC date or claim source authorization. Parent provider-clock and board-scope CI 662/662 and both integrations succeeded. Preserve running independent event-weighting experiment.
 
 **Provider source identity and clock prevention:** offsetless wall times and impossible dates must not become machine-local source instants. Check explicit dual UTC/local clocks for agreement. Board side explicit IATA/ICAO/country must not be overwritten by the queried airport; fail contradictory response before fresh coverage, preserve legitimate omission. Keep the independent event-weighting run at its own SHA; do not restart for a Node-only change.
