@@ -23,7 +23,9 @@ export function auditCycleTwoNativeCalendar({calendar,predecessor,successorTrust
  const validFrom=utc(policy.validFromUtc),validUntil=utc(policy.validUntilUtc);
  need(validFrom>=prevAuthorityEnd&&validUntil>validFrom,'AUTHORITY_OVERLAP');
  need(Array.isArray(policy.dayPlanSha256s)&&policy.dayPlanSha256s.length===31&&new Set(policy.dayPlanSha256s.map(x=>x?.sha256)).size===31&&Array.isArray(calendar.dayPlans)&&calendar.dayPlans.length===31,'DAY_COUNT');
- let priorEnd=prevEnd,firstRequest=Infinity,lastService=0,templates=0;
+ let priorEnd=prevEnd,firstRequest=Infinity,lastService=0,templates=0,totalSourceUnits=0;
+ const physicalUnits=new Map(),serviceUnits=new Map();
+ const add=(map,key,n)=>{const next=(map.get(key)??0)+n;need(Number.isSafeInteger(next),'BUDGET_OVERFLOW');map.set(key,next)};
  for(let i=0;i<31;i++){
   const d=policy.dayPlanSha256s[i],day=i+1;
   need(d?.runDayIndex===day&&sha(d.sha256),'DAY_PIN');
@@ -40,6 +42,13 @@ export function auditCycleTwoNativeCalendar({calendar,predecessor,successorTrust
    keys.add(t.queryKey);
    const request=utc(t.scheduledRequestUtc),cutoff=utc(t.earliestPlannedCutoffUtc),start=utc(t.serviceWindowStartUtc),end=utc(t.serviceWindowEndUtc);
    need(start<end&&request<cutoff&&cutoff<end,'TEMPLATE_GEOMETRY');
+   // Match the existing native billing and one-original request contract.
+   // Service parent day is not necessarily the actual UTC charge day.
+   need(t.budgetDayUtc===plan.expectedServiceStartUtc.slice(0,10)&&t.physicalChargeDayUtc===t.scheduledRequestUtc.slice(0,10),'UTC_CHARGE_DAY');
+   need(t.maxAttempts===1&&Number.isSafeInteger(t.maxResponseAndPersistSeconds)&&t.maxResponseAndPersistSeconds>0&&t.maxResponseAndPersistSeconds<=3600&&(cutoff-request)>t.maxResponseAndPersistSeconds*1000,'ONE_USE_OR_CUTOFF_MARGIN');
+   const units=t.apiUnitsPerAttempt;
+   add(physicalUnits,t.physicalChargeDayUtc,units);add(serviceUnits,t.budgetDayUtc,units);
+   totalSourceUnits+=units;need(Number.isSafeInteger(totalSourceUnits),'BUDGET_OVERFLOW');
    // The actual acquisition lead, not just the future service date, must be
    // inside the new authority interval and cannot overlap C1's authority.
    need(request>=validFrom&&end<=validUntil,'REQUEST_OUTSIDE_SUCCESSOR_AUTHORITY');
@@ -48,5 +57,6 @@ export function auditCycleTwoNativeCalendar({calendar,predecessor,successorTrust
   need(minStart===expected&&minStart>=priorEnd,'PARENT_WINDOW_OVERLAP');
   priorEnd=maxEnd;lastService=maxEnd;templates+=plan.templates.length;
  }
- return Object.freeze({status:'CYCLE2_NATIVE_BYTES_AND_BOUNDARIES_MATCH_NOT_COMMISSIONED',parentDays:31,splits:Object.freeze({train:20,validation:5,test:6}),templates,firstRequestUtc:new Date(firstRequest).toISOString(),lastServiceEndUtc:new Date(lastService).toISOString(),providerCalls:0,databaseWrites:0,paidGo:false});
+ const aggregate=map=>Object.freeze(Object.fromEntries([...map].sort(([a],[b])=>a.localeCompare(b))));
+ return Object.freeze({status:'CYCLE2_NATIVE_BYTES_AND_BOUNDARIES_MATCH_NOT_COMMISSIONED',parentDays:31,splits:Object.freeze({train:20,validation:5,test:6}),templates,sourceBudgetPreview:Object.freeze({totalSourceUnits,physicalUtcChargeUnits:aggregate(physicalUnits),serviceDayUnits:aggregate(serviceUnits),approved:false,includesOtherRestCategories:false}),firstRequestUtc:new Date(firstRequest).toISOString(),lastServiceEndUtc:new Date(lastService).toISOString(),providerCalls:0,databaseWrites:0,paidGo:false});
 }
