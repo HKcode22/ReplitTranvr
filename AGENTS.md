@@ -1,5 +1,7 @@
 # Pilot branch instructions
 
+**Rotation service-date prevention:** registration query `dateLocalRole=Departure` must match every leg's own origin-local departure date, including prior-day data. Reject missing/invalid timezone and explicit target carrier mismatch; do not substitute UTC date or claim source authorization. Parent provider-clock and board-scope CI 662/662 and both integrations succeeded. Preserve running independent event-weighting experiment.
+
 **Provider source identity and clock prevention:** offsetless wall times and impossible dates must not become machine-local source instants. Check explicit dual UTC/local clocks for agreement. Board side explicit IATA/ICAO/country must not be overwritten by the queried airport; fail contradictory response before fresh coverage, preserve legitimate omission. Keep the independent event-weighting run at its own SHA; do not restart for a Node-only change.
 
 **One bounded event-weight hypothesis:** parent nominal horizon repair native CI 658/658 and both integrations succeeded. New joint T2 research uses fixed event weights, matched unweighted controls, unweighted calibration, two independent parallel target workers, one original acquisition and full actual synthetic fit/report preflight before acquisition. No repeated 53-feature or recency sweep. Do not retry deterministic failures without repair; archive negative results.

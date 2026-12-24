@@ -261,7 +261,7 @@ export function mergeLegs(...lists) {
  * contains the exact watched route and schedule version.
  * No source call or paid authorization is performed here.
  */
-export function consistentRotationRows(rows, target, cutoff, { requireTarget = true } = {}) {
+export function consistentRotationRows(rows, target, cutoff, { requireTarget = true, expectedDepartureDate = null } = {}) {
   if (!Array.isArray(rows) || !rows.length || !target || target.identityConflict ||
       !legSeenBy(target, cutoff) || typeof target.reg !== 'string' || !target.reg ||
       !Number.isFinite(target.schedDep)) return null;
@@ -271,9 +271,18 @@ export function consistentRotationRows(rows, target, cutoff, { requireTarget = t
     if (!row || row.identityConflict || !legSeenBy(row, cutoff) ||
         row.reg !== target.reg || typeof row.key !== 'string' || !row.key ||
         !Number.isFinite(row.schedDep) || keys.has(row.key)) return null;
+    // Registration searches explicitly use dateLocalRole=Departure. Verify
+    // each row's origin-local departure date, not the target airport's date
+    // or UTC day; yesterday's unrelated return must never become a feature.
+    if (expectedDepartureDate !== null) {
+      if (typeof row.originTz !== 'string' || !row.originTz ||
+          Math.abs(row.schedDep) > 8.64e15) return null;
+      try { if (localDate(row.schedDep,row.originTz) !== expectedDepartureDate) return null; }
+      catch { return null; }
+    }
     keys.add(row.key);
     if (row.key === target.key) {
-      if (row.flight !== target.flight || row.origin !== target.origin ||
+      if (row.flight !== target.flight || row.carrier !== target.carrier || row.origin !== target.origin ||
           row.dest !== target.dest || row.schedDep !== target.schedDep ||
           (Number.isFinite(row.schedArr) && Number.isFinite(target.schedArr) &&
            row.schedArr !== target.schedArr)) return null;

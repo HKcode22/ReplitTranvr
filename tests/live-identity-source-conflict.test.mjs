@@ -139,3 +139,22 @@ test('unknown upstream operational state cannot dilute a confirmed predecessor a
  const recent=flightHistory(target,[{...bad,schedDep:T-24*60*M,actDep:T-24*60*M}],{},T);
  assert.equal(recent.recent.n,0);
 });
+
+
+test('rotation query day is independently checked in each origin local timezone',()=>{
+ const target={...l,key:'WN777|DEN|2026-12-22',flight:'WN777',origin:'DEN',
+   originTz:'America/Denver',dest:'STL',schedDep:T+120*M,schedArr:T+240*M};
+ const previous={...l,originTz:'America/Chicago'};
+ const today={expectedDepartureDate:'2026-12-22'};
+ assert.equal(consistentRotationRows([previous,target],target,T,today).length,2);
+ const prior={...previous,key:'prior',schedDep:Date.parse('2026-12-22T02:30:00Z'),
+   schedArr:Date.parse('2026-12-22T04:00:00Z')};
+ const yesterday={requireTarget:false,expectedDepartureDate:'2026-12-21'};
+ assert.equal(consistentRotationRows([prior],target,T,yesterday).length,1);
+ for(const row of [previous,{...prior,originTz:'UTC'},{...prior,originTz:'Bad/Zone'},
+   {...prior,originTz:null},{...prior,schedDep:9e15}]){
+   assert.equal(consistentRotationRows([row],target,T,yesterday),null);
+ }
+ assert.equal(consistentRotationRows([prior,target],target,T,today),null);
+ assert.equal(consistentRotationRows([previous,{...target,carrier:'UA'}],target,T,today),null);
+});

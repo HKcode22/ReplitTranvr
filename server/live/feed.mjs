@@ -340,11 +340,13 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         // errors. A registration-query row can refer to another plane or stale
         // flight version; never pass those rows as known predecessor features.
         // Preserve the other independent feature families and research-only mode.
-        const matchedToday = consistentRotationRows(planeLegs, leg, capturedAt);
+        const matchedToday = consistentRotationRows(planeLegs, leg, capturedAt, {expectedDepartureDate:oDate});
         const matchedYesterday = matchedToday
-          ? consistentRotationRows(planeLegsYesterday, leg, capturedAt, { requireTarget: false }) : null;
+          ? consistentRotationRows(planeLegsYesterday, leg, capturedAt, { requireTarget: false, expectedDepartureDate:addDays(oDate,-1) }) : null;
         if (planeLegs && !matchedToday)
           report.unqualifiedRotationResponses = (report.unqualifiedRotationResponses ?? 0) + 1;
+        if (planeLegsYesterday && matchedToday && !matchedYesterday)
+          report.unqualifiedPreviousDayRotationResponses = (report.unqualifiedPreviousDayRotationResponses ?? 0) + 1;
         const scheduleCovered = (apt,date,window) =>
           scheduleBoardCovered(pulls,apt,date,known[apt]?.tz,capturedAt,window);
         const { input, missing } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
