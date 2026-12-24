@@ -2,9 +2,9 @@
 
 ## Latest exact-head and study state — December 24 UTC
 
-Exact head `ffdd69ca56efc0ea91059891f32a444a649d4b3a` passed offline [#51496629242](https://github.com/HKcode22/ReplitTranvr/actions/runs/51496629242) and recency artifact audit [#51496629462](https://github.com/HKcode22/ReplitTranvr/actions/runs/51496629462). Offline CI ran the full Node suite, checkpoint validation and repository/team preservation checks: 1,136 original paths, 192 moved paths, 314 original checkpoint blobs and 350 teammate PR-path records were preserved. Checkpoint validation passed 447 reports in six folders; the recency audit passed 13 Python tests. These checks verify software and preservation.
+Exact head `90942c9f06b84d60c2ed6eccb1bdb5e5484c83df` passed offline [#51498261727](https://github.com/HKcode22/ReplitTranvr/actions/runs/51498261727), including all 721 Node tests and canonical checkpoint/repository/team-preservation gates. Exact readback confirms 1,136 original paths, 192 moves, 314 original checkpoint blobs, 350 teammate PR-path records and 448 validated reports across six folders. The preceding recency audit [#51496629462](https://github.com/HKcode22/ReplitTranvr/actions/runs/51496629462) passed 13 Python tests. `I192`, `T199`, and `T200` remain verified; `I193` is verified at the new head.
 
-Corrected study [#51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834) cleared source-free protocol checks and is still acquiring the same approved BTS months, before model fitting. It has no result. `I192`, `T199`, and `T200` are verified. `customerReady=false` remains.
+Corrected study [#51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834) cleared source-free protocol checks and remains in approved BTS acquisition before model fitting. It has no result. `customerReady=false` remains.
 
 ## Current exact-head CI repair — December 24 UTC
 

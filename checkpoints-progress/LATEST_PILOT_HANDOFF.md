@@ -1,10 +1,10 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
-## Exact-head CI and preservation audit closed — December 24 UTC
+## Exact-head preservation audits closed — December 24 UTC
 
-At exact head `ffdd69ca56efc0ea91059891f32a444a649d4b3a`, offline [#51496629242](https://github.com/HKcode22/ReplitTranvr/actions/runs/51496629242) and recency artifact audit [#51496629462](https://github.com/HKcode22/ReplitTranvr/actions/runs/51496629462) passed. The offline job verified repository layout/lineage/names, original-file and teammate preservation, the full Node suite, source-free Python syntax and the canonical checkpoint. It confirmed 1,136 baseline paths, 192 moved paths, 314 byte-identical original checkpoint blobs and 350 teammate PR-path records; checkpoint validation passed 447 reports across six folders. The recency job passed all 13 Python tests, including the synthetic eight-fit pipeline test. Register items `I192`, `T199`, and `T200` are now verified.
+At exact head `90942c9f06b84d60c2ed6eccb1bdb5e5484c83df`, offline [#51498261727](https://github.com/HKcode22/ReplitTranvr/actions/runs/51498261727) passed all 721 Node tests and the canonical checkpoint, repository lineage/name/layout and teammate-preservation audits. It confirms 1,136 baseline paths, 192 moved paths, 314 byte-identical original checkpoint blobs, 350 teammate PR-path records, and 448 validated checkpoints in six folders. The preceding recency audit [#51496629462](https://github.com/HKcode22/ReplitTranvr/actions/runs/51496629462) passed all 13 Python tests, including the synthetic eight-fit pipeline test. `I192`, `T199`, and `T200` remain verified; `I193` is now verified at this exact head.
 
-Corrected study [#51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834) is still acquiring the same approved historical BTS months before fitting. It has produced no result. Synthetic test values are not research evidence; no model promotion is claimed. `customerReady=false`.
+Corrected study [#51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834) is still acquiring the same approved historical BTS months before fitting and has produced no result. Synthetic test values are not research evidence; no model promotion is claimed. `customerReady=false`.
 
 ## Exact-head CI repair — December 24 UTC
 

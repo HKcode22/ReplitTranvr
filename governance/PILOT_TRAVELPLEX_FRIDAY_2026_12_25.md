@@ -1,10 +1,10 @@
 # Friday December 25 TravelPlex pilot — SINGLE CLOSEOUT / SHIP BOARD
 
-## Exact-head CI and preservation audit closed — December 24 UTC
+## Exact-head preservation audits closed — December 24 UTC
 
-At exact head `ffdd69ca56efc0ea91059891f32a444a649d4b3a`, offline [#51496629242](https://github.com/HKcode22/ReplitTranvr/actions/runs/51496629242) and recency artifact audit [#51496629462](https://github.com/HKcode22/ReplitTranvr/actions/runs/51496629462) both passed. The offline job ran the full Node suite, checkpoint validation, repository audit/layout/round-lineage/name checks, team preservation audit and source-free Python syntax checks. Evidence confirms all 1,136 original baseline paths, 192 moved paths, 314 original checkpoint blobs, and 350 teammate PR-path records are retained. Checkpoint verification passed 447 reports across six date folders. The separate recency audit ran 13 Python tests, including the synthetic eight-fit end-to-end preflight. The corresponding in-progress register items `I192`, `T199`, and `T200` are now verified.
+At exact head `90942c9f06b84d60c2ed6eccb1bdb5e5484c83df`, offline [#51498261727](https://github.com/HKcode22/ReplitTranvr/actions/runs/51498261727) passed all 721 Node tests and the required repository, checkpoint, and teammate-preservation audits. It confirms 1,136 original baseline paths, 192 moved paths, 314 original checkpoint blobs, 350 teammate PR-path records, and 448 checkpoint reports across six date folders. The prior exact-head recency audit [#51496629462](https://github.com/HKcode22/ReplitTranvr/actions/runs/51496629462) passed all 13 Python tests, including the synthetic eight-fit pipeline preflight. `I192`, `T199`, and `T200` remain verified; `I193` is now verified at the new exact head.
 
-Corrected historical study [#51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834) remains in acquisition of the same approved public BTS months; its fitting step has not started and it has no result. Synthetic metrics remain software-test output only. `customerReady=false`.
+Corrected historical study [#51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834) remains in acquisition of the same approved public BTS months; its fitting step has not started and it has no result. Synthetic output is software-test evidence only. `customerReady=false`.
 
 ## Exact-head CI repair — December 24 UTC
 
