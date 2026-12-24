@@ -96,7 +96,7 @@ export function appendProspectiveObservation(observation,{file='pilot-private/pr
  const dir=dirname(path);
  mkdirSync(dir,{recursive:true,mode:0o700});
  try{if(lstatSync(path).isSymbolicLink())throw Error('Refusing symlink snapshot log')}catch(e){if(e.code!=='ENOENT')throw e}
- const fd=openSync(path,constants.O_WRONLY|constants.O_APPEND|constants.O_CREAT|constants.O_NOFOLLOW,0o600);
+ const fd=openSync(path,constants.O_WRONLY|constants.O_APPEND|constants.O_CREAT|constants.O_NOFOLLOW|constants.O_NONBLOCK,0o600);
  try{
   // O_CREAT sets mode only on first creation. An existing permissive file must
   // not receive additional even schedule-only sensitive local information.
