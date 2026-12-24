@@ -1,3 +1,14 @@
+# S169 — branch-owned native Cycle 2 plan compiler and accepted evidence (2026-12-24 PST)
+
+S167 exact 78348c9df2e3f19bdf964f50a8a2909567583e97 run 51580060745: all four native jobs SUCCESS. S168 exact d09316f1069c18747848f74330fde11c4ff68552 run 51580523356: all four native jobs SUCCESS. S163 production POST and PRE reader installation receipts already accepted in S166; never rerun installation, missing-function checks, or previously accepted CI absent reproducible defect. S165/S166 native evidence retained. G10/G14/G15 installations accepted, G17 baseline core native accepted; full gates not closed.
+
+G11 concrete engineering: copy four exact historical pure compiler blobs from immutable original 7c17d960b1188ae5ef48dc0cb3021007d9402016 into branch-owned server/collection/cycle-planning (original source names preserved; native TS type imports are erased by Node24). Original SHA1 blobs:
+- phase6UnsignedFutureSourceDayPlanCompiler_v39.ts 47ba0d638439a82d84764311b9f64ca1d310503c
+- phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs 24adc6e12008bd7b5c62fecc80196371d02872da
+- phase5F8SegmentedSourceCoverage_v39.mjs ce12b7509e60eafb2b9ad3e489a48a0618969a08
+- phase5F8CrossoverCalendarFreezeGuard_v39.mjs 20820f5de956e70e454de93048f2d23220728737
+Add scripts/uv022-cycle2-native-plan-compiler.mjs, which accepts exact independent candidate input pins, binds all 31 dates/slots/pairs and chronological 20/5/6 to the existing unsigned date geometry, requires distinct predecessor/successor manifest/calendar, rejects acquisition before C1 authority tail, invokes the original native compiler and all seven-category cost envelope. No DB, provider, signer, active authority or new review. Tests use actual unsigned date map plus synthetic treatment/timing/budget input only and assert all 31 candidate files, 6144 templates, three horizons and 12288 FIDS units; negative cases for changed geometry, pair, identity, timing and predecessor tail. Native successor CI pending; no actual independently reviewed Cycle2 plans created or signed. Actual current eligibility, seed/treatment, future billing/rights, authority history/rollover remain. G14 protected attestation/T24, G16 branch retention, G10/G15 authentic review producer remain. No G18, no reopening closed Gs, no live activation or unrelated branch changes. Deadline Dec24 23:59 PST; Stage C actual model training/observations excluded.
+
 # S158 — finite branch-only predeployment scope
 
 # S158 — canonical branch-only release audit and independent settlement scheduling (December 24, 2026 PST)
