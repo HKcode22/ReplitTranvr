@@ -79,7 +79,7 @@ export function auditImplicitModelDefaults(meta,input,vector){
  const implicit=new Set(implicitDefaultNames);
  const structuralWarningNames=meta.features.filter((name,i)=>
   Number.isFinite(vector[i])&&!implicit.has(name)&&structurallyInvalid(name,input));
- return {numericKnown,implicitDefaulted,
+ return {numericKnown,nonFiniteFeatureCount,nonFiniteFeatureNames,implicitDefaulted,
   structuralWarningCount:structuralWarningNames.length,
   structuralWarningNames,
   noIndependentOriginalSourceReceiptEstablished:true,

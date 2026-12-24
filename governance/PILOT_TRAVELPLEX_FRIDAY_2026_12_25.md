@@ -1,5 +1,10 @@
 # Friday December 25 TravelPlex pilot — SINGLE CLOSEOUT / SHIP BOARD
 
+## Nonfinite audit return-field regression repaired — December 24 UTC
+
+Exact parent `588195abdc8b0c59d0b5b44f599a7779ebba2c8a` exposed one concrete implementation omission in the previous nonfinite-feature hardening: `auditImplicitModelDefaults()` computed `nonFiniteFeatureCount` and `nonFiniteFeatureNames` but did not return them. Exact native offline [#51491044307](https://github.com/HKcode22/ReplitTranvr/actions/runs/51491044307) failed **3** new tests for exactly that omission; the actual underlying feature vector remained unchanged. The repair adds only the missing returned fields. The failed receipt is preserved; no tests are weakened. New exact-head CI required.
+
+
 ## Model-output probability fail-closed guard — December 24 UTC
 
 Parent `f251183909a61d118752701a5392cda7baaa96e5` is currently carrying multiple real ML workflows concurrently, including combined LightGBM v2 parity and original combined v3 inbound evidence. New code adds `validateProbability()` to require every calibrated component probability and ensemble output to be finite and within [0,1] before advisor delivery. Existing parity behavior and weights are unchanged. One regression covers NaN, Infinity and out-of-range values. New exact-head CI is pending; no accuracy lift, training result or customer release is claimed.
