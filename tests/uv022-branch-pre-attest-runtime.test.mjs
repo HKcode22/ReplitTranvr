@@ -68,7 +68,10 @@ test("command line exits non-zero and never reports success", () => {
  assert.equal(run.status,2);
 });
 
-test("workflow job is fail-closed: no schedule, no secret values, no DB or key mapping", () => {
+test("workflow job is fail-closed: no schedule, no secret values, no DB or key mapping", (t) => {
+ // The complete-main overlay carries the ORIGINAL main workflow file, which
+ // has no branch-only job. Enforce this contract on the branch tree only.
+ if(import.meta.url.includes("/.uv022-main/"))return t.skip("complete-main overlay: branch workflow not present");
  const wf=readFileSync("./.github/workflows/phase6-private-transport-two-login-readonly-manual.yml","utf8");
  const start=wf.indexOf("\n  "+PRE_ATTEST_JOB+":\n");
  assert.ok(start>0,"job present");
