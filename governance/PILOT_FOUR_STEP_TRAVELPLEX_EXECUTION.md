@@ -1,5 +1,7 @@
 # Travnr Pilot 5B: four steps to the TravelPlex shadow demonstration
 
+**Owner correction — real TravelPlex readiness, December 23 Pacific (supersedes fictional fallback language):** Work toward real customer-ready software, lawful original flight data, independent prospective evidence and an authorized TravelPlex human-advisor trial. No fictional/synthetic demonstration is a deliverable, readiness milestone or fallback. Preserve old fixtures and artifacts solely as internal regression/history; no new fictional demo work. If real dependencies remain unmet, deliver a truthful LIVE_CUSTOMER_HOLD report of actual work and owner actions, not a synthetic package. Follow the consolidated [master prompt](../docs/PILOT_MASTER_CONTINUATION_PROMPT_2026_12_22.md); continue actual engineering in bulk, run independent justified ML/CI concurrently, and give owner commands only when needed. No additional paid data or real customer action without applicable authorization.
+
 **Owner-facing practical execution plan · December 21–23, 2026**  
 **Scope:** only GitHub `pilot`; preserve all original team work. This is a concise execution navigation page under binding [pilot 5B](5B.md), [pilot scientific standard](SCIENTIFIC_DATA_AND_ML_STANDARD.md), [pilot contract](PILOT_CONTRACT.md) and canonical [TIERS](TIERS/REGISTER.md). It does not create a new governance hierarchy, independent owner signatures or UV022-style gates.
 

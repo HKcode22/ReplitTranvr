@@ -70,3 +70,12 @@ test('source SHA must be exact and live customer remains blocked regardless of d
  assert.equal(x.liveCustomerTrialAuthorized,false);
  assert.equal(x.fallback.includes('HOLD'),true);
 });
+
+test('internal regression cannot become the customer deliverable or Friday fallback',()=>{
+ const x=makeTravelplexHandoff(preview(),shadow(),{sha});
+ assert.equal(x.customerReleaseStatus,'LIVE_CUSTOMER_HOLD');
+ assert.equal(x.customerDeliverable,false);
+ assert.equal(x.evidencePurpose,'INTERNAL_REGRESSION_ONLY');
+ assert.match(x.fallback,/internal regression evidence is not a customer deliverable/);
+ assert.match(makeReadme(x),/not a customer deliverable or acceptance milestone/);
+});

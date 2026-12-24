@@ -40,6 +40,9 @@ export function makeTravelplexHandoff(preview,proof,{sha=null}={}){
   schema:'travnr-friday-travelplex-handoff-v1',
   deadline:DEADLINE,exactPilotGitSha:sha,
   deliveryStatus:'VERIFIED_SYNTHETIC_DEMO_ONLY',
+  customerReleaseStatus:'LIVE_CUSTOMER_HOLD',
+  customerDeliverable:false,
+  evidencePurpose:'INTERNAL_REGRESSION_ONLY',
   customerReady:false,liveCustomerTrialAuthorized:false,
   modelClass:'RETROSPECTIVE_RESEARCH_ONLY_NOT_LIVE_FORECAST',
   syntheticEvidence:{
@@ -57,13 +60,14 @@ export function makeTravelplexHandoff(preview,proof,{sha=null}={}){
    'Prospective independent outcome and actual advisor value evidence'
   ],
   noAutomaticAlerts:true,noAutomaticRebooking:true,noPaidSourceSpend:true,
-  fallback:'Deliver verified labeled research demonstration and documented HOLD by deadline if customer-live conditions remain unmet'
+  fallback:'Report LIVE_CUSTOMER_HOLD with actual verified evidence, missing real requirements and owner actions; internal regression evidence is not a customer deliverable'
  };
 }
 export function makeReadme(x){
- return '# TravelPlex Friday delivery — verified synthetic research handoff\n\n'+
+ return '# TravelPlex — internal regression evidence, customer release HOLD\n\n'+
  '**Hard deadline:** '+x.deadline.local+' ('+x.deadline.utc+')\n\n'+
  '**Actual status:** '+x.deliveryStatus+'; **customerReady=false**. This does NOT authorize live prediction or a real traveler trial.\n\n'+
+ '**Customer release:** LIVE_CUSTOMER_HOLD. This artifact is internal regression evidence, not a customer deliverable or acceptance milestone.\n\n'+
  '## Proven in the same GitHub Actions run\n\n'+
  '- Actual registered historical model HTTP response, two fictional itineraries, three fictional legs and duplicate-safe local import.\n'+
  '- Five synthetic advisor scenarios; one selected for human review; '+
@@ -71,7 +75,7 @@ export function makeReadme(x){
  '- Zero traveler emails, zero new bookings, zero paid provider, no real customer data.\n\n'+
  '## Requirements still open for a real customer pilot\n\n'+
  x.remainingCustomerTrialDependencies.map(s=>'- '+s).join('\n')+'\n\n'+
- 'Present the demo only as a retrospective research workflow. Partner-authorized live use requires separately verified permissions and operational source evidence. Do not silently change HOLD to GO on deadline day.\n';
+ 'Do not deliver this internal artifact as a substitute for real customer readiness. Partner-authorized live use requires separately verified permissions and operational source evidence. Do not silently change HOLD to GO on deadline day.\n';
 }
 function safeRead(p){const b=readFileSync(p);requireEvidence(b.length<=128*1024,
  'Oversize/unreviewed evidence input');return JSON.parse(b.toString('utf8'));}

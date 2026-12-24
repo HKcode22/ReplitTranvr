@@ -1,5 +1,9 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Owner correction — real TravelPlex readiness, December 23 Pacific (supersedes fictional fallback language):** Work toward real customer-ready software, lawful original flight data, independent prospective evidence and an authorized TravelPlex human-advisor trial. No fictional/synthetic demonstration is a deliverable, readiness milestone or fallback. Preserve old fixtures and artifacts solely as internal regression/history; no new fictional demo work. If real dependencies remain unmet, deliver a truthful LIVE_CUSTOMER_HOLD report of actual work and owner actions, not a synthetic package. Follow the consolidated [master prompt](../docs/PILOT_MASTER_CONTINUATION_PROMPT_2026_12_22.md); continue actual engineering in bulk, run independent justified ML/CI concurrently, and give owner commands only when needed. No additional paid data or real customer action without applicable authorization.
+
+Latest checkpoint: [2026-12-24T05-14-26-714Z-e3ac8ef4d34a.md](2026-12-24/2026-12-24T05-14-26-714Z-e3ac8ef4d34a.md).
+
 ## Exact current continuation readback — December 24 UTC
 
 The model/demo source is `eb133cdd4c038ee5f24cc334937471c81b63549f`; the latest evidence-publication head is `1a99d74f25246bab8a7f1522ca0841f8176172de`. Exact-head offline run **#51511477086**, immutable ML evidence trace **#51511477064** and registered synthetic preview **#51511477082** all succeeded on the model/demo source; final publication runs **#51511965395** and **#51511965498** also succeeded. This continuation adds an owner-readable, generated [current progress snapshot](../reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md) with the exact repository footprint, model bundle/head/feature inventory, registry status, changed-file samples, readiness gates and next actions. It also makes every new checkpoint carry an exact file inventory instead of only a prose summary.
