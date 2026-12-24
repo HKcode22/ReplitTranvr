@@ -7,7 +7,7 @@ import {join} from "node:path";
 import {
  postReviewRoleHost,reviewedPostRouteRecoveryRefs,signedPostReviewExit,
  makePrivateReviewHandoff,validatePrivateReviewHandoff,
- writePrivateReviewHandoff,readPrivateReviewHandoff,readPostReviewFilePath
+ writePrivateReviewHandoff,readPrivateReviewHandoff,readPostReviewFilePath,publishIndependentPostReviews
 } from "../scripts/uv022-branch-post-signed-review-runtime.mjs";
 const sha="a".repeat(40),h=x=>x.repeat(64),H=x=>createHash("sha256").update(x).digest("hex");
 const trust={manifestSha256:h("1"),rightsSha256:h("2")};
@@ -160,8 +160,21 @@ test("S150 partial native scan preserves verified peers but never marks full cov
   const y=readFileSync(path,"utf8");
   if(!y.includes("protected-branch-signed-post-settlement:"))continue;
   assert.match(y,/id: issue_post_review/);
-  assert.match(y,/if: steps.issue_post_review.outputs.coverage_complete != 'true'/);
+  assert.match(y,/if: steps.issue_post_review.outputs.coverage_complete != 'true' \|\| steps.publish_post_review.outputs.coverage_complete != 'true'/);
   assert(y.indexOf("Settle only independently signed and retained Packet B")<y.indexOf("Report incomplete scientific review coverage"));
   assert(y.indexOf("Report incomplete scientific review coverage")<y.indexOf("Erase purpose-bound same-run private review handoff"));
  }
+});
+
+test("S154 unknown independent publication cannot suppress eligible peers or falsely mark coverage",async()=>{
+ const items=[1,2,3,4],seen=[],signal=new AbortController().signal;
+ const ack={status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",verified:true,insertAttempted:true,commitAcknowledged:true,providerCalls:0};
+ const result=await publishIndependentPostReviews({items,signal,admitted:async()=>true,publish:async item=>{
+  seen.push(item);if(item===1)throw Error("unknown commit");if(item===3)return {...ack,commitAcknowledged:false};return ack;
+ }});
+ assert.deepEqual(seen,items);assert.equal(result.published,2);assert.equal(result.unverified,2);assert.equal(result.coverageComplete,false);
+ const stop=new AbortController(),attempts=[];
+ await assert.rejects(publishIndependentPostReviews({items,signal:stop.signal,admitted:async()=>true,publish:async item=>{attempts.push(item);stop.abort();return ack}}),/PUBLISH_STOP/);
+ assert.deepEqual(attempts,[1]);
+ assert.equal((await publishIndependentPostReviews({items:[],signal,admitted:async()=>true,publish:async()=>{throw Error("unexpected")}})).coverageComplete,true);
 });

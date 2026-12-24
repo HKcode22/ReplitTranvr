@@ -774,6 +774,7 @@ jobs:
           echo 'UV022_POST_SIGNED_REVIEW_ISSUER_NOT_PUBLISHED_NO_PROVIDER_NOT_PHYSICAL'
 
       - name: Publish signed review under independent no-signer protected PostgreSQL role
+        id: publish_post_review
         shell: bash
         # File is mode 0600 in this same ephemeral runner, never an Actions
         # secret, output, upload, log or long-term source reference.
@@ -834,7 +835,7 @@ jobs:
           node scripts/uv022-branch-post-settlement-runtime.mjs --once
           echo 'UV022_SIGNED_POST_SETTLEMENT_NOT_PAID_POST_NOT_PHYSICAL_NOT_SCIENCE_GO'
       - name: Report incomplete scientific review coverage after preserving verified peers
-        if: steps.issue_post_review.outputs.coverage_complete != 'true'
+        if: steps.issue_post_review.outputs.coverage_complete != 'true' || steps.publish_post_review.outputs.coverage_complete != 'true'
         shell: bash
         run: |
           echo UV022_POST_PARTIAL_COVERAGE_PRESERVED_PEERS_NOT_ACCEPTANCE

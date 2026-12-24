@@ -11,6 +11,7 @@ import {appendFileSync,openSync,writeSync,fsyncSync,closeSync,readFileSync,statS
 import {resolve,isAbsolute,join} from "node:path";
 import {pathToFileURL} from "node:url";
 import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
+import {snapshotPublisherAck} from "../server/collection/review-wake.mjs";
 import {loadPacketBPolicy} from "../server/collection/packet.mjs";
 import {createStoredProductionDetachedSettlementSweep,createProductionDetachedSettlementPublisher} from "../server/collection/signed-day.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
@@ -150,6 +151,28 @@ function policyAndAssociation(e,code,trust){
  const associationPolicy=JSON.parse(associationTrust.policyBytes.toString("utf8"));
  return {scope,policy,associationTrust,associationPolicy};
 }
+// One unknown/conflicting archive write must not suppress independent peers.
+// No per-item retry: the native publisher independently authenticates and
+// reads back every exact signed path. A global admission failure still stops.
+export async function publishIndependentPostReviews({items,publish,admitted,signal}){
+ need(Array.isArray(items)&&items.length<=POST_SETTLEMENT_BATCH_LIMIT&&typeof publish==="function"&&typeof admitted==="function"&&typeof signal?.aborted==="boolean","PUBLISH_BATCH_SCOPE");
+ let published=0,unverified=0;
+ for(const item of items){
+  need(!signal.aborted&&await admitted()===true&&!signal.aborted,"PUBLISH_STOP");
+  let v;
+  try{v=await publish(item)}catch{unverified++;continue}
+  const ack=snapshotPublisherAck(v);
+  const noProvider=Object.getOwnPropertyDescriptor(v??{},"providerCalls")?.value===0;
+  const exact=ack?.verified===true&&(
+   ack.status==="DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED"&&ack.insertAttempted&&ack.commitAcknowledged||
+   ack.status==="DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED"&&!ack.insertAttempted&&!ack.commitAcknowledged||
+   ack.status==="DETACHED_SETTLEMENT_REVIEW_RECONCILED_VERIFIED"&&ack.insertAttempted&&!ack.commitAcknowledged);
+  if(noProvider&&exact)published++;else unverified++;
+ }
+ need(!signal.aborted&&await admitted()===true&&!signal.aborted&&published+unverified===items.length,"PUBLISH_STOP");
+ return Object.freeze({status:unverified?"POST_SETTLEMENT_SIGNED_PUBLISH_PARTIAL_NO_REPLAY":items.length?"POST_SETTLEMENT_SIGNED_PUBLISH_VERIFIED":"NO_NEW_SIGNED_REVIEW",selected:items.length,published,unverified,coverageComplete:unverified===0,providerCalls:0});
+}
+
 async function run(mode,e=process.env){
  need(e===process.env,"PROCESS");
  const code=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
@@ -209,21 +232,10 @@ async function run(mode,e=process.env){
     notDue:result.notDue,unverified:result.unverified,coverageComplete:signedPostReviewExit(result)===0,providerCalls:0,databaseWrites:0};
   }
   const items=readPrivateReviewHandoff(readPostReviewFilePath(e),e,code,trust);
-  if(!items.length)return {status:"NO_NEW_SIGNED_REVIEW",selected:0,published:0,providerCalls:0};
   const publish=createProductionDetachedSettlementPublisher({
    trust:publisherTrust,packetPolicy:policy,associationTrust,readerPool:ports.get("DAY_READER"),
    writerPool:ports.get("REVIEW_PUBLISHER"),assertCommissioned:admitted,signal});
-  let published=0;
-  for(const x of items){
-   need(await admitted(),"PUBLISH_STOP");
-   const v=await publish(x);
-   need(v.verified===true&&v.providerCalls===0&&
-    ["DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED","DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED",
-     "DETACHED_SETTLEMENT_REVIEW_RECONCILED_VERIFIED"].includes(v.status),"PUBLISH_READBACK_NO_REPLAY");
-   published++;
-  }
-  need(stable()&&published===items.length,"PUBLISH_INCOMPLETE");
-  return {status:"POST_SETTLEMENT_SIGNED_PUBLISH_VERIFIED",selected:items.length,published,providerCalls:0};
+  return await publishIndependentPostReviews({items,publish,admitted,signal});
  }finally{
   clearTimeout(timer);process.removeListener("SIGINT",abort);
   process.removeListener("SIGTERM",abort);await ports.close();
@@ -233,7 +245,7 @@ const eOutput=()=>process.env.GITHUB_OUTPUT;
 async function main(){
  need(process.argv.length===3&&["--issue","--publish"].includes(process.argv[2]),"USAGE");
  const mode=process.argv[2]==="--issue"?"ISSUE":"PUBLISH",v=await run(mode);
- if(mode==="ISSUE"){
+ {
   need(typeof eOutput()==="string"&&eOutput().length>0&&typeof v.coverageComplete==="boolean","COVERAGE_OUTPUT");
   appendFileSync(eOutput(),"coverage_complete="+v.coverageComplete+"\n");
  }
