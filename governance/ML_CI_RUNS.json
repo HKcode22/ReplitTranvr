@@ -2,9 +2,89 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-24T04:47:50Z",
-  "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z.",
+  "verifiedThroughUtc": "2026-12-24T10:29:03.000Z",
+  "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z. December 24 10:29 UTC addendum: verified recent completed destination/earlier, expanded destination, FAA network, offline and bounded NOAA runs; still-running combined experiment intentionally excluded.",
   "runs": [
+    {
+      "runId": 51564853749,
+      "sha": "f449069db27435b001a1711370b40512ba4fbd52",
+      "conclusion": "success",
+      "stage": "offline_readback_repair",
+      "what": "761/761 native Node regressions plus canonical checkpoint/TIERS passed",
+      "how": "GitHub Actions completed-success readback and exact source lineage; detailed evidence in report",
+      "why": "Preserve verified research/software evidence without customer qualification or model promotion",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51564853681,
+      "sha": "f449069db27435b001a1711370b40512ba4fbd52",
+      "conclusion": "success",
+      "stage": "bounded_current_noaa_originals",
+      "what": "Two original public NOAA bodies, four rows, independently downloaded ZIP digest matches; no flight qualification",
+      "how": "GitHub Actions completed-success readback and exact source lineage; detailed evidence in report",
+      "why": "Preserve verified research/software evidence without customer qualification or model promotion",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51564059874,
+      "sha": "1b1a8c337cf0861e7f17340b7c018e3c30600e56",
+      "conclusion": "success",
+      "stage": "combined_calibration_source_head_offline",
+      "what": "Exact source head offline regression passed",
+      "how": "GitHub Actions completed-success readback and exact source lineage; detailed evidence in report",
+      "why": "Preserve verified research/software evidence without customer qualification or model promotion",
+      "report": "docs/PILOT_DESTINATION_NETWORK_16FIT_RESULTS.md"
+    },
+    {
+      "runId": 51559295613,
+      "sha": "a8c5c03d1e2eae1858de9b12df7a2419718214d4",
+      "conclusion": "success",
+      "stage": "faa_network_source_head_offline",
+      "what": "Exact network feature source head offline regression passed",
+      "how": "GitHub Actions completed-success readback and exact source lineage; detailed evidence in report",
+      "why": "Preserve verified research/software evidence without customer qualification or model promotion",
+      "report": "docs/PILOT_DESTINATION_NETWORK_16FIT_RESULTS.md"
+    },
+    {
+      "runId": 51559295738,
+      "sha": "a8c5c03d1e2eae1858de9b12df7a2419718214d4",
+      "conclusion": "success",
+      "stage": "faa_network_eight_actual_fits",
+      "what": "Eight real historical matched FAA network context fits passed",
+      "how": "GitHub Actions completed-success readback and exact source lineage; detailed evidence in report",
+      "why": "Preserve verified research/software evidence without customer qualification or model promotion",
+      "report": "docs/PILOT_DESTINATION_NETWORK_16FIT_RESULTS.md"
+    },
+    {
+      "runId": 51556743640,
+      "sha": "632690f6977f522ff74bf5083a31f98666f164ba",
+      "conclusion": "success",
+      "stage": "expanded_destination_eight_actual_fits",
+      "what": "Eight real matched destination weather coverage fits passed",
+      "how": "GitHub Actions completed-success readback and exact source lineage; detailed evidence in report",
+      "why": "Preserve verified research/software evidence without customer qualification or model promotion",
+      "report": "docs/PILOT_DESTINATION_NETWORK_16FIT_RESULTS.md"
+    },
+    {
+      "runId": 51556743401,
+      "sha": "632690f6977f522ff74bf5083a31f98666f164ba",
+      "conclusion": "success",
+      "stage": "expanded_destination_source_head_offline",
+      "what": "Exact destination feature source head offline passed",
+      "how": "GitHub Actions completed-success readback and exact source lineage; detailed evidence in report",
+      "why": "Preserve verified research/software evidence without customer qualification or model promotion",
+      "report": "docs/PILOT_DESTINATION_NETWORK_16FIT_RESULTS.md"
+    },
+    {
+      "runId": 51551000883,
+      "sha": "8dfce2d81c53084fd68922328cb101e5fe40dbad",
+      "conclusion": "success",
+      "stage": "destination_earlier_twelve_actual_fits",
+      "what": "Twelve actual matched destination and earlier-context fits passed",
+      "how": "GitHub Actions completed-success readback and exact source lineage; detailed evidence in report",
+      "why": "Preserve verified research/software evidence without customer qualification or model promotion",
+      "report": "docs/PILOT_DESTINATION_EARLIER_12FIT_RESULTS.md"
+    },
     {
       "runId": 51511965395,
       "sha": "1a99d74f25246bab8a7f1522ca0841f8176172de",

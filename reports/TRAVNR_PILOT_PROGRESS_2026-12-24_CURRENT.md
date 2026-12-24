@@ -1,5 +1,40 @@
 # Travnr pilot — exact owner progress snapshot
 
+## December 24, 02:29 PST — current verified progress and TravelPlex readiness addendum
+
+This addendum supersedes the older status snapshot below without rewriting its historical measurements. Exact inspected source `f449069db27435b001a1711370b40512ba4fbd52`. New code is pending exact-head native CI at authoring. Deadline **December 28, 11:59 PM PST**; experiment freeze December 27, 6 PM; code/evidence freeze December 28, 8 PM.
+
+### Actual verified accomplishments
+
+| Work | Evidence | Disposition |
+|---|---|---|
+| Software regression | [51564853749](https://github.com/HKcode22/ReplitTranvr/actions/runs/51564853749) | 761/761 pass, no failures/skips |
+| Public weather originals | [51564853681](https://github.com/HKcode22/ReplitTranvr/actions/runs/51564853681) | 2 originals, 4 rows, 4672 bytes, no genuine flight association |
+| Destination/earlier context | [51551000883](https://github.com/HKcode22/ReplitTranvr/actions/runs/51551000883) | 12 actual fits, mixed results |
+| Expanded destination | [51556743640](https://github.com/HKcode22/ReplitTranvr/actions/runs/51556743640) | 8 actual fits, coverage 4990→16427 of 51878 |
+| FAA network | [51559295738](https://github.com/HKcode22/ReplitTranvr/actions/runs/51559295738) | 8 actual fits, mixed cancellation utility; Material60 gains |
+| Combined destination/network and slope calibration | [51564060023](https://github.com/HKcode22/ReplitTranvr/actions/runs/51564060023) | Native preflight passed; eight actual fits planned, not yet verified |
+
+Recent research: 28 actual fits across three distinct completed studies, not total project lifetime model count. Expanded 57-feature mean captured 337 cancellations and 1359 Material60 events at 5215 daily-budgeted reviews vs 318 and 1335 from prior 39-feature reference candidates. Same exposed 51878 comparison flights; both expanded-vs-restricted paired Brier intervals include zero, ECE worsened. No automatic promotion. Detailed [16-fit report](../docs/PILOT_DESTINATION_NETWORK_16FIT_RESULTS.md) and [12-fit report](../docs/PILOT_DESTINATION_EARLIER_12FIT_RESULTS.md).
+
+### TravelPlex real-customer readiness — existing gates, not a new gate system
+
+| Required work | Verified scope / remaining dependency | Accountable next action |
+|---|---|---|
+| Core software and model loading | Offline and earlier registered preview passed; no live operational acceptance | Engineering: finish exact-head product regression |
+| Research model improvement | 28 recent fits; source proxies and exposed development only | Engineering: finish combined-source fit, inspect calibration and matched captures |
+| Airline original schedule and operating identity | Existing bounded capture and new read-only replay implemented; no genuine owner receipt evidenced here | Mahid/Almurtada + owner: confirm authorized existing source, provide actual non-customer schedule/status receipt |
+| Before-cutoff FAA/METAR/TAF | Genuine public weather originals, zero flight-linked predictions; source clocks and applicable segment/rights not accepted | Engineering + source team: bind real schedule to independently reviewed original receipts |
+| Prospective scoring and outcome truth | No new real independently verified paired forecasts/outcomes | Engineering + authorized source team: freeze candidate and observe authentic independent outcomes |
+| Privacy, consent, hosting and partner acceptance | No evidence of accepted live trial in this continuation | Owner + TravelPlex: confirm explicit authorized scope, responsible human advisor, safe hosting, privacy and operational acceptance |
+
+**Customer readiness: LIVE_CUSTOMER_HOLD.** No simulated fallback or synthetic deliverable, no invented readiness percentage. Where owner data is needed, use an existing lawful original receipt; do not make a new paid call on the basis of this report. Read-only commands after normal fast-forward: `npm run shadow:airline:audit` and `npm run shadow:airline:readback -- RECEIPT_ID FLIGHT_NUMBER LOCAL_DEPARTURE_DATE ORIGIN DEST` only when the exact original receipt and flight details exist. The new CLI is a local integrity/candidate check, not approval. No real traveler records or credentials should be posted into chat or committed.
+
+Latest [engineering checkpoint](../checkpoints-progress/2026-12-24/2026-12-24T10-29-03-000Z-f449069db274.md).
+
+---
+
+
 **Generated:** 2026-12-24T04:53:20.185Z  
 **Repository:** `HKcode22/ReplitTranvr`  
 **Branch:** `pilot`  

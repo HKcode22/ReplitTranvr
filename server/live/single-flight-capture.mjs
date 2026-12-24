@@ -24,11 +24,16 @@ export async function captureSingleFlight({adb,spec,normalize,now=Date.now}) {
   const raw=await adb.flight(spec.flight,spec.date);
   const at=now();
   if(!Number.isSafeInteger(at))throw Error('Invalid capture clock');
+  const link=raw===null?null:sourceReceiptFor(raw,'flight',at);
+  return assessSingleFlightPayload(raw,{spec,normalize,link,at});
+}
+// Shared deterministic assessment at the original available clock; no network.
+export function assessSingleFlightPayload(raw,{spec,normalize,link,at}){
+  if(!Number.isSafeInteger(at))throw Error('Invalid capture clock');
   const base={customerReady:false,qualifiedTMinusPredictions:0,sourceIssueTimeVerified:false,
     independentOperatingIdentityVerified:false,commercialRightsVerifiedByCapture:false,
     scored:false,customerDataAccessed:false};
   if(raw===null)return {...base,status:'NO_PROVIDER_FLIGHT_PAYLOAD',matchingRows:0};
-  const link=sourceReceiptFor(raw,'flight',at);
   if(!link)throw Error('Flight original response linkage missing');
   const list=Array.isArray(raw)?raw:[raw];
   const matching=[];
