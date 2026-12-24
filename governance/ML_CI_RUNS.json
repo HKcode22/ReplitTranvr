@@ -2,9 +2,39 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-24T12:30:37.723Z",
+  "verifiedThroughUtc": "2026-12-24T12:37:46.836Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z. December 24 10:29 UTC addendum: verified recent completed destination/earlier, expanded destination, FAA network, offline and bounded NOAA runs; still-running combined experiment intentionally excluded. 10:33 UTC: preserved both catalog cross-link failures and successful internal team/preview jobs; repair all missing links in both canonical Markdown references.",
   "runs": [
+    {
+      "runId": 51582294408,
+      "sha": "12585251152d3da9b42005791c43172caf0b8123",
+      "conclusion": "success",
+      "stage": "faa_plan_conflict_eight_full_fits",
+      "what": "Eight actual matched fits, 1603 conflicting signatures, measured changed rows and mixed/degraded performance",
+      "how": "Job 159427084132 and independently verified artifact 17768085560",
+      "why": "Correct source ambiguity without promotion",
+      "report": "docs/PILOT_FAA_PLAN_CONFLICT_8FIT_RESULTS.md"
+    },
+    {
+      "runId": 51582869554,
+      "sha": "28969dd6c265088b9405b38070eeefbfe230fb4b",
+      "conclusion": "success",
+      "stage": "joint_state_six_full_fits",
+      "what": "Six actual matched fits, zero joint nesting violations, stronger cancellation ranking but mixed calibration and M60 deterioration",
+      "how": "Job 159429011610 and independently verified artifact 17767958403",
+      "why": "Preserve real architecture result without promotion",
+      "report": "docs/PILOT_JOINT_STATE_6FIT_RESULTS.md"
+    },
+    {
+      "runId": 51585449978,
+      "sha": "f6c159c0f63d2dcd68ecd2673b1116ac120e5da3",
+      "conclusion": "success",
+      "stage": "unified_private_watchlist_native_offline",
+      "what": "798/798 native regressions, zero failures/skips including private watchlist boundary",
+      "how": "Exact job 159437587237 logs",
+      "why": "Verify actual feed ingestion without customer or paid source",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T12-37-46-836Z-f6c159c0f63d.md"
+    },
     {
       "runId": 51584963800,
       "sha": "57c0ca80ab4ecb9f8e894e9aee44e13bf95f5187",

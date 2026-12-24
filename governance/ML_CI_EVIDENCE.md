@@ -1,5 +1,13 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 24 — verified planning-conflict and joint-state fits
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| faa_plan_conflict_eight_full_fits | [51582294408](https://github.com/HKcode22/ReplitTranvr/actions/runs/51582294408) | `12585251152d3da9b42005791c43172caf0b8123` | SUCCESS: Eight actual matched fits, 1603 conflicting signatures, measured changed rows and mixed/degraded performance |
+| joint_state_six_full_fits | [51582869554](https://github.com/HKcode22/ReplitTranvr/actions/runs/51582869554) | `28969dd6c265088b9405b38070eeefbfe230fb4b` | SUCCESS: Six actual matched fits, zero joint nesting violations, stronger cancellation ranking but mixed calibration and M60 deterioration |
+| unified_private_watchlist_native_offline | [51585449978](https://github.com/HKcode22/ReplitTranvr/actions/runs/51585449978) | `f6c159c0f63d2dcd68ecd2673b1116ac120e5da3` | SUCCESS: 798/798 native regressions, zero failures/skips including private watchlist boundary |
+
 ## December 24 — verified mailbox version ordering
 
 | Stage | CI run | Exact SHA | Verified result |
