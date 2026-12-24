@@ -257,3 +257,17 @@ test("S109 registered manual-only workflow host admits the same pinned branch on
 });
 
 test("intent-only root defaults off; explicit selector adds one POST intent, no root route secrets",async()=>{const x=env();for(const k of Object.keys(x))if(k.startsWith("V39_")||k.startsWith("P5_")||k.startsWith("P6_"))delete x[k];x.UV022_BRANCH_WAKE_INTENT_ONLY="1";assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(v=>v.lane),["SOURCE_BATCH","PREPARE","PRE"]);x.UV022_POST_LIFECYCLE_INTENT_ENABLED="1";assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(v=>v.lane),["SOURCE_BATCH","PREPARE","PRE","POST_LIFECYCLE"]);const m=mock(),out=await dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher});assert.equal(out.selected,4);assert.equal(out.acknowledged,4);assert.equal(out.paidGo,false);assert.equal(protectedBranchWakeHostApproved({...x,UV022_POST_REVIEWED_ROUTE_BASE64:"must-not-project"},code),false);});
+
+test("S166 independently enabled nonpaid POST settlement remains scheduled without paid lifecycle; no duplicate intent",async()=>{
+ const x=env();for(const k of Object.keys(x))if(k.startsWith("V39_")||k.startsWith("P5_")||k.startsWith("P6_"))delete x[k];
+ x.UV022_BRANCH_WAKE_INTENT_ONLY="1";x.UV022_POST_SETTLEMENT_INTENT_ENABLED="1";
+ const selected=selectIndependentBranchWakeModes(x,code);
+ assert.deepEqual(selected.map(v=>v.lane),["SOURCE_BATCH","PREPARE","PRE","POST_SETTLE"]);
+ assert.equal(selected[3].confirm,"UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER");
+ const m=mock(),out=await dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher});
+ assert.equal(out.selected,4);assert.equal(out.acknowledged,4);assert.equal(out.paidGo,false);assert.equal(branchWakeExitCode(out),0);
+ x.UV022_POST_LIFECYCLE_INTENT_ENABLED="1";
+ assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(v=>v.lane),["SOURCE_BATCH","PREPARE","PRE","POST_LIFECYCLE"]);
+ x.UV022_POST_SETTLEMENT_INTENT_ENABLED="0";x.UV022_POST_LIFECYCLE_INTENT_ENABLED="0";
+ assert.equal(selectIndependentBranchWakeModes(x,code).length,3);
+});
