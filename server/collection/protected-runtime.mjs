@@ -255,8 +255,8 @@ export function bindProtectedConditionalBundleRole(ports,mode,input,signal){
   };
  }
  if(mode==="ISSUE_DETACHED_PRE_ATTESTATION"){
-  need(only(input,["trust","scope","calendar","prospectiveTiming","archive","sourceReadTrust","policy","associationTrust","preSigningKey","assertCommissioned","limit","readReviewedSupplemental","reviewedSupplementalSources"])&&input.trust?.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER")&&only(input.archive,reviewArchiveFields),"DETACHED_PRE_ATTESTATION_CONFIG");
-  return createStoredProductionDetachedPreAttestationSweep({readerPool:ports.get("DAY_READER"),sourcePool:ports.get("SOURCE_READ"),scopedPool:ports.get("POST_SCOPED"),trust:input.trust,scope:input.scope,calendar:input.calendar,prospectiveTiming:input.prospectiveTiming,archive:input.archive,sourceReadTrust:input.sourceReadTrust,packetPolicy:input.policy,associationTrust:input.associationTrust,preSigningKey:input.preSigningKey,assertCommissioned:combined(ports,bundleRoleAliases[mode],input.assertCommissioned),signal,limit:input.limit,readReviewedSupplemental:input.readReviewedSupplemental,reviewedSupplementalSources:input.reviewedSupplementalSources});
+  need(only(input,["trust","archiveTrust","scope","calendar","prospectiveTiming","archive","sourceReadTrust","policy","associationTrust","preSigningKey","assertCommissioned","limit","readReviewedSupplemental","reviewedSupplementalSources"])&&input.trust?.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER")&&only(input.archive,reviewArchiveFields),"DETACHED_PRE_ATTESTATION_CONFIG");
+  return createStoredProductionDetachedPreAttestationSweep({readerPool:ports.get("DAY_READER"),sourcePool:ports.get("SOURCE_READ"),scopedPool:ports.get("POST_SCOPED"),trust:input.trust,archiveTrust:input.archiveTrust,scope:input.scope,calendar:input.calendar,prospectiveTiming:input.prospectiveTiming,archive:input.archive,sourceReadTrust:input.sourceReadTrust,packetPolicy:input.policy,associationTrust:input.associationTrust,preSigningKey:input.preSigningKey,assertCommissioned:combined(ports,bundleRoleAliases[mode],input.assertCommissioned),signal,limit:input.limit,readReviewedSupplemental:input.readReviewedSupplemental,reviewedSupplementalSources:input.reviewedSupplementalSources});
  }
  if(mode==="ISSUE_DETACHED_SETTLEMENT_SWEEP"){
   need(only(input,["trust","policy","associationTrust","routeReferences","postSigningKey","assertCommissioned","limit"])&&input.trust?.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER"),"DETACHED_POST_SWEEP_CONFIG");
@@ -333,6 +333,7 @@ export function bindProtectedConditionalBundleRole(ports,mode,input,signal){
 }
 export async function openRoleBoundConditionalBundlePort({plan,env,actualCodeSha,mode,input,signal}){
  need(validated.has(plan)&&plan.reviewedCodeSha===actualCodeSha&&Object.hasOwn(bundleRoleAliases,mode)&&env&&typeof env==="object","BUNDLE_ROLE_PLAN");
+ if(mode==="ISSUE_DETACHED_PRE_ATTESTATION"&&input?.archiveTrust!==undefined)need(input.archiveTrust.reviewedCodeSha===actualCodeSha&&env.V39_P5_POST_APPROVED_CODE_SHA===actualCodeSha&&env.P6_PRIVATE_POST_STORED_REVIEW_APPROVED==="1"&&env.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED==="1","DETACHED_PRE_ARCHIVE_EXECUTABLE_APPROVAL");
  const projected={};
  const selected=mode==="AUDIT_RETAINED_RESEARCH"?retainedAuditRoles(input):mode==="PREPARE_RETAINED_CONDITIONAL_CANDIDATE"?retainedCandidateRoles(input):bundleRoleAliases[mode];
  for(const name of selected){const c=plan.roles[name];need(c,"BUNDLE_ROLE_NOT_CONFIGURED");projected[c.databaseUrlEnv]=env[c.databaseUrlEnv];}

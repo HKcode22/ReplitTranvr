@@ -1,1 +1,1 @@
-UV022 S160 bounded POST candidate and C2 horizon completeness; offline only
+UV022 S161 detached PRE archive trust separation; offline only

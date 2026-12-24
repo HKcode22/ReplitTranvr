@@ -1744,16 +1744,26 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
  // Independent optional attestation sweep over the existing signed current
  // later roster. It never claims a task or holds base PRE while waiting
  // for a future POST route. Existing published proofs remain exact.
- export function createStoredProductionDetachedPreAttestationSweep({readerPool,sourcePool,scopedPool,trust,scope,calendar,prospectiveTiming,archive,sourceReadTrust,packetPolicy,associationTrust,preSigningKey,assertCommissioned,signal,limit,readReviewedSupplemental,reviewedSupplementalSources}){
+ // The original roster/field-proof trust is not the successor executable
+ // approval. Only the reviewed code may differ in an explicitly supplied
+ // archive projection; every other original study/actor/cycle pin is exact.
+ export function bindDetachedPreAttestationArchiveTrust(original,archiveTrust=original){
+  need(original&&archiveTrust&&/^[a-f0-9]{40}$/.test(original.reviewedCodeSha??"")&&/^[a-f0-9]{40}$/.test(archiveTrust.reviewedCodeSha??""),"DETACHED_PRE_ARCHIVE_CODE");
+  const a=structuredClone(original),b=structuredClone(archiveTrust);
+  need(isDeepStrictEqual(a,{...b,reviewedCodeSha:a.reviewedCodeSha}),"DETACHED_PRE_ARCHIVE_STUDY_DRIFT");
+  return Object.freeze(b);
+ }
+ export function createStoredProductionDetachedPreAttestationSweep({readerPool,sourcePool,scopedPool,trust,archiveTrust,scope,calendar,prospectiveTiming,archive,sourceReadTrust,packetPolicy,associationTrust,preSigningKey,assertCommissioned,signal,limit,readReviewedSupplemental,reviewedSupplementalSources}){
   need([readerPool,sourcePool,scopedPool].every(x=>typeof x?.connect==="function")&&new Set([readerPool,sourcePool,scopedPool]).size===3&&int(limit,1,96)&&typeof signal?.aborted==="boolean"&&typeof assertCommissioned==="function"&&scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256&&archive?.policySha256===packetPolicy?.reviewSha256&&associationTrust?.forbiddenSignerFingerprints?.includes(archive.proofReviewerFingerprintSha256),"DETACHED_PRE_SWEEP_SCOPE");
   // Reuse the same exact prospective execution-profile pins as PRE.
   // Otherwise a verified T6 committed under the earlier reviewed claim
   // window cannot be discovered by this attestation until C-180s.
   const executionProfile=bindProspectiveExecutionProfile(prospectiveTiming,scope);
   const input=createStoredProductionLaterPreInput({pool:readerPool,trust,scope,calendar,selectionPurpose:"PRE_EXECUTION",...(executionProfile?{prospectiveTiming:executionProfile}:{})});
+  const attestationTrust=bindDetachedPreAttestationArchiveTrust(trust,archiveTrust);
   const proofReader=createProductionPreProofBatchReader({...archive,trust,pool:readerPool}),authority=createDetachedSettlementAuthority({...associationTrust,packetPolicy});
-  need(authority.scope.reviewedCodeSha===trust.reviewedCodeSha&&[trust.dayReviewerFingerprintSha256,trust.queryReviewerFingerprintSha256].every(x=>associationTrust.forbiddenSignerFingerprints.includes(x)),"DETACHED_PRE_SWEEP_TRUST");
-  const readArchivePresence=createProductionDetachedPreAttestationPresenceReader({pool:readerPool,trust,packetPolicy,associationTrust,signal});
+  need(authority.scope.reviewedCodeSha===attestationTrust.reviewedCodeSha&&[trust.dayReviewerFingerprintSha256,trust.queryReviewerFingerprintSha256].every(x=>associationTrust.forbiddenSignerFingerprints.includes(x)),"DETACHED_PRE_SWEEP_TRUST");
+  const readArchivePresence=createProductionDetachedPreAttestationPresenceReader({pool:readerPool,trust:attestationTrust,packetPolicy,associationTrust,signal});
   const read=createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,readArchivePresence,fieldProofTrust:{policySha256:archive.policySha256,reviewerPublicKeyPem:archive.proofReviewerPublicKeyPem,reviewerFingerprintSha256:archive.proofReviewerFingerprintSha256},authenticatePacket:input.authenticatePacket,readFieldProofBatch:proofReader,assertCommissioned,signal,readReviewedSupplemental,reviewedSupplementalSources});
   let running=false;
   return async()=>{
