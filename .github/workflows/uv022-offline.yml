@@ -167,6 +167,8 @@ jobs:
           ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016
           path: .uv022-main
           persist-credentials: false
+      - name: Reproduce unsigned Cycle 2 date proposal using exact original native solver
+        run: node --experimental-strip-types scripts/uv022-cycle2-native-date-parity.mjs .uv022-main
       - name: Construct disposable complete-main commit, additions only
         shell: bash
         run: |

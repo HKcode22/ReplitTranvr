@@ -1,0 +1,3 @@
+# S148 — native Cycle 2 date geometry reproduction
+
+Existing complete-main offline CI now executes the exact original pinned native TypeScript solver against the S147 real historical-frame unsigned candidate and checks original pair and solver blobs, exact C1 day31 bytes, 72h service-tail buffer, 31 dates, 21 unselected ordinary sites, exact result and explicit no-authority flags. Existing workflow trigger unchanged; no new CI lane, live settings or main mutation. Static workflow insertion checked; hosted exact-head CI pending. Proposed Jan2 date is not authorization-tail proof. No owner Replit Secrets action.
