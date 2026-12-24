@@ -600,6 +600,10 @@ jobs:
           V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
           UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}
           UV022_POST_REVIEWED_ROUTE_SHA256: ${{ secrets.UV022_POST_REVIEWED_ROUTE_SHA256 }}
+          UV022_POST_SETTLEMENT_SCOPE_BASE64: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_BASE64 }}
+          UV022_POST_SETTLEMENT_SCOPE_SHA256: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_SHA256 }}
+          UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256: ${{ secrets.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256 }}
+          UV022_POST_ASSOCIATION_POLICY_SHA256: ${{ secrets.UV022_POST_ASSOCIATION_POLICY_SHA256 }}
         run: |
           set -Eeuo pipefail
           set +x
@@ -680,7 +684,7 @@ jobs:
     if: >-
       ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
           github.event_name == 'workflow_dispatch' &&
-          always() && (inputs.confirm == 'UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER' ||
+          !cancelled() && (inputs.confirm == 'UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER' ||
           (inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' && needs.protected-branch-detached-post-acquire.result == 'success' && needs.protected-branch-detached-post-acquire.outputs.settlement_candidate == 'true')) }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest

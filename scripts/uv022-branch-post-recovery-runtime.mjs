@@ -9,6 +9,7 @@ import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/colle
 import {createProductionDetachedPostRouteReader} from "../server/collection/signed-day.mjs";
 import {createProductionDetachedPostRecoveryLane} from "../server/collection/production.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
+import {projectPostArchiveTrust} from "./uv022-post-archive-scope.mjs";
 const REF="refs/heads/phase6b/uv022-clean-restart";
 const WF="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+REF;
 export const POST_RECOVER_CONFIRM="UV022_RECOVER_SIGNED_DETACHED_POST_NO_PROVIDER";
@@ -93,7 +94,7 @@ export async function runProtectedBranchPostRecovery(e=process.env){
   "P6_PRIVATE_READER_DATABASE_URL","V39_P5_SOURCE_DATABASE_URL"];
  const pins=keys.map(k=>e[k]),stable=()=>protectedPostRecoveryHost(e,code)&&
   keys.every((k,i)=>e[k]===pins[i]);
- const trust=readBranchPinnedSignedSourceTrust(e,code);
+ const trust=projectPostArchiveTrust(readBranchPinnedSignedSourceTrust(e,code),e,code);
  const references=readPostRecoveryRefs(e,code,trust);
  const raw=bytes(e.UV022_PROTECTED_ROLE_PLAN_BASE64,262144);
  need(sha64(e.UV022_PROTECTED_ROLE_PLAN_SHA256)&&

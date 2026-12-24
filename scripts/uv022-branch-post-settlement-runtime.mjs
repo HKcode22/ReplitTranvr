@@ -10,6 +10,7 @@ import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/colle
 import {loadPacketBPolicy,createProductionConditionalSettlementLane} from "../server/collection/packet.mjs";
 import {createProductionDetachedSettlementSelector} from "../server/collection/signed-day.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
+import {projectPostArchiveTrust} from "./uv022-post-archive-scope.mjs";
 const REF="refs/heads/phase6b/uv022-clean-restart";
 const WF="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+REF;
 export const POST_SETTLE_CONFIRM="UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER";
@@ -113,7 +114,7 @@ export async function runProtectedBranchPostSettlement(e=process.env){
  "UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256","UV022_POST_ASSOCIATION_POLICY_SHA256","UV022_PROTECTED_ROLE_PLAN_BASE64",
  "UV022_PROTECTED_ROLE_PLAN_SHA256","ADB_AUTO_COLLECT",...new Set(Object.values(roles)),...forbidden];
  const pins=pinNames.map(k=>e[k]),stable=()=>protectedPostSettleHost(e,code)&&pinNames.every((k,i)=>e[k]===pins[i]);
- const original=readBranchPinnedSignedSourceTrust(e,code);
+ const original=projectPostArchiveTrust(readBranchPinnedSignedSourceTrust(e,code),e,code);
  const scope=readPostSettlementScope(e,code,original);
  const trust=Object.freeze({...original,expectedPublisherSessionLogin:scope.expectedPublisherSessionLogin});
  const policy=loadPacketBPolicy(scope.packetPolicyInput,e.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256);

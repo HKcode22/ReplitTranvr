@@ -9,6 +9,7 @@ import {pathToFileURL} from "node:url";
 import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
 import {createProductionDetachedPostRoutePublisher} from "../server/collection/signed-day.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
+import {projectPostArchiveTrust} from "./uv022-post-archive-scope.mjs";
 import {readCurrentRunSignedPostReview} from "./uv022-branch-post-current-run-review.mjs";
 
 const REF="refs/heads/phase6b/uv022-clean-restart";
@@ -57,7 +58,7 @@ export async function runProtectedBranchPostRoutePublication(e=process.env){
  "UV022_PROTECTED_ROLE_PLAN_BASE64","UV022_PROTECTED_ROLE_PLAN_SHA256",
  "P6_PRIVATE_READER_DATABASE_URL","P6_PRIVATE_PUBLISHER_DATABASE_URL",...forbidden];
  const pins=pinKeys.map(k=>e[k]),stable=()=>protectedPostRoutePublisherHost(e,code)&&pinKeys.every((k,i)=>e[k]===pins[i]);
- const trust=readBranchPinnedSignedSourceTrust(e,code);
+ const trust=projectPostArchiveTrust(readBranchPinnedSignedSourceTrust(e,code),e,code);
  const review=readCurrentRunSignedPostReview(e,code,trust);
  const encoded=e.UV022_PROTECTED_ROLE_PLAN_BASE64,expected=e.UV022_PROTECTED_ROLE_PLAN_SHA256;
  need(typeof encoded==="string"&&encoded.length<350000&&sha64(expected),"ROLE_PLAN");

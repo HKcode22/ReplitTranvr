@@ -11,6 +11,7 @@ import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/colle
 import {createProductionDetachedPostRouteReader} from "../server/collection/signed-day.mjs";
 import {createProductionDetachedPostLane,createProductionHttpOutcomeSink} from "../server/collection/production.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
+import {projectPostArchiveTrust} from "./uv022-post-archive-scope.mjs";
 import {readCurrentRunSignedPostReview} from "./uv022-branch-post-current-run-review.mjs";
 
 const REF="refs/heads/phase6b/uv022-clean-restart";
@@ -137,7 +138,7 @@ export async function runProtectedBranchPostAcquire(e=process.env){
   "V39_PHASE6_PROCESS_ARMED","P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED",
   "P6_PRIVATE_POST_STORED_REVIEW_APPROVED","P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED",...forbidden];
  const pinned=keys.map(k=>e[k]),stable=()=>protectedPostAcquireHost(e,code)&&keys.every((k,i)=>e[k]===pinned[i]);
- const trust=readBranchPinnedSignedSourceTrust(e,code);
+ const trust=projectPostArchiveTrust(readBranchPinnedSignedSourceTrust(e,code),e,code);
  const references=readPostAcquireReferences(e,code,trust);
  const planBytes=bytes(e.UV022_PROTECTED_ROLE_PLAN_BASE64,262144);
  need(sha64(e.UV022_PROTECTED_ROLE_PLAN_SHA256)&&hash(planBytes)===e.UV022_PROTECTED_ROLE_PLAN_SHA256,"PLAN_PIN");

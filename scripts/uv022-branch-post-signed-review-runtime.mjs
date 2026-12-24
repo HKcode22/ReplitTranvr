@@ -14,6 +14,7 @@ import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/colle
 import {loadPacketBPolicy} from "../server/collection/packet.mjs";
 import {createStoredProductionDetachedSettlementSweep,createProductionDetachedSettlementPublisher} from "../server/collection/signed-day.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
+import {projectPostArchiveTrust} from "./uv022-post-archive-scope.mjs";
 import {readValidatedPostSettlementScope} from "./uv022-branch-post-settlement-runtime.mjs";
 import {readCurrentRunSignedPostRecoveryReference} from "./uv022-branch-post-current-run-review.mjs";
 
@@ -164,7 +165,7 @@ async function run(mode,e=process.env){
  need(e===process.env,"PROCESS");
  const code=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
  need(postReviewRoleHost(e,code,mode),"HOST");
- const trust=readBranchPinnedSignedSourceTrust(e,code);
+ const trust=projectPostArchiveTrust(readBranchPinnedSignedSourceTrust(e,code),e,code);
  const {scope,policy,associationTrust,associationPolicy}=policyAndAssociation(e,code,trust);
  const encoded=e.UV022_PROTECTED_ROLE_PLAN_BASE64,pin=e.UV022_PROTECTED_ROLE_PLAN_SHA256;
  const bytes=b64(encoded,262144);
