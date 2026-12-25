@@ -1,5 +1,19 @@
 > **Current progress reporting:** [Timestamped checkpoints-progress folder](../checkpoints-progress/README.md). This file preserves the earlier consolidated evidence history; every substantive engineering commit adds its own dated report. [Actual CI source/run links](ML_CI_EVIDENCE.md).
 
+## December 25 Pacific — exact itinerary acceptance and T90 measured results
+
+[51772420419](https://github.com/HKcode22/ReplitTranvr/actions/runs/51772420419) — `4f018d560dd351def46d8e52950479a6b18bb44c` SUCCESS 832 native tests, new ordered itinerary binding regression, 515 reports.
+
+[51772420437](https://github.com/HKcode22/ReplitTranvr/actions/runs/51772420437) — `4f018d560dd351def46d8e52950479a6b18bb44c` SUCCESS Internal synthetic booking import regression success.
+
+[51772420602](https://github.com/HKcode22/ReplitTranvr/actions/runs/51772420602) — `4f018d560dd351def46d8e52950479a6b18bb44c` SUCCESS Combined-team internal integration success.
+
+[51772420457](https://github.com/HKcode22/ReplitTranvr/actions/runs/51772420457) — `4f018d560dd351def46d8e52950479a6b18bb44c` SUCCESS Registered historical product preview success.
+
+[51772420426](https://github.com/HKcode22/ReplitTranvr/actions/runs/51772420426) — `4f018d560dd351def46d8e52950479a6b18bb44c` SUCCESS Immutable evidence trace success.
+
+[51771433741](https://github.com/HKcode22/ReplitTranvr/actions/runs/51771433741) — `bb04c1723385e8caa74bda105ea9e912c81eae83` SUCCESS Eight actual full fits with exact T120 comparator reproduction; independently verified artifact 17843845906; mixed result, no promotion.
+
 ## December 25 Pacific — NWS SPC exact native acceptance
 
 [51771854466](https://github.com/HKcode22/ReplitTranvr/actions/runs/51771854466) — `e38b8b76dc42816916c30fce2c3d257c50e5cec2` SUCCESS 831 native tests, three new NWS cases, 514 reports, no failures/skips.

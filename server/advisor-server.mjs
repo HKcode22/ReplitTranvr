@@ -14,7 +14,7 @@ import { verifyChain } from './live/scoring.mjs';
 import { LEVELS, researchOnlyAdvisorCard, advisorReadbackCard } from './live/alerts.mjs';
 import { readTrips } from './booking/store.mjs';
 import {resolveAdvisorTrip} from './booking/advisor-trip-lookup.mjs';
-import {matchesAdvisorSchedule} from './booking/advisor-schedule-binding.mjs';
+import {matchesAdvisorSchedule,matchesAdvisorReview} from './booking/advisor-schedule-binding.mjs';
 import { rulesCheck, ENGINE_VERSION } from './booking/rules-engine.mjs';
 import { publicResult } from './booking/rules-routes.mjs';
 
@@ -73,6 +73,7 @@ const server = createServer(async (req, res) => {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       const alert = (await alertList()).find(a => a.id === body.alertId);
       if (!alert?.rulesCheck) { json(res, 404, { error: 'No rules check for this alert' }); return; }
+      if (!matchesAdvisorReview(alert,body)) { json(res, 409, { error: 'Alert changed or review snapshot missing; refresh and reopen the rules check' }); return; }
       // Dormant by default. Only operator-provided 0600 local mailbox schedule
       // may join an already-authenticated advisor alert; never opens IMAP.
       const trip = resolveAdvisorTrip(alert.rulesCheck.tripId,{

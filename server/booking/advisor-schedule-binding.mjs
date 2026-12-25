@@ -41,3 +41,14 @@ export function matchesAdvisorSchedule(alert,trip){
  const expected=advisorScheduleBinding(trip,r.check.affectedFlight);
  return expected!==null&&r.scheduleBinding===expected;
 }
+
+// Optimistic concurrency, not authentication: the advisor must explicitly
+// submit the exact alert snapshot displayed when opening the form.
+export function matchesAdvisorReview(alert,body){
+ const binding=alert?.rulesCheck?.scheduleBinding;
+ return typeof binding==='string'&&/^[a-f0-9]{64}$/.test(binding)&&
+  typeof alert.id==='string'&&alert.id.length>0&&
+  Number.isSafeInteger(alert.scoredAt)&&
+  body?.alertId===alert.id&&body?.expectedScheduleBinding===binding&&
+  body?.expectedScoredAt===alert.scoredAt;
+}

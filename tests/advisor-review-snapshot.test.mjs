@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {matchesAdvisorReview} from '../server/booking/advisor-schedule-binding.mjs';
+const card=(id='a',scoredAt=100,binding='a'.repeat(64))=>({id,scoredAt,level:'act',flight:'EX123',origin:'STL',dest:'ATL',
+ schedDep:1000,headline:'Research only',reasons:[],actions:[],frozenHorizons:[],
+ rulesCheck:{scheduleBinding:binding,causeNote:'Unknown'}});
+test('server review snapshot requires exact schedule and score version',()=>{
+ const a=card(),body={alertId:a.id,expectedScheduleBinding:a.rulesCheck.scheduleBinding,expectedScoredAt:a.scoredAt};
+ assert.equal(matchesAdvisorReview(a,body),true);
+ for(const other of [card('b'),card('a',101),card('a',100,'b'.repeat(64)),{...a,rulesCheck:null}])
+  assert.equal(matchesAdvisorReview(other,body),false);
+ for(const bad of [{}, {...body,expectedScoredAt:'100'}, {...body,expectedScheduleBinding:undefined}])
+  assert.equal(matchesAdvisorReview(a,bad),false);
+});
+function browser(){
+ let roster=[card(),card('b',200,'b'.repeat(64))],pending=[];
+ const elements=new Map();
+ const get=id=>{if(!elements.has(id))elements.set(id,{value:'',textContent:'',innerHTML:'',hidden:true,disabled:false,
+  addEventListener(){},querySelectorAll(){return []},scrollIntoView(){}});return elements.get(id)};
+ const fetch=async(url,opts)=>{
+  if(url==='/api/alerts')return {ok:true,json:async()=>({alerts:roster})};
+  if(url==='/api/status')return {ok:true,json:async()=>({chain:{ok:true,count:0}})};
+  return new Promise(resolve=>pending.push({resolve,body:JSON.parse(opts.body)}));
+ };
+ const source=readFileSync(new URL('../server/live/advisor.js',import.meta.url),'utf8');
+ const api=runInNewContext(source.replace('refresh();setInterval(refresh,60000);','')+
+  '\n;({load,openCheck,run,clearReview})',{document:{getElementById:get},fetch});
+ return {api,get,pending,setRoster:v=>{roster=v}};
+}
+test('advisor browser clears prior booking draft, submits viewed snapshot and ignores late response',async()=>{
+ const b=browser();await b.api.load();b.api.openCheck('a');
+ b.get('ticket').value='{"private":"draft-a"}';b.get('client').value='a';b.get('options').value='[]';
+ const call=b.api.run();assert.equal(b.pending[0].body.expectedScoredAt,100);
+ assert.equal(b.pending[0].body.expectedScheduleBinding,'a'.repeat(64));
+ b.api.openCheck('b');assert.equal(b.get('client').value,'');assert.doesNotMatch(b.get('ticket').value,/draft-a/);
+ b.pending[0].resolve({ok:true,json:async()=>({result:{options:[],tasks:[]},engineVersion:'OLD',status:'old'})});
+ await call;assert.doesNotMatch(b.get('result').innerHTML,/OLD/);
+ b.get('ticket').value='{"draft":"b"}';b.setRoster([card('b',201,'b'.repeat(64))]);await b.api.load();
+ assert.equal(b.get('check').hidden,true);assert.equal(b.get('ticket').value,'');
+ assert.match(b.get('review-notice').textContent,/changed or expired/);
+ b.api.openCheck('b');const fresh=b.api.run();b.pending[1].resolve({ok:false,status:409,json:async()=>({error:'changed'})});
+ await fresh;assert.equal(b.get('check').hidden,true);assert.equal(b.get('options').value,'');
+});
