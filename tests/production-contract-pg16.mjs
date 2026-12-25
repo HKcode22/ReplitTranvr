@@ -1301,6 +1301,13 @@ const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BA
   assert.deepEqual(tags.slice(2),tags.slice(0,2),"keyset wraps without skipping or replaying a peer within its cycle");
  };
  await assertTwoPageCycle(rotating);
+ // The real protected selector reserves its first page for the exact
+ // earliest tuple, even if that peer is malformed. It still advances.
+ for(let i=0;i<2;i++){
+  const prioritized=createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY",deadlineHeadroomMs:150000});
+  const bad=await prioritized(smallPage);assert.equal(bad.length,0);assert.equal(bad.unverified,1);
+  const good=await prioritized(smallPage);assert.equal(good.length,1);assert.equal(good[0].approvalSha256,actualApproval.approvalSha256);
+ }
  await q("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[firstBadPath]);
  console.log("UV022_AUTHENTIC_INVALID_SETTLEMENT_PAGE_ROTATION_NO_WRITE_PASS");
  // PostgreSQL preserves microseconds that the pg Date parser truncates.
@@ -1312,6 +1319,9 @@ const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BA
  // Both timestamps may share a JS millisecond and either can be the
  // fresh seed start; PostgreSQL's exact microsecond key must still advance.
  await assertTwoPageCycle(microScan);
+ const deadlineFirst=createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY",deadlineHeadroomMs:150000});
+ const deadlineGood=await deadlineFirst(smallPage);assert.equal(deadlineGood.length,1);assert.equal(deadlineGood[0].approvalSha256,actualApproval.approvalSha256);
+ const deadlineBad=await deadlineFirst(smallPage);assert.equal(deadlineBad.length,0);assert.equal(deadlineBad.unverified,1);
  await q("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[microPath]);
  console.log("UV022_AUTHENTIC_SETTLEMENT_MICROSECOND_CURSOR_ROTATION_PASS");
  assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles);

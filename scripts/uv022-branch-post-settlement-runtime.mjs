@@ -189,7 +189,7 @@ export async function runProtectedBranchPostSettlement(e=process.env){
    forbiddenSignerFingerprints:scope.forbiddenSignerFingerprints
   });
   const select=createProductionDetachedSettlementSelector({trust,associationTrust,
-   packetPolicy:policy,pool:reader,fragmentReader,fragmentReaderLogin:ports.expectedLogin("FRAGMENT_READER"),
+   packetPolicy:policy,pool:reader,fragmentReader,fragmentReaderLogin:ports.expectedLogin("FRAGMENT_READER"),deadlineHeadroomMs:POST_SETTLEMENT_WAKE_SOFT_MS,
    writerPool:markerWriter,mode:"SETTLE",assertCommissioned:admitted,
    authorizeAttempt:async()=>await admitted(),signal});
   const lane=createProductionConditionalSettlementLane({mode:"SETTLE",reader:bundleReader,

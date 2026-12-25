@@ -11,7 +11,7 @@
 // cheap read-only aggregate already added in the same read-only snapshot.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {seedDetachedSettlementCursorBound, detachedSettlementTieSeedOffset, rotationMix, LATER_PRE_SHARD_ROTATION_PERIOD_MS} from "../server/collection/signed-day.mjs";
+import {prioritizeSettlementPage,seedDetachedSettlementCursorBound, detachedSettlementTieSeedOffset, rotationMix, LATER_PRE_SHARD_ROTATION_PERIOD_MS} from "../server/collection/signed-day.mjs";
 
 const DAY = 86_400_000;
 
@@ -104,4 +104,14 @@ test("G15 tie seed stays deterministic and favors the first page",()=>{
  }
  assert.equal(counts.size,10);
  assert.ok(counts.get(null)>Math.max(...[...counts].filter(([k])=>k!==null).map(([,v])=>v)));
+});
+
+test("G15/G16 first page always earliest; tight deadlines keep ordered prefix; roomy second page may rotate",()=>{
+ const now=1771000000000,headroomMs=150000;
+ const decide=(pagesAdvanced,remaining)=>prioritizeSettlementPage({pagesAdvanced,earliestExpiryMs:remaining===null?null:now+remaining,now,headroomMs});
+ for(const remaining of [null,1,149999,150000,150001,3600000])assert.equal(decide(0,remaining),"EARLIEST");
+ for(const remaining of [null,1,149999,150000])assert.equal(decide(1,remaining),"CONTINUE");
+ for(const remaining of [150001,3600000])assert.equal(decide(1,remaining),"ROTATE_AFTER_EARLIEST");
+ assert.equal(decide(2,3600000),"CONTINUE");
+ assert.throws(()=>prioritizeSettlementPage({pagesAdvanced:1,earliestExpiryMs:NaN,now,headroomMs}),/SETTLEMENT_PRIORITY_SCOPE/);
 });

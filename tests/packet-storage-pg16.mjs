@@ -331,14 +331,11 @@ try{
  // A new process sees one exact durable peer and one mismatched approval.
  // Only a single read-only connection, no writer or attempt marker.
  let batchReads=0,batchWrites=0,batchClaims=0;
- const other=buildStandaloneConditionalBundle(policy,{...sf,groupId:randomUUID()},association);
- const otherApproval=h("new durable batch peer");
- await settleCanonicalConditionalBundle({writer,reader,policy,bundle:other.bundle,approvalSha256:otherApproval,...authority});
+ // Use the already retained witnessed bundle, not a new synthetic write.
  const mixed=createProductionConditionalSettlementLane({...common,mode:"SETTLE",batchDurableReadback:true,
   reader:{connect:async()=>{batchReads++;return reader.connect()}},writer:{connect:async()=>{batchWrites++;throw Error("must not open writer")}},liveAdmission:async()=>true,claimSelectedBundle:async()=>{batchClaims++;throw Error("must not claim")},
-  readReviewedBundles:async()=>[candidates[1],{mode:"SETTLE",bundle:other.bundle,approvalSha256:h("conflicting approval"),...a}]});
+  readReviewedBundles:async()=>[candidates[1],{mode:"SETTLE",bundle:x.bundle,approvalSha256:h("conflicting approval"),...a}]});
  const durable=await mixed.tick();assert.equal(durable.selected,2);assert.equal(durable.processed,2);assert.equal(durable.verified,1);assert.equal(durable.reconciled,1);assert.equal(durable.unverified,1);assert.equal(durable.databaseWrites,0);assert.equal(durable.pending,1);assert.deepEqual([batchReads,batchWrites,batchClaims],[1,0,0]);
- await db.query("DELETE FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[other.bundle.packet.packetId]);
  console.log("UV022_AUTHENTIC_DURABLE_BATCH_EXACT_AND_CONFLICT_PEER_ISOLATION_PASS");
  }
  {

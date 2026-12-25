@@ -1,1 +1,1 @@
-S230 durable batch exact readback and existing witness census; offline only
+S231 earliest expiry first and exact ranked coverage; offline only

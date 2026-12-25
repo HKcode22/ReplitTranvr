@@ -1701,13 +1701,28 @@ export function partitionDetachedReviewPageByReadbackClock(rows,observedAtMs){
  }
  return Object.freeze({rows:live,expiredRows});
 }
-function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlementKind,runDayIndexes=null){
+
+// Final protected settlement reserves its first page for the earliest
+// signed authority expiry. After that, use an exact existing tuple rank
+// for coverage only when there is headroom. A tight deadline means continue
+// in expiry order rather than jump past the remaining urgent prefix.
+// This is ordering, not a claim of deadline capacity or durable coverage.
+export function prioritizeSettlementPage({pagesAdvanced,earliestExpiryMs,now,headroomMs}){
+ need(int(pagesAdvanced,0,1000000)&&Number.isSafeInteger(now)&&now>=0&&int(headroomMs,1,180000)&&
+ (earliestExpiryMs===null||Number.isSafeInteger(earliestExpiryMs)),"SETTLEMENT_PRIORITY_SCOPE");
+ if(pagesAdvanced===0)return "EARLIEST";
+ if(pagesAdvanced!==1||earliestExpiryMs===null||earliestExpiryMs-now<=headroomMs)return "CONTINUE";
+ return "ROTATE_AFTER_EARLIEST";
+}
+
+function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlementKind,runDayIndexes=null,deadlineHeadroomMs=null){
   // A current-run POST issuer must not consume its bounded page on another
   // day outside the exact authenticated route reference set. The generic
   // retained settlement selector still scans its existing full scope.
   const days=runDayIndexes===null?null:[...new Set(runDayIndexes)].sort((a,b)=>a-b);
   need(days===null||(days.length>0&&days.length<=31&&days.every(d=>int(d,1,31))),"DETACHED_REVIEW_DAY_SCOPE");
-  let cursor=null;
+  need(deadlineHeadroomMs===null||kind===settlementKind&&int(deadlineHeadroomMs,1,180000),"SETTLEMENT_PRIORITY_CONFIG");
+  let cursor=null,pagesAdvanced=0;
   return async limit=>{
    const {t}=compiled,c=await pool.connect();let rollback=false;
    try{
@@ -1725,18 +1740,25 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     // cursor, no schema change, and no effect when one page already covers
     // everything (range.n<=limit) or mid-wake (cursor already set).
     let seed=null;
-    if(cursor===null){
+    if(deadlineHeadroomMs===null?cursor===null:pagesAdvanced===1&&cursor!==null){
      const rangeSql="SELECT MIN(retention_not_after_utc) lo,MAX(retention_not_after_utc) hi,COUNT(*)::int n FROM "+PACKET+
       " WHERE logical_path LIKE $1 AND kind=$2 AND manifest_sha256=$3 AND rights_sha256=$4 AND reviewed_code_sha=$5 AND retention_not_after_utc>clock_timestamp()"+
       (days!==null?" AND run_day_index=ANY($6::integer[])":"");
      const rangeArgs=[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,...(days===null?[]:[days])];
      const range=one(await c.query(rangeSql,rangeArgs));
      const lo=range.lo instanceof Date?range.lo.getTime():null,hi=range.hi instanceof Date?range.hi.getTime():null;
-     seed=seedDetachedSettlementCursorBound(lo,hi,range.n,limit,now);
-     // Equal millisecond timestamps include microsecond ties: use the real
-     // ordered metadata key rather than inventing an expiry or path.
-     if(seed===null&&range.n>limit&&Number.isFinite(lo)&&hi===lo)
-      seed=await readDetachedSettlementTieSeed(c,{packetTable:PACKET,prefix:rangeArgs[0],trust:t,days,n:range.n,limit,now});
+     if(deadlineHeadroomMs!==null){
+      const priority=prioritizeSettlementPage({pagesAdvanced,earliestExpiryMs:lo,now,headroomMs:deadlineHeadroomMs});
+      // Exact tuple ranks avoid preferential sampling of a tiny group
+      // separated by a large timestamp gap. Never synthesize a key.
+      if(priority==="ROTATE_AFTER_EARLIEST"&&range.n>limit)
+       seed=await readDetachedSettlementTieSeed(c,{packetTable:PACKET,prefix:rangeArgs[0],trust:t,days,n:range.n,limit,now});
+     }else{
+      seed=seedDetachedSettlementCursorBound(lo,hi,range.n,limit,now);
+      // Existing non-final review/discovery path remains compatible.
+      if(seed===null&&range.n>limit&&Number.isFinite(lo)&&hi===lo)
+       seed=await readDetachedSettlementTieSeed(c,{packetTable:PACKET,prefix:rangeArgs[0],trust:t,days,n:range.n,limit,now});
+     }
     }
     // PostgreSQL timestamps can retain microseconds. The pg driver's Date
     // truncates them, which would select the same tail row indefinitely.
@@ -1745,7 +1767,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
      `SELECT to_char(retention_not_after_utc AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_expiry_utc,logical_path`)
      .replace("logical_path=$1 AND kind=$2","logical_path LIKE $1 AND kind=$2 AND manifest_sha256=$4 AND rights_sha256=$5 AND reviewed_code_sha=$6 AND retention_not_after_utc>clock_timestamp() AND ($7::timestamptz IS NULL OR (retention_not_after_utc,logical_path)>($7::timestamptz,$8::text)) ORDER BY retention_not_after_utc,logical_path LIMIT $9");
     if(days!==null)sql=sql.replace(" AND ($7::timestamptz IS NULL"," AND run_day_index=ANY($10::integer[]) AND ($7::timestamptz IS NULL");
-    const args=[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",65000,t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,cursor?.expiry??seed?.expiry??null,cursor?.path??seed?.path??null,limit,...(days===null?[]:[days])];
+    const args=[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",65000,t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,seed?.expiry??cursor?.expiry??null,seed?.path??cursor?.path??null,limit,...(days===null?[]:[days])];
     let q=await c.query(sql,args);
     // Reaching the end of the ordered inventory is not an empty study.
     // Wrap once in this same read-only snapshot instead of reporting an
@@ -1781,7 +1803,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     // only when its consumer finishes the subsequent read-only checks;
     // transient failures must not skip a short-lived approval.
     const visible=partitionDetachedReviewPageByReadbackClock(rows,final);
-    return {rows:visible.rows,invalidRows,expiredRows:visible.expiredRows,observedAtMs:final,advance:()=>{if(!signal.aborted)cursor=next}};
+    return {rows:visible.rows,invalidRows,expiredRows:visible.expiredRows,observedAtMs:final,advance:()=>{if(!signal.aborted){cursor=next;pagesAdvanced++}}};
    }finally{try{if(!rollback)await c.query("ROLLBACK")}finally{c.release(true)}}
   };
  }
@@ -1792,7 +1814,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
  export function createProductionDetachedSettlementSelector(config){
   const {pool,fragmentReader,fragmentReaderLogin,packetPolicy,assertCommissioned,signal,mode,writerPool,authorizeAttempt}=config;
   need(typeof pool?.connect==="function"&&typeof fragmentReader?.connect==="function"&&pool!==fragmentReader&&["SETTLE","RECONCILE_ONLY"].includes(mode)&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&(mode==="SETTLE"?typeof writerPool?.connect==="function"&&writerPool!==pool&&writerPool!==fragmentReader&&typeof authorizeAttempt==="function":writerPool===undefined&&authorizeAttempt===undefined),"DETACHED_SETTLEMENT_SELECTOR_SCOPE");
-  const compiled=compileDetachedSettlementArchive(config),scan=createDetachedSettlementReviewPage(pool,compiled,signal);
+  const compiled=compileDetachedSettlementArchive(config),scan=createDetachedSettlementReviewPage(pool,compiled,signal,settlementKind,null,config.deadlineHeadroomMs??null);
   const claim=mode==="SETTLE"?createStoredReviewPublisher({writerPool,readerPool:pool,assertCommissioned,signal},compiled,"DETACHED_SETTLEMENT_ATTEMPT"):null;
   let running=false,claiming=false;
   const selected=new Map();

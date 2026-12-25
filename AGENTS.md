@@ -769,3 +769,6 @@ T24 protected enrollment and execution reuse the original daily policy key and e
 
 ## S230 durable readback and owner witness census
 Reuse P5_V39_T24_WITNESS_DATABASE_URL at repository scope (owner confirmed present; no env duplication). Durable bundle exclusion requires exact canonical payload, approval, count, expiry and independent restricted readback, not merely a marker or ID. Batch at most 8 existing candidates, conflicts remain readback-only, transport failure preserves per-member path. No broad raw/source privileges or new mapping.
+
+## S231 deadline ordering
+Protected final settlement must reserve earliest signed expiry page before rotating; only rotate with existing advisory budget headroom, exact PostgreSQL tuple key, no persisted source mapping. No claim of guaranteed deadline throughput from ordering. Native fixtures must reuse existing retained peers when possible, avoid unnecessary writes and stale fixture authority.
