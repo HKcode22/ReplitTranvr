@@ -21,11 +21,15 @@ import {loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs"
 import {createDetachedSettlementAuthority} from "../server/collection/association.mjs";
 import {createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher} from "../server/collection/signed-day.mjs";
 import {createProtectedSignedReviewTick} from "../server/collection/review-wake.mjs";
+import {reconcileDetachedPreUnverifiedStages} from "../server/collection/pre-attestation-reasons.mjs";
 const keyName="P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64",limit=8,max=200000;
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const need=(v,c)=>{if(!v)throw Error("UV022_PRE_ATTEST_EXEC_"+c)};
 const exact=(x,k)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join("|")===k.slice().sort().join("|");
+// Batch keys are exact; unverifiedStages is the only optional key (S196).
+const batchKeys=["status","selected","issued","alreadyVerified","unverified","providerCalls","databaseWrites","physicalGateOutVerified","items"];
+const batchExact=x=>x&&Object.getPrototypeOf(x)===Object.prototype&&batchKeys.every(k=>Object.hasOwn(x,k))&&Object.keys(x).every(k=>batchKeys.includes(k)||k==="unverifiedStages");
 const roleMaps=Object.freeze({ISSUE:Object.freeze({DAY_READER:"P6_PRIVATE_READER_DATABASE_URL",SOURCE_READ:"V39_P5_SOURCE_DATABASE_URL",POST_SCOPED:"P6_PHASE7_POST_SCOPED_DATABASE_URL"}),PUBLISH:Object.freeze({DAY_READER:"P6_PRIVATE_READER_DATABASE_URL",REVIEW_PUBLISHER:"P6_PRIVATE_PUBLISHER_DATABASE_URL"})});
 export function preAttestExecutionHost(e,code,mode){
  if(!e||!roleMaps[mode]||!/^[a-f0-9]{40}$/.test(code??"")||e.GITHUB_ACTIONS!=="true"||e.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||e.GITHUB_REF!=="refs/heads/phase6b/uv022-clean-restart"||e.GITHUB_WORKFLOW_REF!==UV022_MANUAL_WORKFLOW_REF||e.GITHUB_JOB!==PRE_ATTEST_JOB||e.GITHUB_EVENT_NAME!=="workflow_dispatch"||e.GITHUB_RUN_ATTEMPT!=="1"||!/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")||e.GITHUB_SHA!==code||e.UV022_PRE_ATTEST_CONFIRM!==PRE_ATTEST_CONFIRM||e.P5_CD_GH_PRE_APPROVED_CODE_SHA!==code||e.V39_P5_POST_APPROVED_CODE_SHA!==code||e.P5_CD_GH_PRE_STOP!=="0"||e.P5_CD_GH_PRE_ARMED!=="1"||e.V39_PHASE6_PROCESS_ARMED!=="0"||e.ADB_AUTO_COLLECT!=="0"||e.NODE_TLS_REJECT_UNAUTHORIZED==="0"||!nativePreModeApproved(e,code)||["V39_PHASE5_FREEZE_SIGNED","V39_PHASE5_SOURCE_RIGHTS_APPROVED","P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","P6_PRIVATE_POST_STORED_REVIEW_APPROVED","P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED"].some(k=>e[k]!=="1"))return false;
@@ -43,7 +47,8 @@ function handoffPath(e){need(typeof e.RUNNER_TEMP==="string"&&isAbsolute(e.RUNNE
 function snapshotBatch(r){
  need(r?.status==="DETACHED_PRE_ATTESTATION_BATCH_NO_GO"&&r.providerCalls===0&&r.databaseWrites===0&&r.physicalGateOutVerified===false&&["selected","issued","alreadyVerified","unverified"].every(k=>Number.isInteger(r[k])&&r[k]>=0&&r[k]<=limit)&&r.issued+r.alreadyVerified+r.unverified===r.selected&&Array.isArray(r.privateWires)&&r.privateWires.length===r.issued&&Object.getOwnPropertyDescriptor(r,"privateWires")?.enumerable===false,"ISSUER_RECEIPT");
  const items=r.privateWires.map(x=>{need(exact(x,["reference","member","wire"])&&exact(x.reference,["reference","runDayIndex"])&&exact(x.wire,["payloadBase64","signatureBase64"])&&typeof x.wire.payloadBase64==="string"&&typeof x.wire.signatureBase64==="string","WIRE");return structuredClone(x)});
- return {status:r.status,selected:r.selected,issued:r.issued,alreadyVerified:r.alreadyVerified,unverified:r.unverified,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false,items};
+ const unverifiedStages=reconcileDetachedPreUnverifiedStages(r.unverifiedStages,r.unverified);
+ return {status:r.status,selected:r.selected,issued:r.issued,alreadyVerified:r.alreadyVerified,unverified:r.unverified,...(unverifiedStages?{unverifiedStages}:{}),providerCalls:0,databaseWrites:0,physicalGateOutVerified:false,items};
 }
 export function makePreAttestationHandoff(e,code,trust,r){
  const batch=snapshotBatch(r),x={schema:"v39.uv022.pre-attestation-handoff.v1",runId:e.GITHUB_RUN_ID,code,manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,associationSha256:e.UV022_POST_ASSOCIATION_POLICY_SHA256,batch};
@@ -52,7 +57,7 @@ export function makePreAttestationHandoff(e,code,trust,r){
 export function parsePreAttestationHandoff(bytes,e,code,trust){
  need(Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=max,"HANDOFF_SIZE");
  const x=JSON.parse(bytes.toString("utf8"));
- need(exact(x,["schema","runId","code","manifestSha256","rightsSha256","associationSha256","batch"])&&x.schema==="v39.uv022.pre-attestation-handoff.v1"&&x.runId===e.GITHUB_RUN_ID&&x.code===code&&x.manifestSha256===trust.manifestSha256&&x.rightsSha256===trust.rightsSha256&&x.associationSha256===e.UV022_POST_ASSOCIATION_POLICY_SHA256&&exact(x.batch,["status","selected","issued","alreadyVerified","unverified","providerCalls","databaseWrites","physicalGateOutVerified","items"]),"HANDOFF_SCOPE");
+ need(exact(x,["schema","runId","code","manifestSha256","rightsSha256","associationSha256","batch"])&&x.schema==="v39.uv022.pre-attestation-handoff.v1"&&x.runId===e.GITHUB_RUN_ID&&x.code===code&&x.manifestSha256===trust.manifestSha256&&x.rightsSha256===trust.rightsSha256&&x.associationSha256===e.UV022_POST_ASSOCIATION_POLICY_SHA256&&batchExact(x.batch),"HANDOFF_SCOPE");
  const {items,...r}=x.batch;Object.defineProperty(r,"privateWires",{value:items,enumerable:false});snapshotBatch(r);return r;
 }
 async function run(mode){
@@ -87,7 +92,7 @@ async function run(mode){
    const result=await sweep();need(await admitted(),"ISSUE_SCOPE_DRIFT");
    const bytes=makePreAttestationHandoff(e,code,archiveTrust,result),fd=openSync(handoffPath(e),constants.O_CREAT|constants.O_EXCL|constants.O_WRONLY|constants.O_NOFOLLOW,0o600);
    try{writeFileSync(fd,bytes)}finally{closeSync(fd)}
-   console.log(JSON.stringify({status:"PRE_ATTEST_ISSUER_HANDOFF_READY_NOT_PUBLISHED",selected:result.selected,issued:result.issued,alreadyVerified:result.alreadyVerified,unverified:result.unverified,providerCalls:0,databaseWrites:0}));
+   console.log(JSON.stringify({status:"PRE_ATTEST_ISSUER_HANDOFF_READY_NOT_PUBLISHED",selected:result.selected,issued:result.issued,alreadyVerified:result.alreadyVerified,unverified:result.unverified,unverifiedStages:result.unverifiedStages??{},providerCalls:0,databaseWrites:0}));
   }else{
    const fd=openSync(handoffPath(e),constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);let batch;
    try{const st=fstatSync(fd);need(st.isFile()&&st.uid===process.getuid()&&st.nlink===1&&(st.mode&0o777)===0o600&&st.size>0&&st.size<=max,"HANDOFF_FILE");batch=parsePreAttestationHandoff(readFileSync(fd),e,code,archiveTrust)}finally{closeSync(fd)}

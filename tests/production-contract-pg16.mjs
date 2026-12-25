@@ -1893,7 +1893,9 @@ try{
  let pendingPresenceReads=0;
  const changingPending={bytes:Buffer.from(pendingBytes),packetSha256:hash(pendingBytes)};
  const readPending=createProductionDetachedPreEvidenceReader({sourcePool:{connect:async()=>{throw Error("PENDING_MUST_NOT_OPEN_RAW")}},scopedPool:scoped,scope:{...trust,independentlyApprovedStandaloneProtocolSha256:standaloneProtocol},sourceReadTrust,packetPolicy:policy,fieldProofTrust,authenticatePacket:async()=>{changingPending.bytes.fill(0);return {authenticated:true,validUntilMs:Date.parse(v.selectedTNativeUtc)-21600000}},readArchivePresence:async()=>{pendingPresenceReads++;throw Error("PENDING_MUST_NOT_READ_ARCHIVE")},readFieldProofBatch:async()=>{throw Error("PENDING_MUST_NOT_READ_PROOF")},readReviewedSupplemental:async()=>{throw Error("PENDING_MUST_NOT_READ_SUPPLEMENTAL")},assertCommissioned:async()=>true,signal:routeSignal});
- assert.equal(await readPending(changingPending),null);
+ const pendingOutcome=await readPending(changingPending);
+ assert.equal(pendingOutcome?.status,"DETACHED_PRE_ATTESTATION_NOT_ISSUED",JSON.stringify(pendingOutcome));
+ assert.ok(["DEADLINE_PRESSURE_BEFORE_SCOPED_READ","NO_COMMITTED_SCOPED_ROW"].includes(pendingOutcome.reason),JSON.stringify(pendingOutcome));
  assert.equal(pendingPresenceReads,0);
  console.log("UV022_AUTHENTIC_V0131_SCOPED_READ_INSTALLED_NATIVE_T24_AND_UNVERIFIED_CONDITIONAL_REFUSED_PASS");
  console.log("UV022_AUTHENTIC_PENDING_T6_NO_RAW_OR_PROOF_READ_PASS");

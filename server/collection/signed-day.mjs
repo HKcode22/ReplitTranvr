@@ -13,6 +13,7 @@ import {bindReviewedPreSupplementalConnection} from "./adsb-pre.mjs";
 import {researchDigest,loadPacketBPolicy,readRetainedCanonicalPreBatch,readDetachedAssociationEvidence} from "./packet.mjs";
 import {createDetachedSettlementAuthority} from "./association.mjs";
 import {createProductionDetachedPreEvidenceReader} from "./pre-attestation.mjs";
+import {detachedPreUnverifiedReasons,reconcileDetachedPreUnverifiedStages} from "./pre-attestation-reasons.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,bindConditionalReviewTiming,conditionalReviewFloorMs} from "./policy.mjs";
 import {authenticatePreLaneReceipt,createProductionPreReviewer,issueReviewedPreProofBatch} from "./review.mjs";
@@ -1768,10 +1769,15 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
   let running=false;
   return async()=>{
    need(!running,"DETACHED_PRE_SWEEP_OVERLAP");running=true;
-   const out={status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:0,issued:0,unverified:0,alreadyVerified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},wires=[];
+   const out={status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:0,issued:0,unverified:0,alreadyVerified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},wires=[],stages={};
+   // Every unverified member is tallied under exactly one closed reason.
+   const tally=reason=>{const key=detachedPreUnverifiedReasons.includes(reason)?reason:"MEMBER_EXCEPTION";out.unverified++;stages[key]=(stages[key]??0)+1};
    const finish=()=>{
     const remaining=out.selected-out.issued-out.alreadyVerified-out.unverified;
-    need(remaining>=0,"DETACHED_PRE_SWEEP_ACCOUNTING");out.unverified+=remaining;
+    need(remaining>=0,"DETACHED_PRE_SWEEP_ACCOUNTING");
+    if(remaining){out.unverified+=remaining;stages.NOT_EVALUATED=(stages.NOT_EVALUATED??0)+remaining}
+    const unverifiedStages=reconcileDetachedPreUnverifiedStages(stages,out.unverified);
+    if(unverifiedStages&&Object.keys(unverifiedStages).length)out.unverifiedStages=unverifiedStages;
     return Object.freeze(Object.defineProperty(out,"privateWires",{value:Object.freeze(wires),enumerable:false}));
    };
    try{
@@ -1789,17 +1795,18 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
       if(await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";break}
      }catch{out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";break}
      try{
-      const e=await read(entry);if(!e){out.unverified++;continue}
+      const e=await read(entry);if(!e){tally("MEMBER_EXCEPTION");continue}
+      if(e.status==="DETACHED_PRE_ATTESTATION_NOT_ISSUED"){tally(e.reason);continue}
       if(e.status==="DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED"){out.alreadyVerified++;continue}
       // A failed global admission after the scoped read is not a member
       // defect. Never issue a further wire or report a completed scan.
       try{if(await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";break}}
       catch{out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";break}
       const review=authority.issuePre({evidence:e,preSigningKey});
-      if(review.issued!==1){out.unverified++;continue}
+      if(review.issued!==1){tally("ISSUER_REJECTED");continue}
       const item=Object.freeze({reference:review.privateReference,member:review.privateMember,wire:review.privateWire});
       wires.push(item);out.issued++;
-     }catch{out.unverified++}
+     }catch{tally("MEMBER_EXCEPTION")}
     }
     return finish();
    }finally{running=false}

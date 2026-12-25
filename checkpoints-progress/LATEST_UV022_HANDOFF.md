@@ -1,3 +1,11 @@
+# S196 — detached PRE attestation reason accounting; scope and selection gaps (Dec 25 2026 03:43 UTC / Dec 24 PST)
+
+Baseline before this batch: `2eff78e8f` (S195), native four-job CI run 51709007663 all success. S195 corrects S194 section 3: the relay defers UV022 children whenever the live branch head differs from the pin, so every release-branch commit needs a pin cut.
+
+S196: 16 bare `return null` refusals in the detached PRE attestation reader now return `DETACHED_PRE_ATTESTATION_NOT_ISSUED` with a closed reason code. The sweep tallies each unverified member under exactly one reason, and the handoff carries the counts with exact reconciliation. One authentic PG16 assertion changed accordingly. Six new tests; local suite 1300 tests, 1290 pass, 0 fail, 10 skipped.
+
+Not fixed here: F1, T-24 and native-tier members are outside the T6 conditional standalone path (G14). F2, attestation selection is not deadline-ordered and shares the production PRE day-rotation reader (G16). The relay pin must be cut to this batch's head after exact-head four-job CI, not to `2eff78e8f`. No gate closed. Details: `checkpoints-progress/2026-12-24/2026-12-24_S196_DETACHED_PRE_NOT_ISSUED_REASON_ACCOUNTING.md`.
+
 # S192 — exact frozen base cap in owner rollover candidate (Dec 24 2026 PST)
 
 S190 run 51702371579: three jobs passed, authentic PG16 job 159826604203 failed only at new owner rollover fixture, SQLSTATE 23514 constraint adb_phase6_authorization_base_cap_1900. The actual non-superuser login reached successor row update; fixture supplied 1800. Original pinned B0062 explicitly constrains base cap to 1900 (separate later safety and category limits remain independently reviewed). Correct candidate validator and both synthetic fixtures to exact 1900, test rejection of 1800 and 1901; do not change production or fixture schema constraint. Prevention: inspect all ALTER TABLE constraints in actual pinned SQL, not only CREATE TABLE inline clauses, before creating candidate input. S191 real PRE issuer/publisher already pushed, native CI pending. No repeated SQL installs, no authority or signer generation, six gates open. No main/pilot/relay change or production mutation.

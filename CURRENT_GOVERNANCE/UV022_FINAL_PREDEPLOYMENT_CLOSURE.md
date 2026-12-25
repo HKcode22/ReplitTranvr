@@ -1,3 +1,11 @@
+# S196 — detached PRE attestation reason accounting; scope and selection gaps (Dec 25 2026 03:43 UTC / Dec 24 PST)
+
+Baseline: `2eff78e8f` (S195), native four-job CI run 51709007663 all success. S193 through S195 are recorded in their own checkpoints; S195 corrects S194 section 3 (the relay defers UV022 children on an unpinned head).
+
+S196: detached PRE attestation refusals are reason-coded (16 bare nulls removed). The sweep tallies each unverified member under one closed reason, and the handoff carries reconciled counts. Local suite 1300 tests, 1290 pass, 0 fail, 10 skipped. Authentic PG16 contract not run locally; verified by hosted CI on the new head.
+
+Open, not changed: F1 (G14), T-24 and native-tier members are outside the T6 conditional standalone attestation path, which needs a new reviewed scoped read. F2 (G16), attestation selection is not deadline-ordered and shares the production PRE day-rotation reader. Relay pin cut to the S196 head only after exact-head four-job CI. No gate closed. Checkpoint: `checkpoints-progress/2026-12-24/2026-12-24_S196_DETACHED_PRE_NOT_ISSUED_REASON_ACCOUNTING.md`.
+
 # S192 — exact frozen base cap in owner rollover candidate (Dec 24 2026 PST)
 
 S190 run 51702371579: three jobs passed, authentic PG16 job 159826604203 failed only at new owner rollover fixture, SQLSTATE 23514 constraint adb_phase6_authorization_base_cap_1900. The actual non-superuser login reached successor row update; fixture supplied 1800. Original pinned B0062 explicitly constrains base cap to 1900 (separate later safety and category limits remain independently reviewed). Correct candidate validator and both synthetic fixtures to exact 1900, test rejection of 1800 and 1901; do not change production or fixture schema constraint. Prevention: inspect all ALTER TABLE constraints in actual pinned SQL, not only CREATE TABLE inline clauses, before creating candidate input. S191 real PRE issuer/publisher already pushed, native CI pending. No repeated SQL installs, no authority or signer generation, six gates open. No main/pilot/relay change or production mutation.

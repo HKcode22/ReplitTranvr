@@ -7,6 +7,7 @@ import {createPreFieldProofVerifier,readPreProofBatchWithinWindow,readOptionalPr
 import {bindReviewedPreSupplementalConnection} from "./adsb-pre.mjs";
 import {captureReviewedPreSupplementalRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {buildCanonicalPreFragment,validateCanonicalPreFragment,researchDigest} from "./packet.mjs";
+import {DETACHED_PRE_NOT_ISSUED,detachedPreNotIssuedReasons} from "./pre-attestation-reasons.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_PRE_ATTESTATION_"+c)};
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x)&&!/^([a-f0-9])\1{63}$/.test(x);
@@ -14,6 +15,8 @@ const uuid=x=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab]
 const clock=x=>{const n=typeof x==="string"?Date.parse(x):NaN;need(Number.isFinite(n)&&new Date(n).toISOString()===x,"CLOCK");return n};
 const db=x=>{need(x instanceof Date&&Number.isFinite(x.getTime()),"DB_CLOCK");return x.getTime()};
 const iso=x=>new Date(x).toISOString();
+// Explicit refusal to attest one member. The reason is a closed enum, never packet, proof or source material.
+const notIssued=reason=>{need(detachedPreNotIssuedReasons.includes(reason),"NOT_ISSUED_REASON");return Object.freeze({status:DETACHED_PRE_NOT_ISSUED,reason,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false})};
 const actual=new WeakSet();
 export function requireActualDetachedPreEvidence(value){need(actual.has(value),"ACTUAL_SCOPED_READBACK_REQUIRED");return value.privateEvidence}
 export const detachedPreScopedSignature="phase7_private.read_detached_t6_pre_commit_v39(text,text,text,text,integer,text,text,text,text)";
@@ -44,14 +47,14 @@ export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool
  try{supplementalReader=bindReviewedPreSupplementalConnection({readReviewedSupplemental,reviewedSupplementalSources})}catch{/* Base-only proofs remain independent. */}
  const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
  return async entry=>{
-  if(!await admitted())return null;
+  if(!await admitted())return notIssued("ADMISSION_LOST");
   // Use one private copy for both authentication and subsequent routing.
   // The caller may replace or mutate its bytes while authentication awaits.
   const bytes=copyBoundedSourceBytes(entry?.bytes,1048576),packetSha256=entry?.packetSha256;
   need(bytes,"ENROLLMENT_BYTES");
   const checked=await readProductionEnrollmentPacket({bytes,packetSha256},trust,authenticatePacket);
   const packet=JSON.parse(bytes.toString("utf8")),p=packet.prePermit;
-  if(p.horizon!=="T-6h"||p.identityEvidenceTier!=="CONDITIONAL_QUERY_FILTERED_SERVICE"||!p.reviewedStandaloneLaterNoT24||p.reviewedT24WitnessReceipt)return null;
+  if(p.horizon!=="T-6h"||p.identityEvidenceTier!=="CONDITIONAL_QUERY_FILTERED_SERVICE"||!p.reviewedStandaloneLaterNoT24||p.reviewedT24WitnessReceipt)return notIssued("OUTSIDE_T6_CONDITIONAL_STANDALONE_PATH");
   need(checked.reviewNotAfterMs!==null&&sha(packet.reviewArtifactSha256)&&p.expectedOperatorFlightNumber&&p.expectedDestinationIcao,"SIGNED_STANDALONE");
   // Check the actual committed task/link FIRST. Pending or missing PRE
   // never opens the full original or consumes a field-proof read.
@@ -60,35 +63,36 @@ export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool
    await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
    await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'");
    const before=await scopedClock(c);deadline=Math.min(checked.reviewNotAfterMs,checked.cutoff);
-   if(before+2000>=deadline){rollback=true;await c.query("ROLLBACK");return null}
+   if(before+2000>=deadline){rollback=true;await c.query("ROLLBACK");return notIssued("DEADLINE_PRESSURE_BEFORE_SCOPED_READ")}
    const q=await c.query("SELECT group_id::text AS group_id,row_id::text AS row_id,contract_sha256,profile_sha256,packet_sha256,packet_bytes,task_receipt_sha256,verified_at_utc,source_available_at_utc,source_expires_at_utc,source_body_sha256,source_population_query_id,source_response_sha256,selected_native_t_utc,config_sha256,selected_t_version,origin_icao,destination_icao,operator_number,evidence_not_after_utc FROM "+detachedPreScopedSignature.split("(")[0]+"($1,$2,$3,$4,$5,$6,$7,$8,$9)",[p.manifestSha256,p.expectedReviewedSourceRightsSha256,p.queryDigestSha256,checked.packetSha256,p.runDayIndex,p.airportIcao,p.reviewedFrameSha256,p.reviewedProtocolAmendmentSha256,p.flightInstanceId]);
    need(q.rowCount===q.rows.length&&q.rowCount<=1,"SCOPED_CARDINALITY");
-   if(!q.rowCount){rollback=true;await c.query("ROLLBACK");return null}
+   if(!q.rowCount){rollback=true;await c.query("ROLLBACK");return notIssued("NO_COMMITTED_SCOPED_ROW")}
    z=q.rows[0];deadline=Math.min(deadline,db(z.evidence_not_after_utc),db(z.source_expires_at_utc));
    need(uuid(z.group_id)&&uuid(z.row_id)&&sha(z.packet_sha256)&&z.contract_sha256===packetPolicy.review.contractSha256&&z.profile_sha256===packetPolicy.review.profileSha256&&Buffer.isBuffer(z.packet_bytes)&&hash(z.packet_bytes)===z.packet_sha256&&sha(z.task_receipt_sha256)&&db(z.verified_at_utc)<checked.cutoff&&db(z.verified_at_utc)<=before&&z.source_population_query_id===p.expectedSourcePopulationQueryId&&z.source_response_sha256===p.expectedSourceResponseSha256&&db(z.selected_native_t_utc)===clock(p.selectedTNativeUtc)&&z.config_sha256===p.reviewedConfigSha256&&z.origin_icao===p.airportIcao&&z.destination_icao===p.expectedDestinationIcao&&z.operator_number===p.expectedOperatorFlightNumber,"SCOPED_EXACT_COMMIT");
    scopedAt=await scopedClock(c);need(scopedAt>=before&&scopedAt+2000<deadline&&scopedAt-before<=120000,"SCOPED_FINAL_CLOCK");
    rollback=true;await c.query("ROLLBACK");
   }finally{try{if(!rollback)await c.query("ROLLBACK")}finally{c.release(true)}}
-  if(!await admitted())return null;
+  if(!await admitted())return notIssued("ADMISSION_LOST");
   const ref={reference:{rowId:z.row_id,groupId:z.group_id,packetSha256:z.packet_sha256,horizon:"T-6h"},runDayIndex:p.runDayIndex};
   // Verified or conflicting archived attestations are not reissued.
   // The protected signer provides a read-only exact-path presence check.
   if(readArchivePresence){
    const presence=await readArchivePresence(ref,scopedAt);
-   if(!await admitted())return null;
+   if(!await admitted())return notIssued("ADMISSION_LOST");
    if(presence==="VERIFIED")return Object.freeze({status:"DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED",providerCalls:0,databaseWrites:0,physicalGateOutVerified:false});
-   if(presence!=="ABSENT")return null;
-  }else if(shouldIssue&&await shouldIssue(ref,scopedAt)!==true)return null;
-  if(!await admitted())return null;
+   if(presence!=="ABSENT")return notIssued("ARCHIVE_PRESENCE_CONFLICT");
+  }else if(shouldIssue&&await shouldIssue(ref,scopedAt)!==true)return notIssued("ISSUE_NOT_SELECTED");
+  if(!await admitted())return notIssued("ADMISSION_LOST");
   const wire=Object.hasOwn(packet,"phase7FieldProof")?packet.phase7FieldProof:(await readPreProofBatchWithinWindow(readFieldProofBatch,[p],signal,deadline))?.get(researchDigest(p));
-  if(!wire||!await admitted())return null;
+  if(!wire)return notIssued("FIELD_PROOF_UNAVAILABLE");
+  if(!await admitted())return notIssued("ADMISSION_LOST");
   const proof=verifyProof({permit:p,wire,policy:packetPolicy});
   // Only exact signed fields may be reread. The original scoped committed
   // receipt and archive absence were checked first. No after-cutoff query,
   // new observation, fabricated missing field or retry of a write.
   let supplemental=[];
   if(proof.reviewedSupplementalFields.length){
-   if(!supplementalReader)return null;
+   if(!supplementalReader)return notIssued("SUPPLEMENTAL_READER_UNAVAILABLE");
    const claim=Object.freeze({flightInstanceId:p.flightInstanceId,selectedNativeTUtc:p.selectedTNativeUtc,
     manifestSha256:p.manifestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,horizon:p.horizon,
     cutoffUtc:iso(checked.cutoff)});
@@ -98,20 +102,21 @@ export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool
      {claim,permit:structuredClone(p),fieldNames:wanted,signal},Math.min(deadline,proof.validUntilMs));
     // Detached attestation must reconstruct the exact committed packet.
     // Unlike ordinary PRE, a missing signed field cannot be substituted.
-    if(!got)return null;
+    if(!got)return notIssued("SUPPLEMENTAL_UNAVAILABLE");
     supplemental=captureReviewedPreSupplementalRows(got,wanted).receipts;
-   }catch{return null}
-   if(!await admitted())return null;
+   }catch{return notIssued("SUPPLEMENTAL_UNAVAILABLE")}
+   if(!await admitted())return notIssued("ADMISSION_LOST");
   }
   const material=await readProductionPreReviewMaterial({pool:sourcePool,permit:p,sourceReadTrust:sourceTrust,supplemental});
-  if(!material||!await admitted())return null;
+  if(!material)return notIssued("SOURCE_MATERIAL_UNAVAILABLE");
+  if(!await admitted())return notIssued("ADMISSION_LOST");
   const now=clock(material.observedAtUtc),source=material.privateSourceEvidence,verified=db(z.verified_at_utc);
   need(sha(source?.bodySha256)&&clock(source.availableAtUtc)<=now&&now>=scopedAt&&now-scopedAt<=120000&&now+2000<Math.min(deadline,proof.validUntilMs),"ACTUAL_SOURCE_PROOF");
   const {material:m,prepared,draft}=reconstructDetachedPreFragment({proof,packetPolicy,material});
   need(now+2000<clock(m.scope.sourceExpiresAtUtc),"ACTUAL_SOURCE_PROOF");
   need(draft.fullParityCandidate&&draft.packetSha256===prepared.packetSha256&&z.row_id===prepared.rowId&&z.packet_sha256===prepared.packetSha256&&z.packet_bytes.equals(Buffer.from(draft.bytes))&&verified>=proof.validFromMs&&db(z.source_available_at_utc)===clock(source.availableAtUtc)&&db(z.source_expires_at_utc)===clock(m.scope.sourceExpiresAtUtc)&&z.source_body_sha256===source.bodySha256&&z.selected_t_version===m.scope.selectedTVersion,"PREPARED_PACKET_DRIFT");
   validateCanonicalPreFragment(packetPolicy,{groupId:z.group_id,contractSha256:z.contract_sha256,profileSha256:z.profile_sha256,packetSha256:z.packet_sha256,packet:draft.packet});
-  if(!await admitted())return null;
+  if(!await admitted())return notIssued("ADMISSION_LOST");
    const evidence=Object.freeze({reference:Object.freeze({rowId:z.row_id,groupId:z.group_id,packetSha256:z.packet_sha256,horizon:"T-6h"}),runDayIndex:p.runDayIndex,manifestSha256:p.manifestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,protocolSha256:p.reviewedProtocolAmendmentSha256,originIcao:z.origin_icao,destinationIcao:z.destination_icao,flightNumber:z.operator_number,preOpportunityId:p.queryDigestSha256,preOriginalSha256:source.bodySha256,firstScheduledDepartureMs:clock(p.selectedTNativeUtc),preAvailableMs:clock(source.availableAtUtc),preVerifiedMs:verified,sourceExpiresAtUtc:m.scope.sourceExpiresAtUtc,reviewedAtUtc:iso(now),preCommitReceiptSha256:z.task_receipt_sha256,preReceiptSha256:researchDigest({packetSha256:checked.packetSha256,fieldProof:wire}),sourceFreezeReviewSha256:researchDigest({packetSha256:checked.packetSha256,fieldProof:wire,sourceResponseSha256:p.expectedSourceResponseSha256,bodySha256:source.bodySha256,fragmentSha256:z.packet_sha256}),missingT24ReviewSha256:researchDigest({packetSha256:checked.packetSha256,reviewArtifactSha256:packet.reviewArtifactSha256,standalone:p.reviewedStandaloneLaterNoT24,actualScopedCommitReceiptSha256:z.task_receipt_sha256})});
    const out=Object.freeze(Object.defineProperty({status:"ACTUAL_DETACHED_PRE_COMMIT_VERIFIED_NO_GO",providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},"privateEvidence",{value:evidence,enumerable:false}));actual.add(out);return out;
  };
