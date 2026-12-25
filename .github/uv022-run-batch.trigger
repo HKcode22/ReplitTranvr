@@ -1,1 +1,1 @@
-UV022 S191 actual separated PRE attestation roles; offline only
+UV022 S192 exact native cap contract; offline only

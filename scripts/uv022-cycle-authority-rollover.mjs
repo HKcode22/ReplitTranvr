@@ -10,7 +10,7 @@ const code=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
 const day=x=>typeof x==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&iso(x+"T00:00:00.000Z");
 const between=(x,a,b)=>Number.isSafeInteger(x)&&x>=a&&x<=b;
 const limits=Object.freeze({
- alert_cap_per_parent_day:[1,1900],unsettled_burst_margin_credits:[0,1899],protected_alert_floor:[1000,57900],
+ alert_cap_per_parent_day:[1900,1900],unsettled_burst_margin_credits:[0,1899],protected_alert_floor:[1000,57900],
  start_admission_tolerance_seconds:[0,2147483647],phase6_alert_spend_ceiling:[1,57900],daily_soft_stop_margin_credits:[0,1899],
  production_reconcile_tolerance_credits:[0,2147483647],safety_watchdog_poll_ms:[250,60000],
  settlement_initial_wait_seconds:[0,2147483647],settlement_poll_interval_seconds:[1,2147483647],

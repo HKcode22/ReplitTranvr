@@ -1,0 +1,4 @@
+# S192 — exact frozen base cap in owner rollover candidate (Dec 24 2026 PST)
+
+S190 run 51702371579: three jobs passed, authentic PG16 job 159826604203 failed only at new owner rollover fixture, SQLSTATE 23514 constraint adb_phase6_authorization_base_cap_1900. The actual non-superuser login reached successor row update; fixture supplied 1800. Original pinned B0062 explicitly constrains base cap to 1900 (separate later safety and category limits remain independently reviewed). Correct candidate validator and both synthetic fixtures to exact 1900, test rejection of 1800 and 1901; do not change production or fixture schema constraint. Prevention: inspect all ALTER TABLE constraints in actual pinned SQL, not only CREATE TABLE inline clauses, before creating candidate input. S191 real PRE issuer/publisher already pushed, native CI pending. No repeated SQL installs, no authority or signer generation, six gates open. No main/pilot/relay change or production mutation.
+
