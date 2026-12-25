@@ -8,6 +8,11 @@ import {gunzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 import {join,relative,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {readPrivateProspectiveJournal} from './read-private-prospective-journal.mjs';
+import {parseAuditJson,decodeAuditUtf8} from './read-bounded-audit-file.mjs';
+import {validateProspectiveObservation} from '../server/ml/prospective-observation.mjs';
+import {auditProspectiveObservations} from '../server/ml/prospective-audit.mjs';
+import {auditOriginalReceipts} from '../server/live/source-receipt-audit.mjs';
 
 export const ROOT=fileURLToPath(new URL('../',import.meta.url));
 const versions=['v1','v2','v3'];
@@ -98,21 +103,72 @@ function checkpointCounts(root){
  const reports=days.flatMap(day=>readdirSync(join(dir,day.name)).filter(x=>x.endsWith('.md')&&x!=='README.md'));
  return {dateFolders:days.length,reports:reports.length,latest:reports.sort().at(-1)??null};
 }
-export function buildProgress({root=ROOT,at=new Date()}={}){
+// Optional owner-only local readback. Never emit raw records, flight keys,
+// receipt IDs, original request paths, journal errors or source payloads.
+export function readLocalOwnerEvidence(root,at=new Date()){
+ const clock=at.getTime();
+ if(!Number.isSafeInteger(clock)||clock<0)throw Error('Invalid owner audit clock');
+ let schedules,originals;
+ try{
+  const raw=readPrivateProspectiveJournal(join(root,'pilot-private','prospective-observations.jsonl'));
+  const lines=raw.length?decodeAuditUtf8(raw).split('\n'):[];
+  if(lines.at(-1)==='')lines.pop();
+  if(lines.length>10000)throw Error('Local journal row bound');
+  let rejected=0,future=0;
+  const available=[];
+  for(const line of lines){
+   try{
+    const record=validateProspectiveObservation(parseAuditJson(Buffer.from(line,'utf8')));
+    if(Date.parse(record.observedAtUtc)>clock){future++;continue}
+    available.push(record);
+   }catch{rejected++}
+  }
+  const audit=auditProspectiveObservations(available);
+  schedules={status:rejected?'LOCAL_JOURNAL_INTEGRITY_HOLD':audit.status,
+   totalLines:lines.length,rejected,futureExcluded:future,
+   manualRows:audit.sourceKinds.MANUAL_OPERATOR_ENTRY,
+   internalFixtureRows:audit.sourceKinds.SYNTHETIC_EXAMPLE,
+   distinctManualScheduleVersions:audit.uniqueManualScheduleKeys,
+   unambiguousT6AndT2Versions:audit.manualOverlapCandidateCoverage.scheduleKeysWithT6AndT2,
+   qualifiedPredictions:0};
+ }catch{schedules={status:'LOCAL_JOURNAL_READBACK_HOLD',qualifiedPredictions:0}}
+ try{
+  const audit=auditOriginalReceipts(join(root,'pilot-private','live'),{at:clock});
+  originals={status:audit.status,entries:audit.entries,integrityVerified:audit.verified,
+   incomplete:audit.incomplete,invalid:audit.invalid,inventoryComplete:audit.inventoryComplete,
+   independentlyAuthenticatedFlightReceipts:0,qualifiedPredictions:0};
+ }catch{originals={status:'LOCAL_ORIGINAL_INVENTORY_READBACK_HOLD',qualifiedPredictions:0}}
+ return {scope:'EXPLICIT_DEFAULT_LOCAL_PRIVATE_STORE_AGGREGATES_ONLY',schedules,originals,
+  providerCallMade:false,modelScoringPerformed:false,customerReady:false};
+}
+export function ownerVerificationState({branch,workingTreeClean,ci}){
+ if(branch!=='pilot')return 'NON_PILOT_CHECKOUT_HOLD';
+ if(!workingTreeClean)return 'LOCAL_MODIFICATIONS_NOT_EXACT_HEAD';
+ if(ci.exactHeadFailures>0)return 'EXACT_HEAD_CATALOG_CONTAINS_FAILURE';
+ if(ci.exactHeadSuccesses>0)return 'EXACT_HEAD_CATALOGED_SUCCESSES_NOT_FULL_RELEASE_ACCEPTANCE';
+ return 'EXACT_HEAD_NOT_CATALOGED';
+}
+export function buildProgress({root=ROOT,at=new Date(),includeLocalEvidence=false}={}){
  const files=trackedFiles(root);
  const branch=git(root,'branch','--show-current');
  const head=git(root,'rev-parse','HEAD');
  const status=git(root,'status','--porcelain');
+ const ci=ciForHead(root,head);
+ const verification=ownerVerificationState({branch,workingTreeClean:status==='',ci});
  return {
   schema:'travnr-pilot-owner-progress-v1',generatedAtUtc:at.toISOString(),
   repository:'HKcode22/ReplitTranvr',branch,head,workingTreeClean:status==='',
   trackedFileCount:files.length,filesByRoot:countRoots(files),checkpoints:checkpointCounts(root),
-  models:{combined:buildCombinedInventory(root),registry:buildRegistry(root)},ci:ciForHead(root,head),
+  models:{combined:buildCombinedInventory(root),registry:buildRegistry(root)},ci,
+  localEvidence:includeLocalEvidence?readLocalOwnerEvidence(root,at):null,
   recentCommits:recentCommits(root),
   readiness:{
-   deliveryStatus:'VERIFIED_SYNTHETIC_DEMO_ONLY',customerReady:false,liveCustomerHold:true,
+   deliveryStatus:'LIVE_CUSTOMER_HOLD',customerReady:false,liveCustomerHold:true,
+   internalRegressionEvidence:'HISTORICAL_ONLY_NOT_CUSTOMER_DELIVERABLE',
+   repositoryVerification:verification,liveGithubReadbackPerformed:false,
+   deadlines:{scienceFreezeUtc:'2026-12-28T02:00:00Z',codeEvidenceFreezeUtc:'2026-12-29T04:00:00Z',hardDeliveryUtc:'2026-12-29T07:59:00Z'},
    tracks:[
-    {track:'Engineering/demo',status:'VERIFIED',scope:'Registered historical model, anonymous HTTP service, fictional advisor workflow and fail-closed safety contracts'},
+    {track:'Engineering and internal regression',status:verification,scope:'Checked-in exact-head CI catalog only, not live GitHub verification or customer acceptance'},
     {track:'Historical ML research',status:'VERIFIED_RESEARCH_ONLY',scope:'BTS/FAA/weather retrospective studies, preserved V1/V2/V3 heads and negative challenger decisions'},
     {track:'Prediction-time airline source',status:'OPEN',scope:'Lawful flight-linked schedule/status/tail evidence with issue, first-received and durable clocks at the actual cutoff'},
     {track:'Independent prospective value',status:'OPEN',scope:'Future flights scored before outcomes, target-specific calibration and fixed human review-budget results'},
@@ -148,10 +204,18 @@ export function progressMarkdown(p){
  '  \n**Branch:** '+code+p.branch+code+'  \n**Exact Git HEAD:** '+code+p.head+code+
  '  \n**Working tree at generation:** '+(p.workingTreeClean?'clean':'has uncommitted changes')+'\n\n'+
  '## Bottom line\n\n'+
- 'The software/demo track is **'+p.readiness.tracks[0].status+' for its stated scope**. The project is **not customer-ready**: '+
+ 'Repository evidence status: **'+p.readiness.repositoryVerification+'**. Internal regression evidence is not a customer deliverable. The project is **not customer-ready**: '+
  code+'customerReady=false'+code+', delivery status is '+code+p.readiness.deliveryStatus+code+
  ', and live customer use remains on hold. The remaining blockers are flight-time source custody, lawful/approved access and privacy, independent prospective outcomes, and TravelPlex human acceptance.\n\n'+
- 'This report separates model/repository work from customer gates. A green test or a historical score is not a live prediction, source-rights proof or partner approval.\n\n'+
+ 'This report separates model/repository work from customer gates. A green test or a historical score is not a live prediction, source-rights proof or partner approval. Checked-in CI catalog only; no live GitHub readback.\n\n'+
+ 'Deadlines (UTC): science '+p.readiness.deadlines.scienceFreezeUtc+'; code/evidence '+p.readiness.deadlines.codeEvidenceFreezeUtc+'; hard delivery '+p.readiness.deadlines.hardDeliveryUtc+'.\n\n'+
+ '## Local evidence readback\n\n'+
+ (p.localEvidence?'Aggregate-only status: manual journal '+p.localEvidence.schedules.status+
+ '; distinct manual schedule versions '+(p.localEvidence.schedules.distinctManualScheduleVersions??'not verified')+
+ '; original receipt inventory '+p.localEvidence.originals.status+
+ '; integrity-verified original bodies '+(p.localEvidence.originals.integrityVerified??'not verified')+
+ '. Neither manual entry nor body integrity authenticates airline issue/identity or qualifies a forecast.\n\n':
+ 'Not requested. Run with --local-evidence only on the authorized local research store; no inference from absent counts.\n\n')+
  '## Exact-head CI evidence\n\n| Run | Result | Stage | What it proves |\n|---|---|---|---|\n'+ci+'\n\n'+
  'Catalog verified through: '+code+(p.ci.catalogVerifiedThroughUtc??'not recorded')+code+
  '. Exact-head successes: **'+p.ci.exactHeadSuccesses+'**; exact-head failures: **'+p.ci.exactHeadFailures+'**.\n\n'+
@@ -193,11 +257,13 @@ function outputPath(raw){
  return path;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- const args=process.argv.slice(2);let out=null;
+ const args=process.argv.slice(2);let out=null,includeLocalEvidence=false;
  for(let i=0;i<args.length;i++){
-  if(args[i]==='--out')out=args[++i];else throw Error('Usage: node scripts/pilot-owner-progress.mjs [--out reports/file.md]');
+  if(args[i]==='--out'&&args[i+1]&&!args[i+1].startsWith('--')&&!out)out=args[++i];
+  else if(args[i]==='--local-evidence'&&!includeLocalEvidence)includeLocalEvidence=true;
+  else throw Error('Usage: node scripts/pilot-owner-progress.mjs [--local-evidence] [--out reports/file.md]');
  }
- const p=buildProgress(),md=progressMarkdown(p);
+ const p=buildProgress({includeLocalEvidence}),md=progressMarkdown(p);
  if(out){
   const dest=outputPath(out);
   writeFileSync(dest,md,{mode:0o644});

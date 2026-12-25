@@ -1,5 +1,11 @@
 > **Current progress reporting:** [Timestamped checkpoints-progress folder](../checkpoints-progress/README.md). This file preserves the earlier consolidated evidence history; every substantive engineering commit adds its own dated report. [Actual CI source/run links](ML_CI_EVIDENCE.md).
 
+## December 25 Pacific — multi-capture source replay native acceptance
+
+[51761616245](https://github.com/HKcode22/ReplitTranvr/actions/runs/51761616245) — `03168aa35b61df6e6ab0d367fcc040fcbbaefd05` SUCCESS 822 native tests passed zero failures/skips and 509 canonical checkpoints, four new integration cases.
+
+[51761616246](https://github.com/HKcode22/ReplitTranvr/actions/runs/51761616246) — `03168aa35b61df6e6ab0d367fcc040fcbbaefd05` SUCCESS Immutable CI evidence and documentation trace passed.
+
 ## December 25 Pacific — original-response integrity and issue-delay native readback
 
 [51760803272](https://github.com/HKcode22/ReplitTranvr/actions/runs/51760803272) — `2a1e0c5179313b1a0b39fefae4d04b77c2b4d270` SUCCESS 818 native tests passed zero failures/skips and 508 canonical checkpoints.
