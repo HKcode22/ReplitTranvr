@@ -49,3 +49,19 @@ test('wrong registration, late original, stale request and contradictory schedul
  assert.equal(run(root,f,r,bad).status,'HOLD_ROTATION_CONSISTENCY');
  assert.throws(()=>run(root,f,f),/Distinct/);
 }));
+
+test('newer original rotation target state cannot revive a resolved or unknown target',()=>local(root=>{
+ const f=save(root,'flight',fp,[target],t);
+ for(const status of ['Canceled','CanceledUncertain','Departed','EnRoute','Approaching','Arrived','Diverted','Unknown','ProviderNewState']){
+  const r=save(root,'reg',rp,[{...target,status}],t+3*h);
+  const a=run(root,f,r);
+  assert.equal(a.status,status==='Canceled'?'HOLD_ROTATION_TARGET_ALREADY_CANCELLED':'HOLD_ROTATION_TARGET_OPERATION_STATE');
+  assert.equal(a.qualifiedDynamicModelFeatures,0);assert.equal(a.customerReady,false);
+ }
+ const moved={...target,departure:{...target.departure,runwayTime:{utc:'2026-12-24 10:55Z'}}};
+ assert.equal(run(root,f,save(root,'reg',rp,[moved],t+3*h)).status,'HOLD_ROTATION_TARGET_OPERATION_STATE');
+ const changedZone={...target,arrival:{...target.arrival,airport:airport('BOS','America/New_York')}};
+ assert.equal(run(root,f,save(root,'reg',rp,[changedZone],t+3*h)).status,'HOLD_ROTATION_TARGET_CLOCK_SCOPE');
+ for(const status of ['Scheduled','Delayed','Boarding','CheckIn','Expected'])
+  assert.equal(run(root,f,save(root,'reg',rp,[{...target,status}],t+3*h)).status,'CORROBORATED_PROVIDER_ROTATION_RESEARCH_ONLY');
+}));

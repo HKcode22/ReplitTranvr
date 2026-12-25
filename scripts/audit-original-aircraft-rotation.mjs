@@ -63,6 +63,17 @@ export function auditOriginalAircraftRotation(root,flightId,todayId,yesterdayId,
  // Existing helper permits missing previous day, but an explicitly provided
  // contradictory previous day must not be silently ignored.
  if(!q.today||(yesterday&&!q.yesterday))return {...result,status:'HOLD_ROTATION_CONSISTENCY'};
+ // The rotation was requested after the target original. Its explicit state
+ // must not be ignored merely because the scheduled clocks match.
+ const current=q.today.find(l=>l.key===target.key);
+ if(!current||current.originTz!==target.originTz||current.destTz!==target.destTz)
+  return {...result,status:'HOLD_ROTATION_TARGET_CLOCK_SCOPE'};
+ if(current.cancelled===true||current.status==='Canceled')
+  return {...result,status:'HOLD_ROTATION_TARGET_ALREADY_CANCELLED'};
+ if(current.cancelUncertain===true||current.status==='CanceledUncertain'||
+    !['Scheduled','Delayed','Boarding','CheckIn','Expected'].includes(current.status)||
+    Number.isFinite(current.actDep)||Number.isFinite(current.actArr))
+  return {...result,status:'HOLD_ROTATION_TARGET_OPERATION_STATE'};
  const prior=inboundState(target,[...q.today,...(q.yesterday??[])],cutoff);
  return {...result,status:'CORROBORATED_PROVIDER_ROTATION_RESEARCH_ONLY',
    todayOriginalSha256:today.originalSha256,yesterdayOriginalSha256:yesterday?.originalSha256??null,

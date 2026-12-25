@@ -1,5 +1,13 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 24 Pacific — verified corrected joint full fits
+
+[51702664042](https://github.com/HKcode22/ReplitTranvr/actions/runs/51702664042) — `050b15fdb95e68165089683db95f778e86719e2f` SUCCESS Six full corrected-source fits, nested coherence zero violations, improved cancellation ranking and degraded fitted calibration.
+
+[51704334662](https://github.com/HKcode22/ReplitTranvr/actions/runs/51704334662) — `e6fc78d908109331e9ee3b6bd164e81813287002` SUCCESS 802/802 native regressions, zero failures/skips.
+
+[51704334665](https://github.com/HKcode22/ReplitTranvr/actions/runs/51704334665) — `e6fc78d908109331e9ee3b6bd164e81813287002` SUCCESS 181 exact historical CI conclusions and SHA readbacks verified.
+
 ## December 24 Pacific — verified aircraft original audit
 
 [51704090447](https://github.com/HKcode22/ReplitTranvr/actions/runs/51704090447) — `9768540c4e10403ebb3a1a3abe6b4291a20b67cd` SUCCESS 802/802 native tests zero failures/skips, original aircraft rotation audit tests passed.
