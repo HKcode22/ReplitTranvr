@@ -1,1 +1,1 @@
-UV022 S215 exact recursive runtime inventory and syntax verification; offline only
+S216 POST equal-expiry seed and finite closure baseline; offline only

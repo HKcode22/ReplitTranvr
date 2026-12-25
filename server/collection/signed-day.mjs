@@ -362,6 +362,34 @@ export function seedDetachedSettlementCursorBound(lo,hi,n,limit,now){
  const frac=rotationMix(Math.floor(now/LATER_PRE_SHARD_ROTATION_PERIOD_MS))/0x100000000;
  return {expiry:new Date(lo+Math.floor(frac*(hi-lo))).toISOString(),path:""};
 }
+// Same-expiry archives have no useful timestamp lower bound. Select a
+// real predecessor rank (metadata only), then use the existing exact keyset.
+// Weight the earliest page twice; no cursor is persisted and no row is
+// assumed settled merely because it was visited. Capacity remains bounded.
+export function detachedSettlementTieSeedOffset(n,limit,now){
+ need(Number.isSafeInteger(n)&&n>=0&&Number.isSafeInteger(limit)&&limit>=1&&limit<=96&&Number.isSafeInteger(now)&&now>=0,"DETACHED_SETTLEMENT_SEED_SCOPE");
+ const pages=Math.ceil(n/limit);
+ if(pages<=1)return null;
+ const pick=rotationMix(Math.floor(now/LATER_PRE_SHARD_ROTATION_PERIOD_MS))%(pages+1);
+ return pick<2?null:(pick-1)*limit-1;
+}
+export async function readDetachedSettlementTieSeed(c,{packetTable,prefix,trust,days,n,limit,now}){
+ const offset=detachedSettlementTieSeedOffset(n,limit,now);
+ if(offset===null)return null;
+ // Callers supply the existing static PACKET constant, never runtime SQL.
+ need(packetTable===PACKET&&typeof prefix==="string"&&prefix.endsWith("%"),"DETACHED_SETTLEMENT_SEED_TABLE");
+ const sql="SELECT to_char(retention_not_after_utc AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS cursor_expiry_utc,logical_path,retention_not_after_utc FROM "+PACKET+
+  " WHERE logical_path LIKE $1 AND kind=$2 AND manifest_sha256=$3 AND rights_sha256=$4 AND reviewed_code_sha=$5 AND retention_not_after_utc>clock_timestamp()"+
+  (days!==null?" AND run_day_index=ANY($7::integer[])":"")+
+  " ORDER BY retention_not_after_utc,logical_path LIMIT 1 OFFSET $6";
+ const args=[prefix,"PHASE7_SIGNED_REVIEW",trust.manifestSha256,trust.rightsSha256,trust.reviewedCodeSha,offset,...(days===null?[]:[days])];
+ const q=await c.query(sql,args);
+ need(Array.isArray(q.rows)&&q.rowCount===q.rows.length&&q.rows.length<=1,"DETACHED_SETTLEMENT_SEED_COUNT");
+ if(!q.rows.length)return null; // the matching live set shrank; restart earliest.
+ const row=q.rows[0];
+ need(typeof row.logical_path==="string"&&row.logical_path.startsWith(prefix.slice(0,-1))&&typeof row.cursor_expiry_utc==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(row.cursor_expiry_utc)&&utc(row.cursor_expiry_utc.slice(0,23)+"Z")===db(row.retention_not_after_utc),"DETACHED_SETTLEMENT_SEED_KEY");
+ return {expiry:row.cursor_expiry_utc,path:row.logical_path};
+}
 // Rotate complete eligible shards so a held or already claimed peer
  // does not continually occupy the first deadline position.
  async function readAutomaticLaterRoster(c,t,index,signed,selector,now){
@@ -1703,7 +1731,12 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
       (days!==null?" AND run_day_index=ANY($6::integer[])":"");
      const rangeArgs=[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,...(days===null?[]:[days])];
      const range=one(await c.query(rangeSql,rangeArgs));
-     seed=seedDetachedSettlementCursorBound(range.lo instanceof Date?range.lo.getTime():null,range.hi instanceof Date?range.hi.getTime():null,range.n,limit,now);
+     const lo=range.lo instanceof Date?range.lo.getTime():null,hi=range.hi instanceof Date?range.hi.getTime():null;
+     seed=seedDetachedSettlementCursorBound(lo,hi,range.n,limit,now);
+     // Equal millisecond timestamps include microsecond ties: use the real
+     // ordered metadata key rather than inventing an expiry or path.
+     if(seed===null&&range.n>limit&&Number.isFinite(lo)&&hi===lo)
+      seed=await readDetachedSettlementTieSeed(c,{packetTable:PACKET,prefix:rangeArgs[0],trust:t,days,n:range.n,limit,now});
     }
     // PostgreSQL timestamps can retain microseconds. The pg driver's Date
     // truncates them, which would select the same tail row indefinitely.

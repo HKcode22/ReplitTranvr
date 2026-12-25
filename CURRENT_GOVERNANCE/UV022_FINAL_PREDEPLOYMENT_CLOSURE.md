@@ -1,3 +1,9 @@
+# S216 — current finite closure handoff (December 25, 2026 PST)
+
+**Current scope:** 11 historical scoped closures; G10, G11, G14, G15, G16, G17 OPEN full scope. G05 CLOSED at owner-attested seven days. No new gate. S214 and S215 exact native CI 4/4 each; S216 engineering requires its own native acceptance. Owner authorization received; independent signatures/rights and protected commissioning remain distinct. Deadline Dec 25 23:59 PST. Stage C future observations are not predeployment conditions.
+
+[Finite remaining work and same-expiry POST scan engineering](../checkpoints-progress/2026-12-25/2026-12-25_S216_POST_TIE_SEED_FINITE_CLOSURE.md). This current section supersedes stale status snapshots below; preserve history. Use a scoped release freeze, finish concrete mandatory items, and stop adding unrelated refactors. Never falsely close a gate or activate unapproved scope.
+
 # S200 — PRE issuer/publisher bounds, within-page issuance budget, zero-page false idle; G05 current-state correction; owner-directed deadline (Dec 25 2026 UTC / Dec 24 PST)
 
 **Owner-directed working deadline: Friday Dec 25 2026 23:59 PST** (previously Thursday Dec 24 2026 23:59 PST, per the owner's instruction in this session). This changes the working target only, not an external commitment or authority.
