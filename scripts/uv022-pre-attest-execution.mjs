@@ -105,7 +105,7 @@ async function run(mode){
    const fd=openSync(handoffPath(e),constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);let batch;
    try{const st=fstatSync(fd);need(st.isFile()&&st.uid===process.getuid()&&st.nlink===1&&(st.mode&0o777)===0o600&&st.size>0&&st.size<=max,"HANDOFF_FILE");batch=parsePreAttestationHandoff(readFileSync(fd),e,code,archiveTrust)}finally{closeSync(fd)}
    const publish=createProductionDetachedPreAttestationPublisher({trust:{...archiveTrust,expectedPublisherSessionLogin:review.expectedPublisherSessionLogin},packetPolicy:policy,associationTrust,readerPool:ports.get("DAY_READER"),writerPool:ports.get("REVIEW_PUBLISHER"),assertCommissioned:admitted,signal});
-   const result=await createProtectedSignedReviewTick({kind:"PRE_ATTESTATION",issue:async()=>batch,publish:async x=>{need(await admitted(),"PUBLISH_SCOPE");return publish(x)},limit,signal})();
+   const result=await createProtectedSignedReviewTick({kind:"PRE_ATTESTATION",issue:async()=>batch,publish:async x=>{need(await admitted(),"PUBLISH_SCOPE");return publish(x)},limit,examineLimit:DETACHED_PRE_WALK.examineLimit,signal})();
    console.log(JSON.stringify(result));process.exitCode=await admitted()&&["NO_DUE_WORK","PRE_ATTESTATION_PUBLISHED_VERIFIED"].includes(result.status)?0:2;
   }
  }finally{clearTimeout(timer);process.removeListener("SIGINT",abort);process.removeListener("SIGTERM",abort);await ports.close()}

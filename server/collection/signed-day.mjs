@@ -1760,7 +1760,71 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
   need(isDeepStrictEqual(a,{...b,reviewedCodeSha:a.reviewedCodeSha}),"DETACHED_PRE_ARCHIVE_STUDY_DRIFT");
   return Object.freeze(b);
  }
- export function createStoredProductionDetachedPreAttestationSweep({readerPool,sourcePool,scopedPool,trust,archiveTrust,scope,calendar,prospectiveTiming,archive,sourceReadTrust,packetPolicy,associationTrust,preSigningKey,assertCommissioned,signal,limit,readReviewedSupplemental,reviewedSupplementalSources,softDeadlineMs=Infinity}){
+ // S200: the attestation sweep's tally, page processor, accounting and walk
+// settlement are module functions so the production sweep and the contract
+// tests execute the same code. Issuance is checked before every read and before
+// every wire, so no page can carry a batch past its issue budget.
+export function makeDetachedPreTally(out,stages){
+ return reason=>{const key=detachedPreUnverifiedReasons.includes(reason)?reason:"MEMBER_EXCEPTION";out.unverified++;stages[key]=(stages[key]??0)+1};
+}
+export async function processDetachedPreAttestationPage(entries,c){
+ c.out.selected+=entries.length;
+ let pageIssued=0;
+ for(let i=0;i<entries.length;i++){
+  const entry=entries[i];
+  // Issue budget spent: members not yet read in this page were never evaluated
+  // in this wake. They leave selected and are read again by a later wake.
+  if(c.out.issued>=c.limit){c.out.selected-=entries.length-i;return {issued:pageIssued,stop:false,issueBound:true}}
+  // Clean stop, not a hold: the wires already issued remain a BATCH_NO_GO batch.
+  if(Date.now()>=c.softDeadlineMs)return {issued:pageIssued,stop:true,softDeadline:true};
+  if(c.signal.aborted){c.out.status="DETACHED_PRE_ATTESTATION_HOLD";return {issued:pageIssued,stop:true}}
+  try{
+   if(await c.assertCommissioned()!==true||c.signal.aborted){c.out.status="DETACHED_PRE_ATTESTATION_HOLD";return {issued:pageIssued,stop:true}}
+  }catch{c.out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";return {issued:pageIssued,stop:true}}
+  try{
+   const e=await c.read(entry);if(!e){c.tally("MEMBER_EXCEPTION");continue}
+   if(e.status==="DETACHED_PRE_ATTESTATION_NOT_ISSUED"){c.tally(e.reason);continue}
+   if(e.status==="DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED"){c.out.alreadyVerified++;continue}
+   // A failed global admission after the scoped read is not a member
+   // defect. Never issue a further wire or report a completed scan.
+   try{if(await c.assertCommissioned()!==true||c.signal.aborted){c.out.status="DETACHED_PRE_ATTESTATION_HOLD";return {issued:pageIssued,stop:true}}}
+   catch{c.out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";return {issued:pageIssued,stop:true}}
+   const review=c.issue(e);
+   if(review.issued!==1){c.tally("ISSUER_REJECTED");continue}
+   const item=Object.freeze({reference:review.privateReference,member:review.privateMember,wire:review.privateWire});
+   c.wires.push(item);c.out.issued++;pageIssued++;
+  }catch{c.tally("MEMBER_EXCEPTION")}
+ }
+ return {issued:pageIssued,stop:false};
+}
+export function finishDetachedPreAttestationSweep({out,wires,stages,walk,limit}){
+ const remaining=out.selected-out.issued-out.alreadyVerified-out.unverified;
+ need(remaining>=0,"DETACHED_PRE_SWEEP_ACCOUNTING");
+ // Fail closed: a batch above the issue bound cannot be serialized and must not reach the handoff.
+ need(out.issued>=0&&out.issued<=limit,"DETACHED_PRE_SWEEP_ISSUE_BOUND");
+ if(remaining){out.unverified+=remaining;stages.NOT_EVALUATED=(stages.NOT_EVALUATED??0)+remaining}
+ const unverifiedStages=reconcileDetachedPreUnverifiedStages(stages,out.unverified);
+ if(unverifiedStages&&Object.keys(unverifiedStages).length)out.unverifiedStages=unverifiedStages;
+ if(walk)Object.defineProperty(out,"walk",{value:walk,enumerable:false});
+ return Object.freeze(Object.defineProperty(out,"privateWires",{value:Object.freeze(wires),enumerable:false}));
+}
+// S200: a walk that ends before reading any page has no evidence for an empty
+// batch. Without this, a soft deadline that passes during setup reads as NO_DUE_WORK.
+export function settleDetachedPreAttestationWalk(out,walk){
+ if(walk.stopped==="ABORTED")out.status="DETACHED_PRE_ATTESTATION_HOLD";
+ else if(walk.stopped==="SOFT_DEADLINE"&&walk.pages===0)out.status="DETACHED_PRE_ATTESTATION_SELECTION_UNAVAILABLE";
+ return out;
+}
+// The production sweep and the contract tests run this one sequence: the walk,
+// then settlement, then accounting. A selection failure is a hold, not an empty batch.
+export async function walkDetachedPreAttestationSweep({input,signal,limit,softDeadlineMs,ctx,out,wires,stages}){
+ let walk;
+ try{walk=await walkLaterPreInputPages({input,signal,issueLimit:limit,examineLimit:DETACHED_PRE_WALK.examineLimit,maxPages:DETACHED_PRE_WALK.pageLimit,processPage:entries=>processDetachedPreAttestationPage(entries,ctx),softDeadlineMs})}
+ catch{out.status="DETACHED_PRE_ATTESTATION_SELECTION_UNAVAILABLE";return finishDetachedPreAttestationSweep({out,wires,stages,walk:null,limit})}
+ settleDetachedPreAttestationWalk(out,walk);
+ return finishDetachedPreAttestationSweep({out,wires,stages,walk,limit});
+}
+export function createStoredProductionDetachedPreAttestationSweep({readerPool,sourcePool,scopedPool,trust,archiveTrust,scope,calendar,prospectiveTiming,archive,sourceReadTrust,packetPolicy,associationTrust,preSigningKey,assertCommissioned,signal,limit,readReviewedSupplemental,reviewedSupplementalSources,softDeadlineMs=Infinity}){
   need([readerPool,sourcePool,scopedPool].every(x=>typeof x?.connect==="function")&&new Set([readerPool,sourcePool,scopedPool]).size===3&&int(limit,1,96)&&typeof signal?.aborted==="boolean"&&typeof assertCommissioned==="function"&&scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256&&archive?.policySha256===packetPolicy?.reviewSha256&&associationTrust?.forbiddenSignerFingerprints?.includes(archive.proofReviewerFingerprintSha256),"DETACHED_PRE_SWEEP_SCOPE");
   // Reuse the same exact prospective execution-profile pins as PRE.
   // Otherwise a verified T6 committed under the earlier reviewed claim
@@ -1775,58 +1839,21 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
   let running=false;
   return async()=>{
    need(!running,"DETACHED_PRE_SWEEP_OVERLAP");running=true;
-   const out={status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:0,issued:0,unverified:0,alreadyVerified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},wires=[],stages={};let walkStats=null;
+   const out={status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:0,issued:0,unverified:0,alreadyVerified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},wires=[],stages={};
    // Every unverified member is tallied under exactly one closed reason.
-   const tally=reason=>{const key=detachedPreUnverifiedReasons.includes(reason)?reason:"MEMBER_EXCEPTION";out.unverified++;stages[key]=(stages[key]??0)+1};
-   const finish=()=>{
-    const remaining=out.selected-out.issued-out.alreadyVerified-out.unverified;
-    need(remaining>=0,"DETACHED_PRE_SWEEP_ACCOUNTING");
-    if(remaining){out.unverified+=remaining;stages.NOT_EVALUATED=(stages.NOT_EVALUATED??0)+remaining}
-    const unverifiedStages=reconcileDetachedPreUnverifiedStages(stages,out.unverified);
-    if(unverifiedStages&&Object.keys(unverifiedStages).length)out.unverifiedStages=unverifiedStages;
-    if(walkStats)Object.defineProperty(out,"walk",{value:walkStats,enumerable:false});
-    return Object.freeze(Object.defineProperty(out,"privateWires",{value:Object.freeze(wires),enumerable:false}));
-   };
+   const tally=makeDetachedPreTally(out,stages);
+   const finish=()=>finishDetachedPreAttestationSweep({out,wires,stages,walk:null,limit});
    try{
     // These are read-only preflight boundaries. A transient failure must
     // not terminate the independent review lane or imply no due work.
     try{if(signal.aborted||await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";return finish()}}
     catch{out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";return finish()}
-    const processPage=async entries=>{
-     out.selected+=entries.length;
-     let pageIssued=0;
-     for(const entry of entries){
-      // Clean stop, not a hold: the wires already issued remain a BATCH_NO_GO batch.
-      if(Date.now()>=softDeadlineMs)return {issued:pageIssued,stop:true,softDeadline:true};
-      if(signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";return {issued:pageIssued,stop:true}}
-      try{
-       if(await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";return {issued:pageIssued,stop:true}}
-      }catch{out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";return {issued:pageIssued,stop:true}}
-      try{
-       const e=await read(entry);if(!e){tally("MEMBER_EXCEPTION");continue}
-       if(e.status==="DETACHED_PRE_ATTESTATION_NOT_ISSUED"){tally(e.reason);continue}
-       if(e.status==="DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED"){out.alreadyVerified++;continue}
-       // A failed global admission after the scoped read is not a member
-       // defect. Never issue a further wire or report a completed scan.
-       try{if(await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";return {issued:pageIssued,stop:true}}}
-       catch{out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";return {issued:pageIssued,stop:true}}
-       const review=authority.issuePre({evidence:e,preSigningKey});
-       if(review.issued!==1){tally("ISSUER_REJECTED");continue}
-       const item=Object.freeze({reference:review.privateReference,member:review.privateMember,wire:review.privateWire});
-       wires.push(item);out.issued++;pageIssued++;
-      }catch{tally("MEMBER_EXCEPTION")}
-     }
-     return {issued:pageIssued,stop:false};
-    };
+    const ctx={out,wires,tally,limit,read,issue:e=>authority.issuePre({evidence:e,preSigningKey}),assertCommissioned,signal,softDeadlineMs};
     // S199: one wake walks the reader's (day, shard) pages, so already-attested
     // members never hold the first shard. Issuance stays capped at limit (96);
     // attested members consume only the examine budget. See
     // server/collection/detached-pre-walk.mjs for the bounds and their residual.
-    let walk;
-    try{walk=await walkLaterPreInputPages({input,signal,issueLimit:limit,examineLimit:DETACHED_PRE_WALK.examineLimit,maxPages:DETACHED_PRE_WALK.pageLimit,processPage,softDeadlineMs})}
-    catch{out.status="DETACHED_PRE_ATTESTATION_SELECTION_UNAVAILABLE";return finish()}
-    walkStats=walk;
-    return finish();
+    return walkDetachedPreAttestationSweep({input,signal,limit,softDeadlineMs,ctx,out,wires,stages});
    }finally{running=false}
   };
  }

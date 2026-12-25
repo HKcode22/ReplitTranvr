@@ -1,3 +1,25 @@
+# S200 — PRE issuer/publisher bounds, within-page issuance budget, zero-page false idle; G05 current-state correction; owner-directed deadline (Dec 25 2026 UTC / Dec 24 PST)
+
+**Owner-directed working deadline: Friday Dec 25 2026 23:59 PST** (previously Thursday Dec 24 2026 23:59 PST, per the owner's instruction in this session). This changes the working target only, not an external commitment or authority.
+
+**G05 current-state correction.** The current status table records G05 as CLOSED at the documented owner-attested seven-day recovery level (S134 correction at about line 290; single current status at about line 300). It is not an independently refreshed host-console readback. The S198 and S199 statements that G05 is OPEN and blocks a Cycle 1 operational restart were wrong: they came from the superseded S127 snapshot (about line 325) and the original table row (about line 423), which are kept as history. The S198 and S199 blocks below are corrected by this block.
+
+Stage A engineering only. No gate is closed in S200. Full predeployment remains blocked by G10, G11, G14, G15, G16 and G17 (OPEN). Deployment is not ready.
+
+Defects fixed in S200 (detail: `checkpoints-progress/2026-12-24/2026-12-24_S200_PRE_BOUNDS_AND_G05_RECONCILIATION.md`):
+- **A. Issuer/publisher bound mismatch (P0).** The publisher tick checked examined counts against the 96 wire limit. Fixed: PRE takes a separate examine bound (96 ≤ examine ≤ 384); wires stay at 96. POST unchanged. Reproduced through the real handoff and tick before the fix.
+- **B. Issuance overflow within a page (P0).** The page processor issued every member of a page; the budget was checked only between pages. Fixed: checked before every read and wire; members not reached are not part of the batch and are read by a later wake. Mutation check: removing the bound fails three tests.
+- **D. Zero-page soft deadline reported as an idle batch (found in review).** Fixed: a walk that reads no page is a selection hold, and an abort is a hold. Mutation check: removing the settlement fails the test.
+- **E. Walk stop reason.** A page that spent the issue budget on the last shard reported COVERED; now ISSUE_BOUND (reproduced by the red run before the fix).
+
+Defect C (durable cross-wake starvation beyond the 384-member examine budget) is NOT implemented in S200. Recommended first step: a batched archive-presence prefilter in the existing reader role, measured on PG16 (no new SQL object, no owner installation). A restricted SQL-backed selector only if the prefilter cannot meet the timing. G14 and G16 stay OPEN.
+
+POST (G10/G15): the settlement page reader was read again and not changed. Its per-wake cursor can spend the page budget on earlier-expiring settled rows; recorded as a residual.
+
+Verification: contract tests 10 (`tests/uv022-pre-attest-contract.test.mjs`, real handoff, parser and tick); issuance-budget tests 6 (`tests/uv022-pre-attest-issue-bound.test.mjs`, successive fresh processes); full local suite on the S200 tree 1342 tests, 1332 pass, 0 fail, 10 skipped, exit 0. Hosted CI is reported per job in the session summary.
+
+Not reconciled in S200: G07/G08 historical narrative (S198-09); password-shaped literals (S198-08); banner-keyed skipped tests (S198-19); optional-peer classification (S198-03); enrollment clock path (S198-04); Cycle 2 (G11); T24 and witnessed-T6 horizons; Phase 7B; deadline-aware retention (G16).
+
 # S199 — detached PRE attestation walk across shards and days; attestation horizon scope; residual bounds (Dec 25 2026 UTC / Dec 24 PST)
 
 Stage A engineering only. No gate is closed. Baseline `496cb80` (S198 guard fix): native CI run 51731993176, all four jobs `success` per job. Detail: `checkpoints-progress/2026-12-24/2026-12-24_S199_ATTESTATION_WALK.md`.

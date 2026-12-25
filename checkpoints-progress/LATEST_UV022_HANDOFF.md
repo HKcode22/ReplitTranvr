@@ -1,3 +1,15 @@
+# S200 — PRE issuer/publisher bounds and within-page issuance budget (Dec 25 2026 UTC / Dec 24 PST)
+
+Working deadline (owner-directed in S200): **Friday Dec 25 2026 23:59 PST**. Stage A engineering only; no gate closed; deployment not ready. Detail: `checkpoints-progress/2026-12-24/2026-12-24_S200_PRE_BOUNDS_AND_G05_RECONCILIATION.md`.
+
+Fixed: (A) the publisher tick now bounds examined counts by the PRE examine limit (≤384) and wires by 96; (B) the page processor checks the 96 issue budget before every read and wire; (D) a walk that reads no page is a selection hold, not an idle batch; (E) a page that spends the budget reports `ISSUE_BOUND`. Members not reached by the budget are not part of the batch and are read by a later wake. POST is unchanged.
+
+G05 correction: G05 is CLOSED at the owner-attested seven-day level (not a fresh host-console readback). The S198 and S199 "G05 OPEN" statements are withdrawn; the superseded entries stay as history.
+
+Verification: contract tests 10; issuance-budget tests 6 (successive fresh processes); mutation checks show the tests fail when each fix is removed; full local suite 1342 tests, 1332 pass, 0 fail, 10 skipped, exit 0. Hosted CI is reported per job in the session summary.
+
+Open, in order: (1) Defect C, durable cross-wake starvation: implement the batched archive-presence prefilter and measure it on PG16 (recommended), or a restricted SQL selector if the prefilter cannot meet the timing; (2) owner decisions D1–D3 (examine budget scope, native-tier and non-standalone T-6h refusals, T-90m and T-24h scope); (3) pin cut to the final green head (runbook step 3) before relay admission; (4) owner runbook steps 4–7; (5) directive items not started: T24 and witnessed-T6 horizons, POST beyond the residual, Cycle 2 (G11), Phase 7B readiness, deadline-aware retention (G16), S198 findings (G07/G08 wording, password-shaped literals, banner-keyed tests, optional-peer and enrollment clock paths).
+
 # S199 — detached PRE attestation walk; attestation horizon scope (Dec 25 2026 UTC / Dec 24 PST)
 
 Baseline `496cb80` (S198 guard fix): native CI run 51731993176, all four jobs `success` per job. Stage A engineering only; no gate is closed; deployment is not ready. Hosted CI for the code change is reported per job in the session summary, because a docs-only commit cannot record the run for its own head.

@@ -1,3 +1,7 @@
+# S200 — issuer/publisher bounds and within-page issuance budget (Dec 25 2026 UTC)
+
+Prevention rule: a shared count or budget must be tested across the real boundary it crosses (issuer serializer, handoff parser, publisher tick), not one function at a time. Each bound has one owner: the examine bound counts reads, the issue bound counts wires. The issue bound is checked before every wire, not between pages. A stop that read nothing is a hold, never an empty batch. Before a fix is trusted, remove it on a copy and confirm that its test fails (a mutation check). Record every change in the audit note, and say whether a reproduction was observed or only shown by mutation.
+
 # S199 — attestation walk and horizon scope (Dec 25 2026 UTC)
 
 Prevention rule: a bounded walk must not let members that are refused by scope spend a shared budget on every wake. Scope such members out before selection, and keep the reason in the test. Every bound that stops a walk is reported as a stop reason, never as a silent empty result. Count attested members against an examine budget, not against the issue budget that the handoff's wire bound protects.

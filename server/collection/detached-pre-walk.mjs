@@ -96,6 +96,9 @@ export async function walkLaterPreInputPages({input, signal, issueLimit, examine
   examined += entries.length;
   const page = await processPage(entries);
   issued += page.issued;
+  // S200: a page that spent the issue budget mid-page reports it, even when the
+// same page also completes the last shard. Otherwise the stop reads as COVERED.
+  if (page.issueBound) { stopped = "ISSUE_BOUND"; break; }
   if (page.softDeadline) { stopped = "SOFT_DEADLINE"; break; }
   if (page.stop) { stopped = "MEMBER_STOP"; break; }
   if (!Number.isSafeInteger(s?.shardIndex)) { stopped = "NO_SHARD"; break; }

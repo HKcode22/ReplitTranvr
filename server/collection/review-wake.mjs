@@ -2,6 +2,7 @@
 // is responsible for source proof, review signatures, and immutable publisher.
 // No new authority, paid GET, scheduler, queue or storage contract.
 import {canonicalResearchBytes,researchDigest} from "./packet.mjs";
+import {DETACHED_PRE_WALK} from "./detached-pre-walk.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_SIGNED_REVIEW_"+c)};
 const count=(x,limit)=>Number.isSafeInteger(x)&&x>=0&&x<=limit;
 // Signed issuer and publisher callbacks cross independent role/transaction
@@ -95,8 +96,14 @@ const specs=Object.freeze({
  PRE_ATTESTATION:{issuer:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",publisher:"DETACHED_PRE_ATTESTATION",complete:"PRE_ATTESTATION_PUBLISHED_VERIFIED"},
  POST_REVIEW:{issuer:"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",publisher:"DETACHED_SETTLEMENT_REVIEW",complete:"POST_REVIEW_PUBLISHED_VERIFIED"}
 });
-export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal}){
- need(Object.hasOwn(specs,kind)&&typeof issue==="function"&&typeof publish==="function"&&Number.isSafeInteger(limit)&&limit>=1&&limit<=96&&typeof signal?.aborted==="boolean","CONFIG");
+// S200: examineLimit bounds the counts (selected, alreadyVerified, unverified,
+// notDue) and limit bounds the signed wires. The two are separate because a
+// PRE batch may examine up to the reviewed walk bound while issuing at most 96.
+// Omitting examineLimit keeps the single bound, so POST review is unchanged.
+export function createProtectedSignedReviewTick({kind,issue,publish,limit,examineLimit,signal}){
+ need(Object.hasOwn(specs,kind)&&typeof issue==="function"&&typeof publish==="function"&&Number.isSafeInteger(limit)&&limit>=1&&limit<=96&&typeof signal?.aborted==="boolean"&&
+  (examineLimit===undefined||(kind==="PRE_ATTESTATION"&&Number.isSafeInteger(examineLimit)&&examineLimit>=limit&&examineLimit<=DETACHED_PRE_WALK.examineLimit)),"CONFIG");
+ const examine=examineLimit??limit;
  const spec=specs[kind];let running=false;
  return async()=>{
   need(!running,"OVERLAP");running=true;
@@ -107,11 +114,11 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
    if(signal.aborted)return finish("SIGNED_REVIEW_STOPPED");
    let issued;
    try{issued=snapshotSignedIssuer(await issue())}catch{return finish("SIGNED_REVIEW_ISSUER_UNAVAILABLE")}
-   if(!issued||!(issued.status===spec.issuer||heldIssuerStatuses[kind].has(issued.status))||!count(issued.selected,limit)||!count(issued.issued,limit)||issued.issued>issued.selected||
-    !count(issued.unverified,limit)||issued.issued+issued.unverified>issued.selected||issued.providerCalls!==0||issued.databaseWrites!==0)
+   if(!issued||!(issued.status===spec.issuer||heldIssuerStatuses[kind].has(issued.status))||!count(issued.selected,examine)||!count(issued.issued,limit)||issued.issued>issued.selected||
+    !count(issued.unverified,examine)||issued.issued+issued.unverified>issued.selected||issued.providerCalls!==0||issued.databaseWrites!==0)
     return finish("SIGNED_REVIEW_ISSUER_UNVERIFIED");
    const already=issued.alreadyVerified??0,notDue=issued.notDue??0;
-   if(!count(already,limit)||!count(notDue,limit)||issued.issued+issued.unverified+already+notDue>issued.selected)
+   if(!count(already,examine)||!count(notDue,examine)||issued.issued+issued.unverified+already+notDue>issued.selected)
     return finish("SIGNED_REVIEW_ISSUER_UNVERIFIED");
    out.selected=issued.selected;out.issued=issued.issued;out.unverified=issued.unverified;out.alreadyVerified=already;out.notDue=notDue;
    out.unresolvedSelections=out.selected-out.issued-out.unverified-out.alreadyVerified-out.notDue;
