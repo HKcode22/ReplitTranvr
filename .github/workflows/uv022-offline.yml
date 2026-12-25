@@ -46,12 +46,22 @@ jobs:
         run: node scripts/uv022-verify-governance.mjs
       - run: node --test tests/*.test.mjs
       - name: Materialize actual Cycle 2 unsigned review candidate (no authority)
+        id: c2_review
         run: |
           set -euo pipefail
           umask 077
           mkdir -m 700 "$RUNNER_TEMP/uv022-c2-review"
-          node scripts/uv022-cycle2-review-candidate.mjs "$RUNNER_TEMP/uv022-c2-review/unsigned"
+          receipt=$(node scripts/uv022-cycle2-review-candidate.mjs --ci-materialize "$RUNNER_TEMP/uv022-c2-review/unsigned")
+          printf '%s\n' "$receipt"
+          if jq -e '.status == "ACTUAL_CYCLE2_UNSIGNED_NATIVE_REVIEW_CANDIDATE_NO_GO" and .materializedFiles == 39 and .paidGo == false' <<< "$receipt" >/dev/null; then
+            echo "generated=true" >> "$GITHUB_OUTPUT"
+          elif jq -e '.status == "CYCLE2_REVIEW_GENERATION_HELD_ELAPSED_NO_GO" and .materializedFiles == 0 and .paidGo == false' <<< "$receipt" >/dev/null; then
+            echo "generated=false" >> "$GITHUB_OUTPUT"
+          else
+            exit 2
+          fi
       - name: Upload unsigned Cycle 2 metadata for independent review
+        if: steps.c2_review.outputs.generated == 'true'
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: uv022-c2-unsigned-review-${{ github.sha }}

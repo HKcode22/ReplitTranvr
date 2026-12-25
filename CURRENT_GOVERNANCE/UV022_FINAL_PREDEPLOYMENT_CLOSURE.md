@@ -1,3 +1,7 @@
+# S235 — current finite closure handoff (December 25 PST)
+
+G11 exact unsigned package verifier implemented; no self-reported digest can substitute changed native plan bytes. [S235 checkpoint](../checkpoints-progress/2026-12-25/2026-12-25_S235_CYCLE2_EXACT_REVIEW_VERIFICATION.md). S233 actual artifact generated; S234 scoped PRE batching native verification ongoing at initial check. S231 protected actor contract acceptance preserved. Six full-scope gates open; no new gates, no paid activation or independent signature inferred. Hard deadline Dec28 23:59 PST, target tonight.
+
 # S234 — current closure handoff (December 25 PST)
 
 S231 installed 15-role plan accepted 8/8 protected read-only scopes. S233 actual unsigned C2 review package generated in regression; S234 batches exact committed PRE archive presence, scoped four-member groups and independent conflict isolation. [Checkpoint](../checkpoints-progress/2026-12-25/2026-12-25_S234_PRE_ARCHIVE_BATCH_PRESERVATION.md). No fabricated authority or guarantees of complete deadline capacity. G10 authentic policy/route review absent; G11 actual candidate review package not signed; G14 witness role readback accepted at S231, remaining protected execution and preservation acceptance; G15/G16 representative capacity and protected settlement/retention; G17 final exact release. All six full gates remain open. Hard deadline Dec28 23:59 PST, target tonight; no freeze of unresolved work, no repeat old census unless drift.

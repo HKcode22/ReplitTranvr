@@ -1,1 +1,1 @@
-S234 exact scoped PRE archive presence batching; offline only
+S235 exact unsigned review package verification and elapsed lifecycle; offline only
