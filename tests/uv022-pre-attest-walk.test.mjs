@@ -11,7 +11,7 @@ import {mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
-import {DETACHED_PRE_WALK, walkLaterPreInputPages} from "../server/collection/detached-pre-walk.mjs";
+import {DETACHED_PRE_WALK, walkLaterPreInputPages, createDetachedPreSweepFence} from "../server/collection/detached-pre-walk.mjs";
 import {runWake} from "./uv022-pre-attest-walk-wake.mjs";
 
 const wakeFile = fileURLToPath(new URL("./uv022-pre-attest-walk-wake.mjs", import.meta.url));
@@ -147,4 +147,40 @@ test("a soft deadline ends the wake cleanly with the wires already issued, not a
 
 test("walk bounds are the reviewed constants", () => {
  assert.deepEqual({...DETACHED_PRE_WALK}, {pageLimit: 24, examineLimit: 384, softBudgetMs: 150000});
+});
+
+test("G14/G16: partial final shard never certifies complete coverage", async()=>{
+ const input={
+  async readReviewedEntries(){return [{packetSha256:"a"},{packetSha256:"b"}]},
+  selectionSummary(){return {status:"SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO",runDayIndex:1,shardIndex:1,activeDays:1,deferredShards:0,deferredMembers:1}}
+ };
+ const result=await walkLaterPreInputPages({input,signal:{aborted:false},issueLimit:2,examineLimit:2,maxPages:24,processPage:async()=>({issued:0})});
+ assert.equal(result.stopped,"EXAMINE_BOUND");assert.equal(result.coverageComplete,false);assert.equal(result.visitedShards,0);
+});
+test("G14/G16: empty first day cannot veto a later independently valid day", async()=>{
+ let n=0;const input={
+  async readReviewedEntries(){return ++n===1?[]:[{packetSha256:"peer"}]},
+  selectionSummary(){return {status:"SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO",runDayIndex:n,shardIndex:n===1?null:1,activeDays:2,deferredShards:0,deferredMembers:0}}
+ };
+ const result=await walkLaterPreInputPages({input,signal:{aborted:false},issueLimit:96,examineLimit:384,maxPages:24,processPage:async e=>({issued:e.length})});
+ assert.equal(result.pages,2);assert.equal(result.issued,1);assert.equal(result.coverageComplete,true);
+});
+test("G14/G16: roster omissions and conflicts remain incomplete despite valid peers",async()=>{
+ for(const key of ["heldShards","conflictingMembers","rejected","deferredDays"]){
+  const input={async readReviewedEntries(){return [{packetSha256:"peer"}]},selectionSummary(){return {status:"SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO",runDayIndex:1,shardIndex:1,activeDays:1,deferredShards:0,deferredMembers:0,[key]:1}}};
+  const result=await walkLaterPreInputPages({input,signal:{aborted:false},issueLimit:96,examineLimit:384,maxPages:24,processPage:async e=>({issued:e.length})});
+  assert.equal(result.issued,1);assert.equal(result.stopped,"COVERED_INCOMPLETE");assert.equal(result.coverageComplete,false);
+ }
+});
+test("G14/G16: two authenticated empty days complete without false hold",async()=>{
+ let n=0;const input={async readReviewedEntries(){n++;return []},selectionSummary(){return {status:"SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO",runDayIndex:n,shardIndex:null,activeDays:2,deferredShards:0}}};
+ const r=await walkLaterPreInputPages({input,signal:{aborted:false},issueLimit:96,examineLimit:384,maxPages:24,processPage:async()=>({issued:0})});
+ assert.equal(r.pages,2);assert.equal(r.coverageComplete,true);
+});
+test("G14/G17: overlap fence stays held through async completion and rejection",async()=>{
+ let release;const run=createDetachedPreSweepFence(()=>new Promise(resolve=>{release=resolve}));
+ const first=run();await assert.rejects(run(),/DETACHED_PRE_SWEEP_OVERLAP/);release(7);assert.equal(await first,7);
+ const second=run();release(8);assert.equal(await second,8);
+ let calls=0;const failure=createDetachedPreSweepFence(async()=>{if(++calls===1)throw Error("fixture");return 9});
+ await assert.rejects(failure(),/fixture/);assert.equal(await failure(),9);
 });

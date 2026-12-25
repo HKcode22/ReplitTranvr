@@ -23,7 +23,7 @@ const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const path=x=>typeof x==="string"&&/^data-collection\/phase5\/frozen\/[A-Za-z0-9_.-]{8,125}\.json$/.test(x);
 const exact=(x,keys)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
-import {DETACHED_PRE_WALK,DETACHED_PRE_ATTESTATION_HORIZONS,walkLaterPreInputPages} from "./detached-pre-walk.mjs";
+import {createDetachedPreSweepFence,DETACHED_PRE_WALK,DETACHED_PRE_ATTESTATION_HORIZONS,walkLaterPreInputPages} from "./detached-pre-walk.mjs";
 const need=(ok,why)=>{if(!ok)throw Error("UV022_SIGNED_DAY_"+why)};
 const utc=x=>{const n=typeof x==="string"?Date.parse(x):NaN;need(Number.isFinite(n)&&new Date(n).toISOString()===x,"UTC");return n};
 const db=x=>{need(x instanceof Date&&Number.isFinite(x.getTime()),"DB_CLOCK");return x.getTime()};
@@ -1934,14 +1934,12 @@ export function createStoredProductionDetachedPreAttestationSweep({readerPool,so
   need(authority.scope.reviewedCodeSha===attestationTrust.reviewedCodeSha&&[trust.dayReviewerFingerprintSha256,trust.queryReviewerFingerprintSha256].every(x=>associationTrust.forbiddenSignerFingerprints.includes(x)),"DETACHED_PRE_SWEEP_TRUST");
   const readArchivePresence=createProductionDetachedPreAttestationPresenceReader({pool:readerPool,trust:attestationTrust,packetPolicy,associationTrust,signal});
   const read=createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,readArchivePresence,fieldProofTrust:{policySha256:archive.policySha256,reviewerPublicKeyPem:archive.proofReviewerPublicKeyPem,reviewerFingerprintSha256:archive.proofReviewerFingerprintSha256},authenticatePacket:input.authenticatePacket,readFieldProofBatch:proofReader,assertCommissioned,signal,readReviewedSupplemental,reviewedSupplementalSources});
-  let running=false;
-  return async()=>{
-   need(!running,"DETACHED_PRE_SWEEP_OVERLAP");running=true;
+  return createDetachedPreSweepFence(async()=>{
    const out={status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:0,issued:0,unverified:0,alreadyVerified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},wires=[],stages={};
    // Every unverified member is tallied under exactly one closed reason.
    const tally=makeDetachedPreTally(out,stages);
    const finish=()=>finishDetachedPreAttestationSweep({out,wires,stages,walk:null,limit});
-   try{
+   {
     // These are read-only preflight boundaries. A transient failure must
     // not terminate the independent review lane or imply no due work.
     try{if(signal.aborted||await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";return finish()}}
@@ -1952,8 +1950,8 @@ export function createStoredProductionDetachedPreAttestationSweep({readerPool,so
     // attested members consume only the examine budget. See
     // server/collection/detached-pre-walk.mjs for the bounds and their residual.
     return walkDetachedPreAttestationSweep({input,signal,limit,softDeadlineMs,ctx,out,wires,stages});
-   }finally{running=false}
-  };
+   }
+  });
  }
 
 // No new scheduler or authority. One protected independent POST-review
