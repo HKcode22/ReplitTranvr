@@ -1,3 +1,7 @@
+# S222 — current closure update (December 25 PST)
+
+S219 regression passed; authentic PG16 exposed S216 clock-dependent first-page test (S219 run 51779324260). S222 repairs actual native fixture without altering production selection. S220 corrected original f.8 matched treatments; S221 supplies narrow current C2 paired eligibility readback; S222 native acceptance pending. [S222 checkpoint](2026-12-25/2026-12-25_S222_PG16_ROTATION_FIXTURE.md). All six full-scope gates remain OPEN; S219–S221 engineering advancements are not commissioning. Reuse present signing keys; real reviewed policy remains independent. G05 CLOSED historical owner-confirmed seven days. No repeat PITR, no new gate. Deadline Dec25 23:59 PST.
+
 # S219 — current closure update, December 25 PST
 
 S218 exact native CI [51778250215](https://github.com/HKcode22/ReplitTranvr/actions/runs/51778250215) 4/4. S219 connects offline Phase7 development fit and simplifies exact-head retry acceptance; [checkpoint](2026-12-25/2026-12-25_S219_PHASE5B_P7_DEVELOPMENT_FIT.md). All six full-scope gates remain OPEN. Existing signing key names present; do not regenerate; independent policy/rights and current protected match still required. Stage C observations not launch gates. S219 native CI pending. Prior historical snapshots retained.

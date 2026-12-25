@@ -1286,9 +1286,21 @@ const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BA
  await q("INSERT INTO phase6_private.frozen_native_packet_v39 (logical_path,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) SELECT $1,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$2",[firstBadPath,existingSettlementRow.logical_path]);
  const rotating=createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY"});
  const smallPage={...args,limit:1};
- const badFirst=await rotating(smallPage);assert.equal(badFirst.length,0);assert.equal(badFirst.unverified,1);
- const goodNext=await rotating(smallPage);assert.equal(goodNext.length,1);assert.equal(goodNext[0].approvalSha256,actualApproval.approvalSha256);
- const badAgain=await rotating(smallPage);assert.equal(badAgain.length,0);assert.equal(badAgain.unverified,1);
+ // S216 intentionally allows a fresh process to seed either tied page.
+ // Assert the actual safety/progress invariant independent of DB clock:
+ // every consecutive two-page cycle contains one valid and one malformed
+ // peer, and the second cycle repeats exact order with no write marker.
+ const assertTwoPageCycle=async scan=>{
+  const tags=[];
+  for(let i=0;i<4;i++){
+   const page=await scan(smallPage);
+   if(page.length===1){assert.equal(page[0].approvalSha256,actualApproval.approvalSha256);assert.equal(page.unverified,0);tags.push("VALID")}
+   else{assert.equal(page.length,0);assert.equal(page.unverified,1);tags.push("MALFORMED")}
+  }
+  assert.deepEqual([...tags.slice(0,2)].sort(),["MALFORMED","VALID"]);
+  assert.deepEqual(tags.slice(2),tags.slice(0,2),"keyset wraps without skipping or replaying a peer within its cycle");
+ };
+ await assertTwoPageCycle(rotating);
  await q("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[firstBadPath]);
  console.log("UV022_AUTHENTIC_INVALID_SETTLEMENT_PAGE_ROTATION_NO_WRITE_PASS");
  // PostgreSQL preserves microseconds that the pg Date parser truncates.
@@ -1297,10 +1309,9 @@ const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BA
  assert.notEqual(microPath,existingSettlementRow.logical_path);
  await q("INSERT INTO phase6_private.frozen_native_packet_v39 (logical_path,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) SELECT $1,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc+interval '1 microsecond',payload_bytes,review_wire_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$2",[microPath,existingSettlementRow.logical_path]);
  const microScan=createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY"});
- const microGood=await microScan(smallPage);assert.equal(microGood[0]?.approvalSha256,actualApproval.approvalSha256);
- const microBad=await microScan(smallPage);assert.equal(microBad.length,0);assert.equal(microBad.unverified,1);
- const microAgain=await microScan(smallPage);assert.equal(microAgain[0]?.approvalSha256,actualApproval.approvalSha256);
- const microRevisit=await microScan(smallPage);assert.equal(microRevisit.length,0);assert.equal(microRevisit.unverified,1);
+ // Both timestamps may share a JS millisecond and either can be the
+ // fresh seed start; PostgreSQL's exact microsecond key must still advance.
+ await assertTwoPageCycle(microScan);
  await q("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[microPath]);
  console.log("UV022_AUTHENTIC_SETTLEMENT_MICROSECOND_CURSOR_ROTATION_PASS");
  assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles);

@@ -1,1 +1,1 @@
-S221 Cycle2 exact current paired-frame read-only; offline only
+S222 actual PG16 clock-dependent rotation regression; offline only

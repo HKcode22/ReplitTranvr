@@ -757,3 +757,6 @@ Use the current closure handoff, not historical OPEN snapshots. Owner authorizes
 
 ## S219 — Phase5B reuse and release checks
 Existing Ed25519 keys have no intrinsic expiry. Reuse original reviewed trust and keys for compatible scope; only actual policy/rights validity, revocation and executable review govern admission. Never regenerate keys merely for a new UV or duplicate CI pass. Exact-head successful retries are not a reason for a new commit; newest completed exact-head registered run must be green and its four unique job receipts verified before rebind. Phase7 P7-0 fit uses only explicitly rights-cleared development inputs, never test labels or invented release. Real P7-1 authority remains distinct.
+
+## S222 permanent prevention — clock-dependent selection tests
+Fresh-wake rotation can legitimately change which page is first. Native tests must assert coverage and correct keyset wrap independent of authenticated DB clock, not a fixed initial prefix. For the two-page equal-expiry/microsecond fixtures, require one exact valid approval and one independently flagged malformed peer per cycle, exact repeated wrap order, no writes. S219 red run preserved; no skip or weaker production guard.
