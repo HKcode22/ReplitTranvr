@@ -1,1 +1,1 @@
-UV022 S175 scoped predecessor history retirement read; offline only
+UV022 S190 actual owner rollover and full successor scope; offline only
