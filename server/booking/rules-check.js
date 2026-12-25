@@ -26,7 +26,7 @@ function parseOptions(text){
   const p=/\s*\$\s*(\d+(?:\.\d{1,2})?)\s*$/.exec(rest);if(p){price=Number(p[1]);rest=rest.slice(0,p.index);}
   const s=/\s*seats\s+(\d+)\s*$/i.exec(rest);if(s){seats=Number(s[1]);rest=rest.slice(0,s.index);}
   const segments=rest.split('+').map(x=>x.trim()).map(leg=>{
-   const m=LEG.exec(leg);if(!m)throw Error('Option '+(i+1)+': could not read "'+leg+'"');
+   const m=LEG.exec(leg);if(!m)throw Error('Option '+(i+1)+': verify the required flight format; do not include traveler identifiers');
    const seg={carrier:m[1].toUpperCase(),flightNumber:m[2],date:m[3],origin:m[4].toUpperCase(),departureLocal:m[5],dest:m[6].toUpperCase(),arrivalLocal:m[7]};
    if(m[8])seg.cabin=m[8].toLowerCase();return seg;
   });

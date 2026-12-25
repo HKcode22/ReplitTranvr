@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readTrips,importEmail} from './booking/store.mjs';
-import {handleRulesRequest} from './booking/rules-routes.mjs';
+import {handleRulesRequest,isBookingMediaType} from './booking/rules-routes.mjs';
 const secret=process.env.PILOT_BOOKING_TOKEN||'';
 const importSecret=process.env.BOOKING_IMPORT_KEY||'';
 if(secret.length<24)throw Error('PILOT_BOOKING_TOKEN must be at least 24 chars');
@@ -45,7 +45,7 @@ const app=createServer(async(req,res)=>{
   if(req.headers.origin!==own||req.headers['x-travnr-local']!=='1'){
    reply(res,403,'application/json',JSON.stringify({error:'Local same-origin import required'}));return;
   }
-  if(!String(req.headers['content-type']||'').startsWith('message/rfc822')){
+  if(!isBookingMediaType(req.headers['content-type'],'message/rfc822')){
    reply(res,415,'application/json',JSON.stringify({error:'Use message/rfc822'}));return;
   }
   try{
@@ -53,7 +53,7 @@ const app=createServer(async(req,res)=>{
    for await(const chunk of req){size+=chunk.length;if(size>524288)throw Error('Email exceeds 512 KiB');chunks.push(chunk);}
    const result=importEmail(Buffer.concat(chunks),{secret:importSecret,source:'operator-supplied-email'});
    reply(res,200,'application/json',JSON.stringify({duplicate:result.duplicate,trip:{id:result.trip.id,flights:result.trip.flights},total:result.total}));
-  }catch(e){reply(res,422,'application/json',JSON.stringify({error:String(e.message).slice(0,160)}));}
+  }catch{reply(res,422,'application/json',JSON.stringify({error:'Import refused or private index unavailable; verify the supported itinerary format and inspect the index locally'}));}
   return;
  }
  if(await handleRulesRequest(req,res,{reply,port,readTrips}))return;
