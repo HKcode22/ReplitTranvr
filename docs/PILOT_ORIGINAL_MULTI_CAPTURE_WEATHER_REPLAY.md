@@ -14,3 +14,7 @@ node scripts/audit-flight-weather-cutoffs.mjs \
 ```
 
 RECEIPT_IDS is a comma-separated list beginning with the earliest fixed original schedule receipt. More verified manifest/directory pairs may be appended (eight total). LIVE_DATA_DIR may point at the existing local private live store; no secret or DB required. Do not create placeholder evidence or use passenger/booking identifiers. Output is research-only; even a successful result does not establish qualified inference, schedule issue/airline authentication, source rights, live customer access or prospective outcomes. If no actual airline originals exist, the P0 source dependency remains open; do not run a fictional example. Native fixtures are regression only.
+
+## Explicit four-horizon replay (December 25)
+
+Add `--all-horizons` immediately after the script path and before the receipt inventory to evaluate T24, T6, T120 (existing T_MINUS_2) and T90 from the same fixed reference departure clock. This is supported for single original, schedule version inventory and multi-weather inventory. The default output remains two horizons for existing consumers. T24 holds if no original schedule was durable by its cutoff; T90 cannot use originals arriving after its cutoff or move the reference departure following a revision. Future cutoffs remain unevaluated. This adds research evidence replay, not a historical fit, provider acquisition, genuine issued prediction or qualified model feature. No actual owner originals were supplied in this engineering batch.

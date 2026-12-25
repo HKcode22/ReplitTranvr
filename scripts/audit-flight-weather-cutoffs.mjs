@@ -9,13 +9,19 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const HORIZONS=[['T_MINUS_6',360],['T_MINUS_2',120]];
-export function auditFlightWeatherAtCutoffs(root,receiptId,flightArgs,manifest,bodies,{at=Date.now()}={}){
+const ALL_HORIZONS=[['T_MINUS_24',1440],...HORIZONS,['T_MINUS_90',90]];
+// Opt-in extended scope keeps the legacy two-horizon report contract stable.
+export function flightWeatherHorizonPlan(departure,allHorizons=false){
+ if(!Number.isSafeInteger(departure)||typeof allHorizons!=='boolean')throw Error('Invalid horizon plan');
+ return (allHorizons?ALL_HORIZONS:HORIZONS).map(([horizon,minutes])=>({horizon,cutoff:departure-minutes*60000}));
+}
+export function auditFlightWeatherAtCutoffs(root,receiptId,flightArgs,manifest,bodies,{at=Date.now(),allHorizons=false}={}){
  if(!Number.isSafeInteger(at)||at<0)throw Error('Invalid audit clock');
  const flight=auditSingleFlightOriginal(root,receiptId,flightArgs,{at});
  const source=verifyNoaaOriginalBodies(manifest,bodies);
- return reviewFlightWeather(flight,flightArgs,manifest,bodies,source,at);
+ return reviewFlightWeather(flight,flightArgs,manifest,bodies,source,at,allHorizons);
 }
-function reviewFlightWeather(flight,flightArgs,manifest,bodies,source,at){
+function reviewFlightWeather(flight,flightArgs,manifest,bodies,source,at,allHorizons){
  const base={schema:'travnr-pilot-original-flight-weather-cutoffs-v1',
   flightReceiptStatus:flight.status,originalAirlineBodySha256:flight.originalResponse.originalSha256,
   originalAirlineDurableUtc:flight.assessedAtOriginalDurableClock,weatherOriginals:source,
@@ -30,8 +36,7 @@ function reviewFlightWeather(flight,flightArgs,manifest,bodies,source,at){
  const arr=Date.parse(flight.scheduleArrivalUtc);
  if(!Number.isFinite(dep)||!Number.isFinite(available)||!Number.isFinite(arr)||arr<=dep)
   throw Error('Invalid retained schedule clock');
- const horizons=HORIZONS.map(([horizon,minutes])=>{
-  const cutoff=dep-minutes*60000;
+ const horizons=flightWeatherHorizonPlan(dep,allHorizons).map(({horizon,cutoff})=>{
   const result={horizon,cutoffUtc:new Date(cutoff).toISOString(),
    originalAirlineAvailableByCutoff:available<=cutoff,
    actualPredictionIssued:false,tafWholeProductCandidates:0,metarObservationCandidates:0,
@@ -79,11 +84,11 @@ function reviewFlightWeather(flight,flightArgs,manifest,bodies,source,at){
 }
 // Explicit retained receipt inventory for one requested route/date. No claim
 // that the operator supplied every airline version, no retrospective clock shift.
-export function auditFlightScheduleVersions(root,receiptIds,flightArgs,manifest,bodies,{at=Date.now()}={}){
+export function auditFlightScheduleVersions(root,receiptIds,flightArgs,manifest,bodies,{at=Date.now(),allHorizons=false}={}){
  const weather=verifyNoaaOriginalBodies(manifest,bodies);
  const originals=readFlightVersions(root,receiptIds,flightArgs,at);
- return reviewFlightVersions(originals,weather,at,(selected,horizon)=>
-  reviewFlightWeather(selected,flightArgs,manifest,bodies,weather,at).horizons.find(h=>h.horizon===horizon));
+ return reviewFlightVersions(originals,weather,at,allHorizons,(selected,horizon)=>
+  reviewFlightWeather(selected,flightArgs,manifest,bodies,weather,at,allHorizons).horizons.find(h=>h.horizon===horizon));
 }
 function readFlightVersions(root,receiptIds,flightArgs,at){
  if(!Number.isSafeInteger(at)||at<0)throw Error('Invalid audit clock');
@@ -91,7 +96,7 @@ function readFlightVersions(root,receiptIds,flightArgs,at){
     new Set(receiptIds).size!==receiptIds.length)throw Error('Unique bounded original receipt inventory required');
  return receiptIds.map(id=>({id,...auditSingleFlightOriginal(root,id,flightArgs,{at})}));
 }
-function reviewFlightVersions(originals,weather,at,replay){
+function reviewFlightVersions(originals,weather,at,allHorizons,replay){
  const reference=originals[0],clock=r=>Date.parse(r.assessedAtOriginalDurableClock);
  if(originals.some(r=>!Number.isFinite(clock(r))||clock(r)<clock(reference)))
   throw Error('First receipt must be earliest fixed reference');
@@ -102,8 +107,7 @@ function reviewFlightVersions(originals,weather,at,replay){
  if(reference.status!=='RETAINED_FUTURE_SCHEDULE_CANDIDATE_ONLY')
   return {...base,status:'HOLD_REFERENCE_SCHEDULE',horizons:[]};
  const departure=Date.parse(reference.scheduleDepartureUtc);
- const horizons=HORIZONS.map(([horizon,minutes])=>{
-  const cutoff=departure-minutes*60000;
+ const horizons=flightWeatherHorizonPlan(departure,allHorizons).map(({horizon,cutoff})=>{
   const result={horizon,cutoffUtc:new Date(cutoff).toISOString(),originalsAvailable:0,weatherReplay:null};
   if(cutoff>at)return {...result,status:'CUTOFF_NOT_REACHED'};
   const available=originals.filter(r=>clock(r)<=cutoff);
@@ -158,7 +162,7 @@ export function selectWeatherInventoryProduct(entries,product,cutoff){
 // Every supplied bundle is independently reverified before selection.
 // No merged/fabricated provider manifest is produced. Weather receipts remain
 // distinct even when TAF and METAR select different bundle files.
-export function auditFlightWeatherInventory(root,receiptIds,flightArgs,bundles,{at=Date.now()}={}){
+export function auditFlightWeatherInventory(root,receiptIds,flightArgs,bundles,{at=Date.now(),allHorizons=false}={}){
  if(!Array.isArray(bundles)||bundles.length<1||bundles.length>8)
   throw Error('One to eight original NOAA bundles required');
  const entries=bundles.map(b=>({manifest:b.manifest,bodies:b.bodies,source:verifyNoaaOriginalBodies(b.manifest,b.bodies)}));
@@ -171,7 +175,7 @@ export function auditFlightWeatherInventory(root,receiptIds,flightArgs,bundles,{
   totalBytes:entries.reduce((n,x)=>n+x.source.totalBytes,0),
   completeWeatherAttemptInventoryProven:false,customerReady:false};
  const originals=readFlightVersions(root,receiptIds,flightArgs,at);
- const result=reviewFlightVersions(originals,weather,at,(selected,horizon,cutoff)=>{
+ const result=reviewFlightVersions(originals,weather,at,allHorizons,(selected,horizon,cutoff)=>{
   const out={horizon,cutoffUtc:new Date(cutoff).toISOString(),customerReady:false,
    qualifiedDynamicModelFeatures:0,actualPredictionIssued:false,products:{}};
   const cache=new Map();
@@ -182,7 +186,7 @@ export function auditFlightWeatherInventory(root,receiptIds,flightArgs,bundles,{
    if(choice.index===null){out.products[product]=base;continue}
    const b=entries[choice.index],p=b.manifest.products.find(x=>x.product===product);
    if(!cache.has(choice.index))
-    cache.set(choice.index,reviewFlightWeather(selected,flightArgs,b.manifest,b.bodies,b.source,at)
+    cache.set(choice.index,reviewFlightWeather(selected,flightArgs,b.manifest,b.bodies,b.source,at,allHorizons)
      .horizons.find(h=>h.horizon===horizon));
    const r=cache.get(choice.index),d=r.destinationWeather;
    const count=product==='taf'?'tafWholeProductCandidates':'metarObservationCandidates';
@@ -199,18 +203,21 @@ export function auditFlightWeatherInventory(root,receiptIds,flightArgs,bundles,{
   weatherInventoryCompleteIndependentlyProven:false};
 }
 function main(){
- const [receiptId,...args]=process.argv.slice(2);
+ const cli=process.argv.slice(2);
+ const allHorizons=cli[0]==='--all-horizons';
+ if(allHorizons)cli.shift();
+ const [receiptId,...args]=cli;
  if(args.length<6||args.length>20||args.length%2!==0||!receiptId||
     !['fs',''].includes(process.env.LIVE_STORE||''))throw Error('Exact receipt inventory, flight, date, route and one to eight NOAA manifest/originals pairs required');
  const root=process.env.LIVE_DATA_DIR||'pilot-private/live';
  const bundles=[];
  for(let i=4;i<args.length;i+=2)bundles.push(readNoaaOriginalBundle(args[i],args[i+1]));
  const {manifest,bodies}=bundles[0];
- const report=bundles.length>1?auditFlightWeatherInventory(root,receiptId.split(','),args.slice(0,4),bundles):
-  receiptId.includes(',')?auditFlightScheduleVersions(root,receiptId.split(','),args.slice(0,4),manifest,bodies):
-  auditFlightWeatherAtCutoffs(root,receiptId,args.slice(0,4),manifest,bodies);
+ const report=bundles.length>1?auditFlightWeatherInventory(root,receiptId.split(','),args.slice(0,4),bundles,{allHorizons}):
+  receiptId.includes(',')?auditFlightScheduleVersions(root,receiptId.split(','),args.slice(0,4),manifest,bodies,{allHorizons}):
+  auditFlightWeatherAtCutoffs(root,receiptId,args.slice(0,4),manifest,bodies,{allHorizons});
  console.log(JSON.stringify(report,null,2));
- if(report.horizons.length!==2)process.exitCode=2;
+ if(report.horizons.length!==(allHorizons?4:2))process.exitCode=2;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))
  try{main()}catch{console.error('FLIGHT_WEATHER_CUTOFF_AUDIT_HOLD: inspect existing original receipt, route, NOAA files and clocks; no provider call made.');process.exitCode=2}

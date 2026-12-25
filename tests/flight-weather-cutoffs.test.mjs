@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {reviewNoaaForSchedule,reviewNoaaAtScheduleClock} from '../server/ml/noaa-shadow-join.mjs';
 import {prospectiveObservation} from '../server/ml/prospective-observation.mjs';
 import {createOriginalReceiptWriter} from '../server/live/source-receipt.mjs';
-import {auditFlightWeatherAtCutoffs,auditFlightScheduleVersions,auditFlightWeatherInventory,selectWeatherInventoryProduct} from '../scripts/audit-flight-weather-cutoffs.mjs';
+import {auditFlightWeatherAtCutoffs,auditFlightScheduleVersions,auditFlightWeatherInventory,selectWeatherInventoryProduct,flightWeatherHorizonPlan} from '../scripts/audit-flight-weather-cutoffs.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const now=new Date('2026-12-20T00:00:00Z');
 const canonicalRow=v=>Array.isArray(v)?
@@ -286,3 +286,48 @@ test('ordered missing attempt crossing cutoff holds; later non-overlapping origi
  assert.equal(selectWeatherInventoryProduct(entries,'taf',Date.parse('2026-12-20T03:51:00Z')).status,'LATEST_OBSERVED_MISSING_PRODUCT_ATTEMPT_HOLD');
  assert.equal(selectWeatherInventoryProduct(entries,'taf',Date.parse('2026-12-20T04:00:00Z')).index,2);
 });
+
+test('explicit all-horizons plan keeps legacy T6/T2 and adds exact T24/T90',()=>{
+ assert.deepEqual(flightWeatherHorizonPlan(D).map(x=>x.horizon),['T_MINUS_6','T_MINUS_2']);
+ assert.deepEqual(flightWeatherHorizonPlan(D,true),[
+  {horizon:'T_MINUS_24',cutoff:D-1440*60000},{horizon:'T_MINUS_6',cutoff:D-360*60000},
+  {horizon:'T_MINUS_2',cutoff:D-120*60000},{horizon:'T_MINUS_90',cutoff:D-90*60000}
+ ]);
+ assert.throws(()=>flightWeatherHorizonPlan(D,'true'),/Invalid horizon/);
+});
+test('all-horizons single original does not backfill T24 and does not evaluate future T90',()=>local(root=>{
+ const f=fixtures(),r=save(root);
+ const a=auditFlightWeatherAtCutoffs(root,r.receiptId,args,f.manifest,f.bodies,{at:Date.parse('2026-12-20T04:10:00Z'),allHorizons:true});
+ assert.equal(a.horizons.length,4);
+ assert.equal(a.horizons[0].status,'AIRLINE_ORIGINAL_AFTER_CUTOFF');
+ assert.equal(a.horizons[0].tafWholeProductCandidates,0);
+ assert.equal(a.horizons[3].cutoffUtc,'2026-12-20T04:30:00.000Z');
+ assert.equal(a.horizons[3].status,'CUTOFF_NOT_REACHED');
+ assert.equal(a.actualPredictionsIssued,0);assert.equal(a.customerReady,false);
+}));
+test('all-horizons fixed schedule revision between T120 and T90 cannot rewrite earlier horizon',()=>local(root=>{
+ const early=save(root),late=save(root,Date.parse('2026-12-20T04:15:00Z'),[
+  {...flight,departure:{...flight.departure,scheduledTime:{utc:'2026-12-20 07:00Z'}}}]);
+ const f=fixtures(),a=auditFlightScheduleVersions(root,[early.receiptId,late.receiptId],args,f.manifest,f.bodies,{at:D,allHorizons:true});
+ assert.equal(a.horizons[0].status,'NO_ORIGINAL_AVAILABLE_AT_REFERENCE_CUTOFF');
+ assert.equal(a.horizons[2].status,'UNCHANGED_RETAINED_VERSION_RESEARCH_ONLY');
+ assert.equal(a.horizons[3].status,'SCHEDULE_REVISION_HOLD_AT_FIXED_REFERENCE_CUTOFF');
+ assert.equal(a.horizons[3].weatherReplay,null);
+ assert.equal(a.qualifiedTMinusPredictions,0);assert.equal(a.customerReady,false);
+}));
+test('all-horizons inventory admits new original weather at T90 only',()=>local(root=>{
+ const early=fixtures(),late=laterWeather(),receipt=save(root);
+ for(const p of late.manifest.products){
+  p.fetchedStartedUtc='2026-12-20T04:20:00.000Z';
+  p.fetchedFinishedUtc='2026-12-20T04:20:01.000Z';
+  p.durableReadbackUtc='2026-12-20T04:20:02.000Z';
+ }
+ const a=auditFlightWeatherInventory(root,[receipt.receiptId],args,[early,late],{at:D,allHorizons:true});
+ assert.equal(a.horizons[0].weatherReplay,null);
+ const h2=a.horizons[2].weatherReplay.products.metar,h90=a.horizons[3].weatherReplay.products.metar;
+ assert.equal(h2.originalBodySha256,early.manifest.products[1].originalBodySha256);
+ assert.equal(h90.originalBodySha256,late.manifest.products[1].originalBodySha256);
+ assert.equal(h90.originTimeCandidates,1);
+ assert.equal(h2.availableOriginals,1);assert.equal(h90.availableOriginals,2);
+ assert.equal(a.qualifiedTMinusPredictions,0);assert.equal(a.customerReady,false);
+}));
