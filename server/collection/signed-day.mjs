@@ -296,6 +296,41 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
  // bodies or POST. Detect conflicting member pins before choosing a shard.
 // Private read-only cursor notification. It carries no packet or authority.
 const selectedShardHint=Symbol("selected signed shard");
+// S203 (P0-C): a fresh process has no rotation memory (S199, by design:
+// attestation state lives only in the database). Every prior wake therefore
+// passed afterShardIndex=undefined, which findIndex resolved to -1, which
+// always chose eligible[0] - the same shard, forever, if its members are
+// already attested. This is the durable cross-wake starvation defect.
+//
+// The fix needs no stored cursor and no schema change: it derives a start
+// index from the authenticated DB clock alone. A plain linear counter
+// (floor(now/period) % length) would resonate with a REGULAR external wake
+// cadence - if the cadence happens to be an exact multiple of the period
+// times a common factor of length, only a subset of residues is ever
+// visited, which could starve shards forever just as badly as today's bug.
+// A cheap 32-bit integer mix (Math.imul, the standard splitmix-style
+// finalizer) breaks that resonance: nearby period-counter values scatter to
+// unrelated residues, so any monotonically increasing `now`, at any
+// cadence, eventually visits every current residue class. This is a
+// deterministic function of the signed, authenticated DB clock only - no
+// in-process memory, no stored state, no new table, no owner installation.
+export const LATER_PRE_SHARD_ROTATION_PERIOD_MS=90000;
+export function rotationMix(periodIndex){
+ let n=periodIndex>>>0;
+ n=Math.imul(n^(n>>>16),0x45d9f3b)>>>0;
+ n=Math.imul(n^(n>>>16),0x45d9f3b)>>>0;
+ return (n^(n>>>16))>>>0;
+}
+export function selectNextEligibleShard(eligible,afterShardIndex,now){
+ need(Array.isArray(eligible)&&eligible.length>=1&&Number.isSafeInteger(now)&&now>=0,"SHARD_ROTATION_SCOPE");
+ const previous=afterShardIndex===undefined
+  // Fresh process, first read of this day this wake: seed from wall-clock
+  // time, not -1. Every other case (explicit afterShardIndex, whether found
+  // or not) is unchanged from the original rotate-within-a-wake behavior.
+  ?rotationMix(Math.floor(now/LATER_PRE_SHARD_ROTATION_PERIOD_MS))%eligible.length-1
+  :eligible.findIndex(x=>x.route.shardIndex===afterShardIndex);
+ return eligible[(previous+1)%eligible.length];
+}
 // Rotate complete eligible shards so a held or already claimed peer
  // does not continually occupy the first deadline position.
  async function readAutomaticLaterRoster(c,t,index,signed,selector,now){
@@ -325,7 +360,7 @@ const selectedShardHint=Symbol("selected signed shard");
   }
   eligible.sort((a,b)=>a.deadline-b.deadline||a.route.shardIndex-b.route.shardIndex);
   if(!eligible.length)return empty({heldShards,conflictingMembers:conflicts.size});
-  const previous=eligible.findIndex(x=>x.route.shardIndex===selector.afterShardIndex),chosen=eligible[(previous+1)%eligible.length];
+  const chosen=selectNextEligibleShard(eligible,selector.afterShardIndex,now);
   selector.onSelectedShard?.(index.runDayIndex,chosen.route.shardIndex);
   const extra={shardIndex:chosen.route.shardIndex,heldShards,deferredShards:eligible.length-1,conflictingMembers:conflicts.size};
   try{

@@ -1,0 +1,90 @@
+// S203 (P0-C): a fresh process has no rotation memory, so every wake
+// previously passed afterShardIndex=undefined into shard selection, which
+// always resolved to eligible[0]. If that shard's members were already
+// attested, no other shard was ever reached - the durable cross-wake
+// starvation defect recorded in S199/S200/S201/S202.
+//
+// selectNextEligibleShard(eligible, afterShardIndex, now) is the extracted,
+// pure selection step from readAutomaticLaterRoster. It needs no database
+// and no signed material: eligible entries are only ever read by their
+// route.shardIndex field.
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {selectNextEligibleShard, rotationMix, LATER_PRE_SHARD_ROTATION_PERIOD_MS} from "../server/collection/signed-day.mjs";
+
+const shards = (n) => Array.from({length: n}, (_, i) => ({route: {shardIndex: 100 + i}}));
+
+test("explicit afterShardIndex found: unchanged within-wake rotation, including wrap-around", () => {
+ const eligible = shards(5); // shardIndex 100..104
+ assert.equal(selectNextEligibleShard(eligible, 100, 0).route.shardIndex, 101);
+ assert.equal(selectNextEligibleShard(eligible, 102, 0).route.shardIndex, 103);
+ assert.equal(selectNextEligibleShard(eligible, 104, 0).route.shardIndex, 100, "wraps around after the last shard");
+});
+
+test("explicit afterShardIndex not present in eligible (expired/rotated away): falls back to index 0, unchanged", () => {
+ const eligible = shards(5);
+ // afterShardIndex=999 never matches route.shardIndex, so findIndex=-1, same as the pre-S203 behavior.
+ assert.equal(selectNextEligibleShard(eligible, 999, 123456789).route.shardIndex, 100);
+});
+
+test("afterShardIndex undefined with one eligible shard always returns it, at any time", () => {
+ const eligible = shards(1);
+ for (const now of [0, 1, LATER_PRE_SHARD_ROTATION_PERIOD_MS, 999999999999])
+  assert.equal(selectNextEligibleShard(eligible, undefined, now).route.shardIndex, 100);
+});
+
+test("pure and deterministic: same inputs always produce the same shard", () => {
+ const eligible = shards(37);
+ const a = selectNextEligibleShard(eligible, undefined, 1771000000000);
+ const b = selectNextEligibleShard(eligible, undefined, 1771000000000);
+ assert.equal(a.route.shardIndex, b.route.shardIndex);
+});
+
+test("afterShardIndex undefined never throws and always returns a member of eligible", () => {
+ const eligible = shards(30);
+ const valid = new Set(eligible.map((e) => e.route.shardIndex));
+ for (let now = 0; now < 50_000_000; now += 3_333_333) assert.ok(valid.has(selectNextEligibleShard(eligible, undefined, now).route.shardIndex));
+});
+
+// The reported defect: more than 24 shards (the audit's stated P0 threshold,
+// and S200/S201's examine/page bounds), simulating independent fresh-process
+// wakes spaced like a real relay cadence. Every wake passes
+// afterShardIndex=undefined, exactly as a fresh process does.
+function simulateWakes(shardCount, wakeIntervalMs, wakeCount, startAtMs = 1771000000000) {
+ const eligible = shards(shardCount);
+ const visited = new Set();
+ for (let i = 0; i < wakeCount; i++) visited.add(selectNextEligibleShard(eligible, undefined, startAtMs + i * wakeIntervalMs).route.shardIndex);
+ return visited;
+}
+
+test("more than 24 shards, a regular wake cadence: every shard is eventually chosen, not just shard 0", () => {
+ for (const wakeIntervalMs of [30_000, 60_000, 90_000, 150_000, 180_000, 300_000, 900_000]) {
+  const visited = simulateWakes(30, wakeIntervalMs, 400);
+  assert.equal(visited.size, 30, `wake interval ${wakeIntervalMs}ms only reached ${visited.size}/30 shards`);
+ }
+});
+
+test("384+ previously-verified-shaped scope: 50 shards, sparse wakes, full coverage within a bounded number of wakes", () => {
+ // A wake every 5 minutes, bounding worst-case starvation of any one shard
+ // to roughly (shardCount * wakeIntervalMs) of wall-clock time, not forever.
+ const visited = simulateWakes(50, 300_000, 600);
+ assert.equal(visited.size, 50);
+});
+
+test("regression guard: a naive linear counter (no mix) can resonate with a regular cadence and starve most shards forever - the mix must not", () => {
+ const length = 30, wakeIntervalMs = 180_000; // exactly 2 periods per wake: gcd(2,30)=2
+ const naiveVisited = new Set();
+ for (let i = 0; i < 400; i++) {
+  const now = i * wakeIntervalMs;
+  naiveVisited.add(Math.floor(now / LATER_PRE_SHARD_ROTATION_PERIOD_MS) % length);
+ }
+ assert.ok(naiveVisited.size < length, "the naive counter is expected to resonate and under-cover this cadence (demonstrates why the mix is required)");
+ const mixedVisited = simulateWakes(length, wakeIntervalMs, 400);
+ assert.equal(mixedVisited.size, length, "the mixed selector must not inherit the naive counter's resonance");
+});
+
+test("rotationMix is a pure 32-bit function with no obvious short cycle over consecutive inputs", () => {
+ const seen = new Set();
+ for (let i = 0; i < 2000; i++) seen.add(rotationMix(i) % 97); // a prime modulus unrelated to the implementation
+ assert.ok(seen.size > 90, `expected broad coverage mod 97, got ${seen.size}/97`);
+});
