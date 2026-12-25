@@ -2,9 +2,29 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-25T07:39:47.857Z",
+  "verifiedThroughUtc": "2026-12-25T08:10:41.555Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z. December 24 10:29 UTC addendum: verified recent completed destination/earlier, expanded destination, FAA network, offline and bounded NOAA runs; still-running combined experiment intentionally excluded. 10:33 UTC: preserved both catalog cross-link failures and successful internal team/preview jobs; repair all missing links in both canonical Markdown references.",
   "runs": [
+    {
+      "runId": 51749195763,
+      "sha": "a5e20feb83b88296f1c120cf74f96aeb22996086",
+      "conclusion": "success",
+      "stage": "spc_reconciliation_checkpoint_recovery_native",
+      "what": "807/807 native tests and 501 checkpoint canonical index/parent verification success",
+      "how": "Exact job 159977904674 log",
+      "why": "Verify repair of actual publication defects",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-10-41-555Z-a5e20feb83b8.md"
+    },
+    {
+      "runId": 51749195759,
+      "sha": "a5e20feb83b88296f1c120cf74f96aeb22996086",
+      "conclusion": "success",
+      "stage": "spc_reconciliation_checkpoint_recovery_online_trace",
+      "what": "Exact-head immutable evidence trace including online GitHub metadata verification success",
+      "how": "GitHub exact run completed success",
+      "why": "Verify previous failed-run catalog and closure",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-10-41-555Z-a5e20feb83b8.md"
+    },
     {
       "runId": 51748831617,
       "sha": "49935ca4c68f36d2f5c246fdec191c90d101775e",

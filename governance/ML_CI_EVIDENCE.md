@@ -1,5 +1,11 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 25 Pacific — confirmed publication recovery
+
+[51749195763](https://github.com/HKcode22/ReplitTranvr/actions/runs/51749195763) — `a5e20feb83b88296f1c120cf74f96aeb22996086` SUCCESS 807/807 native tests and 501 checkpoint canonical index/parent verification success.
+
+[51749195759](https://github.com/HKcode22/ReplitTranvr/actions/runs/51749195759) — `a5e20feb83b88296f1c120cf74f96aeb22996086` SUCCESS Exact-head immutable evidence trace including online GitHub metadata verification success.
+
 ## December 24 Pacific — publication recovery
 
 [51748831617](https://github.com/HKcode22/ReplitTranvr/actions/runs/51748831617) — `49935ca4c68f36d2f5c246fdec191c90d101775e` FAILURE 804/807 tests pass; three preservation tests fail because original sampler mode changed 100644 to 100755; overflow test passed.
