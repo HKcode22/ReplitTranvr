@@ -1,5 +1,11 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 24 Pacific — verified booking locator protection
+
+[51702970488](https://github.com/HKcode22/ReplitTranvr/actions/runs/51702970488) — `edfaa1996b0ee5cb7c718e7dd45babfc8efb5991` SUCCESS 800/800 native regressions zero failures/skips.
+
+[51702970457](https://github.com/HKcode22/ReplitTranvr/actions/runs/51702970457) — `edfaa1996b0ee5cb7c718e7dd45babfc8efb5991` SUCCESS 178 historical exact SHA and conclusion readbacks verified.
+
 ## December 24 Pacific — verified route ambiguity regression
 
 [51702663902](https://github.com/HKcode22/ReplitTranvr/actions/runs/51702663902) — `050b15fdb95e68165089683db95f778e86719e2f` SUCCESS 799/799 native regressions, no failures/skips, route ambiguity/ticket protection.

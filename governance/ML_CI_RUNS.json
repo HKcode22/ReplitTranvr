@@ -2,9 +2,29 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-25T01:36:39.872Z",
+  "verifiedThroughUtc": "2026-12-25T01:45:21.623Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z. December 24 10:29 UTC addendum: verified recent completed destination/earlier, expanded destination, FAA network, offline and bounded NOAA runs; still-running combined experiment intentionally excluded. 10:33 UTC: preserved both catalog cross-link failures and successful internal team/preview jobs; repair all missing links in both canonical Markdown references.",
   "runs": [
+    {
+      "runId": 51702970488,
+      "sha": "edfaa1996b0ee5cb7c718e7dd45babfc8efb5991",
+      "conclusion": "success",
+      "stage": "booking_locator_ambiguity_native_offline",
+      "what": "800/800 native regressions zero failures/skips",
+      "how": "Exact job 159828558305 logs",
+      "why": "Verify booking identity safeguards without real mailbox access",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T01-45-21-623Z-edfaa1996b0e.md"
+    },
+    {
+      "runId": 51702970457,
+      "sha": "edfaa1996b0ee5cb7c718e7dd45babfc8efb5991",
+      "conclusion": "success",
+      "stage": "booking_locator_source_head_online_trace",
+      "what": "178 historical exact SHA and conclusion readbacks verified",
+      "how": "Exact job 159828557834 logs",
+      "why": "Preserve real CI history",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T01-45-21-623Z-edfaa1996b0e.md"
+    },
     {
       "runId": 51702663902,
       "sha": "050b15fdb95e68165089683db95f778e86719e2f",
