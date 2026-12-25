@@ -70,19 +70,19 @@ async function sweep(writer,limit,signal,{linksDue,researchDue,preferLinks}){
  });
 }
 // G16: the 180s maxDurationMs default is the hard stop already enforced by
-// the batch loop below. SOFT_BUDGET_MS is a separate, lower, non-enforcing
+// the batch loop below. P7_EXPIRY_SOFT_BUDGET_MS is a separate, lower, non-enforcing
 // mark: it does not change control flow or stop any work early. It exists
 // only so a caller (or a native CI assertion) can see, from real measured
 // elapsedMs, whether a wake is trending toward the hard cutoff under actual
 // PostgreSQL load, before it ever gets there.
-const SOFT_BUDGET_MS=150000;
+export const P7_EXPIRY_SOFT_BUDGET_MS=150000;
 export async function runP7ExpiryOnce(reader,writer,mode,{signal=new AbortController().signal,limit=1000,maxBatches=8,maxDurationMs=180000}={}){
  need(typeof reader?.connect==="function"&&["VERIFY_ONLY","APPLY_DUE_ONLY"].includes(mode)&&(mode==="VERIFY_ONLY"?writer===undefined:typeof writer?.connect==="function"&&writer!==reader)&&typeof signal?.aborted==="boolean"&&Number.isSafeInteger(limit)&&limit>=1&&limit<=1000&&Number.isSafeInteger(maxBatches)&&maxBatches>=1&&maxBatches<=8&&Number.isSafeInteger(maxDurationMs)&&maxDurationMs>=1&&maxDurationMs<=180000,"MODE_OR_BOUNDS");
  need(!signal.aborted,"STOPPED_BEFORE_WORK");
  const started=performance.now();
  if(mode==="APPLY_DUE_ONLY")await transaction(writer,false,async()=>({value:undefined}));
  const before=await readP7ExpiryStatus(reader);
- if(mode==="VERIFY_ONLY"){const elapsedMs=Math.round(performance.now()-started);return {status:"P7_EXPIRY_VERIFY_ONLY_NO_GO",before,after:before,...deadlineEvidence(before,before),deletedLinks:0,deletedBundles:0,deletedFragments:0,providerCalls:0,phase6PaidGo:false,elapsedMs,softBudgetExceeded:elapsedMs>SOFT_BUDGET_MS};}
+ if(mode==="VERIFY_ONLY"){const elapsedMs=Math.round(performance.now()-started);return {status:"P7_EXPIRY_VERIFY_ONLY_NO_GO",before,after:before,...deadlineEvidence(before,before),deletedLinks:0,deletedBundles:0,deletedFragments:0,providerCalls:0,phase6PaidGo:false,elapsedMs,softBudgetExceeded:elapsedMs>P7_EXPIRY_SOFT_BUDGET_MS};}
  let after=before,deletedLinks=0,deletedBundles=0,deletedFragments=0,stalledCensusWakes=0;
  for(let i=0;i<maxBatches&&!signal.aborted&&performance.now()-started<maxDurationMs&&due(after)>0;i++){
   need(after.liveLinksOnDueFragments===0,"UNEXPECTED_LIVE_LINK");
@@ -115,5 +115,5 @@ export async function runP7ExpiryOnce(reader,writer,mode,{signal=new AbortContro
   if(stalledCensusWakes>=2)break;
  }
  const elapsedMs=Math.round(performance.now()-started);
- return {status:due(after)===0?"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK":"P7_EXPIRY_BACKLOG_HOLD",before,after,...deadlineEvidence(before,after),deletedLinks,deletedBundles,deletedFragments,writerActorVerified:true,providerCalls:0,phase6PaidGo:false,elapsedMs,softBudgetExceeded:elapsedMs>SOFT_BUDGET_MS};
+ return {status:due(after)===0?"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK":"P7_EXPIRY_BACKLOG_HOLD",before,after,...deadlineEvidence(before,after),deletedLinks,deletedBundles,deletedFragments,writerActorVerified:true,providerCalls:0,phase6PaidGo:false,elapsedMs,softBudgetExceeded:elapsedMs>P7_EXPIRY_SOFT_BUDGET_MS};
 }
