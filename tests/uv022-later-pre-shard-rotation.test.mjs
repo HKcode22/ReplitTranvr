@@ -59,8 +59,12 @@ function simulateWakes(shardCount, wakeIntervalMs, wakeCount, startAtMs = 177100
 }
 
 test("more than 24 shards, a regular wake cadence: every shard is eventually chosen, not just shard 0", () => {
+ // S209 doubled index 0's weight (n+1 effective slots instead of n), a small
+ // dilution of every other index's share, so the wake budget here has more
+ // margin than before (700, not 400) to stay reliably above the coupon-
+ // collector expectation rather than sit right at its edge.
  for (const wakeIntervalMs of [30_000, 60_000, 90_000, 150_000, 180_000, 300_000, 900_000]) {
-  const visited = simulateWakes(30, wakeIntervalMs, 400);
+  const visited = simulateWakes(30, wakeIntervalMs, 700);
   assert.equal(visited.size, 30, `wake interval ${wakeIntervalMs}ms only reached ${visited.size}/30 shards`);
  }
 });
@@ -104,4 +108,34 @@ test("S205: readT24Roster delegates its shard choice to selectNextEligibleShard,
  const fn = src.slice(src.indexOf("async function readT24Roster("), src.indexOf("async function readT24Roster(") + 4000);
  assert.ok(fn.includes("selectNextEligibleShard(eligible,selector.afterShardIndex,now)"), "readT24Roster must call the shared selector");
  assert.ok(!/eligible\.findIndex\(x=>x\.route\.shardIndex===selector\.afterShardIndex\)/.test(fn), "a separate inline copy of the old defective selection must not reappear in readT24Roster");
+});
+
+// S209 (G15/G16): the audit's valid point - a fresh-process start was as
+// likely to pick the least urgent eligible item as the most urgent one,
+// since `eligible` is sorted by deadline but the seed was uniform. These
+// tests verify the new, deliberately modest bias toward index 0 (the
+// earliest deadline): roughly double the uniform share, not an aggressive
+// weighting that would make the least-urgent item's coverage time blow up.
+test("S209: index 0 (earliest deadline) is picked roughly twice as often as any other index", () => {
+ const eligible = shards(30);
+ const hist = new Array(30).fill(0);
+ const samples = 93000; // 93000/31 = 3000 exactly, for a clean expected count
+ for (let i = 0; i < samples; i++) hist[selectNextEligibleShard(eligible, undefined, i * 30000).route.shardIndex - 100]++;
+ const expectedOther = samples / 31; // 3000
+ assert.ok(Math.abs(hist[0] - 2 * expectedOther) < expectedOther * 0.15, `index 0: expected ~${2 * expectedOther}, got ${hist[0]}`);
+ for (let i = 1; i < 30; i++) assert.ok(Math.abs(hist[i] - expectedOther) < expectedOther * 0.25, `index ${i}: expected ~${expectedOther}, got ${hist[i]}`);
+});
+
+test("S209: every index still has strictly positive probability - no permanent starvation introduced by the weighting", () => {
+ const eligible = shards(50);
+ const seen = new Set();
+ for (let i = 0; i < 3000; i++) seen.add(selectNextEligibleShard(eligible, undefined, i * 300000).route.shardIndex);
+ assert.equal(seen.size, 50, "every index, including the least-urgent, must still be reachable");
+});
+
+test("S209: explicit afterShardIndex behavior is byte-identical to before the weighting change", () => {
+ const eligible = shards(5);
+ assert.equal(selectNextEligibleShard(eligible, 100, 999).route.shardIndex, 101);
+ assert.equal(selectNextEligibleShard(eligible, 104, 999).route.shardIndex, 100);
+ assert.equal(selectNextEligibleShard(eligible, 999, 999).route.shardIndex, 100);
 });

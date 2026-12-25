@@ -321,14 +321,29 @@ export function rotationMix(periodIndex){
  n=Math.imul(n^(n>>>16),0x45d9f3b)>>>0;
  return (n^(n>>>16))>>>0;
 }
+// S209 (G15/G16): `eligible` is sorted by deadline (earliest first) before
+// this function sees it. The S203 fresh-process seed picked uniformly among
+// all residues, so it was as likely to start at the most urgent item as the
+// least - an accepted, documented gap (see the S206 correction). This gives
+// index 0 (the earliest deadline) double the uniform weight; every other
+// index keeps its original uniform share relative to each other, unchanged.
+// A steeper weighting (e.g. triangular, n:1) was tried and rejected here:
+// it makes the least-urgent item's expected wait grow roughly with n^2
+// instead of n*log(n), which is a real, uncalibrated behavior change this
+// checkpoint is not confident enough to ship without more time than a live
+// release cycle should get. 2x is a small, easily-reasoned-about nudge
+// toward urgency that keeps the existing coverage-time analysis valid in
+// every bucket except index 0's own share, which only grows. The explicit-
+// afterShardIndex branch is untouched.
+function weightedFreshStart(eligible,now){
+ const n=eligible.length,total=n+1;
+ const r=rotationMix(Math.floor(now/LATER_PRE_SHARD_ROTATION_PERIOD_MS))%total;
+ return r<2?0:r-1;
+}
 export function selectNextEligibleShard(eligible,afterShardIndex,now){
  need(Array.isArray(eligible)&&eligible.length>=1&&Number.isSafeInteger(now)&&now>=0,"SHARD_ROTATION_SCOPE");
- const previous=afterShardIndex===undefined
-  // Fresh process, first read of this day this wake: seed from wall-clock
-  // time, not -1. Every other case (explicit afterShardIndex, whether found
-  // or not) is unchanged from the original rotate-within-a-wake behavior.
-  ?rotationMix(Math.floor(now/LATER_PRE_SHARD_ROTATION_PERIOD_MS))%eligible.length-1
-  :eligible.findIndex(x=>x.route.shardIndex===afterShardIndex);
+ if(afterShardIndex===undefined)return eligible[weightedFreshStart(eligible,now)];
+ const previous=eligible.findIndex(x=>x.route.shardIndex===afterShardIndex);
  return eligible[(previous+1)%eligible.length];
 }
 // S203 (G15): the analogous fix for the POST/detached-settlement keyset scan
