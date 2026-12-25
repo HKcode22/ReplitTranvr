@@ -1,3 +1,11 @@
+# S197 — full-shard attestation page, handoff bound, owner runbook (Dec 25 2026 04:55 UTC / Dec 24 PST)
+
+S197: the protected PRE attestation page is 96 members (was 8), and the handoff bound is 4 MiB (was 200000 bytes). A full 96-member batch of maximum-size wires needs about 2.4 MB. Local suite: 1305 tests, 1295 pass, 0 fail, 10 skipped. The authentic PG16 job runs on hosted CI only.
+
+Corrects S196 F2: each protected wake starts a new process, so the reader's rotation state is empty and every wake reads the same first eligible shard of the same first active day. Other shards are never reached. Open (G14/G16); the fix changes the shared production PRE reader and needs independent review and PG16 tests. Not closed here.
+
+Owner runbook: `RUNBOOK_UV022_OWNER_S197.md`. The relay pin must be cut to the final green head by the owner. Gates G10, G11, G14, G15, G16 and G17 stay open; their independent inputs cannot be produced from this repository.
+
 # S196 — detached PRE attestation reason accounting; scope and selection gaps (Dec 25 2026 03:43 UTC / Dec 24 PST)
 
 Baseline: `2eff78e8f` (S195), native four-job CI run 51709007663 all success. S193 through S195 are recorded in their own checkpoints; S195 corrects S194 section 3 (the relay defers UV022 children on an unpinned head).

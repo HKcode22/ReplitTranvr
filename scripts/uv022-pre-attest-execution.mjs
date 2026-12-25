@@ -22,7 +22,14 @@ import {createDetachedSettlementAuthority} from "../server/collection/associatio
 import {createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher} from "../server/collection/signed-day.mjs";
 import {createProtectedSignedReviewTick} from "../server/collection/review-wake.mjs";
 import {reconcileDetachedPreUnverifiedStages} from "../server/collection/pre-attestation-reasons.mjs";
-const keyName="P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64",limit=8,max=200000;
+// S197: request a full signed shard (reader bound 96) per wake. An 8-slot
+// page starves: the roster is cutoff-ordered, a fresh process restarts its
+// cursors, and already-attested members keep the first slots until expiry.
+// S197: the handoff must hold a full 96-member batch. The association verifier
+// caps one wire payload at 16000 bytes (21336 base64 characters) plus a 64-byte
+// signature. 96 maximum-size wires need about 2.4 MB, so the former 200000-byte
+// bound would fail closed exactly when a large batch was selected.
+const keyName="P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64",limit=96,max=4194304;
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const need=(v,c)=>{if(!v)throw Error("UV022_PRE_ATTEST_EXEC_"+c)};

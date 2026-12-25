@@ -1,3 +1,13 @@
+# S197 — full-shard attestation page, handoff bound, owner runbook (Dec 25 2026 04:55 UTC / Dec 24 PST)
+
+Baseline: `5234c0e` (S196). S197 changes: the protected attestation page is 96 members (was 8), so one wake covers a whole shard; the handoff bound is 4 MiB (was 200000 bytes, which would reject a full 96-member batch). Verified in code, not only by tests: an 8-slot page returns the same first members on every fresh reader (within-shard starvation).
+
+S197 corrects S196 F2. Day rotation is not the first-order defect. Each protected wake starts a new process, so the reader's `previousDay`, `previousShards` and `memberCursors` are empty. Every wake reads the same first eligible shard of the same first active day. Other shards are never reached. Open, not fixed here: G14/G16, and it changes the shared production PRE reader, so it needs independent review and hosted PG16 tests.
+
+Owner runbook: `RUNBOOK_UV022_OWNER_S197.md` at the repository root. Steps 0 to 5 are owner-side prerequisites that exist now; steps 6 and 7 (independent signer, association policy) cannot be produced from this repository.
+
+Still open: F1 (T-24 and native-tier scope, G14); shard fixation (above); the relay pin must be cut to the final green head by the owner; no gate is closed.
+
 # S196 — detached PRE attestation reason accounting; scope and selection gaps (Dec 25 2026 03:43 UTC / Dec 24 PST)
 
 Baseline before this batch: `2eff78e8f` (S195), native four-job CI run 51709007663 all success. S195 corrects S194 section 3: the relay defers UV022 children whenever the live branch head differs from the pin, so every release-branch commit needs a pin cut.

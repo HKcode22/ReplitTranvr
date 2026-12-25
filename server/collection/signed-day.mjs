@@ -689,7 +689,10 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   const {calendar,...rest}=config;
   return makeEnrollmentInput(rest,compileLaterCalendar(calendar,rest.trust));
  }
- function makeEnrollmentInput({scope,...rest},compiled){
+ // Verification seam (S197): the exact later-PRE reader with an injected roster,
+// so page-coverage behavior is tested without a database.
+export {makeLaterPreInput as createLaterPreInputForVerification};
+function makeEnrollmentInput({scope,...rest},compiled){
   const stableScope=structuredClone(scope);
   const reader=makeLaterPreInput({...rest,scope:stableScope,selectionPurpose:"ENROLLMENT",maxActiveDays:2,isolateEnrollmentReadFailure:true},compiled);
   let allowed=new Map(),running=false,last=null;
