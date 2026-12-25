@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {readFileSync,writeFileSync,mkdtempSync,rmSync,existsSync,readdirSync,statSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {compileCycleTwoPlanCandidate,materializeCycleTwoUnsignedCandidate,buildCycleTwoTreatmentEnvelopeCandidate,assertCycleTwoMatchedTreatments} from "../scripts/uv022-cycle2-native-plan-compiler.mjs";
+import {compileCycleTwoPlanCandidate,materializeCycleTwoUnsignedCandidate,buildCycleTwoTreatmentEnvelopeCandidate,assertCycleTwoMatchedTreatments,previewCycleTwoBudgetOrders} from "../scripts/uv022-cycle2-native-plan-compiler.mjs";
 import {buildP5PrelaunchSlotBudgetEnvelope} from "../scripts/uv022-cycle-planning/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
 const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex"),h=x=>x.repeat(64),iso=x=>new Date(x).toISOString(),H=3600000;
 // Synthetic treatment/budget evidence exclusively for the native executable
@@ -77,4 +77,13 @@ test("G11 real original date geometry keeps all 21 ordinary days 4h and the five
  const other=buildCycleTwoTreatmentEnvelopeCandidate({geometry:x.geometry,expectedGeometrySha256:x.expectedGeometrySha256,crossoverSeed:digest("another synthetic seed")});
  assert.equal(assertCycleTwoMatchedTreatments(other.days),true);assert.equal(other.phase6PaidGo,false);
  assert.throws(()=>buildCycleTwoTreatmentEnvelopeCandidate({geometry:x.geometry,expectedGeometrySha256:h("0"),crossoverSeed:digest("seed")}),/TREATMENT_INPUT/);
+});
+
+test("G11 owner supplied actual frame and all 32 prospective treatment orders reproduce historical budget sensitivity",()=>{
+ const f=JSON.parse(readFileSync("checkpoints-progress/2026-12-25/S223_CYCLE2_OWNER_FRAME_READBACK.json","utf8")),expected=JSON.parse(readFileSync("config/phase6b/cycle-02/historical-budget-sensitivity-REVIEW_ONLY.json","utf8")),x=fixture();
+ const r=previewCycleTwoBudgetOrders({geometry:x.geometry,expectedGeometrySha256:x.expectedGeometrySha256,frame:f});
+ assert.deepEqual(r,expected);assert.equal(r.scenarioCount,32);assert.equal(r.seedSelected,false);assert.equal(r.currentQuotaVerified,false);assert.equal(r.paidGo,false);
+ assert(r.scenarios.every(s=>s.templates===6144&&Object.keys(s.categories).length===7));
+ assert.throws(()=>previewCycleTwoBudgetOrders({geometry:x.geometry,expectedGeometrySha256:x.expectedGeometrySha256,frame:{...f,pairedEligible:19}}),/FRAME_READBACK/);
+ assert.throws(()=>previewCycleTwoBudgetOrders({geometry:x.geometry,expectedGeometrySha256:x.expectedGeometrySha256,frame:{...f,geometrySha256:h("0")}}),/FRAME_READBACK/);
 });

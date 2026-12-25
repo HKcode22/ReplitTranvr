@@ -7,6 +7,7 @@ import {dirname,join,isAbsolute,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {compileP6UnsignedFutureSourceDayPlans} from "./uv022-cycle-planning/phase6UnsignedFutureSourceDayPlanCompiler_v39.ts";
 import {buildP5PrelaunchSlotBudgetEnvelope} from "./uv022-cycle-planning/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
+import {partitionP5F8ServiceSegments} from "./uv022-cycle-planning/phase5F8SegmentedSourceCoverage_v39.mjs";
 const h=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
 const need=(v,c)=>{if(!v)throw Error("UV022_C2_COMPILER_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
@@ -63,6 +64,59 @@ export function buildCycleTwoTreatmentEnvelopeCandidate({geometry,expectedGeomet
  assertCycleTwoMatchedTreatments(days);
  return Object.freeze({schema:"v39.phase5.31day-shape-with-prospective-adaptive-draws.v1",days,shapeEnvelopeSha256:h(days),phase6PaidGo:false});
 }
+
+
+ // G11: actual date-geometry budget sensitivity before seed selection.
+ // Historic Nov15/16 candidate parameters are planning assumptions only,
+ // not current quota, rights, price approval or a successor spend grant.
+ // Enumerate all 32 orders; never select a seed based on cheaper exposure.
+ export function previewCycleTwoBudgetOrders({geometry,expectedGeometrySha256,frame}){
+  need(geometry?.schema==="travnr.phase6b.cycle2.original-date-geometry-review-candidate.v1"&&geometry.status==="PROPOSED_NOT_SIGNED_NOT_APPROVED_NO_GO"&&sha(expectedGeometrySha256)&&h(geometry)===expectedGeometrySha256&&Array.isArray(geometry.days)&&geometry.days.length===31,"BUDGET_GEOMETRY");
+  need(frame?.status==="CYCLE2_FRAME_PAIR_ELIGIBILITY_MATCH_REVIEW_REQUIRED"&&frame.geometrySha256===expectedGeometrySha256&&sha(frame.frameSha256)&&frame.frameCounts?.mismatched===0&&frame.pairedSlots===20&&frame.pairedEligible===20&&frame.pairedUnresolved?.length===0&&frame.paidGo===false&&frame.calendarSigned===false,"FRAME_READBACK");
+  const H=3600000,D=24*H,step=900000,day=t=>new Date(t).toISOString().slice(0,10);
+  const cats=["FIDS_BASE_UNITS","FIDS_SPLIT_UNITS","FIDS_RETRY_UNIT_BUDGET","VALIDATION_UNIT_BUDGET","OUTCOME_REST_UNIT_BUDGET","HISTORY_BOOTSTRAP_UNIT_BUDGET","DIAGNOSTIC_UNIT_BUDGET"];
+  const zero=()=>Object.fromEntries(cats.map(k=>[k,0]));
+  const scenarios=[];
+  for(let mask=0;mask<32;mask++){
+   const days=geometry.days.map((g,i)=>{
+    const p=g.pairId===null?null:Number(g.pairId.slice(5));
+    const alternative=p!==null&&((g.crossoverPeriod===1)===Boolean(mask&(1<<(p-1))));
+    const shape=alternative?(p<=3?"2x2h":"up-to-6h"):"4h";
+    return {runDayIndex:i+1,pairId:g.pairId,crossoverPeriod:g.crossoverPeriod,pairRole:p===null?null:alternative?"alternative":"control",windowShape:shape,startUtc:g.conservativeStartUtc,utcSlot:g.utcSlot,partition:i<20?"train":i<25?"validation":"test",pairedAirportCandidates:g.airportsIfKnown};
+   });
+   assertCycleTwoMatchedTreatments(days);
+   const rows=new Map(),service=new Set(),outcome=new Set();
+   const get=d=>{if(!rows.has(d))rows.set(d,zero());return rows.get(d)};
+   let templates=0;
+   for(const d of days){
+    const start=Date.parse(d.startUtc),segments=(d.windowShape==="2x2h"?[[start,start+2*H],[start+3*H,start+5*H]]:[[start,start+(d.windowShape==="4h"?4:6)*H]]).map(([s,e])=>({startUtc:new Date(s).toISOString(),endUtc:new Date(e).toISOString()}));
+    for(const seg of segments){
+     const a=Date.parse(seg.startUtc),b=Date.parse(seg.endUtc);
+     for(let t=Date.parse(day(a)+"T00:00:00.000Z");t<b;t+=D)service.add(day(t));
+     for(let t=Date.parse(day(a)+"T00:00:00.000Z");t<=b+48*H;t+=D)outcome.add(day(t));
+    }
+    for(const part of partitionP5F8ServiceSegments({segments},240)){
+     for(const offset of [24*H,6*H,1.5*H])for(let t=Date.parse(part.partStartUtc)-offset-step;t<Date.parse(part.partEndUtc)-offset-step;t+=step){
+      get(day(t))[part.partitionIndex===1?cats[0]:cats[1]]+=8;templates+=4;
+     }
+    }
+   }
+   for(const d of service)get(d)[cats[3]]=16;
+   for(const d of outcome)get(d)[cats[4]]=640;
+   const totals=zero();let peak=0;
+   for(const row of rows.values()){
+    row[cats[2]]=2*Math.ceil((row[cats[0]]+row[cats[1]])/20);
+    row[cats[6]]=8;
+    for(const k of cats)totals[k]+=row[k];
+    peak=Math.max(peak,cats.reduce((n,k)=>n+row[k],0));
+   }
+   const total=cats.reduce((n,k)=>n+totals[k],0);
+   need(templates===6144&&totals[cats[0]]+totals[cats[1]]===12288,"SOURCE_TEMPLATE_ACCOUNTING");
+   scenarios.push({orderMask:mask,templates,chargeDates:rows.size,categories:totals,totalUnits:total,peakDayUnits:peak,withinHistoricalCandidateCaps:peak<=1900&&total+1000<=49468});
+  }
+  const range=k=>({min:Math.min(...scenarios.map(s=>s[k])),max:Math.max(...scenarios.map(s=>s[k]))});
+  return Object.freeze({status:"CYCLE2_HISTORICAL_COST_SENSITIVITY_NOT_BUDGET_AUTHORITY",geometrySha256:expectedGeometrySha256,frameSha256:frame.frameSha256,frameObservedAtUtc:frame.observedAtUtc,assumptions:{rangeMinutes:240,refreshMinutes:15,leadSeconds:900,unitsPerGet:2,physicalGetsPerRefresh:1,retryReserveFraction:0.1,validationUnitsPerServiceDate:16,outcomeUnitsPerTailDate:640,outcomeTailHours:48,diagnosticUnitsPerChargeDate:8,cycleCeilingUnits:49468,protectedFloorUnits:1000,dailyCeilingUnits:1900},scenarioCount:scenarios.length,withinHistoricalCandidateCaps:scenarios.filter(s=>s.withinHistoricalCandidateCaps).length,totalUnits:range("totalUnits"),peakDayUnits:range("peakDayUnits"),chargeDates:range("chargeDates"),scenarios,seedSelected:false,independentSeedWitnessVerified:false,currentQuotaVerified:false,providerRightsVerified:false,budgetApproved:false,calendarSigned:false,paidGo:false,providerCalls:0,databaseWrites:0});
+ }
 
 export function compileCycleTwoPlanCandidate({geometry,expectedGeometrySha256,predecessor,stage,envelope,timing,expectedStageInputSha256,expectedShapeEnvelopeSha256,expectedTimingJsonSha256}){
  need(geometry?.schema==="travnr.phase6b.cycle2.original-date-geometry-review-candidate.v1"&&geometry.status==="PROPOSED_NOT_SIGNED_NOT_APPROVED_NO_GO"&&sha(expectedGeometrySha256)&&h(geometry)===expectedGeometrySha256&&Array.isArray(geometry.days)&&geometry.days.length===31,"DATE_GEOMETRY_PIN");

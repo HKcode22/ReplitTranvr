@@ -1,3 +1,7 @@
+# S223 — current finite closure update (December 25 PST)
+
+S222 exact hosted CI 4/4. Owner current C2 frame readback passes 20/20 paired slots, 1125 eligible, zero hash mismatch. Historical budget sensitivity across all 32 orders added; no seed or paid budget approval inferred. [S223 checkpoint](2026-12-25/2026-12-25_S223_CURRENT_FRAME_BUDGET_SENSITIVITY.md). Remaining G11 actual independent seed, full review package, rights/budget and native rollover; all six full-scope gates remain open. Existing signing keys reused. No repeat frame/PITR unless material drift. Deadline Dec25 23:59 PST.
+
 # S222 — current closure update (December 25 PST)
 
 S219 regression passed; authentic PG16 exposed S216 clock-dependent first-page test (S219 run 51779324260). S222 repairs actual native fixture without altering production selection. S220 corrected original f.8 matched treatments; S221 supplies narrow current C2 paired eligibility readback; S222 native acceptance pending. [S222 checkpoint](2026-12-25/2026-12-25_S222_PG16_ROTATION_FIXTURE.md). All six full-scope gates remain OPEN; S219–S221 engineering advancements are not commissioning. Reuse present signing keys; real reviewed policy remains independent. G05 CLOSED historical owner-confirmed seven days. No repeat PITR, no new gate. Deadline Dec25 23:59 PST.

@@ -1,0 +1,590 @@
+{
+  "status": "CYCLE2_HISTORICAL_COST_SENSITIVITY_NOT_BUDGET_AUTHORITY",
+  "geometrySha256": "3bfa31a861533a2ea5db74282025245ded25a53d3203956d6a17b7542db2a0c8",
+  "frameSha256": "02ec6e78ba1fe3c2923d5a32cc7bd61ed6016a5ed4cfa13ce000a9f52db37c94",
+  "frameObservedAtUtc": "2026-12-25T19:55:15.528Z",
+  "assumptions": {
+    "rangeMinutes": 240,
+    "refreshMinutes": 15,
+    "leadSeconds": 900,
+    "unitsPerGet": 2,
+    "physicalGetsPerRefresh": 1,
+    "retryReserveFraction": 0.1,
+    "validationUnitsPerServiceDate": 16,
+    "outcomeUnitsPerTailDate": 640,
+    "outcomeTailHours": 48,
+    "diagnosticUnitsPerChargeDate": 8,
+    "cycleCeilingUnits": 49468,
+    "protectedFloorUnits": 1000,
+    "dailyCeilingUnits": 1900
+  },
+  "scenarioCount": 32,
+  "withinHistoricalCandidateCaps": 32,
+  "totalUnits": {
+    "min": 41954,
+    "max": 41954
+  },
+  "peakDayUnits": {
+    "min": 1228,
+    "max": 1228
+  },
+  "chargeDates": {
+    "min": 46,
+    "max": 46
+  },
+  "scenarios": [
+    {
+      "orderMask": 0,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 1,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 2,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 3,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 4,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 5,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 6,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 7,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 8,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 9,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 10,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 11,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 12,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 13,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 14,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 15,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 16,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 17,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 18,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 19,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 20,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 21,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 22,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 23,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 24,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 25,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 26,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 27,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 28,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 29,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 30,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    },
+    {
+      "orderMask": 31,
+      "templates": 6144,
+      "chargeDates": 46,
+      "categories": {
+        "FIDS_BASE_UNITS": 11904,
+        "FIDS_SPLIT_UNITS": 384,
+        "FIDS_RETRY_UNIT_BUDGET": 1282,
+        "VALIDATION_UNIT_BUDGET": 496,
+        "OUTCOME_REST_UNIT_BUDGET": 27520,
+        "HISTORY_BOOTSTRAP_UNIT_BUDGET": 0,
+        "DIAGNOSTIC_UNIT_BUDGET": 368
+      },
+      "totalUnits": 41954,
+      "peakDayUnits": 1228,
+      "withinHistoricalCandidateCaps": true
+    }
+  ],
+  "seedSelected": false,
+  "independentSeedWitnessVerified": false,
+  "currentQuotaVerified": false,
+  "providerRightsVerified": false,
+  "budgetApproved": false,
+  "calendarSigned": false,
+  "paidGo": false,
+  "providerCalls": 0,
+  "databaseWrites": 0
+}
