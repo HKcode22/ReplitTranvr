@@ -1,1 +1,1 @@
-S231 earliest expiry first and exact ranked coverage; offline only
+S233 actual unsigned Cycle2 native review package and S231 protected acceptance

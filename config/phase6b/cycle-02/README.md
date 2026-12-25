@@ -29,3 +29,5 @@ S220 corrects the matched-treatment compiler: 21 ordinary days must be 4h, and e
 S221 adds a read-only owner-side current frame eligibility check, `scripts/uv022-cycle2-frame-readonly.mjs --once <geometry-file> <exact-JSON-digest>`. Use only the existing temporary Replit shell, never GitHub owner credentials. It does not select ordinary airports, establish rights, choose a seed, or authorize a calendar. The existing historical frame evidence is reused for schema, not presented as current eligibility.
 
 S223: actual owner current frame evidence accepted; see `historical-budget-sensitivity-REVIEW_ONLY.json` for all 32 treatment orders under historical cost assumptions. Not a budget grant or selected seed.
+
+S233 freezes a single prospective proposed seed (not independently witnessed) and generates the actual 31 native **unsigned review-only** plans and dated budget in offline CI. Uses current owner frame and historical original timing/cost basis, actual draft hashes, no invented ordinary site selections. The candidate artifact is for review, never production. Rights, current quota, independent review, actual predecessor tail and rollover remain open.

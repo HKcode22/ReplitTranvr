@@ -772,3 +772,6 @@ Reuse P5_V39_T24_WITNESS_DATABASE_URL at repository scope (owner confirmed prese
 
 ## S231 deadline ordering
 Protected final settlement must reserve earliest signed expiry page before rotating; only rotate with existing advisory budget headroom, exact PostgreSQL tuple key, no persisted source mapping. No claim of guaranteed deadline throughput from ordering. Native fixtures must reuse existing retained peers when possible, avoid unnecessary writes and stale fixture authority.
+
+## S233 revised deadline and actual review material
+Hard target Monday 2026-12-28 23:59 PST; aim earlier tonight, do not freeze defects. Preserve Dec23/24 misses and Dec25 superseded. S231 15-role plan installed and 8/8 exact scope readback accepted; no repeated census without drift. C2 single proposed seed, no reroll based on cost/outcomes; native unsigned plans generated from real geometry/frame and historical assumptions, independent review and actual current authority remain distinct. Never load REVIEW_ONLY drafts as live configuration.
