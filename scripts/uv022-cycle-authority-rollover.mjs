@@ -17,6 +17,7 @@ const limits=Object.freeze({
  settlement_stable_read_count:[3,2147483647],settlement_timeout_seconds:[1,2147483647]
 });
 const fields=["config_hash","code_sha","schema_version","phase6_start_date","predecessor_evidence_ids",...Object.keys(limits)];
+export {limits as successorLimits, fields as successorFields};
 const need=(x,c)=>{if(!x)throw Error("UV022_ROLLOVER_"+c)};
 export function buildCycleAuthorityRolloverCandidate(c1,c2,{successorAuthorizationId,revokedAtUtc,authorizedAtUtc,predecessor,successor}={}){
  need(scope(c1)&&scope(c2)&&c1.manifestSha256!==c2.manifestSha256&&c1.calendarSha256!==c2.calendarSha256,"DISTINCT_SCOPE");
