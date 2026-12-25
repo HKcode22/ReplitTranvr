@@ -117,6 +117,10 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,examin
    if(!issued||!(issued.status===spec.issuer||heldIssuerStatuses[kind].has(issued.status))||!count(issued.selected,examine)||!count(issued.issued,limit)||issued.issued>issued.selected||
     !count(issued.unverified,examine)||issued.issued+issued.unverified>issued.selected||issued.providerCalls!==0||issued.databaseWrites!==0)
     return finish("SIGNED_REVIEW_ISSUER_UNVERIFIED");
+   // S201: a PRE batch states whether every eligible shard was read. A held shard
+   // cannot coexist with complete coverage, and the field is never assumed.
+   if(kind==="PRE_ATTESTATION"&&(typeof issued.coverageComplete!=="boolean"||!count(issued.heldShards,DETACHED_PRE_WALK.pageLimit)||(issued.heldShards>0&&issued.coverageComplete)))
+    return finish("SIGNED_REVIEW_ISSUER_UNVERIFIED");
    const already=issued.alreadyVerified??0,notDue=issued.notDue??0;
    if(!count(already,examine)||!count(notDue,examine)||issued.issued+issued.unverified+already+notDue>issued.selected)
     return finish("SIGNED_REVIEW_ISSUER_UNVERIFIED");
@@ -128,7 +132,8 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,examin
    if(issued.status!==spec.issuer)return finish("SIGNED_REVIEW_ISSUER_UNVERIFIED");
    const wires=issued.privateWires;
    if(!Array.isArray(wires)||wires.length!==issued.issued)return finish("SIGNED_REVIEW_PRIVATE_WIRES_UNVERIFIED_NO_REPLAY");
-   if(!issued.issued)return finish(out.unverified===0&&out.selected===out.alreadyVerified+out.notDue?"NO_DUE_WORK":"SIGNED_REVIEW_ISSUER_PARTIAL");
+   // NO_DUE_WORK needs complete coverage. Incomplete coverage with nothing issued is partial.
+   if(!issued.issued)return finish(out.unverified===0&&out.selected===out.alreadyVerified+out.notDue&&issued.coverageComplete!==false?"NO_DUE_WORK":"SIGNED_REVIEW_ISSUER_PARTIAL");
    const entries=new Map(),conflicts=new Set();
    for(const rawItem of wires){
     const item=snapshotPrivateWire(rawItem);
@@ -184,7 +189,7 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,examin
    // before any publication attempt is still a normal scoped stop.
    if(signal.aborted)return finish(out.published||out.unverified||out.rejected||out.insertAttempts?
     "SIGNED_REVIEW_PARTIAL_NO_REPLAY":"SIGNED_REVIEW_STOPPED");
-   return finish(out.published+out.duplicate===out.issued&&out.unverified===0&&out.rejected===0&&out.selected===out.issued+out.alreadyVerified+out.notDue?
+   return finish(out.published+out.duplicate===out.issued&&out.unverified===0&&out.rejected===0&&out.selected===out.issued+out.alreadyVerified+out.notDue&&(issued.heldShards??0)===0?
     spec.complete:"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
   }finally{running=false}
  };

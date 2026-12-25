@@ -25,7 +25,8 @@ const sig=()=>new AbortController().signal;
 const wire=(n,pre=false)=>({reference:{runDayIndex:14,reference:{id:"opaque-"+n}},wire:{payloadBase64:"wire-"+n,signatureBase64:"signed-"+n},...(pre?{member:{id:"opaque-member-"+n}}:{})});
 const issued=(kind,items)=>Object.defineProperty({
  status:kind==="PRE_ATTESTATION"?"DETACHED_PRE_ATTESTATION_BATCH_NO_GO":"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",
- selected:items.length,issued:items.length,unverified:0,providerCalls:0,databaseWrites:0
+ selected:items.length,issued:items.length,unverified:0,providerCalls:0,databaseWrites:0,
+ ...(kind==="PRE_ATTESTATION"?{coverageComplete:true,heldShards:0}:{})
 },"privateWires",{value:items,enumerable:false});
 const proof=(items,status="PRE_REVIEW_SWEEP_COMPLETE")=>Object.defineProperty({
  status,selected:items.length,issued:items.length,unverified:0,rejected:0,providerCalls:0,databaseWrites:0

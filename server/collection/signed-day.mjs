@@ -1802,6 +1802,10 @@ export function finishDetachedPreAttestationSweep({out,wires,stages,walk,limit})
  need(remaining>=0,"DETACHED_PRE_SWEEP_ACCOUNTING");
  // Fail closed: a batch above the issue bound cannot be serialized and must not reach the handoff.
  need(out.issued>=0&&out.issued<=limit,"DETACHED_PRE_SWEEP_ISSUE_BOUND");
+ // S201: a sweep that never settled a walk (selection failure, early hold) has
+ // no coverage evidence. It is never complete.
+ if(typeof out.coverageComplete!=="boolean")out.coverageComplete=false;
+ if(!Number.isSafeInteger(out.heldShards))out.heldShards=0;
  if(remaining){out.unverified+=remaining;stages.NOT_EVALUATED=(stages.NOT_EVALUATED??0)+remaining}
  const unverifiedStages=reconcileDetachedPreUnverifiedStages(stages,out.unverified);
  if(unverifiedStages&&Object.keys(unverifiedStages).length)out.unverifiedStages=unverifiedStages;
@@ -1813,6 +1817,9 @@ export function finishDetachedPreAttestationSweep({out,wires,stages,walk,limit})
 export function settleDetachedPreAttestationWalk(out,walk){
  if(walk.stopped==="ABORTED")out.status="DETACHED_PRE_ATTESTATION_HOLD";
  else if(walk.stopped==="SOFT_DEADLINE"&&walk.pages===0)out.status="DETACHED_PRE_ATTESTATION_SELECTION_UNAVAILABLE";
+ // S201: the receipt states whether every eligible shard was read. A held shard
+ // or an early stop is partial coverage; the publisher must not call it complete.
+ out.heldShards=walk.heldShards;out.coverageComplete=walk.coverageComplete===true;
  return out;
 }
 // The production sweep and the contract tests run this one sequence: the walk,

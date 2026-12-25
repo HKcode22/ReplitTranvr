@@ -26,8 +26,9 @@ function wire(i) {
 }
 
 // A sweep result in the exact shape createStoredProductionDetachedPreAttestationSweep returns.
-function receipt({status = "DETACHED_PRE_ATTESTATION_BATCH_NO_GO", selected, issued, alreadyVerified = 0, unverified = 0, providerCalls = 0, databaseWrites = 0}) {
- const r = {status, selected, issued, alreadyVerified, unverified, providerCalls, databaseWrites, physicalGateOutVerified: false};
+// S201: every PRE receipt states coverage. The default is a complete scope with no held shard.
+function receipt({status = "DETACHED_PRE_ATTESTATION_BATCH_NO_GO", selected, issued, alreadyVerified = 0, unverified = 0, providerCalls = 0, databaseWrites = 0, coverageComplete = true, heldShards = 0}) {
+ const r = {status, selected, issued, alreadyVerified, unverified, providerCalls, databaseWrites, physicalGateOutVerified: false, coverageComplete, heldShards};
  if (unverified > 0) r.unverifiedStages = {MEMBER_EXCEPTION: unverified};
  Object.defineProperty(r, "privateWires", {value: Array.from({length: issued}, (_, i) => wire(i)), enumerable: false});
  return r;
@@ -71,11 +72,32 @@ test("384 examined members with 96 issued wires publish all 96 once each", async
  assert.equal(new Set(published.map((x) => x.reference.reference)).size, 96);
 });
 
-test("384 previously verified members and no new issuance is idle with no publication", async () => {
+// S201: 384 verified members that hit the examine bound are NOT idle. More eligible
+// members may lie beyond the bound, so the wake reports partial coverage.
+test("384 previously verified members at the examine bound are partial, not idle, with no publication", async () => {
+ const {tick, published} = preTick(throughHandoff(receipt({selected: 384, issued: 0, alreadyVerified: 384, coverageComplete: false})));
+ const result = await tick();
+ assert.equal(result.status, "SIGNED_REVIEW_ISSUER_PARTIAL");
+ assert.equal(published.length, 0);
+});
+
+test("a complete scope whose members are all verified is still NO_DUE_WORK", async () => {
  const {tick, published} = preTick(throughHandoff(receipt({selected: 384, issued: 0, alreadyVerified: 384})));
  const result = await tick();
  assert.equal(result.status, "NO_DUE_WORK");
  assert.equal(published.length, 0);
+});
+
+test("a held shard refuses an incomplete-coverage receipt that claims complete coverage", () => {
+ assert.throws(() => makePreAttestationHandoff(ENV, CODE, TRUST, receipt({selected: 1, issued: 0, alreadyVerified: 1, coverageComplete: true, heldShards: 1})), /ISSUER_RECEIPT/);
+ assert.throws(() => makePreAttestationHandoff(ENV, CODE, TRUST, receipt({selected: 1, issued: 0, alreadyVerified: 1, heldShards: 25})), /ISSUER_RECEIPT/);
+});
+
+test("valid peers publish when another shard is held, and the wake is never reported complete", async () => {
+ const {tick, published} = preTick(throughHandoff(receipt({selected: 2, issued: 2, coverageComplete: false, heldShards: 1})));
+ const result = await tick();
+ assert.equal(published.length, 2, "independently valid peers are published");
+ assert.notEqual(result.status, "PRE_ATTESTATION_PUBLISHED_VERIFIED");
 });
 
 test("mixed already-verified, unverified and newly issued members publish only the issued wires and stay partial", async () => {

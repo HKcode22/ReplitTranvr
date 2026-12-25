@@ -61,7 +61,7 @@ test("stage reconciliation is exact, closed and legacy-compatible", () => {
 const receipt = (overrides) =>
  Object.defineProperty({
   status: "DETACHED_PRE_ATTESTATION_BATCH_NO_GO", selected: 3, issued: 0, alreadyVerified: 0, unverified: 3,
-  providerCalls: 0, databaseWrites: 0, physicalGateOutVerified: false, ...overrides
+  providerCalls: 0, databaseWrites: 0, physicalGateOutVerified: false, coverageComplete: true, heldShards: 0, ...overrides
  }, "privateWires", {value: [], enumerable: false});
 
 test("S196 member-level reasons survive the protected handoff exactly", () => {

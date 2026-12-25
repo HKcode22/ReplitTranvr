@@ -83,7 +83,7 @@ test("S191 real issuer/publisher step isolation; no paid route or private key in
 });
 test("S191 private same-run receipt scope and partial accounting",()=>{
  const e={...base(),UV022_POST_ASSOCIATION_POLICY_SHA256:"9".repeat(64)},t={manifestSha256:"a".repeat(64),rightsSha256:"b".repeat(64)};
- const r=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:1,issued:0,alreadyVerified:0,unverified:1,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},"privateWires",{value:[],enumerable:false});
+ const r=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:1,issued:0,alreadyVerified:0,unverified:1,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false,coverageComplete:true,heldShards:0},"privateWires",{value:[],enumerable:false});
  const b=makePreAttestationHandoff(e,code,t,r);assert.equal(parsePreAttestationHandoff(b,e,code,t).unverified,1);
  assert.throws(()=>parsePreAttestationHandoff(b,{...e,GITHUB_RUN_ID:"51600000002"},code,t),/HANDOFF_SCOPE/);
  assert.throws(()=>parsePreAttestationHandoff(b,{...e,UV022_POST_ASSOCIATION_POLICY_SHA256:"8".repeat(64)},code,t),/HANDOFF_SCOPE/);

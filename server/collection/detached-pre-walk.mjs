@@ -48,21 +48,27 @@ export async function walkLaterPreInputPages({input, signal, issueLimit, examine
  need(Number.isSafeInteger(examineLimit) && examineLimit >= issueLimit && examineLimit <= 384, "EXAMINE_LIMIT");
  need(Number.isSafeInteger(maxPages) && maxPages >= 1 && maxPages <= 64, "PAGE_LIMIT");
  need(softDeadlineMs === Infinity || Number.isFinite(softDeadlineMs), "SOFT_DEADLINE");
- const visited = new Set(), shardsPerDay = new Map();
+ // S201: a shard whose read failed after selection is HELD, not visited. Held
+ // shards count as attempted (so the walk still terminates) but never as covered.
+ const visited = new Set(), held = new Set(), shardsPerDay = new Map();
  let pages = 0, examined = 0, issued = 0, heldReads = 0, activeDays = null, stopped = null;
- const note = (s) => {
+ const note = (s, failed = false) => {
   if (!s) return;
   if (Number.isSafeInteger(s.activeDays)) activeDays = s.activeDays;
-  if (Number.isSafeInteger(s.runDayIndex) && Number.isSafeInteger(s.shardIndex)) visited.add(shardKey(s.runDayIndex, s.shardIndex));
+  if (Number.isSafeInteger(s.runDayIndex) && Number.isSafeInteger(s.shardIndex)) (failed ? held : visited).add(shardKey(s.runDayIndex, s.shardIndex));
   if (Number.isSafeInteger(s.runDayIndex) && Number.isSafeInteger(s.deferredShards)) shardsPerDay.set(s.runDayIndex, 1 + s.deferredShards);
  };
- // Every eligible shard of every active day has been visited once in this wake.
+ // Shards that never produced a successful read in this wake.
+ const heldShards = () => [...held].filter((k) => !visited.has(k)).length;
+ // Every eligible shard of every active day has been attempted once in this wake.
  const coveredAll = () => {
   if (activeDays === null || shardsPerDay.size < activeDays) return false;
   let expected = 0;
   for (const n of shardsPerDay.values()) expected += n;
-  return visited.size >= expected;
+  return new Set([...visited, ...held]).size >= expected;
  };
+ // COVERED is complete coverage only. An attempted-but-held shard is not covered.
+ const coveredStop = () => (heldShards() > 0 ? "COVERED_INCOMPLETE" : "COVERED");
  for (;;) {
   if (signal.aborted) { stopped = "ABORTED"; break; }
   if (Date.now() >= softDeadlineMs) { stopped = "SOFT_DEADLINE"; break; }
@@ -82,8 +88,8 @@ export async function walkLaterPreInputPages({input, signal, issueLimit, examine
    if (Number.isSafeInteger(s?.runDayIndex) && Number.isSafeInteger(s?.shardIndex)) {
     pages++;
     heldReads++;
-    note(s);
-    if (coveredAll()) { stopped = "COVERED"; break; }
+    note(s, true);
+    if (coveredAll()) { stopped = coveredStop(); break; }
     continue;
    }
    if (pages === 0) throw error;
@@ -102,7 +108,11 @@ export async function walkLaterPreInputPages({input, signal, issueLimit, examine
   if (page.softDeadline) { stopped = "SOFT_DEADLINE"; break; }
   if (page.stop) { stopped = "MEMBER_STOP"; break; }
   if (!Number.isSafeInteger(s?.shardIndex)) { stopped = "NO_SHARD"; break; }
-  if (coveredAll()) { stopped = "COVERED"; break; }
+  if (coveredAll()) { stopped = coveredStop(); break; }
  }
- return Object.freeze({stopped, pages, examined, issued, heldReads, visitedShards: visited.size, activeDays});
+ // Complete coverage: every eligible shard was read, or a wake with no active
+ // day reads nothing. Anything else that issued nothing is partial, never idle.
+ const coverageComplete = stopped === "COVERED" || (stopped === "NO_SHARD" && activeDays === 0);
+ return Object.freeze({stopped, pages, examined, issued, heldReads, heldShards: heldShards(), coverageComplete,
+  visitedShards: visited.size, activeDays});
 }

@@ -36,7 +36,9 @@ import {DETACHED_PRE_WALK} from "../server/collection/detached-pre-walk.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_PRE_ATTEST_EXEC_"+c)};
 const exact=(x,k)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join("|")===k.slice().sort().join("|");
 // Batch keys are exact; unverifiedStages is the only optional key (S196).
-const batchKeys=["status","selected","issued","alreadyVerified","unverified","providerCalls","databaseWrites","physicalGateOutVerified","items"];
+// S201: coverageComplete and heldShards are required. A PRE batch states whether
+// every eligible shard was read; NO_DUE_WORK and complete publication depend on it.
+const batchKeys=["status","selected","issued","alreadyVerified","unverified","providerCalls","databaseWrites","physicalGateOutVerified","coverageComplete","heldShards","items"];
 const batchExact=x=>x&&Object.getPrototypeOf(x)===Object.prototype&&batchKeys.every(k=>Object.hasOwn(x,k))&&Object.keys(x).every(k=>batchKeys.includes(k)||k==="unverifiedStages");
 const roleMaps=Object.freeze({ISSUE:Object.freeze({DAY_READER:"P6_PRIVATE_READER_DATABASE_URL",SOURCE_READ:"V39_P5_SOURCE_DATABASE_URL",POST_SCOPED:"P6_PHASE7_POST_SCOPED_DATABASE_URL"}),PUBLISH:Object.freeze({DAY_READER:"P6_PRIVATE_READER_DATABASE_URL",REVIEW_PUBLISHER:"P6_PRIVATE_PUBLISHER_DATABASE_URL"})});
 export function preAttestExecutionHost(e,code,mode){
@@ -53,10 +55,10 @@ export function preAttestSignerSeparated({association,forbidden,proofFingerprint
 }
 function handoffPath(e){need(typeof e.RUNNER_TEMP==="string"&&isAbsolute(e.RUNNER_TEMP)&&!e.RUNNER_TEMP.split("/").includes("..")&&/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??""),"HANDOFF_PATH");return join(e.RUNNER_TEMP,"uv022-pre-attestation-"+e.GITHUB_RUN_ID+".json")}
 function snapshotBatch(r){
- need(r?.status==="DETACHED_PRE_ATTESTATION_BATCH_NO_GO"&&r.providerCalls===0&&r.databaseWrites===0&&r.physicalGateOutVerified===false&&Number.isInteger(r.issued)&&r.issued>=0&&r.issued<=limit&&["selected","alreadyVerified","unverified"].every(k=>Number.isInteger(r[k])&&r[k]>=0&&r[k]<=DETACHED_PRE_WALK.examineLimit)&&r.issued+r.alreadyVerified+r.unverified===r.selected&&Array.isArray(r.privateWires)&&r.privateWires.length===r.issued&&Object.getOwnPropertyDescriptor(r,"privateWires")?.enumerable===false,"ISSUER_RECEIPT");
+ need(r?.status==="DETACHED_PRE_ATTESTATION_BATCH_NO_GO"&&r.providerCalls===0&&r.databaseWrites===0&&r.physicalGateOutVerified===false&&Number.isInteger(r.issued)&&r.issued>=0&&r.issued<=limit&&["selected","alreadyVerified","unverified"].every(k=>Number.isInteger(r[k])&&r[k]>=0&&r[k]<=DETACHED_PRE_WALK.examineLimit)&&r.issued+r.alreadyVerified+r.unverified===r.selected&&Array.isArray(r.privateWires)&&r.privateWires.length===r.issued&&Object.getOwnPropertyDescriptor(r,"privateWires")?.enumerable===false&&typeof r.coverageComplete==="boolean"&&Number.isSafeInteger(r.heldShards)&&r.heldShards>=0&&r.heldShards<=DETACHED_PRE_WALK.pageLimit&&!(r.heldShards>0&&r.coverageComplete),"ISSUER_RECEIPT");
  const items=r.privateWires.map(x=>{need(exact(x,["reference","member","wire"])&&exact(x.reference,["reference","runDayIndex"])&&exact(x.wire,["payloadBase64","signatureBase64"])&&typeof x.wire.payloadBase64==="string"&&typeof x.wire.signatureBase64==="string","WIRE");return structuredClone(x)});
  const unverifiedStages=reconcileDetachedPreUnverifiedStages(r.unverifiedStages,r.unverified);
- return {status:r.status,selected:r.selected,issued:r.issued,alreadyVerified:r.alreadyVerified,unverified:r.unverified,...(unverifiedStages?{unverifiedStages}:{}),providerCalls:0,databaseWrites:0,physicalGateOutVerified:false,items};
+ return {status:r.status,selected:r.selected,issued:r.issued,alreadyVerified:r.alreadyVerified,unverified:r.unverified,...(unverifiedStages?{unverifiedStages}:{}),providerCalls:0,databaseWrites:0,physicalGateOutVerified:false,coverageComplete:r.coverageComplete,heldShards:r.heldShards,items};
 }
 export function makePreAttestationHandoff(e,code,trust,r){
  const batch=snapshotBatch(r),x={schema:"v39.uv022.pre-attestation-handoff.v1",runId:e.GITHUB_RUN_ID,code,manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,associationSha256:e.UV022_POST_ASSOCIATION_POLICY_SHA256,batch};

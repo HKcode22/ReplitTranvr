@@ -732,3 +732,14 @@ When updating `CURRENT_GOVERNANCE/TIERS/` canonical F/W/H/S/release registers, u
 ## S146 owner configuration correction / S145 custody census (December 24 PST)
 
 Owner cannot configure Replit Secrets; Replit remains existing PostgreSQL and temporary shell only. GitHub protected environment/repository variables are permitted for nonconfidential POST SHA256 commitments (route digest, settlement digest, Packet B review digest, association-policy digest), with existing secret values taking precedence. Only independently authorized exact values are applicable; do not compute a new approval or substitute a variable for protected executable approval. Route/scope BASE64 may contain restricted geometry, policy/identity data; keep them protected, as well as API/DB/signing credentials. Use existing authorized protected transport or qualified reviewer custody; never upload an arbitrary .env, copy a private package into a variable or log, or ask owner for Replit secrets. S144 native 39/39 accepted, no repeat; S145 prior-run immutable census candidate and S146 config binding change require successor native verification. Old main-pinned scripts held; no retry. G10/G11 OPEN; no paid GO, production DDL, branch promotion or changes to pilot/main/Cron. Deadline Dec 24 23:59 PST unchanged.
+
+## S201 permanent prevention: shared receipt and coverage contracts (December 25 PST)
+
+Root cause (S201 reproduced): a PRE shard whose read failed after selection was counted as visited, so a wake whose only shard was held reported COVERED. The sweep then selected zero members and the tick returned NO_DUE_WORK, a false idle. Green CI did not catch it, because the fixtures built receipts by hand and never exercised a held read through the walk, the sweep, the handoff and the tick together.
+
+Rules for any change to a shared receipt, count, status or coverage contract:
+1. Enumerate every producer (walk, sweep, handoff serializer) and every consumer (parser, tick, publisher, executor validator, runtime summary).
+2. Add the new field to the exact-key whitelist of every consumer that uses one (for PRE this is `batchKeys` in `scripts/uv022-pre-attest-execution.mjs`). A field a producer sets and a whitelist omits is silently dropped.
+3. A "complete" or "no due work" status must require complete coverage. An empty batch after a held, bounded or early-stopped walk is partial, never idle.
+4. Test through the real path: walk, then sweep, then handoff, then parser, then tick. Use a handoff-shaped receipt (enumerable fields plus a non-enumerable `privateWires`), not the sweep object, because the sweep carries a non-enumerable `walk` that the tick refuses. `tests/uv022-pre-attest-held-coverage.test.mjs` is the pattern.
+5. Every test fixture that builds a receipt by hand must carry the full current field set. A fixture that omits a required field fails closed in production-shaped tests, which is the intended behaviour.

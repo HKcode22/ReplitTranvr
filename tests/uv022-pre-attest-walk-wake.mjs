@@ -78,5 +78,5 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
  const out = await runWake(state, {examineLimit: state.examineLimit ?? 384, pageLimit: state.pageLimit ?? 24, issueLimit: state.issueLimit ?? 96});
  state.verified = out.verifiedAfter;
  writeFileSync(file, JSON.stringify(state));
- process.stdout.write(JSON.stringify({issued: out.issued, stopped: out.walk.stopped, pages: out.walk.pages, heldReads: out.walk.heldReads, examined: out.walk.examined}));
+ process.stdout.write(JSON.stringify({issued: out.issued, stopped: out.walk.stopped, pages: out.walk.pages, heldReads: out.walk.heldReads, heldShards: out.walk.heldShards, coverageComplete: out.walk.coverageComplete, examined: out.walk.examined}));
 }

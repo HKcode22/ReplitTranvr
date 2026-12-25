@@ -65,7 +65,10 @@ test("a selected shard with no selectable member does not stop the wake (held-em
  const first = freshWake({days, verified: ["a1", "a2", "a3"], failOnce: [{day: 1, shardIndex: 2, kind: "held-empty"}]});
  assert.deepEqual(first.wake.issued, ["c1"]);
  assert.equal(first.wake.heldReads, 1);
- assert.equal(first.wake.stopped, "COVERED");
+ // S201: a held shard is unresolved, so the wake is incomplete coverage, never COVERED.
+ assert.equal(first.wake.stopped, "COVERED_INCOMPLETE");
+ assert.equal(first.wake.heldShards, 1);
+ assert.equal(first.wake.coverageComplete, false);
  const second = freshWake(first.state);
  assert.deepEqual(second.wake.issued, ["b1", "b2"]);
 });
@@ -81,7 +84,8 @@ test("a held shard does not stop the wake and is retried by a later fresh proces
  const first = freshWake({days, verified: ["a1", "a2", "a3"], failOnce: [{day: 1, shardIndex: 2}]});
  assert.deepEqual(first.wake.issued, ["c1"]);
  assert.equal(first.wake.heldReads, 1);
- assert.equal(first.wake.stopped, "COVERED");
+ assert.equal(first.wake.stopped, "COVERED_INCOMPLETE");
+ assert.equal(first.wake.coverageComplete, false);
  assert.deepEqual(first.state.failOnce, []);
  const second = freshWake(first.state);
  assert.deepEqual(second.wake.issued, ["b1", "b2"]);
