@@ -61,6 +61,15 @@ test("successive fresh processes drain every shard once and never replay", async
  assert.equal(new Set(all).size, all.length, "no member is issued twice across wakes");
 });
 
+test("a selected shard with no selectable member does not stop the wake (held-empty)", () => {
+ const first = freshWake({days, verified: ["a1", "a2", "a3"], failOnce: [{day: 1, shardIndex: 2, kind: "held-empty"}]});
+ assert.deepEqual(first.wake.issued, ["c1"]);
+ assert.equal(first.wake.heldReads, 1);
+ assert.equal(first.wake.stopped, "COVERED");
+ const second = freshWake(first.state);
+ assert.deepEqual(second.wake.issued, ["b1", "b2"]);
+});
+
 test("identical state gives identical selections in separate fresh processes", () => {
  const a = freshWake({days, verified: ["a2"]});
  const b = freshWake({days, verified: ["a2"]});

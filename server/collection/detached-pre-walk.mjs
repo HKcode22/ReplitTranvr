@@ -76,7 +76,12 @@ export async function walkLaterPreInputPages({input, signal, issueLimit, examine
    const s = input.selectionSummary();
    // A held shard advances the reader's rotation before it throws. Continue
    // past it; it is retried in a later wake, not dropped.
-   if (s?.status === "LATER_DAY_READ_UNAVAILABLE") {
+   // The reader clears its summary at the start of each call. A summary that
+   // names a shard therefore means this call selected one and advanced the
+   // rotation before it failed (a held read, or a selected shard with no
+   // selectable member). Continue past it. A failure before selection has no
+   // such summary and keeps the rules above.
+   if (Number.isSafeInteger(s?.runDayIndex) && Number.isSafeInteger(s?.shardIndex)) {
     pages++;
     heldReads++;
     note(s);

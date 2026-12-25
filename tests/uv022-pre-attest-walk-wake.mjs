@@ -29,7 +29,12 @@ export function fakeLaterReader(state) {
    previousShards.set(dayRow.day, chosen.shardIndex);
    if (failing >= 0) {
     // Real reader: the roster read fails after the selected shard is recorded.
-    state.failOnce.splice(failing, 1);
+    const [fault] = state.failOnce.splice(failing, 1);
+    if (fault.kind === "held-empty") {
+     // Real reader: a selected shard with no selectable member, after rotation.
+     last = {status: "SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO", runDayIndex: dayRow.day, shardIndex: chosen.shardIndex, heldShards: 1, deferredShards: eligible.length - 1, selected: 0, activeDays: days.length};
+     throw Error("UV022_SIGNED_DAY_LATER_ROSTER_HELD");
+    }
     last = {status: "LATER_DAY_READ_UNAVAILABLE", runDayIndex: dayRow.day, shardIndex: chosen.shardIndex, heldShards: 1, activeDays: days.length, heldDomains: ["LATER_DAY"]};
     throw Error("UV022_SIGNED_DAY_LATER_ROSTER_UNAVAILABLE_OR_TOO_LARGE");
    }

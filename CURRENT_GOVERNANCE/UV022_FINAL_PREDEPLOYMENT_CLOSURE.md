@@ -6,7 +6,7 @@ S199 changes only the protected detached PRE attestation sweep. The sweep walks 
 
 G14 and G16 stay OPEN. S198-01 is partly addressed: the within-wake starvation is fixed and tested across successive fresh processes. Residuals, not closed: (1) the examine budget, because attested members are re-examined in every wake (no durable skip), so more than 384 in-scope members ahead of the first unattested one still stop a wake with `EXAMINE_BOUND` (decision D1); (2) per-member cost is not measured on PG16. The handoff accepts only `BATCH_NO_GO`, so a 180 s timer abort would drop the whole wake; the walk therefore stops cleanly at a 150 s soft budget (`SOFT_DEADLINE`) and hands off the wires already issued; (3) T-6h members refused on tier or standalone flags are still re-read every wake (decision D2); (4) the sweep against PG16 is not exercised locally.
 
-Verification: walk tests 10 of 10 (successive fresh node processes against a JSON state standing in for the database); the signed-day S199 horizon-scope test passes and the existing later-roster test still passes; full local suite on the final tree: 1325 tests, 1315 pass, 0 fail, 10 skipped (the same ten as S198). Hosted CI for the S199 head is recorded in the handoff after it is read per job.
+Verification: walk tests 11 of 11 (successive fresh node processes against a JSON state standing in for the database); the signed-day S199 horizon-scope test passes and the existing later-roster test still passes; full local suite on the final tree: 1326 tests, 1316 pass, 0 fail, 10 skipped (the same ten as S198). Hosted CI for the S199 head is recorded in the handoff after it is read per job.
 
 # S198 — full governance and code audit; static integrity guards; register errata (Dec 25 2026 05:30 UTC / Dec 24 PST)
 
