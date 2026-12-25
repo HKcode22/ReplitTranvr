@@ -331,6 +331,22 @@ export function selectNextEligibleShard(eligible,afterShardIndex,now){
   :eligible.findIndex(x=>x.route.shardIndex===afterShardIndex);
  return eligible[(previous+1)%eligible.length];
 }
+// S203 (G15): the analogous fix for the POST/detached-settlement keyset scan
+// cursor in createDetachedSettlementReviewPage. That cursor is SQL keyset
+// pagination (ORDER BY retention_not_after_utc,logical_path), not a small
+// in-memory array of shards, so there is no "next index" to seed - instead
+// this seeds the keyset LOWER BOUND itself to a point inside the actual
+// matching range, using the same rotationMix. Returns null (meaning: start
+// at the true beginning, exactly as before) whenever seeding cannot help:
+// the whole matching set already fits in one page, or the range is
+// degenerate (a single instant, or no rows at all). lo/hi are milliseconds
+// (or null); n is the row count of the matching set; limit is the page
+// size; now is the authenticated DB clock in milliseconds.
+export function seedDetachedSettlementCursorBound(lo,hi,n,limit,now){
+ if(!(n>limit)||!Number.isFinite(lo)||!Number.isFinite(hi)||!(hi>lo))return null;
+ const frac=rotationMix(Math.floor(now/LATER_PRE_SHARD_ROTATION_PERIOD_MS))/0x100000000;
+ return {expiry:new Date(lo+Math.floor(frac*(hi-lo))).toISOString(),path:""};
+}
 // Rotate complete eligible shards so a held or already claimed peer
  // does not continually occupy the first deadline position.
  async function readAutomaticLaterRoster(c,t,index,signed,selector,now){
@@ -1650,6 +1666,25 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
     await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'");
     const now=await readerClock(c,t);await checkPreReviewTransport(c);
+    // S203 (G15): same shape as the later-PRE shard rotation (G14 P0-C). A
+    // fresh process has no scan-cursor memory, so every wake previously
+    // began this keyset scan at NULL - the single earliest-expiry row of
+    // the whole matching archive, every time. If that prefix no longer
+    // needs this sweep, later rows can go unreached until it expires. Seed
+    // a fresh cursor from a point inside the actual matching range, via one
+    // extra read-only aggregate in this same snapshot, using the same
+    // rotationMix (S203) keyed to the authenticated DB clock - no stored
+    // cursor, no schema change, and no effect when one page already covers
+    // everything (range.n<=limit) or mid-wake (cursor already set).
+    let seed=null;
+    if(cursor===null){
+     const rangeSql="SELECT MIN(retention_not_after_utc) lo,MAX(retention_not_after_utc) hi,COUNT(*)::int n FROM "+PACKET+
+      " WHERE logical_path LIKE $1 AND kind=$2 AND manifest_sha256=$3 AND rights_sha256=$4 AND reviewed_code_sha=$5 AND retention_not_after_utc>clock_timestamp()"+
+      (days!==null?" AND run_day_index=ANY($6::integer[])":"");
+     const rangeArgs=[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,...(days===null?[]:[days])];
+     const range=one(await c.query(rangeSql,rangeArgs));
+     seed=seedDetachedSettlementCursorBound(range.lo instanceof Date?range.lo.getTime():null,range.hi instanceof Date?range.hi.getTime():null,range.n,limit,now);
+    }
     // PostgreSQL timestamps can retain microseconds. The pg driver's Date
     // truncates them, which would select the same tail row indefinitely.
     // Keep the exact database ordering key solely for read pagination.
@@ -1657,13 +1692,14 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
      `SELECT to_char(retention_not_after_utc AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_expiry_utc,logical_path`)
      .replace("logical_path=$1 AND kind=$2","logical_path LIKE $1 AND kind=$2 AND manifest_sha256=$4 AND rights_sha256=$5 AND reviewed_code_sha=$6 AND retention_not_after_utc>clock_timestamp() AND ($7::timestamptz IS NULL OR (retention_not_after_utc,logical_path)>($7::timestamptz,$8::text)) ORDER BY retention_not_after_utc,logical_path LIMIT $9");
     if(days!==null)sql=sql.replace(" AND ($7::timestamptz IS NULL"," AND run_day_index=ANY($10::integer[]) AND ($7::timestamptz IS NULL");
-    const args=[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",65000,t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,cursor?.expiry??null,cursor?.path??null,limit,...(days===null?[]:[days])];
+    const args=[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",65000,t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,cursor?.expiry??seed?.expiry??null,cursor?.path??seed?.path??null,limit,...(days===null?[]:[days])];
     let q=await c.query(sql,args);
     // Reaching the end of the ordered inventory is not an empty study.
     // Wrap once in this same read-only snapshot instead of reporting an
     // idle wake before the next page. A failed query still leaves the
-    // committed cursor untouched.
-    if(cursor&&q.rowCount===0&&q.rows?.length===0)
+    // committed cursor untouched. A seeded (not stored) cursor that landed
+    // past the last matching row also wraps to the true beginning.
+    if((cursor||seed)&&q.rowCount===0&&q.rows?.length===0)
      q=await c.query(sql,[...args.slice(0,6),null,null,...args.slice(8)]);
     need(Array.isArray(q.rows)&&q.rowCount===q.rows.length&&q.rows.length<=limit&&new Set(q.rows.map(x=>x.logical_path)).size===q.rows.length,"DETACHED_SETTLEMENT_PAGE_COUNT");
     const rows=[];let invalidRows=0;
