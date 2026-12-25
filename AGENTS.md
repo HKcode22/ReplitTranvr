@@ -766,3 +766,6 @@ Any native test that reads a non-test file must check the hosted and owner-local
 
 ## S229 witness and measured settlement capacity
 T24 protected enrollment and execution reuse the original daily policy key and existing approval flags. Never create a replacement witness login, reuse PRE writer for witness or make missing witness a base PRE veto. Use existing pre:T-24h configured read-only scope and the candidate role inspection; candidate is not an approval. Capacity telemetry is monotonic measured work time and verified pages only; no full-archive or deadline proof from bounded scan. Do not repeat absent-package validator, current frame check or PITR.
+
+## S230 durable readback and owner witness census
+Reuse P5_V39_T24_WITNESS_DATABASE_URL at repository scope (owner confirmed present; no env duplication). Durable bundle exclusion requires exact canonical payload, approval, count, expiry and independent restricted readback, not merely a marker or ID. Batch at most 8 existing candidates, conflicts remain readback-only, transport failure preserves per-member path. No broad raw/source privileges or new mapping.

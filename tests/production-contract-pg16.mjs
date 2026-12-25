@@ -1394,8 +1394,10 @@ const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BA
  console.log("UV022_AUTHENTIC_PRE_MARKER_AUTHORIZATION_OUTAGE_RECOVERS_SAME_LANE_PASS");
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),1);
  const actualBundle=await row("SELECT bundle_sha256,approval_sha256,payload_bytes FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[ref.groupId]);assert.equal(actualBundle.approval_sha256,actualApproval.approvalSha256);assert.equal(actualBundle.bundle_sha256,hash(actualBundle.payload_bytes));assert.equal(JSON.parse(actualBundle.payload_bytes.toString()).conditional.rows[0].value,1);
- const restarted=makeSelector(),restartLane=createProductionConditionalSettlementLane({mode:"SETTLE",reader:br,writer:{connect:async()=>{throw Error("restart must not write")}},policy,readReviewedBundles:restarted,claimSelectedBundle:restarted.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
- const recoveredSettlement=await restartLane.tick();assert.equal(recoveredSettlement.verified,1);assert.equal(recoveredSettlement.reconciled,1);assert.equal(recoveredSettlement.databaseWrites,0);
+ let restartReaderConnections=0;
+ const restartReadPort={connect:async()=>{restartReaderConnections++;return br.connect()}};
+ const restarted=makeSelector(),restartLane=createProductionConditionalSettlementLane({mode:"SETTLE",batchDurableReadback:true,reader:restartReadPort,writer:{connect:async()=>{throw Error("restart must not write")}},policy,readReviewedBundles:restarted,claimSelectedBundle:restarted.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
+ const recoveredSettlement=await restartLane.tick();assert.equal(recoveredSettlement.verified,1);assert.equal(recoveredSettlement.reconciled,1);assert.equal(recoveredSettlement.databaseWrites,0);assert.equal(restartReaderConnections,1);
  const readOnly=await createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY"})(args);
  assert.equal(readOnly.length,1);assert.equal(readOnly[0].mode,"RECONCILE_ONLY");assert.equal(readOnly[0].bundle.conditional.physicalGateOutCertified,false);
  assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles+1);

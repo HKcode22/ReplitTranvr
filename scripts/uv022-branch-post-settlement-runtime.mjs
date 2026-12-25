@@ -195,7 +195,7 @@ export async function runProtectedBranchPostSettlement(e=process.env){
   const lane=createProductionConditionalSettlementLane({mode:"SETTLE",reader:bundleReader,
    writer:bundleWriter,policy,readReviewedBundles:select,claimSelectedBundle:select.claimOnce,
    assertCommissioned:admitted,liveAdmission:async()=>await admitted(),
-   signal,intervalMs:1000,limit:POST_SETTLEMENT_BATCH_LIMIT});
+   signal,intervalMs:1000,limit:POST_SETTLEMENT_BATCH_LIMIT,batchDurableReadback:true});
   const result=await runBoundedPostSettlementWake({lane,signal,startedAtMs});
   need(stable(),"SCOPE_DRIFT_NO_REPLAY");
   return Object.freeze(result);

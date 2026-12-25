@@ -697,6 +697,38 @@ async function readExactBundle(pool,v,allowAbsent,notBefore=-Infinity){
  }finally{try{if(!rollbackAttempted)await c.query("ROLLBACK")}finally{c.release(true)}}
 }
 
+
+// Cross-wake exact durable readback for already-authenticated conditional
+// candidates. One bounded restricted snapshot; no marker, writer, new
+// mapping or grant. A digest alone never excludes a member.
+async function readConditionalBundleBatch(reader,policy,candidates,signal){
+ need(policies.has(policy)&&candidates instanceof Map&&candidates.size>=1&&candidates.size<=8&&!signal.aborted,"BUNDLE_BATCH_SCOPE");
+ const expected=new Map();
+ for(const [id,{entry:e}] of candidates){
+  const v=validateCanonicalConditionalBundle(policy,e.bundle);
+  need(v.packetId===id&&sha(e.approvalSha256),"BUNDLE_BATCH_IDENTITY");
+  expected.set(id,{v,approvalSha256:e.approvalSha256,notBefore:e.mode==="SETTLE"?clock(e.reviewedAtUtc):-Infinity});
+ }
+ const c=await reader.connect();let rollbackAttempted=false;
+ try{
+  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'");
+  const expiry=clock(policy.contract.researchExpiryUtc),before=await bundleActor(c,true,expiry);
+  const q=await c.query("SELECT packet_id::text AS packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,CASE WHEN octet_length(payload_bytes)<=196608 THEN payload_bytes ELSE NULL END AS payload_bytes FROM "+bundleTable+" WHERE packet_id=ANY($1::uuid[])",[[...expected.keys()]]);
+  need(Array.isArray(q.rows)&&q.rowCount===q.rows.length&&q.rows.length<=expected.size&&new Set(q.rows.map(x=>x.packet_id)).size===q.rows.length&&q.rows.every(x=>expected.has(x.packet_id)),"BUNDLE_BATCH_CARDINALITY");
+  const states=new Map([...expected.keys()].map(id=>[id,"ABSENT"]));
+  for(const z of q.rows){
+   const {v,approvalSha256,notBefore}=expected.get(z.packet_id);
+   let exact=false;
+   try{exact=before>=notBefore&&z.bundle_sha256===v.bundleSha256&&z.approval_sha256===approvalSha256&&z.row_count===v.rowCount&&dbIso(z.research_expiry_utc)===v.researchExpiryUtc&&Buffer.isBuffer(z.payload_bytes)&&z.payload_bytes.equals(Buffer.from(v.bytes))}catch{/* one malformed retained peer remains a conflict */}
+   states.set(z.packet_id,exact?"EXACT":"CONFLICT");
+  }
+  const after=await bundleActor(c,true,expiry);need(after>=before&&!signal.aborted,"BUNDLE_BATCH_CLOCK_OR_STOP");
+  rollbackAttempted=true;await c.query("ROLLBACK");
+  return states;
+ }finally{try{if(!rollbackAttempted)await c.query("ROLLBACK")}finally{c.release(true)}}
+}
+
 // Phase 7B P7-0 structural audit, not scientific acceptance or a release.
 // No source data, persistent identity mapping, model training or test-label
 // distribution is exposed. A conditional target is not physical gate-out.
@@ -1338,7 +1370,8 @@ export function snapshotReviewedSettlementPage(raw,limit){
 // format, or approval creation. The receiver owns durable attempt state:
 // after restart, uncertain attempts MUST arrive as RECONCILE_ONLY. Local
 // fences below are only additional process-local protection, not authority.
-export function createProductionConditionalSettlementLane({mode,reader,writer,policy,readReviewedBundles,claimSelectedBundle,assertCommissioned,liveAdmission,signal,intervalMs,limit}){
+export function createProductionConditionalSettlementLane({mode,reader,writer,policy,readReviewedBundles,claimSelectedBundle,assertCommissioned,liveAdmission,signal,intervalMs,limit,batchDurableReadback=false}){
+ need(typeof batchDurableReadback==="boolean"&&(!batchDurableReadback||limit<=8),"SETTLEMENT_BATCH_READBACK_BOUND");
  need(policies.has(policy)&&["SETTLE","RECONCILE_ONLY"].includes(mode)&&typeof reader?.connect==="function"&&typeof readReviewedBundles==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&Number.isSafeInteger(intervalMs)&&intervalMs>=1&&intervalMs<=2147483647&&Number.isSafeInteger(limit)&&limit>=1&&limit<=96,"SETTLEMENT_LANE_SCOPE");
  need(mode==="SETTLE"?writer!==reader&&typeof writer?.connect==="function"&&typeof liveAdmission==="function"&&(claimSelectedBundle===undefined||typeof claimSelectedBundle==="function"):writer===undefined&&liveAdmission===undefined&&claimSelectedBundle===undefined,"SETTLEMENT_LANE_ACTORS");
  const pending=new Map(),verified=new Map(),deferred=new Set();
@@ -1398,10 +1431,24 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
     }catch{out.rejected++}
    }
    out.conflicts=conflicts.size;
+   let durableStates;
+   // Read-only acceleration, never a new admission authority. A global
+   // snapshot/transport failure falls back to existing exact single-member
+   // readback; one invalid retained row cannot suppress a lawful peer.
+   if(batchDurableReadback&&candidates.size>0&&await admitted()){
+    try{durableStates=await readConditionalBundleBatch(reader,policy,candidates,signal)}catch{/* existing independent per-member path remains */}
+   }
    for(const [id,{entry:e,key}] of candidates){
     if(signal.aborted)break;
     if(!await admitted())return finish("POST_SETTLEMENT_COMMISSIONING_HELD");
     out.processed++;
+    const durableState=durableStates?.get(id);
+    if(durableState==="EXACT"){
+     verified.set(id,key);pending.delete(id);deferred.delete(id);out.verified++;out.reconciled++;outcome("CONDITIONAL_BUNDLE_EXACT_READBACK_NO_REPLAY");continue;
+    }
+    if(durableState==="CONFLICT"){
+     pending.set(id,key);deferred.add(id);out.unverified++;outcome("POST_SETTLEMENT_READBACK_REQUIRED_NO_REPLAY");continue;
+    }
     const readOnly=mode==="RECONCILE_ONLY"||e.mode==="RECONCILE_ONLY"||pending.has(id);
     // Only the protected stored selector has an external durable attempt
     // marker. Track whether it was even invoked; before that boundary a
