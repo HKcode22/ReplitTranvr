@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**December 25 Pacific — Mahid live-test audit and owner walkthrough:** exact parent 9eb5ae698de9c8d6c75e7b88d31b32e73b0deafc offline #51863966596 SUCCESS 858/858 zero fail/skip, 529 reports; preview/team success. T24 FAA #51863150361 SUCCESS eight full 104438-row fits, 154 cumulative; prior T24 SPC held 0 (14 calibration positive rows), metric artifact pending read. Current live feed V2 24/6/2, dry run fake memory only. CLI strict modes/interval, failure exit, synthetic pass contract and artifact fingerprint added; native successor CI pending. Owner safe guide [docs/PILOT_LIVE_TEST_OWNER_GUIDE.md](../docs/PILOT_LIVE_TEST_OWNER_GUIDE.md), no paid or email activation, no assumed secrets. LIVE_CUSTOMER_HOLD.
+
+Detailed checkpoint: [2026-12-25T23-35-00-000Z-9eb5ae698de9.md](2026-12-25/2026-12-25T23-35-00-000Z-9eb5ae698de9.md). No end-to-end P0 acceptance.
+
 **December 25 Pacific — same-time booking revision and frozen-horizon isolation:** Exact parent a6936905bc3f931dc4daff794b892a2a6d2a44cd offline #51863150370 SUCCESS 855/855 zero failures/skips, 528 reports. T24 FAA #51863150361 native miniature and prior T24 artifact check passed, matched BTS reconstruction running; logs 404 while running, no full fit. Freeze now binds exact selected booked leg to immutable score; legacy unbound and changed same-time itinerary refuse horizon recovery, stale current advisor card removed, original chain preserved. Actual original/new isolated restore assertions passed; three native test groups pending. 146 full historical fits and four calibrators unchanged. LIVE_CUSTOMER_HOLD.
 
 Detailed checkpoint: [2026-12-25T23-23-00-000Z-a6936905bc3f.md](2026-12-25/2026-12-25T23-23-00-000Z-a6936905bc3f.md). No end-to-end P0 acceptance.

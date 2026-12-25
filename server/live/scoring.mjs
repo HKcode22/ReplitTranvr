@@ -2,6 +2,7 @@
 // Frozen scores are append-only and hash-chained, so a score cannot be changed after its flight leaves
 // (the same rule as the research tests: predictions are hashed before any outcome is read).
 import { join, dirname } from 'node:path';
+import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadCombined, scoreCombined } from '../ml/combined/combined-model.mjs';
 import { featureVector } from '../ml/combined/features.mjs';
@@ -23,6 +24,26 @@ const isBookingBinding=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 export const FREEZE_WINDOW_H = 0.25;   // nominal H to H minus 15 minutes; actual lead is recorded
 export const MODEL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'models', 'combined', 'v2');
 
+// Identify the exact saved artifacts, not merely the friendly version string.
+// The loader uses .gz preferentially; hash the same physical bytes. A digest
+// is not approval, provenance or evidence of training/live feature parity.
+export function savedModelIdentity(dir = MODEL_DIR) {
+  const manifestBytes=readFileSync(join(dir,'manifest.json'));
+  const manifest=JSON.parse(manifestBytes);
+  const names=new Set(['support.json']);
+  for(const h of manifest.horizons)
+    for(const parts of Object.values(h.heads))
+      for(const c of parts){names.add(c.meta);names.add(c.model);}
+  const entries=[{name:'manifest.json',sha256:sha256(manifestBytes)}];
+  for(const name of [...names].sort()){
+    if(typeof name!=='string'||! /^[A-Za-z0-9_.-]+\.json$/.test(name))throw Error('PILOT_MODEL_ARTIFACT_PATH_REFUSED');
+    const file=existsSync(join(dir,name+'.gz'))?name+'.gz':name;
+    entries.push({name:file,sha256:sha256(readFileSync(join(dir,file)))});
+  }
+  return {version:manifest.version,horizonsHours:manifest.horizons.map(h=>h.hours).sort((a,b)=>b-a),
+    componentCount:manifest.horizons.reduce((n,h)=>n+Object.values(h.heads).reduce((s,c)=>s+c.length,0),0),
+    artifactCount:entries.length,artifactSetSha256:sha256(canonical(entries))};
+}
 let cached = null;
 export const loadModel = (dir = MODEL_DIR) => (cached?.dir === dir ? cached.bundle : (cached = { dir, bundle: loadCombined(dir) }).bundle);
 
