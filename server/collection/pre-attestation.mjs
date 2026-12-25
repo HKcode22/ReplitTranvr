@@ -40,13 +40,13 @@ export function reconstructDetachedPreFragment({proof,packetPolicy,material}){
  need(draft.fullParityCandidate&&draft.packetSha256===prepared.packetSha256,"PREPARED_PACKET_DRIFT");
  return {material:m,prepared,draft};
 }
-export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,fieldProofTrust,authenticatePacket,readFieldProofBatch,shouldIssue,readArchivePresence,assertCommissioned,signal,readReviewedSupplemental,reviewedSupplementalSources}){
- need(typeof sourcePool?.connect==="function"&&typeof scopedPool?.connect==="function"&&sourcePool!==scopedPool&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&typeof readFieldProofBatch==="function"&&(shouldIssue===undefined||typeof shouldIssue==="function")&&(readArchivePresence===undefined||typeof readArchivePresence==="function"&&shouldIssue===undefined)&&scope?.manifestSha256===sourceReadTrust?.manifestSha256&&scope.rightsSha256===sourceReadTrust.rightsSha256&&scope.manifestSha256===packetPolicy?.review?.manifestSha256&&scope.rightsSha256===packetPolicy.review.rightsSha256&&fieldProofTrust?.policySha256===packetPolicy.reviewSha256,"SCOPE");
+export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,fieldProofTrust,authenticatePacket,readFieldProofBatch,shouldIssue,readArchivePresence,readArchivePresenceBatch,assertCommissioned,signal,readReviewedSupplemental,reviewedSupplementalSources}){
+ need(typeof sourcePool?.connect==="function"&&typeof scopedPool?.connect==="function"&&sourcePool!==scopedPool&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&typeof readFieldProofBatch==="function"&&(shouldIssue===undefined||typeof shouldIssue==="function")&&(readArchivePresence===undefined||typeof readArchivePresence==="function"&&shouldIssue===undefined)&&(readArchivePresenceBatch===undefined||typeof readArchivePresenceBatch==="function"&&typeof readArchivePresence==="function")&&scope?.manifestSha256===sourceReadTrust?.manifestSha256&&scope.rightsSha256===sourceReadTrust.rightsSha256&&scope.manifestSha256===packetPolicy?.review?.manifestSha256&&scope.rightsSha256===packetPolicy.review.rightsSha256&&fieldProofTrust?.policySha256===packetPolicy.reviewSha256,"SCOPE");
  const verifyProof=createPreFieldProofVerifier(fieldProofTrust),trust=structuredClone(scope),sourceTrust=structuredClone(sourceReadTrust);
  let supplementalReader;
  try{supplementalReader=bindReviewedPreSupplementalConnection({readReviewedSupplemental,reviewedSupplementalSources})}catch{/* Base-only proofs remain independent. */}
  const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
- return async entry=>{
+ const prepare=async entry=>{
   if(!await admitted())return notIssued("ADMISSION_LOST");
   // Use one private copy for both authentication and subsequent routing.
   // The caller may replace or mutate its bytes while authentication awaits.
@@ -74,15 +74,25 @@ export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool
   }finally{try{if(!rollback)await c.query("ROLLBACK")}finally{c.release(true)}}
   if(!await admitted())return notIssued("ADMISSION_LOST");
   const ref={reference:{rowId:z.row_id,groupId:z.group_id,packetSha256:z.packet_sha256,horizon:"T-6h"},runDayIndex:p.runDayIndex};
+  return {p,packet,checked,z,deadline,scopedAt,ref};
+ };
+ const complete=async (preparedRead,presenceOverride)=>{
+  if(preparedRead?.status)return preparedRead;
+  const {p,packet,checked,z,deadline,scopedAt,ref}=preparedRead;
+  if(!await admitted())return notIssued("ADMISSION_LOST");
   // Verified or conflicting archived attestations are not reissued.
   // The protected signer provides a read-only exact-path presence check.
   if(readArchivePresence){
-   const presence=await readArchivePresence(ref,scopedAt);
+   const presence=presenceOverride??await readArchivePresence(ref,scopedAt);
    if(!await admitted())return notIssued("ADMISSION_LOST");
    if(presence==="VERIFIED")return Object.freeze({status:"DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED",providerCalls:0,databaseWrites:0,physicalGateOutVerified:false});
    if(presence!=="ABSENT")return notIssued("ARCHIVE_PRESENCE_CONFLICT");
   }else if(shouldIssue&&await shouldIssue(ref,scopedAt)!==true)return notIssued("ISSUE_NOT_SELECTED");
   if(!await admitted())return notIssued("ADMISSION_LOST");
+  // Batch preparation is only a read-only acceleration. Before any new
+  // proof/source material, retain a conservative local deadline check;
+  // the underlying source reader still authenticates its own DB clock.
+  if(presenceOverride!==undefined&&Date.now()+2000>=deadline)return notIssued("DEADLINE_PRESSURE_BEFORE_SCOPED_READ");
   const wire=Object.hasOwn(packet,"phase7FieldProof")?packet.phase7FieldProof:(await readPreProofBatchWithinWindow(readFieldProofBatch,[p],signal,deadline))?.get(researchDigest(p));
   if(!wire)return notIssued("FIELD_PROOF_UNAVAILABLE");
   if(!await admitted())return notIssued("ADMISSION_LOST");
@@ -123,4 +133,33 @@ export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool
    const evidence=Object.freeze({reference:Object.freeze({rowId:z.row_id,groupId:z.group_id,packetSha256:z.packet_sha256,horizon:"T-6h"}),runDayIndex:p.runDayIndex,manifestSha256:p.manifestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,protocolSha256:p.reviewedProtocolAmendmentSha256,originIcao:z.origin_icao,destinationIcao:z.destination_icao,flightNumber:z.operator_number,preOpportunityId:p.queryDigestSha256,preOriginalSha256:source.bodySha256,firstScheduledDepartureMs:clock(p.selectedTNativeUtc),preAvailableMs:clock(source.availableAtUtc),preVerifiedMs:verified,sourceExpiresAtUtc:m.scope.sourceExpiresAtUtc,reviewedAtUtc:iso(now),preCommitReceiptSha256:z.task_receipt_sha256,preReceiptSha256:researchDigest({packetSha256:checked.packetSha256,fieldProof:wire}),sourceFreezeReviewSha256:researchDigest({packetSha256:checked.packetSha256,fieldProof:wire,sourceResponseSha256:p.expectedSourceResponseSha256,bodySha256:source.bodySha256,fragmentSha256:z.packet_sha256}),missingT24ReviewSha256:researchDigest({packetSha256:checked.packetSha256,reviewArtifactSha256:packet.reviewArtifactSha256,standalone:p.reviewedStandaloneLaterNoT24,actualScopedCommitReceiptSha256:z.task_receipt_sha256})});
    const out=Object.freeze(Object.defineProperty({status:"ACTUAL_DETACHED_PRE_COMMIT_VERIFIED_NO_GO",providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},"privateEvidence",{value:evidence,enumerable:false}));actual.add(out);return out;
  };
+ const read=async entry=>complete(await prepare(entry));
+ if(readArchivePresenceBatch)Object.defineProperty(read,"prepareBatch",{value:async(entries,softDeadlineMs=Infinity)=>{
+  need(Array.isArray(entries)&&entries.length>=1&&entries.length<=4&&(softDeadlineMs===Infinity||Number.isFinite(softDeadlineMs)),"ARCHIVE_BATCH_BOUND");
+  // Prepare only a small, issue-budget-bounded group. Every member still
+  // crosses the native V0131 exact committed task boundary first.
+  const items=[];
+  for(const entry of entries){
+   if(signal.aborted||Date.now()>=softDeadlineMs){items.push({result:notIssued("ADMISSION_LOST")});continue}
+   try{
+    const v=await prepare(entry);
+    items.push(v?.status?{result:v}:{prepared:v});
+   }catch(error){items.push({error})}
+  }
+  const eligible=items.filter(x=>x.prepared).map(x=>({ref:x.prepared.ref,scopedAt:x.prepared.scopedAt}));
+  let states;
+  if(eligible.length&&!signal.aborted&&Date.now()<softDeadlineMs){
+   try{states=await readArchivePresenceBatch(eligible);need(states instanceof Map,"ARCHIVE_BATCH_RESULT")}catch{states=undefined}
+  }
+  // An absent key in a successfully returned batch is NOT absence. On
+  // global transport failure only, retain the existing exact single read.
+  return items.map(item=>async()=>{
+   if(item.error)throw item.error;
+   if(item.result)return item.result;
+   const state=states===undefined?undefined:states.get(researchDigest(item.prepared.ref))??"UNVERIFIED";
+   need(state===undefined||["VERIFIED","UNVERIFIED","ABSENT"].includes(state),"ARCHIVE_BATCH_STATE");
+   return complete(item.prepared,state);
+  });
+ },enumerable:false});
+ return read;
 }

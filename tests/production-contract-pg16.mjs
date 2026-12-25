@@ -20,7 +20,7 @@ import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,r
 import {cfg as fixturePolicy,scope as packetScope,evidence as packetEvidence} from "./packet-fixture.mjs";
 import {createDetachedSettlementAuthority,detachedPreMemberDigest} from "../server/collection/association.mjs";
 import {createProductionDetachedPreEvidenceReader} from "../server/collection/pre-attestation.mjs";
-import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector,createProductionDetachedPreAttestationPublisher,createProductionDetachedPreAttestationPresenceReader,createStoredProductionDetachedSettlementSweep} from "../server/collection/signed-day.mjs";
+import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector,createProductionDetachedPreAttestationPublisher,createProductionDetachedPreAttestationPresenceReader,createProductionDetachedPreAttestationPresenceBatchReader,createStoredProductionDetachedSettlementSweep} from "../server/collection/signed-day.mjs";
 import {createProtectedSignedReviewTick} from "../server/collection/review-wake.mjs";
 import {executeUv022ScientificRoleStep} from "../scripts/uv022-scientific-role-runtime.mjs";
 import {bindRestrictedRoleClientRelease,inspectRestrictedContracts} from "../server/collection/roles.mjs";
@@ -1168,7 +1168,17 @@ const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BA
  let cancelledPresenceReads=0;
  const stoppedPresence=createProductionDetachedPreAttestationPresenceReader({...archiveCfg,signal:cancelledPresence.signal,pool:{connect:async()=>{cancelledPresenceReads++;throw Error("must not open")}}});
  assert.equal(await stoppedPresence(approvalRef,presenceAt),"UNVERIFIED");assert.equal(cancelledPresenceReads,0);
+ let presenceCheckouts=0;
+ const batchPresence=createProductionDetachedPreAttestationPresenceBatchReader({...archiveCfg,pool:{connect:async()=>{presenceCheckouts++;return privateReader.pool.connect()}}});
+ const absentRef={...approvalRef,reference:{...approvalRef.reference,groupId:"12345678-1234-4234-9234-123456789012"}},foreignRef={...approvalRef,reference:{...approvalRef.reference,packetSha256:hash("foreign PRE packet")}};
+ const digestRef=researchDigest;
+ let present=await batchPresence([approvalRef,absentRef].map(ref=>({ref,scopedAt:presenceAt})));
+ assert.equal(present.get(digestRef(approvalRef)),"VERIFIED");assert.equal(present.get(digestRef(absentRef)),"ABSENT");assert.equal(presenceCheckouts,1);
+ present=await batchPresence([approvalRef,foreignRef,absentRef].map(ref=>({ref,scopedAt:presenceAt})));
+ assert.equal(present.get(digestRef(approvalRef)),"UNVERIFIED");assert.equal(present.get(digestRef(foreignRef)),"UNVERIFIED");assert.equal(present.get(digestRef(absentRef)),"ABSENT");assert.equal(presenceCheckouts,2);
+ await assert.rejects(()=>batchPresence(Array.from({length:5},()=>({ref:approvalRef,scopedAt:presenceAt}))),/DETACHED_PRE_PRESENCE_BATCH_SCOPE/);
  console.log("UV022_AUTHENTIC_PRE_ATTESTATION_PRESENCE_VERIFIED_CONFLICT_ABSENT_PASS");
+ console.log("UV022_AUTHENTIC_PRE_ATTESTATION_BATCH_PRESENCE_ONE_CHECKOUT_PEER_ISOLATION_PASS");
  const sweepCfg={...archiveCfg,readerPool:privateReader.pool,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,routeReferences:[...routeArchive.references,{...routeArchive.references[0],runDayIndex:2,requestSha256:hash("unavailable other-day route")}],postSigningKey:postKey.privateKey,limit:8};
  // Read-only commissioning and archive failures cannot kill the same
  // independent protected reviewer. Retry its next ordinary wake, not a
@@ -1916,10 +1926,12 @@ const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BA
  const pendingBytes=Buffer.from(JSON.stringify(pending));
  let pendingPresenceReads=0;
  const changingPending={bytes:Buffer.from(pendingBytes),packetSha256:hash(pendingBytes)};
- const readPending=createProductionDetachedPreEvidenceReader({sourcePool:{connect:async()=>{throw Error("PENDING_MUST_NOT_OPEN_RAW")}},scopedPool:scoped,scope:{...trust,independentlyApprovedStandaloneProtocolSha256:standaloneProtocol},sourceReadTrust,packetPolicy:policy,fieldProofTrust,authenticatePacket:async()=>{changingPending.bytes.fill(0);return {authenticated:true,validUntilMs:Date.parse(v.selectedTNativeUtc)-21600000}},readArchivePresence:async()=>{pendingPresenceReads++;throw Error("PENDING_MUST_NOT_READ_ARCHIVE")},readFieldProofBatch:async()=>{throw Error("PENDING_MUST_NOT_READ_PROOF")},readReviewedSupplemental:async()=>{throw Error("PENDING_MUST_NOT_READ_SUPPLEMENTAL")},assertCommissioned:async()=>true,signal:routeSignal});
+ const readPending=createProductionDetachedPreEvidenceReader({sourcePool:{connect:async()=>{throw Error("PENDING_MUST_NOT_OPEN_RAW")}},scopedPool:scoped,scope:{...trust,independentlyApprovedStandaloneProtocolSha256:standaloneProtocol},sourceReadTrust,packetPolicy:policy,fieldProofTrust,authenticatePacket:async()=>{changingPending.bytes.fill(0);return {authenticated:true,validUntilMs:Date.parse(v.selectedTNativeUtc)-21600000}},readArchivePresence:async()=>{pendingPresenceReads++;throw Error("PENDING_MUST_NOT_READ_ARCHIVE")},readArchivePresenceBatch:async()=>{pendingPresenceReads++;throw Error("PENDING_MUST_NOT_READ_ARCHIVE_BATCH")},readFieldProofBatch:async()=>{throw Error("PENDING_MUST_NOT_READ_PROOF")},readReviewedSupplemental:async()=>{throw Error("PENDING_MUST_NOT_READ_SUPPLEMENTAL")},assertCommissioned:async()=>true,signal:routeSignal});
  const pendingOutcome=await readPending(changingPending);
  assert.equal(pendingOutcome?.status,"DETACHED_PRE_ATTESTATION_NOT_ISSUED",JSON.stringify(pendingOutcome));
  assert.ok(["DEADLINE_PRESSURE_BEFORE_SCOPED_READ","NO_COMMITTED_SCOPED_ROW"].includes(pendingOutcome.reason),JSON.stringify(pendingOutcome));
+ const pendingReaders=await readPending.prepareBatch([1,2].map(()=>({bytes:Buffer.from(pendingBytes),packetSha256:hash(pendingBytes)})));
+ for(const reader of pendingReaders){const r=await reader();assert.equal(r.status,"DETACHED_PRE_ATTESTATION_NOT_ISSUED");assert.ok(["DEADLINE_PRESSURE_BEFORE_SCOPED_READ","NO_COMMITTED_SCOPED_ROW"].includes(r.reason))}
  assert.equal(pendingPresenceReads,0);
  console.log("UV022_AUTHENTIC_V0131_SCOPED_READ_INSTALLED_NATIVE_T24_AND_UNVERIFIED_CONDITIONAL_REFUSED_PASS");
  console.log("UV022_AUTHENTIC_PENDING_T6_NO_RAW_OR_PROOF_READ_PASS");

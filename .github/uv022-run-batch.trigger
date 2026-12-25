@@ -1,1 +1,1 @@
-S233 actual unsigned Cycle2 native review package and S231 protected acceptance
+S234 exact scoped PRE archive presence batching; offline only

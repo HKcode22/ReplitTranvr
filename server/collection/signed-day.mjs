@@ -1685,6 +1685,29 @@ export function createProductionDetachedPostRouteReader(config){
    return presence.length===1?presence[0].state:"UNVERIFIED";
   };
  }
+// Bounded exact archived presence after native committed references have
+// been independently authenticated. Conflicting same-path references are
+// held, never first-wins; unrelated peers retain independent verification.
+export function createProductionDetachedPreAttestationPresenceBatchReader(config){
+ const {pool,signal}=config,compiled=compileDetachedSettlementArchive(config);
+ need(typeof pool?.connect==="function"&&typeof signal?.aborted==="boolean","DETACHED_PRE_PRESENCE_SCOPE");
+ return async items=>{
+  need(Array.isArray(items)&&items.length>=1&&items.length<=4&&items.every(x=>Number.isSafeInteger(x?.scopedAt)&&x.scopedAt>=0),"DETACHED_PRE_PRESENCE_BATCH_SCOPE");
+  const paths=new Map(),states=new Map(),conflictingPaths=new Set();
+  for(const {ref} of items){
+   const key=researchDigest(ref),path=compiled.logicalPath(compiled.t,preAttestationKind,ref);
+   states.set(key,"UNVERIFIED");
+   if(paths.has(path)&&researchDigest(paths.get(path))!==key)conflictingPaths.add(path);
+   else paths.set(path,ref);
+  }
+  for(const path of conflictingPaths)paths.delete(path);
+  if(signal.aborted||!paths.size)return states;
+  const rows=await readStoredReviewBatch(pool,compiled,preAttestationKind,paths,signal,Math.max(...items.map(x=>x.scopedAt)),true);
+  for(const x of rows)states.set(researchDigest(x.ref),x.state);
+  return states;
+ };
+}
+
  export function createProductionDetachedPreAttestationPublisher(config){
   const compiled=compileDetachedSettlementArchive(config),publish=createStoredReviewPublisher(config,compiled,"DETACHED_PRE_ATTESTATION");
   return ({reference,member,wire})=>publish({kind:preAttestationKind,permit:reference,wire:{member,attestation:wire}});
@@ -1916,7 +1939,7 @@ export function makeDetachedPreTally(out,stages){
 }
 export async function processDetachedPreAttestationPage(entries,c){
  c.out.selected+=entries.length;
- let pageIssued=0;
+ let pageIssued=0,preparedReaders=[];
  for(let i=0;i<entries.length;i++){
   const entry=entries[i];
   // Issue budget spent: members not yet read in this page were never evaluated
@@ -1929,7 +1952,14 @@ export async function processDetachedPreAttestationPage(entries,c){
    if(await c.assertCommissioned()!==true||c.signal.aborted){c.out.status="DETACHED_PRE_ATTESTATION_HOLD";return {issued:pageIssued,stop:true}}
   }catch{c.out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";return {issued:pageIssued,stop:true}}
   try{
-   const e=await c.read(entry);if(!e){c.tally("MEMBER_EXCEPTION");continue}
+   // Do not prepare beyond the remaining issue budget. Archive presence
+   // is batched; signing and original reconstruction stay member-local.
+   if(typeof c.read.prepareBatch==="function"&&!preparedReaders.length){
+    const count=Math.min(4,entries.length-i,c.limit-c.out.issued);
+    preparedReaders=await c.read.prepareBatch(entries.slice(i,i+count),c.softDeadlineMs);
+    need(Array.isArray(preparedReaders)&&preparedReaders.length===count&&preparedReaders.every(x=>typeof x==="function"),"DETACHED_PRE_BATCH_READERS");
+   }
+   const e=await (preparedReaders.length?preparedReaders.shift()():c.read(entry));if(!e){c.tally("MEMBER_EXCEPTION");continue}
    if(e.status==="DETACHED_PRE_ATTESTATION_NOT_ISSUED"){c.tally(e.reason);continue}
    if(e.status==="DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED"){c.out.alreadyVerified++;continue}
    // A failed global admission after the scoped read is not a member
@@ -1989,7 +2019,8 @@ export function createStoredProductionDetachedPreAttestationSweep({readerPool,so
   const proofReader=createProductionPreProofBatchReader({...archive,trust,pool:readerPool}),authority=createDetachedSettlementAuthority({...associationTrust,packetPolicy});
   need(authority.scope.reviewedCodeSha===attestationTrust.reviewedCodeSha&&[trust.dayReviewerFingerprintSha256,trust.queryReviewerFingerprintSha256].every(x=>associationTrust.forbiddenSignerFingerprints.includes(x)),"DETACHED_PRE_SWEEP_TRUST");
   const readArchivePresence=createProductionDetachedPreAttestationPresenceReader({pool:readerPool,trust:attestationTrust,packetPolicy,associationTrust,signal});
-  const read=createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,readArchivePresence,fieldProofTrust:{policySha256:archive.policySha256,reviewerPublicKeyPem:archive.proofReviewerPublicKeyPem,reviewerFingerprintSha256:archive.proofReviewerFingerprintSha256},authenticatePacket:input.authenticatePacket,readFieldProofBatch:proofReader,assertCommissioned,signal,readReviewedSupplemental,reviewedSupplementalSources});
+  const readArchivePresenceBatch=createProductionDetachedPreAttestationPresenceBatchReader({pool:readerPool,trust:attestationTrust,packetPolicy,associationTrust,signal});
+  const read=createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,readArchivePresence,readArchivePresenceBatch,fieldProofTrust:{policySha256:archive.policySha256,reviewerPublicKeyPem:archive.proofReviewerPublicKeyPem,reviewerFingerprintSha256:archive.proofReviewerFingerprintSha256},authenticatePacket:input.authenticatePacket,readFieldProofBatch:proofReader,assertCommissioned,signal,readReviewedSupplemental,reviewedSupplementalSources});
   return createDetachedPreSweepFence(async()=>{
    const out={status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:0,issued:0,unverified:0,alreadyVerified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},wires=[],stages={};
    // Every unverified member is tallied under exactly one closed reason.
