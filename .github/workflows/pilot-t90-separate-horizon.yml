@@ -1,0 +1,88 @@
+name: Pilot ML — separately trained T90 FAA/SPC horizon (up to 8 fits)
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-t90-separate-horizon.yml'
+      - 'scripts/pilot_t90_separate_horizon_models.py'
+      - 'scripts/test_pilot_t90_separate_horizon_models.py'
+concurrency:
+  group: pilot-t90-separate-horizon
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  matched-context:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Execute cutoff and miniature fit preflight before downloads
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_t90_separate_horizon_models.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_spc_outlook_models.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_faa_plan_conflict_models.py -v
+          python -m py_compile scripts/pilot_t90_separate_horizon_models.py
+          PYTHONPATH=scripts python scripts/pilot_faa_source_preflight.py
+      - name: Read back exact previously acquired original archive, no new SPC requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/HKcode22/ReplitTranvr/actions/artifacts/17832680408/zip > spc-pinned.zip
+          echo '252fc67615e7c6a27f0e043e6b21b95070ec9f007fd08cf6654a4083013f9b9d  spc-pinned.zip' | sha256sum -c -
+          unzip -q spc-pinned.zip 'spc-originals/*'
+          PYTHONPATH=scripts python scripts/pilot_spc_context_models.py verify-archive spc-originals
+      - name: Reconstruct exact matched public BTS cohort once for both target workers
+        run: |
+          python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
+          python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
+          node --max-old-space-size=4096 scripts/export-six-hub-weather.mjs joint-six-hub-cohort pilot-data
+          python - <<'PY'
+          import json
+          assert json.load(open('joint-six-hub-cohort/manifest.json'))['originalFlightCohortSha256']=='0da6160aa1bcbd1bb7902236c5b8091fb231c8a882de0ce351321a352b7e9cac'
+          PY
+      - name: Concurrent cancellation and Material60 separate T90 and T120 full fits
+        run: PYTHONPATH=scripts python scripts/pilot_t90_separate_horizon_models.py joint-six-hub-cohort data/faa_events.parquet data/faa_plans.parquet spc-originals t90-horizon-results
+      - name: Verify actual fits, coverage admission and frozen research boundaries
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('t90-horizon-results/report.json'))
+          assert r['actualModelFitCount'] in (0,8)
+          assert r['sourceAudit']['correctedVectorSha256']=='3e9337fa99281098cf951adac53b0520bb0d1fc2a181e74eb1efada0f58f8aec'
+          assert r['sourceAudit']['spcOriginVectorSha256']=='8f02ae91046db92f07642b9fe1645ccc1d1ae51f9550da7df2bc051bf9dda288'
+          assert not any(r[k] for k in ['customerReady','promotionAllowed','q2OutcomesUsedForFitOrEvaluation','independentHoldoutEvaluated','historicalReceiverReceiptVerified'])
+          if r['actualModelFitCount']:
+           assert set(r['targets'])=={'cancellation','material_60'}
+           assert r['actualModelFitCount']==4*len(r['variants'])
+           for t in r['targets'].values():
+            assert t['originalComparatorReproduced'] and t['actualModelFitCount']==2*len(r['variants'])
+            for k,m in t['models'].items():
+             assert m['fitRows']==t['knownRowsByRole']['train'] and m['fitSeconds']>0 and len(m['inputFeatures'])==r['variants'][k.split('_',1)[1]]
+          PY
+      - name: Preserve source audit and actual partial/full fit receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-t90-separate-horizon-results
+          path: |
+            t90-horizon-results/report.json
+            t90-horizon-results/source-audit.json
+            t90-horizon-results/*/partial-fit-receipts.json
+            t90-horizon-results/*/target-report.json
+          retention-days: 30
+          if-no-files-found: warn

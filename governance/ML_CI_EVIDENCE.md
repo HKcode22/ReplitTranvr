@@ -1,5 +1,17 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 25 Pacific — verified FAA identity and NOAA trace
+
+[51764246131](https://github.com/HKcode22/ReplitTranvr/actions/runs/51764246131) — `b7bc0a4e0b1f78f62e02981403837ef9001bb5f4` SUCCESS 828 native tests and 512 canonical reports, both FAA integrity groups passed.
+
+[51764246145](https://github.com/HKcode22/ReplitTranvr/actions/runs/51764246145) — `b7bc0a4e0b1f78f62e02981403837ef9001bb5f4` SUCCESS Immutable evidence and documentation trace success.
+
+[51764246157](https://github.com/HKcode22/ReplitTranvr/actions/runs/51764246157) — `b7bc0a4e0b1f78f62e02981403837ef9001bb5f4` SUCCESS Registered historical preview success, internal only.
+
+[51764246123](https://github.com/HKcode22/ReplitTranvr/actions/runs/51764246123) — `b7bc0a4e0b1f78f62e02981403837ef9001bb5f4` SUCCESS Combined-team integration internal regression success.
+
+[51763678327](https://github.com/HKcode22/ReplitTranvr/actions/runs/51763678327) — `8404667c8978827949279d5b4ffee3229316327b` SUCCESS Exact immutable trace success.
+
 ## December 25 Pacific — actual ordered NOAA capture and native acceptance
 
 [51763678325](https://github.com/HKcode22/ReplitTranvr/actions/runs/51763678325) — `8404667c8978827949279d5b4ffee3229316327b` SUCCESS 826 native tests passed zero failures/skips and 511 reports, two new cutoff tests.
