@@ -1,5 +1,13 @@
 > **Current progress reporting:** [Timestamped checkpoints-progress folder](../checkpoints-progress/README.md). This file preserves the earlier consolidated evidence history; every substantive engineering commit adds its own dated report. [Actual CI source/run links](ML_CI_EVIDENCE.md).
 
+## December 24 Pacific — publication recovery
+
+[51748831617](https://github.com/HKcode22/ReplitTranvr/actions/runs/51748831617) — `49935ca4c68f36d2f5c246fdec191c90d101775e` FAILURE 804/807 tests pass; three preservation tests fail because original sampler mode changed 100644 to 100755; overflow test passed.
+
+[51748831618](https://github.com/HKcode22/ReplitTranvr/actions/runs/51748831618) — `49935ca4c68f36d2f5c246fdec191c90d101775e` SUCCESS Immutable evidence trace successfully completed at exact SPC reconciliation commit.
+
+[51748958734](https://github.com/HKcode22/ReplitTranvr/actions/runs/51748958734) — `91edeff00d2368acb3fe364989b98ce4ef4a5e54` FAILURE 807/807 native tests passed; canonical checkpoint step failed due to root index missing or unsorted.
+
 ## December 24 Pacific — SPC and prospective verification
 
 [51742030337](https://github.com/HKcode22/ReplitTranvr/actions/runs/51742030337) — `7a759b3f62433b7eeb0af4adda04b68e80951722` SUCCESS Eight full matched SPC fits; independent ZIP and six original source hashes verified; cancellation mixed and Material60 improved retrospectively.
