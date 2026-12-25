@@ -2,6 +2,9 @@
 // Exact historical pure compiler; no DB, provider, signer, active authority,
 // fabricated selection or assumption that a candidate hash is approval.
 import {createHash} from "node:crypto";
+import {openSync,closeSync,readSync,fstatSync,lstatSync,realpathSync,mkdirSync,writeFileSync,fsyncSync,constants} from "node:fs";
+import {dirname,join,isAbsolute,resolve} from "node:path";
+import {pathToFileURL} from "node:url";
 import {compileP6UnsignedFutureSourceDayPlans} from "./uv022-cycle-planning/phase6UnsignedFutureSourceDayPlanCompiler_v39.ts";
 import {buildP5PrelaunchSlotBudgetEnvelope} from "./uv022-cycle-planning/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
 const h=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
@@ -30,3 +33,72 @@ export function compileCycleTwoPlanCandidate({geometry,expectedGeometrySha256,pr
  Object.defineProperties(report,{privatePlanFiles:{value:result.files,enumerable:false},privateBudget:{value:budget,enumerable:false}});
  return Object.freeze(report);
 }
+
+ // Offline owner-side materialization. The input digest authenticates bytes
+ // against a separately supplied commitment, not the independence of review.
+ // The new private directory is never a signed-day source or runtime loader.
+ const inputKeys=["geometry","expectedGeometrySha256","predecessor","stage","envelope","timing","expectedStageInputSha256","expectedShapeEnvelopeSha256","expectedTimingJsonSha256"].sort().join("|");
+ const fileDigest=bytes=>createHash("sha256").update(bytes).digest("hex");
+ function readCandidateInput(path,expectedInputSha256){
+  need(typeof path==="string"&&sha(expectedInputSha256),"INPUT_FILE_PIN");
+  const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+  try{
+   const st=fstatSync(fd);
+   need(st.isFile()&&st.size>=2&&st.size<=8388608,"INPUT_FILE_BOUND");
+   const bytes=Buffer.alloc(st.size);let n=0;
+   while(n<bytes.length){const m=readSync(fd,bytes,n,bytes.length-n,null);need(m>0,"INPUT_FILE_CHANGED");n+=m}
+   need(readSync(fd,Buffer.alloc(1),0,1,null)===0&&fileDigest(bytes)===expectedInputSha256,"INPUT_FILE_PIN");
+   const x=JSON.parse(bytes.toString("utf8"));
+   need(x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join("|")===inputKeys,"INPUT_FILE_SCHEMA");
+   return x;
+  }finally{closeSync(fd)}
+ }
+ function writeExclusive(path,bytes){
+  const fd=openSync(path,"wx",0o600);
+  try{writeFileSync(fd,bytes);fsyncSync(fd)}finally{closeSync(fd)}
+ }
+ export function materializeCycleTwoUnsignedCandidate({inputPath,expectedInputSha256,outputDirectory,observedAtUtc}){
+  const x=readCandidateInput(inputPath,expectedInputSha256);
+  const at=Date.parse(observedAtUtc);
+  need(Number.isFinite(at)&&new Date(at).toISOString()===observedAtUtc,"OBSERVED_CLOCK");
+  const result=compileCycleTwoPlanCandidate(x);
+  // A frozen historical proposal can be inspected with the pure compiler,
+  // but may not be exported as a new prospective package after its draw lead.
+  need(x.envelope.days.every(d=>Date.parse(d.latestPermittedEarlyDrawUtcInclusive)>at)&&
+   result.privatePlanFiles.every(f=>JSON.parse(f.bytes).templates.every(t=>Date.parse(t.scheduledRequestUtc)>at)),"ELAPSED_DRAW_OR_ACQUISITION");
+  const entries=result.privatePlanFiles.map((f,i)=>{
+   const name="phase6-source-day-"+String(i+1).padStart(2,"0")+".json";
+   need(f.runDayIndex===i+1&&typeof f.bytes==="string"&&sha(f.sha256)&&fileDigest(f.bytes)===f.sha256,"OUTPUT_PLAN_PIN");
+   return {name,bytes:f.bytes,sha256:f.sha256,runDayIndex:i+1};
+  });
+  need(entries.length===31,"OUTPUT_PLAN_COUNT");
+  const budgetBytes=JSON.stringify(result.privateBudget);
+  const manifest={schema:"travnr.phase6b.cycle2.unsigned-review-package.v1",
+   status:"UNSIGNED_REVIEW_CANDIDATE_NOT_APPROVED_NO_GO",observedAtUtc,inputSha256:expectedInputSha256,
+   manifestSha256:x.stage.manifestSha256,calendarSha256:x.stage.calendarSha256,
+   predecessorManifestSha256:x.predecessor.manifestSha256,predecessorCalendarSha256:x.predecessor.calendarSha256,
+   files:entries.map(({name,sha256,runDayIndex})=>({name,sha256,runDayIndex})),
+   budget:{name:"unsigned-seven-category-budget.json",sha256:fileDigest(budgetBytes)},
+   parentDays:result.parentDays,splits:result.splits,templates:result.templates,horizonCounts:result.horizonCounts,
+   independentReviewVerified:false,scientificAuthority:false,paidGo:false};
+  // Never overwrite or emit private candidate files into a shared directory.
+  need(typeof outputDirectory==="string"&&isAbsolute(outputDirectory)&&resolve(outputDirectory)===outputDirectory,"OUTPUT_DIRECTORY");
+  const parent=dirname(outputDirectory),st=lstatSync(parent);
+  need(st.isDirectory()&&!st.isSymbolicLink()&&realpathSync(parent)===parent&&(st.mode&0o077)===0&&
+   (typeof process.getuid!=="function"||st.uid===process.getuid()),"OUTPUT_PARENT_PRIVATE");
+  mkdirSync(outputDirectory,{mode:0o700});
+  for(const f of entries)writeExclusive(join(outputDirectory,f.name),f.bytes);
+  writeExclusive(join(outputDirectory,manifest.budget.name),budgetBytes);
+  // Final manifest is written last; an interrupted directory without this
+  // file is incomplete and must not be reused or interpreted as reviewed.
+  const manifestBytes=JSON.stringify(manifest);
+  writeExclusive(join(outputDirectory,"UNSIGNED_REVIEW_MANIFEST.json"),manifestBytes);
+  return Object.freeze({...result,packageManifestSha256:fileDigest(manifestBytes),materializedFiles:33,offlineOnly:true});
+ }
+ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
+  try{
+   const [mode,inputPath,expectedInputSha256,outputDirectory]=process.argv.slice(2);
+   need(process.argv.length===6&&mode==="--unsigned-package","CLI_USAGE");
+   console.log(JSON.stringify(materializeCycleTwoUnsignedCandidate({inputPath,expectedInputSha256,outputDirectory,observedAtUtc:new Date().toISOString()})));
+  }catch(e){console.error(/^UV022_C2_COMPILER_[A-Z_]+$/.test(e?.message??"")?e.message:"UV022_C2_COMPILER_PACKAGE_REFUSED");process.exitCode=2}
+ }

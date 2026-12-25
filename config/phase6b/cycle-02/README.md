@@ -10,3 +10,16 @@ To commission Cycle 2 after the first cycle, the existing reviewed prospective c
 
 
 S147 adds `unsigned-date-geometry.json`: exact original historical five-pair solver proposal, Jan 2–Feb 14 2027, 31 dates. Historical eligibility is not current authorization; 21 ordinary airport identities remain unselected, no seed or treatment assignment and no approved C2 budget/rights. S148 adds native original-source parity to the existing offline complete-main job. Candidate dates are conditional on actual predecessor authority tail and current eligible frame; never silently activate. 
+
+## S217 — owner-side unsigned native package materialization
+
+The native compiler now supports an offline file-based command on Node 24. It consumes a real JSON object with exactly the existing compiler input keys (geometry, expectedGeometrySha256, predecessor, stage, envelope, timing, expectedStageInputSha256, expectedShapeEnvelopeSha256, expectedTimingJsonSha256), and an independently supplied SHA-256 of those exact file bytes. The package directory must be new under an owner-private 0700 parent. It contains 31 exact native plan files, the seven-category budget candidate and an unsigned hash manifest written last. No output is signed, installed or automatically activated. Never use the synthetic test input or commit protected candidate contents. A past draw/acquisition deadline is refused; the original geometry needs current independent approval. The command does not replace the independent frame, seed/treatment and rights/budget review.
+
+```bash
+# Run only when the actual review input and separate digest exist.
+node scripts/uv022-cycle2-native-plan-compiler.mjs --unsigned-package \
+  "$HOME/UV022_C2_REVIEW/actual-input.json" "$REVIEWED_INPUT_SHA256" \
+  "$HOME/UV022_C2_REVIEW/unsigned-candidate"
+```
+
+If an interrupted output directory has no final manifest, treat it as incomplete; use a new private directory after reviewing the cause. Do not upload any candidate as live signed authority.

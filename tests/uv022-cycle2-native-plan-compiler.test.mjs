@@ -1,8 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {readFileSync} from "node:fs";
-import {compileCycleTwoPlanCandidate} from "../scripts/uv022-cycle2-native-plan-compiler.mjs";
+import {readFileSync,writeFileSync,mkdtempSync,rmSync,existsSync,readdirSync,statSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {compileCycleTwoPlanCandidate,materializeCycleTwoUnsignedCandidate} from "../scripts/uv022-cycle2-native-plan-compiler.mjs";
 import {buildP5PrelaunchSlotBudgetEnvelope} from "../scripts/uv022-cycle-planning/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
 const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex"),h=x=>x.repeat(64),iso=x=>new Date(x).toISOString(),H=3600000;
 // Synthetic treatment/budget evidence exclusively for the native executable
@@ -36,4 +38,30 @@ test("S169 rejects changed geometry, original namespace, late predecessor tail, 
  x=fixture();x.predecessor.activeAuthorityUntilUtc="2027-01-02T00:00:00.000Z";assert.throws(()=>compileCycleTwoPlanCandidate(x),/ACQUISITION_BEFORE_PREDECESSOR_TAIL/);
  x=fixture();x.timing.maxSchedulerSlipSeconds=900;assert.throws(()=>compileCycleTwoPlanCandidate(x),/EXACT_INPUT_PIN/);
  x=fixture();x.envelope.days[0].pairedAirportCandidates={...x.envelope.days[0].pairedAirportCandidates,HUB:"KJFK"};assert.throws(()=>compileCycleTwoPlanCandidate(x),/PAIRED_SITE_DRIFT/);
+});
+
+test("G11 actual native compiler materializes a private complete 31-day unsigned package, never overwrites",()=>{
+ const parent=mkdtempSync(join(tmpdir(),"uv022-c2-package-"));
+ try{
+  const inputPath=join(parent,"input.json"),outputDirectory=join(parent,"candidate");
+  const input=JSON.stringify(fixture());writeFileSync(inputPath,input,{mode:0o600});
+  const expectedInputSha256=createHash("sha256").update(input).digest("hex"),observedAtUtc="2026-12-25T00:00:00.000Z";
+  const args={inputPath,expectedInputSha256,outputDirectory,observedAtUtc};
+  assert.throws(()=>materializeCycleTwoUnsignedCandidate({...args,expectedInputSha256:h("9")}),/INPUT_FILE_PIN/);
+  assert.throws(()=>materializeCycleTwoUnsignedCandidate({...args,observedAtUtc:"2027-01-02T00:00:00.000Z"}),/ELAPSED_DRAW_OR_ACQUISITION/);
+  assert.equal(existsSync(outputDirectory),false);
+  const out=materializeCycleTwoUnsignedCandidate(args);
+  assert.equal(out.materializedFiles,33);assert.equal(out.paidGo,false);assert.equal(out.independentReviewVerified,false);
+  const manifestBytes=readFileSync(join(outputDirectory,"UNSIGNED_REVIEW_MANIFEST.json"));
+  const m=JSON.parse(manifestBytes);assert.equal(m.files.length,31);assert.equal(m.paidGo,false);assert.equal(m.scientificAuthority,false);
+  assert.equal(createHash("sha256").update(manifestBytes).digest("hex"),out.packageManifestSha256);
+  assert.equal(readdirSync(outputDirectory).length,33);
+  assert.equal(statSync(outputDirectory).mode&0o077,0);
+  for(const f of [...m.files,m.budget]){
+   assert.equal(createHash("sha256").update(readFileSync(join(outputDirectory,f.name))).digest("hex"),f.sha256);
+   assert.equal(statSync(join(outputDirectory,f.name)).mode&0o077,0);
+  }
+  assert.throws(()=>materializeCycleTwoUnsignedCandidate(args),/EEXIST/);
+  assert.deepEqual(readFileSync(join(outputDirectory,"UNSIGNED_REVIEW_MANIFEST.json")),manifestBytes);
+ }finally{rmSync(parent,{recursive:true,force:true})}
 });
