@@ -1,5 +1,13 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 24 Pacific — SPC and prospective verification
+
+[51742030337](https://github.com/HKcode22/ReplitTranvr/actions/runs/51742030337) — `7a759b3f62433b7eeb0af4adda04b68e80951722` SUCCESS Eight full matched SPC fits; independent ZIP and six original source hashes verified; cancellation mixed and Material60 improved retrospectively.
+
+[51742428860](https://github.com/HKcode22/ReplitTranvr/actions/runs/51742428860) — `27853d9ce19526c3e7f1b68262967d09bdf1f2b3` SUCCESS 806/806 native tests zero failures/skips.
+
+[51742428823](https://github.com/HKcode22/ReplitTranvr/actions/runs/51742428823) — `27853d9ce19526c3e7f1b68262967d09bdf1f2b3` SUCCESS Exact-head immutable CI evidence and documentation trace success.
+
 ## December 24 Pacific — latest verified software
 
 [51742030325](https://github.com/HKcode22/ReplitTranvr/actions/runs/51742030325) — `7a759b3f62433b7eeb0af4adda04b68e80951722` SUCCESS 804/804 native regressions zero failures/skips.

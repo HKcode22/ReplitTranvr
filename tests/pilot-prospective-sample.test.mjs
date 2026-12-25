@@ -111,3 +111,16 @@ test('reconstructed selection audit rejects modified seed, frame, selected weigh
  ]){const q=structuredClone(p);change(q);assert.throws(()=>auditReconstructedProspectiveWindowCoverage(f,q,rows),/selection differs/)}
  assert.throws(()=>auditReconstructedProspectiveWindowCoverage({...f,seed:f.seed+'changed'},p,rows),/selection differs/);
 });
+
+
+test('complete-window aggregate overflow is refused even with safe per-window census',()=>{
+ const f=frame(),p=planProspectiveWindows(f);
+ const keys=['eligibleFlights','matchedFlights','t2FrozenScores','knownCancellationLabels','knownMaterialLabels'];
+ const complete=(w,n)=>({id:w.id,captureStatus:'complete',...Object.fromEntries(keys.map(k=>[k,n]))});
+ const large=p.selected.map((w,i)=>complete(w,i===0?Number.MAX_SAFE_INTEGER:i===1?2:0));
+ assert.throws(()=>auditReconstructedProspectiveWindowCoverage(f,p,large),/aggregate exceeds safe integer range/);
+ const boundary=p.selected.map((w,i)=>complete(w,i===0?Number.MAX_SAFE_INTEGER:0));
+ assert.equal(auditReconstructedProspectiveWindowCoverage(f,p,boundary).overall.eligibleInComplete,Number.MAX_SAFE_INTEGER);
+ const ordinary=p.selected.map(w=>complete(w,2));
+ assert.equal(auditReconstructedProspectiveWindowCoverage(f,p,ordinary).overall.eligibleInComplete,2*p.selected.length);
+});

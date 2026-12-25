@@ -132,11 +132,11 @@ export function auditProspectiveWindowCoverage(selection, observations) {
       g.selected++;
       g[row.captureStatus]++;
       if (row.captureStatus==='complete') {
-        g.eligibleInComplete+=row.eligibleFlights;
-        g.matchedInComplete+=row.matchedFlights;
-        g.t2InComplete+=row.t2FrozenScores;
-        g.cancellationLabelsInComplete+=row.knownCancellationLabels;
-        g.materialLabelsInComplete+=row.knownMaterialLabels;
+        for (const [aggregate,field] of [['eligibleInComplete','eligibleFlights'],['matchedInComplete','matchedFlights'],['t2InComplete','t2FrozenScores'],['cancellationLabelsInComplete','knownCancellationLabels'],['materialLabelsInComplete','knownMaterialLabels']]) {
+          const next=g[aggregate]+row[field];
+          if(!Number.isSafeInteger(next))refuse('complete window aggregate exceeds safe integer range');
+          g[aggregate]=next;
+        }
       }
     }
   }
