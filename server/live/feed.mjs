@@ -115,6 +115,42 @@ export function matchedFrozenOutcome(record, leg, gradingAt) {
   return outcomeOf(leg, gradingAt);
 }
 
+// Recovery uses a real, bounded UTC date and exact original operating identity.
+// Malformed frozen rows stay in the audit denominator but cannot drive lookups.
+export function frozenRecoveryDate(r) {
+  if(!r||typeof r.hash!=='string'||!r.hash||typeof r.flightKey!=='string'||!r.flightKey||
+     ![2,6,24].includes(r.horizon)||!Number.isSafeInteger(r.departure)||
+     Math.abs(r.departure)>8.64e15-DAY) return null;
+  const dates=[-DAY,0,DAY].map(offset=>new Date(r.departure+offset).toISOString());
+  return dates.every(s=>/^\d{4}-\d{2}-\d{2}T/.test(s))?dates[1].slice(0,10):null;
+}
+export function frozenRecoveryIdentity(r) {
+  const i=r?.input;
+  if(!frozenRecoveryDate(r)||!i||typeof i.carrier!=='string'||!/^[A-Z0-9]{2,3}$/.test(i.carrier)||
+     typeof i.flight!=='string'||!i.flight||typeof i.origin!=='string'||typeof i.dest!=='string'||
+     !/^[A-Z]{3}$/.test(i.origin)||!/^[A-Z]{3}$/.test(i.dest)||i.origin===i.dest||
+     !Number.isFinite(r.scoredAt)||r.scoredAt>=r.departure) return null;
+  return JSON.stringify([r.departure,i.carrier,i.flight,i.origin,i.dest]);
+}
+export function frozenRecoveryCandidate(r,leg,T) {
+  const identity=frozenRecoveryIdentity(r);
+  if(identity===null||!Number.isFinite(T))return null;
+  const i=r.input;
+  const validArrival=a=>Number.isSafeInteger(a)&&a>=r.departure&&a<=r.departure+48*HOUR;
+  if(!leg) {
+    if(!validArrival(r.scheduledArrival)||typeof i.date!=='string'||
+       r.flightKey!==i.flight+'|'+i.origin+'|'+i.date) return null;
+    return {dest:i.dest,schedArr:r.scheduledArrival,carrier:i.carrier,departure:r.departure};
+  }
+  if(leg.identityConflict||leg.key!==r.flightKey||leg.schedDep!==r.departure||
+     leg.origin!==i.origin||leg.dest!==i.dest||leg.flight!==i.flight||leg.carrier!==i.carrier||
+     !Number.isFinite(leg.seenAt)||leg.seenAt>T||!validArrival(leg.schedArr))return null;
+  // If both sources carry an arrival version, a changed schedule is not a
+  // reason to pull a different board using the old frozen prediction.
+  if(r.scheduledArrival!=null&&r.scheduledArrival!==leg.schedArr)return null;
+  return {dest:i.dest,schedArr:leg.schedArr,carrier:i.carrier,departure:r.departure};
+}
+
 /** Has the board half been pulled late enough to know what happened up to min(end, T)? */
 export function halfCovered(pull, date, half, tz, T) {
   // HALVES are LOCAL midnight/noon boundaries, not fixed-length UTC spans.
@@ -269,12 +305,12 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       // Do not censor at the three-day grace deadline before attempting an
       // eligible, already-frozen final source. Older snapshots with no
       // grounded scheduled-arrival evidence still fail closed.
-      await gradeAll(T, report, { deferCensor: true });
+      const qualified = await gradeAll(T, report, { deferCensor: true });
       const pending = await readJson(store, 'grading/pending.json', {});
-      const finalDue = Object.values(pending).some(v =>
-        Number.isFinite(v?.schedArr) && !v.finalPulled && !v.conflict &&
+      const finalDue = Object.entries(pending).some(([k,v]) =>
+        qualified.has(k) && Number.isFinite(v?.schedArr) && !v.finalPulled && !v.conflict &&
         T - v.schedArr >= 3 * HOUR);
-      if (finalDue) await finalPulls(T, known, report);
+      if (finalDue) await finalPulls(T, known, report, qualified);
       await gradeAll(T, report);
       // Persist the FINAL grade/error counts, not a pre-grading snapshot.
       await writeJson(store, 'status/last-cycle.json', report);
@@ -490,7 +526,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     for (const [k, v] of Object.entries(alerts)) if (T - v.schedDep > KEEP_AFTER_H * HOUR) delete alerts[k];
     await writeJson(store, 'alerts/current.json', alerts);
     // 4. final board pulls for grading: halves that ended 3+ hours ago at airports with frozen scores
-    await finalPulls(T, known, report);
+    const qualified = await gradeAll(T, report, { deferCensor: true });
+    await finalPulls(T, known, report, qualified);
     await gradeAll(T, report);
     await writeJson(store, 'status/last-cycle.json', report);
     log(`cycle: ${report.watched} watched, ${report.scored} scored, ${report.frozen} frozen, ${report.alerts} alerts, ${report.graded} graded, ${report.errors.length} errors`);
@@ -553,10 +590,11 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     return historyReceiptRows(leg,record,receivedAt);
   }
 
-  async function finalPulls(T, known, report) {
+  async function finalPulls(T, known, report, qualified) {
     const pending = await readJson(store, 'grading/pending.json', {});
     for (const [k, v] of Object.entries(pending)) {
-      if (v.conflict || !Number.isFinite(v.schedArr) ||
+      // Persisted pending cache alone is not authority to initiate a request.
+      if (!qualified.has(k) || !v || v.conflict || !Number.isFinite(v.schedArr) ||
           typeof v.dest !== 'string' || !/^[A-Z]{3}$/.test(v.dest) ||
           T - v.schedArr < 3 * HOUR || v.finalPulled) continue;
       try {
@@ -585,10 +623,19 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const files = (await store.list('scores/')).filter(f => f.endsWith('.jsonl'));
     const rows = [];
     for (const f of files) rows.push(...(await readJsonl(store, f)));
-    const open = rows.filter(r => !graded[r.hash]);
+    const validRecoveryRows=rows.filter(r=>frozenRecoveryDate(r)!==null);
+    const open = validRecoveryRows.filter(r => !graded[r.hash]);
+    const qualified=new Set(),identities=new Map(),identityConflicts=new Set();
+    for(const r of open) {
+      const i=frozenRecoveryIdentity(r);
+      if(i===null)continue;
+      if(identities.has(r.flightKey)&&identities.get(r.flightKey)!==i)
+        identityConflicts.add(r.flightKey);
+      else identities.set(r.flightKey,i);
+    }
     // Even pending-only and already-closed cohorts need a current denominator.
-    // No provider or log read is necessary if there are no open frozen scores.
-    const dates = [...new Set(open.map(r => new Date(r.departure).toISOString().slice(0, 10)))].flatMap(d => [addDays(d, -1), d, addDays(d, 1)]);
+    // Invalid source rows remain visible but cannot crash valid recovery dates.
+    const dates = [...new Set(open.map(frozenRecoveryDate))].flatMap(d => [addDays(d, -1), d, addDays(d, 1)]);
     const logLegs = open.length ? await readLog([...new Set(dates)]) : [];
     const byKey = new Map(logLegs.map(l => [l.key, l]));
     const newGrades = [];
@@ -596,37 +643,22 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       const leg = byKey.get(r.flightKey);
       const o = matchedFrozenOutcome(r, leg, T);
       if (!o) {
-        // New frozen rows carry the ORIGINAL verified route and scheduled
-        // arrival inside their append-only hashed score. Recover a missing
-        // log/board from this immutable receipt, not a guessed flight length.
-        // Legacy frozen rows with no arrival source remain unqualified.
-        const original = r.input;
-        const eligibleFrozen = !leg &&
-          Number.isFinite(r.departure) && Number.isFinite(r.scoredAt) &&
-          r.scoredAt < r.departure &&
-          Number.isFinite(r.scheduledArrival) &&
-          r.scheduledArrival >= r.departure &&
-          r.scheduledArrival <= r.departure + 48 * HOUR &&
-          typeof original?.origin === 'string' &&
-          typeof original?.dest === 'string' &&
-          /^[A-Z]{3}$/.test(original.origin) &&
-          /^[A-Z]{3}$/.test(original.dest) &&
-          original.origin !== original.dest &&
-          typeof original.flight === 'string' && original.flight.length > 0 &&
-          typeof original.date === 'string' &&
-          r.flightKey === original.flight + '|' + original.origin + '|' + original.date;
-        const eligibleObserved = leg && !leg.identityConflict &&
-          leg.schedDep === r.departure &&
-          leg.origin === original?.origin && leg.dest === original?.dest &&
-          leg.flight === original?.flight && Number.isFinite(leg.schedArr) &&
-          leg.schedArr >= leg.schedDep && leg.schedArr <= leg.schedDep + 48 * HOUR;
-        if (eligibleFrozen || eligibleObserved) {
-          const next = { dest: eligibleFrozen ? original.dest : leg.dest,
-            schedArr: eligibleFrozen ? r.scheduledArrival : leg.schedArr };
-          const prev = pending[r.flightKey];
-          if (!prev) pending[r.flightKey] = next;
-          else if (prev.dest !== next.dest || prev.schedArr !== next.schedArr)
-            pending[r.flightKey] = { ...prev, conflict: true };
+        const next=frozenRecoveryCandidate(r,leg,T);
+        if(next) {
+          const prev=pending[r.flightKey];
+          const conflict=identityConflicts.has(r.flightKey)||Boolean(prev?.conflict)||
+            Boolean(prev&&(prev.dest!==next.dest||prev.schedArr!==next.schedArr||
+              (prev.carrier!=null&&prev.carrier!==next.carrier)||
+              (prev.departure!=null&&prev.departure!==next.departure)));
+          if(conflict) {
+            pending[r.flightKey]={...(prev??next),conflict:true};
+            qualified.delete(r.flightKey);
+          } else {
+            // Reconstruct a legacy cache entry from this exact open score.
+            // Preserve any previous pull receipt to avoid duplicate spend.
+            pending[r.flightKey]={...prev,...next};
+            qualified.add(r.flightKey);
+          }
         }
         // A failed/delayed final pull is not allowed to censor a flight BEFORE
         // the one eligible recovery attempt in this idle cycle.
@@ -649,6 +681,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     for(const f of (await store.list('grades/')).filter(x=>x.endsWith('.jsonl'))) all.push(...(await readJsonl(store,f)));
     const summary={
       ...gradeRows(all),frozenOutcomeCoverage:frozenOutcomeCoverage(rows,graded),
+      invalidFrozenRecoveryRows:rows.length-validRecoveryRows.length,
       frozenReviewCapacity:frozenReviewCapacity(rows,all,graded)
     };
     await writeJson(store, 'grading/done.json', graded);
@@ -656,6 +689,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const previous=await readJson(store,'grades/summary.json');
     if(JSON.stringify(previous)!==JSON.stringify(summary))
       await writeJson(store,'grades/summary.json',summary);
+    return new Set([...qualified].filter(k=>pending[k]&&!pending[k].conflict&&!identityConflicts.has(k)));
   }
 
   return { runCycle, gradeAll: () => gradeAll(now(), { graded: 0, errors: [] }), state };

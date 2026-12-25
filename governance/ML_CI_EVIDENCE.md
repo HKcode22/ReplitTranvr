@@ -1,5 +1,11 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 25 Pacific — SPC context study code verification
+
+[51753433434](https://github.com/HKcode22/ReplitTranvr/actions/runs/51753433434) — `ae7861919a3f9339bac7176c9a10347bbd608bca` SUCCESS Exact-head offline regression and canonical checkpoint step success.
+
+[51753433465](https://github.com/HKcode22/ReplitTranvr/actions/runs/51753433465) — `ae7861919a3f9339bac7176c9a10347bbd608bca` SUCCESS Exact-head online immutable CI metadata recheck success.
+
 ## December 25 Pacific — confirmed publication recovery
 
 [51749195763](https://github.com/HKcode22/ReplitTranvr/actions/runs/51749195763) — `a5e20feb83b88296f1c120cf74f96aeb22996086` SUCCESS 807/807 native tests and 501 checkpoint canonical index/parent verification success.

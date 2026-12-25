@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {frozenOutcomeCoverage} from '../server/live/grading.mjs';
 import {frozenReviewCapacity} from '../server/live/frozen-review-capacity.mjs';
 import {memoryStore,writeJson,readJson,readJsonl} from '../server/live/store.mjs';
-import {createFeed,matchedFrozenOutcome} from '../server/live/feed.mjs';
+import {createFeed,matchedFrozenOutcome,frozenRecoveryDate,frozenRecoveryCandidate} from '../server/live/feed.mjs';
 import {fakeAdb,fakeFetch,FAKE_NOW,FAKE_WATCHLIST} from '../server/live/fake-sources.mjs';
 const H=3_600_000,DAY=24*H,T=Date.parse('2026-12-22T16:10:00.000Z');
 const row=(hash,flightKey,horizon)=>({hash,flightKey,horizon,departure:T,score:{dot:.5,material:.4,cancel:.1}});
@@ -467,4 +467,53 @@ test('nominal frozen review horizon admits only actual H to H-minus-15min lead a
    assert.equal(h.capacities['0.1'].caughtKnownEvents,0);
   }
  }
+});
+
+
+test('final outcome recovery requires the frozen operating carrier and exact arrival version',()=>{
+ const original={...matchedRecord,scheduledArrival:matchedLeg.schedArr,
+   input:{...matchedRecord.input,date:'2026-12-22'}};
+ const now=T+6*H;
+ assert.equal(frozenRecoveryCandidate(original,matchedLeg,now).carrier,'WN');
+ assert.equal(frozenRecoveryCandidate(original,null,now).departure,original.departure);
+ for(const changed of [{...matchedLeg,carrier:'UA'},{...matchedLeg,schedArr:matchedLeg.schedArr+60000},
+     {...matchedLeg,seenAt:now+60000},{...matchedLeg,identityConflict:true}])
+   assert.equal(frozenRecoveryCandidate(original,changed,now),null);
+ assert.equal(frozenRecoveryCandidate({...original,input:{...original.input,carrier:null}},null,now),null);
+});
+test('stale pending cache with no open frozen score cannot authorize a final source lookup',async()=>{
+ const store=memoryStore();
+ await writeJson(store,'grading/pending.json',{'STALE|STL|2026-12-22':{dest:'DEN',schedArr:T-4*H}});
+ const calls=[],adb={configured:true,airport:async()=>{calls.push('airport');throw Error('not allowed')},
+   board:async()=>{calls.push('board');throw Error('not allowed')}};
+ const out=await createFeed({adb,store,now:()=>T,readTrips:()=>[],env:{},
+   fetch:async()=>{throw Error('not allowed')}}).runCycle();
+ assert.equal(out.graded,0);assert.deepEqual(calls,[]);
+ assert.ok((await readJson(store,'grading/pending.json'))['STALE|STL|2026-12-22']);
+});
+test('conflicting operating carriers in open frozen records cannot authorize paid idle recovery',async()=>{
+ const store=memoryStore();
+ const first={...matchedRecord,hash:'carrier-first',input:{...matchedRecord.input,date:'2026-12-22'},
+   scheduledArrival:matchedRecord.departure+2*H};
+ const second={...first,hash:'carrier-second',horizon:6,input:{...first.input,carrier:'UA'}};
+ await store.write('scores/2026-12-22.jsonl',[first,second].map(JSON.stringify).join('\n')+'\n');
+ const calls=[],adb={configured:true,airport:async()=>{calls.push('airport');throw Error('not allowed')},
+   board:async()=>{calls.push('board');throw Error('not allowed')}};
+ const out=await createFeed({adb,store,now:()=>T+4*DAY,readTrips:()=>[],env:{},
+   fetch:async()=>{throw Error('not allowed')}}).runCycle();
+ assert.equal(out.graded,0);assert.deepEqual(calls,[]);
+ assert.equal((await readJson(store,'grading/pending.json'))[first.flightKey].conflict,true);
+});
+test('malformed frozen date remains visible without aborting a valid pending denominator',async()=>{
+ const store=memoryStore();
+ const good=reviewed('good-date',.8),invalid={...reviewed('bad-date',.8),departure:8.64e15};
+ assert.equal(frozenRecoveryDate(invalid),null);
+ assert.equal(frozenRecoveryDate({...invalid,departure:null}),null);
+ await store.write('scores/2026-12-22.jsonl',[good,invalid].map(JSON.stringify).join('\n')+'\n');
+ await createFeed({adb:{configured:true},store,now:()=>T+H,readTrips:()=>[],env:{},
+   fetch:async()=>{throw Error('no network')}}).gradeAll();
+ const summary=await readJson(store,'grades/summary.json');
+ assert.equal(summary.invalidFrozenRecoveryRows,1);
+ assert.equal(summary.frozenOutcomeCoverage.byHorizon[2].pendingOutcome,2);
+ assert.equal(summary.customerReady,false);
 });
