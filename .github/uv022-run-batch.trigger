@@ -1,1 +1,1 @@
-S220 exact f8 matched treatment enforcement; offline only
+S221 Cycle2 exact current paired-frame read-only; offline only
