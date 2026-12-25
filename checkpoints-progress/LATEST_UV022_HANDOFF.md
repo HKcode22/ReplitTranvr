@@ -1,14 +1,14 @@
 # S198 — full governance and code audit; static integrity guards; register errata (Dec 25 2026 05:30 UTC / Dec 24 PST)
 
-Baseline `0899eed` (S197): native four-job CI run 51728303290, all four `success`. S198 changes no production behavior. It adds `tests/uv022-static-integrity.test.mjs` (9 guards: broken imports, missing exports, undeclared packages, an empty-catch ratchet of 13 reviewed sites, a destructive-statement allowlist, DDL emitters that execute nothing), the audit `checkpoints-progress/2026-12-24/2026-12-24_S198_FULL_GOVERNANCE_CODE_AUDIT.md`, and its read-only probe.
+Baseline `0899eed` (S197): native four-job CI run 51728303290, all four `success`. S198 changes no production behavior. First S198 commit `858cf27`: native CI run 51730141614 **failed** in `complete-main-offline` (two overlay-scoped guard assertions, S198-18); the fix is in the next S198 commit. It adds `tests/uv022-static-integrity.test.mjs` (9 guards: broken imports, missing exports, undeclared packages, an empty-catch ratchet of 13 reviewed sites, a destructive-statement allowlist, DDL emitters that execute nothing), the audit `checkpoints-progress/2026-12-24/2026-12-24_S198_FULL_GOVERNANCE_CODE_AUDIT.md`, and its read-only probe.
 
-Result: deployment is not ready. A Cycle 1 operational restart is blocked by G05 (C1_SCOPE, OPEN). Full predeployment is blocked by G10, G11, G14, G15, G16 and G17 (OPEN). Ten CLOSED rows cite Replit-repo runs that read back as success; nine relay-repo runs cannot be read from this session.
+Result: deployment is not ready. A Cycle 1 operational restart is blocked by G05 (C1_SCOPE, OPEN). Full predeployment is blocked by G10, G11, G14, G15, G16 and G17 (OPEN). The ten Replit-repo runs cited by CLOSED rows read back as completed/success; nine relay-repo runs cannot be read from this session (API HTTP 403).
 
-Decisions needed, not changed here: S198-01, attestation coverage stops at the first shard (G14/G16; a durable cursor or a reviewed reader change); S198-03, optional-peer read errors are recorded as absence (scientific owner); S198-04, enrollment clock refusal is reclassified as uncertain (fix pending hosted PG16); S198-08, CI database literals (owner check); S198-09, register summary is stale (9 open / 4 closed; the table shows 7 / 10) and G07/G08 state cells conflict with their narratives.
+Decisions needed, not changed here: S198-01, attestation coverage stops at the first shard (G14/G16; a durable cursor or a reviewed reader change); S198-03, optional-peer read errors are recorded as absence (scientific owner); S198-04, enrollment clock refusal is reclassified as uncertain (fix pending hosted PG16); S198-08, CI database literals (owner check); S198-09, G07 and G08 state cells conflict with their own rows, and S156's "11 existing scoped closures" disagree with the table's 10 CLOSED; S198-19, ten tests skip in the branch tree (five keyed to an AGENTS.md banner).
 
 Errata, accepted history not edited: `server/runtime.mjs` is `server/collection/runtime.mjs`; GOVERNANCE.md `TIERS/…` links resolve from CURRENT_GOVERNANCE; the main-only owner scripts cited as evidence are absent from this reduced branch.
 
-Verification: guard tests 9 of 9; full local suite 1314 tests, 1304 pass, 0 fail, 10 skipped (existing PG16-only skips).
+Verification: guard tests 9 of 9 on the branch tree; overlay-shaped run 7 pass, 2 skipped; full local suite 1314 tests, 1304 pass, 0 fail, 10 skipped (2 PG16-only, 3 needing files this tree lacks, 5 banner-gated). Native CI for the head that carries the fix is recorded in the S198 chat summary.
 
 # S197 — full-shard attestation page, handoff bound, owner runbook (Dec 25 2026 04:55 UTC / Dec 24 PST)
 

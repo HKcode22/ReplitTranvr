@@ -1,3 +1,7 @@
+# S198 — overlay-scoped source guards; audit corrections (Dec 25 2026 UTC)
+
+Prevention rule: a guard that scans source directories must be scoped to the files its own tree owns. The complete-main overlay (`.uv022-main`) contains the original main's code, so the two source-scope ratchets in `tests/uv022-static-integrity.test.mjs` skip under that path and run on the branch tree. A guard that fails only in the overlay is a scope bug; do not relax the branch baseline to make it pass.
+
 # S192 — exact frozen base cap in owner rollover candidate (Dec 24 2026 PST)
 
 S190 run 51702371579: three jobs passed, authentic PG16 job 159826604203 failed only at new owner rollover fixture, SQLSTATE 23514 constraint adb_phase6_authorization_base_cap_1900. The actual non-superuser login reached successor row update; fixture supplied 1800. Original pinned B0062 explicitly constrains base cap to 1900 (separate later safety and category limits remain independently reviewed). Correct candidate validator and both synthetic fixtures to exact 1900, test rejection of 1800 and 1901; do not change production or fixture schema constraint. Prevention: inspect all ALTER TABLE constraints in actual pinned SQL, not only CREATE TABLE inline clauses, before creating candidate input. S191 real PRE issuer/publisher already pushed, native CI pending. No repeated SQL installs, no authority or signer generation, six gates open. No main/pilot/relay change or production mutation.

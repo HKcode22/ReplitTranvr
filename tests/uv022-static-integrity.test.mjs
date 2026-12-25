@@ -2,8 +2,9 @@
 // They read source text only and execute no project module. They fail on a
 // broken relative import, a named import that the target does not export, an
 // undeclared package, a new silent empty catch, or a new destructive statement
-// outside the reviewed list. The reviewed baselines are recorded in
-// checkpoints-progress/2026-12-24/2026-12-24_S198_FULL_GOVERNANCE_CODE_AUDIT.md.
+// outside the reviewed list. The baselines live in this file; section 5 of
+// checkpoints-progress/2026-12-24/2026-12-24_S198_FULL_GOVERNANCE_CODE_AUDIT.md
+// classifies each empty catch.
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {existsSync, readdirSync, readFileSync, statSync} from "node:fs";
@@ -18,6 +19,14 @@ const walk = (dir) => readdirSync(join(ROOT, dir), {withFileTypes: true}).flatMa
  return /\.(mjs|js|cjs)$/.test(e.name) ? [rel.split(sep).join("/")] : [];
 });
 const sourceFiles = [...walk("server"), ...walk("scripts")];
+
+// The complete-main overlay job runs this file inside .uv022-main, where the
+// original main's own server/ and scripts/ files are also present. Those files
+// are governed by the main tree's guards, not by this branch's reviewed lists,
+// so the two source-scope ratchets run on the branch tree (the regression job).
+// Every other guard runs in both places.
+const IN_COMPLETE_MAIN_OVERLAY = import.meta.url.includes("/.uv022-main/");
+const OVERLAY_SKIP = IN_COMPLETE_MAIN_OVERLAY && "complete-main overlay: source-scope ratchet runs on the branch tree";
 const text = (f) => readFileSync(join(ROOT, f), "utf8");
 
 const resolveLocal = (from, spec) => {
@@ -126,7 +135,7 @@ const EMPTY_CATCH_BASELINE = Object.freeze({
  "scripts/uv022-readonly-role-catalog.mjs": 2,
 });
 
-test("empty catch blocks in server/ and scripts/ stay within the reviewed baseline", () => {
+test("empty catch blocks in server/ and scripts/ stay within the reviewed baseline", {skip: OVERLAY_SKIP}, () => {
  const re = /catch\s*(?:\([^)]*\))?\s*\{\s*\}/g;
  const over = [];
  for (const f of sourceFiles) {
@@ -156,7 +165,7 @@ const REVIEWED_DESTRUCTIVE = new Map([
  ...DDL_EMITTERS.map((f) => [f, "emits reviewed DDL text only; see the no-execution test"]),
 ]);
 
-test("destructive SQL and filesystem statements appear only in reviewed files", () => {
+test("destructive SQL and filesystem statements appear only in reviewed files", {skip: OVERLAY_SKIP}, () => {
  const unexpected = sourceFiles.filter((f) => DESTRUCTIVE.test(text(f)) && !REVIEWED_DESTRUCTIVE.has(f));
  assert.deepEqual(unexpected, []);
 });

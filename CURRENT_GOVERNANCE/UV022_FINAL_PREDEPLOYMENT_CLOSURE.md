@@ -1,14 +1,14 @@
 # S198 — full governance and code audit; static integrity guards; register errata (Dec 25 2026 05:30 UTC / Dec 24 PST)
 
-S198 changes no production behavior. Baseline `0899eed` (S197): native four-job CI run 51728303290, all four `success`. Adds nine static guards (`tests/uv022-static-integrity.test.mjs`) and the audit `checkpoints-progress/2026-12-24/2026-12-24_S198_FULL_GOVERNANCE_CODE_AUDIT.md` with its read-only probe.
+S198 changes no production behavior. Baseline `0899eed` (S197): native four-job CI run 51728303290, all four `success`. First S198 commit `858cf27`: native CI run 51730141614 **failed** in `complete-main-offline` (two overlay-scoped guard assertions, S198-18); the fix is in the next S198 commit. Adds nine static guards (`tests/uv022-static-integrity.test.mjs`) and the audit `checkpoints-progress/2026-12-24/2026-12-24_S198_FULL_GOVERNANCE_CODE_AUDIT.md` with its read-only probe.
 
-Gate status is unchanged. A Cycle 1 operational restart is blocked by G05 (C1_SCOPE, OPEN). Full predeployment is blocked by G10, G11, G14–G17 (OPEN). Live readback in this session: ten Replit-repo runs cited by CLOSED rows are `success`; nine relay-repo runs are not readable from this session, so G02, G03, G04 and G08 rest on register text.
+Gate status is unchanged. A Cycle 1 operational restart is blocked by G05 (C1_SCOPE, OPEN). Full predeployment is blocked by G10, G11 and G14–G17 (OPEN). Live readback: ten Replit-repo runs cited by CLOSED rows read back `completed/success`; nine relay-repo runs cannot be read from this session (API HTTP 403), so G02, G03, G04 and G08 rest on register text. Register inconsistency: S156 says "11 existing scoped closures"; the state table shows 10 CLOSED and G05 OPEN (S198-09).
 
-Register errata, not edited into accepted history: the summary line "S118 CURRENT: 9 OPEN / 4 CLOSED" is stale (the table shows 10 CLOSED, 7 OPEN). G07 is CLOSED in its state cell while its narrative says OPEN; G08 is CLOSED while its narrative says the persistent primary is not deployed. Owner to confirm both. `server/runtime.mjs` is `server/collection/runtime.mjs`.
+Register errata, not edited into accepted history: G07 is CLOSED in its state cell, while its own row says "G07 remains OPEN until one actual `UV022_BRANCH_ONE_WAKE_NO_PROVIDER` execution". G08 is CLOSED, while its row says "No new PR51 native receipt yet" and keeps a primary-scheduler commissioning requirement. Owner to confirm both. `server/runtime.mjs` in older entries means `server/collection/runtime.mjs`. The "S118 CURRENT: 9 OPEN / 4 CLOSED" line is a correctly labelled historical snapshot, not a current summary.
 
-Decisions needed, not changed here: S198-01 attestation coverage stops at the first shard (G14/G16); S198-03 optional-peer read errors are recorded as absence (scientific owner); S198-04 enrollment clock refusal is reclassified (fix pending hosted PG16); S198-08 CI database literals (owner check).
+Decisions needed, not changed here: S198-01 attestation coverage stops at the first shard (G14/G16); S198-03 optional-peer read errors are recorded as absence (scientific owner); S198-04 enrollment clock refusal is reclassified (fix pending hosted PG16); S198-08 CI database literals (owner check); S198-19 ten tests skip in the branch tree, five keyed to an `AGENTS.md` banner the file no longer carries.
 
-Verification: guard tests 9 of 9; full local suite 1314 tests, 1304 pass, 0 fail, 10 skipped.
+Verification: guard tests 9 of 9 on the branch tree; overlay-shaped run 7 pass, 2 skipped (the source-scope ratchets); full local suite 1314 tests, 1304 pass, 0 fail, 10 skipped (2 PG16-only, 3 needing files this tree lacks, 5 banner-gated).
 
 # S197 — full-shard attestation page, handoff bound, owner runbook (Dec 25 2026 04:55 UTC / Dec 24 PST)
 
