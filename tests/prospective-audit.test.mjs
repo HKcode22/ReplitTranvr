@@ -167,3 +167,24 @@ test('one touching T2/T90 density window never proves two separate observations'
  assert.equal(b.manualOverlapCandidateCoverage.scheduleKeysWithT2AndT90,1);
  assert.equal(b.qualifiedTMinusObservations,0);
 });
+
+test('clock-bounded audit excludes future manual and synthetic rows from every coverage denominator',()=>{
+ const flight=sample().flight;
+ const mk=(sourceKind,at)=>prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',sourceKind,flight},new Date(at));
+ const early=mk('MANUAL_OPERATOR_ENTRY','2026-12-20T00:00:00Z');
+ const future=mk('MANUAL_OPERATOR_ENTRY','2026-12-20T04:30:00Z');
+ const synthetic=mk('SYNTHETIC_EXAMPLE','2026-12-20T04:30:00Z');
+ const asOf=Date.parse(early.observedAtUtc);
+ const r=auditProspectiveObservations([early,future,synthetic,future],{asOf});
+ assert.equal(r.totalLines,4);assert.equal(r.accepted,1);assert.equal(r.rejected,3);
+ assert.equal(r.futureExcluded,3);assert.equal(r.captureClockBoundApplied,true);
+ assert.equal(r.auditAsOfUtc,early.observedAtUtc);assert.equal(r.duplicateExact,0);
+ assert.equal(r.manualCandidateScheduleKeys.T_MINUS_90,0);assert.equal(r.horizonCandidateCounts.T_MINUS_90,0);
+ assert.equal(r.manualOverlapCandidateCoverage.scheduleKeysWithT6AndT90,0);
+ assert.equal(r.sourceKinds.SYNTHETIC_EXAMPLE,0);assert.equal(r.customerReady,false);
+ assert.equal(auditProspectiveObservations([early],{asOf:asOf-1}).accepted,0);
+ assert.equal(auditProspectiveObservations([early],{asOf}).accepted,1);
+ assert.equal(auditProspectiveObservations([early,future]).captureClockBoundApplied,false);
+ for(const invalid of [NaN,Infinity,-1,1.5,'2026-12-20',8640000000000001])
+  assert.throws(()=>auditProspectiveObservations([],{asOf:invalid}),/Invalid prospective audit clock/);
+});

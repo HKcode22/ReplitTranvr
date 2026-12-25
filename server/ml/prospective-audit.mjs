@@ -9,7 +9,10 @@ export function scheduleKey(f){
  return [f.operatingCarrier,String(Number(f.flightNumber)),f.origin,f.dest,
   new Date(f.scheduledDepartureUtc).toISOString()].join('|');
 }
-export function auditProspectiveObservations(records){
+// Offline historical callers can omit a clock for structural diagnostics only.
+// The operational CLI must supply its single observed audit clock explicitly.
+export function auditProspectiveObservations(records,{asOf=null}={}){
+ if(asOf!==null&&(!Number.isSafeInteger(asOf)||asOf<0||asOf>8640000000000000))throw Error('Invalid prospective audit clock');
  if(!Array.isArray(records)||records.length>10000)throw Error('Bounded journal array required');
  const counts={T_MINUS_24:0,T_MINUS_6:0,T_MINUS_2:0,T_MINUS_90:0,NO_WINDOW:0},sources={SYNTHETIC_EXAMPLE:0,MANUAL_OPERATOR_ENTRY:0};
  const errors=[],seen=new Set(),uniqueManualSchedules=new Set();
@@ -17,10 +20,14 @@ export function auditProspectiveObservations(records){
  // A schedule key includes scheduledDepartureUtc. An amended schedule becomes
  // a different key; do not claim that two versions prove the SAME flight watch.
  const manualWindowsBySchedule=new Map(), manualUnambiguousWindowsBySchedule=new Map();
- let duplicateExact=0,manualAmbiguousWindowRows=0;
+ let duplicateExact=0,manualAmbiguousWindowRows=0,futureExcluded=0;
  for(let i=0;i<records.length;i++){
   try{
    const observation=validateProspectiveObservation(records[i]);
+   if(asOf!==null&&Date.parse(observation.observedAtUtc)>asOf){
+    futureExcluded++;
+    throw Error('Capture clock is later than observed audit clock');
+   }
    sources[observation.sourceKind]++;
    const windows=observation.horizonWindowCandidates;
    if(windows.length===0)counts.NO_WINDOW++;
@@ -69,6 +76,8 @@ export function auditProspectiveObservations(records){
  return {schema:'travnr-pilot-shadow-audit-v1',status:rejected?'INVALID_LOCAL_SHADOW_ROWS':
    records.length?'RESEARCH_CAPTURE_ONLY_NOT_FORECAST_QUALIFIED':'NO_LOCAL_OBSERVATIONS',
   totalLines:records.length,accepted:records.length-rejected,rejected,
+  auditAsOfUtc:asOf===null?null:new Date(asOf).toISOString(),futureExcluded,
+  captureClockBoundApplied:asOf!==null,
   sourceKinds:sources,horizonCandidateCounts:counts,duplicateExact,
   uniqueManualScheduleKeys:uniqueManualSchedules.size,
   manualOverlapCandidateCoverage:windowCandidateCoverage,
