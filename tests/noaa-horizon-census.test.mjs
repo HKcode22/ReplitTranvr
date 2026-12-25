@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {censusNoaaTafHorizons} from '../scripts/noaa-horizon-census.mjs';
+import {censusNoaaTafHorizons,censusNoaaStationHorizons} from '../scripts/noaa-horizon-census.mjs';
 
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const canonicalRow=v=>Array.isArray(v)?
@@ -82,4 +82,28 @@ test('the eight-probe source census rejects a forged original row fingerprint',(
  f.manifest.products[0].rows[0].originalRowSha256='f'.repeat(64);
  assert.throws(()=>censusNoaaTafHorizons(f.manifest,f.bodies,now),
   /Original row SHA mismatch/);
+});
+
+test('expanded seven-station horizon census has 28 source-only clock probes and keeps missing stations',()=>{
+ const f=fixture();
+ f.manifest.schema='travnr-pilot-noaa-research-originals-v2';
+ f.manifest.requestedStations=['KSTL','KBOS','KORD','KATL','KDEN','KDFW','KLAX'];
+ const r=censusNoaaStationHorizons(f.manifest,f.bodies,now);
+ assert.equal(r.total.stationHorizonProbes,28);assert.equal(r.total.wholeProductTimeCandidates,4);
+ assert.equal(r.total.boundedDecodedSegments,4);assert.equal(r.total.tafSegmentAbstentions,24);
+ assert.equal(r.total.metarTimeCandidates,4);assert.equal(r.byHorizon.T_MINUS_90.stationHorizonProbes,7);
+ assert.equal(r.probes.filter(p=>p.stationIcao==='KLAX').length,4);
+ assert.equal(r.probes.filter(p=>p.stationIcao==='KLAX'&&p.boundedDecodedSegment).length,0);
+ assert.equal(r.actualFlights,0);assert.equal(r.syntheticFlights,0);assert.equal(r.qualifiedModelFeatures,0);
+ assert.equal(r.customerReady,false);assert.equal(r.modelInferencePerformed,false);
+ assert.equal(censusNoaaStationHorizons(fixture().manifest,fixture().bodies,now).total.stationHorizonProbes,8);
+});
+test('station-only census refuses altered original bytes and excludes products durable after decision',()=>{
+ const f=fixture();
+ f.manifest.products[0].durableReadbackUtc='2026-12-20T00:00:01.000Z';
+ const r=censusNoaaStationHorizons(f.manifest,f.bodies,now);
+ assert.equal(r.total.stationHorizonProbes,8);assert.equal(r.total.wholeProductTimeCandidates,0);
+ assert.equal(r.total.boundedDecodedSegments,0);assert.equal(r.total.metarTimeCandidates,4);
+ assert.throws(()=>censusNoaaStationHorizons(f.manifest,{...f.bodies,taf:Buffer.from('[]')},now),/SHA/);
+ assert.throws(()=>censusNoaaStationHorizons(f.manifest,f.bodies,new Date('invalid')),/decision clock/);
 });

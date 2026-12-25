@@ -44,11 +44,14 @@ jobs:
           python scripts/noaa_shadow_snapshot.py --verify-only --out pilot-artifacts/noaa/prospective-originals.json --originals-dir pilot-artifacts/noaa/originals
       - name: Audit real original NOAA evidence without invented flight records
         run: npm run shadow:weather:audit
+      - name: Audit source-only station and horizon availability without fictional flights
+        run: node scripts/noaa-horizon-census.mjs --station-horizons pilot-artifacts/noaa/prospective-originals.json pilot-artifacts/noaa/originals pilot-artifacts/noaa/station-horizon-census.json
       - uses: actions/upload-artifact@v4
         with:
           name: travnr-noaa-originals-research-only
           path: |
             pilot-artifacts/noaa/prospective-originals.json
             pilot-artifacts/noaa/originals/
+            pilot-artifacts/noaa/station-horizon-census.json
           if-no-files-found: error
           retention-days: 14
