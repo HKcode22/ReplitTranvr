@@ -74,8 +74,6 @@ export async function walkLaterPreInputPages({input, signal, issueLimit, examine
    entries = await input.readReviewedEntries({limit: Math.min(examineLimit - examined, 384), signal});
   } catch (error) {
    const s = input.selectionSummary();
-   // A held shard advances the reader's rotation before it throws. Continue
-   // past it; it is retried in a later wake, not dropped.
    // The reader clears its summary at the start of each call. A summary that
    // names a shard therefore means this call selected one and advanced the
    // rotation before it failed (a held read, or a selected shard with no

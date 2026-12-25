@@ -1,6 +1,6 @@
 # S199 — detached PRE attestation walk; attestation horizon scope (Dec 25 2026 UTC / Dec 24 PST)
 
-Baseline `496cb80` (S198 guard fix): native CI run 51731993176, all four jobs `success` per job. Stage A engineering only; no gate is closed; deployment is not ready.
+Baseline `496cb80` (S198 guard fix): native CI run 51731993176, all four jobs `success` per job. Stage A engineering only; no gate is closed; deployment is not ready. Hosted CI for the code change is reported per job in the session summary, because a docs-only commit cannot record the run for its own head.
 
 What changed: the protected detached PRE attestation sweep walks the later-PRE reader's (day, shard) pages within one wake (`server/collection/detached-pre-walk.mjs`), so already-attested members no longer hold the first shard in every fresh process. Issuance stays at 96 wires; attested members use an examine budget of 384. A clean soft stop at 150 s (`SOFT_DEADLINE`) keeps the wires already issued: the handoff accepts only `BATCH_NO_GO`, so a 180 s timer abort would otherwise drop the whole wake. The sweep's roster is scoped to T-6h (the evidence reader refuses other horizons; T-90m members were re-read and refused in every wake). Production PRE and enrollment are unchanged. Handoff count bounds: `issued <= 96`, `selected`/`alreadyVerified`/`unverified <= 384`.
 
