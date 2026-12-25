@@ -10,6 +10,7 @@
 // route.shardIndex field.
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {selectNextEligibleShard, rotationMix, LATER_PRE_SHARD_ROTATION_PERIOD_MS} from "../server/collection/signed-day.mjs";
 
 const shards = (n) => Array.from({length: n}, (_, i) => ({route: {shardIndex: 100 + i}}));
@@ -87,4 +88,20 @@ test("rotationMix is a pure 32-bit function with no obvious short cycle over con
  const seen = new Set();
  for (let i = 0; i < 2000; i++) seen.add(rotationMix(i) % 97); // a prime modulus unrelated to the implementation
  assert.ok(seen.size > 90, `expected broad coverage mod 97, got ${seen.size}/97`);
+});
+
+// S205: readT24Roster had the identical defect (eligible.findIndex on an
+// undefined afterShardIndex resolving to -1, always eligible[0] on a fresh
+// process) at its own shard-selection line, independent of the later-PRE
+// reader. It was fixed by delegating to the same selectNextEligibleShard
+// rather than a separate copy, so the rotation guarantees proved above for
+// later-PRE apply to T24 unchanged. This is a source-level regression test
+// (readT24Roster is reachable only through a live pool, exercised by the
+// authentic PG16 CI job, not independently unit-testable here) guarding
+// against the inline duplicate reappearing.
+test("S205: readT24Roster delegates its shard choice to selectNextEligibleShard, not a separate copy", () => {
+ const src = readFileSync(new URL("../server/collection/signed-day.mjs", import.meta.url), "utf8");
+ const fn = src.slice(src.indexOf("async function readT24Roster("), src.indexOf("async function readT24Roster(") + 4000);
+ assert.ok(fn.includes("selectNextEligibleShard(eligible,selector.afterShardIndex,now)"), "readT24Roster must call the shared selector");
+ assert.ok(!/eligible\.findIndex\(x=>x\.route\.shardIndex===selector\.afterShardIndex\)/.test(fn), "a separate inline copy of the old defective selection must not reappear in readT24Roster");
 });

@@ -574,7 +574,12 @@ async function readT24Roster(c,t,index,signed,selector,now){
  }
  eligible.sort((a,b)=>a.deadline-b.deadline||a.route.shardIndex-b.route.shardIndex);
  if(!eligible.length)return empty();
- const previous=eligible.findIndex(x=>x.route.shardIndex===selector.afterShardIndex),item=eligible[(previous+1)%eligible.length];
+ // S205: the identical cross-wake starvation shape as the later-PRE shard
+ // rotation (G14 P0-C, S203) - a fresh process always passed
+ // afterShardIndex=undefined here too, which always resolved to eligible[0].
+ // Reuse the same fix unchanged: it needs no T24-specific knowledge beyond
+ // route.shardIndex, which this eligible array already carries.
+ const item=selectNextEligibleShard(eligible,selector.afterShardIndex,now);
  selector.onSelectedShard?.(index.runDayIndex,item.route.shardIndex);
  const wanted=new Map(item.live.map(m=>[m.entry.filePath,m])),got=await c.query(rosterSql,[[...wanted.keys()],"T24_PRE_PACKET",200000]);
  need(Array.isArray(got.rows)&&got.rowCount===got.rows.length&&got.rows.length<=wanted.size,"T24_PACKET_COUNT");
