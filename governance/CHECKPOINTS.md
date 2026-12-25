@@ -1,5 +1,9 @@
 > **Current progress reporting:** [Timestamped checkpoints-progress folder](../checkpoints-progress/README.md). This file preserves the earlier consolidated evidence history; every substantive engineering commit adds its own dated report. [Actual CI source/run links](ML_CI_EVIDENCE.md).
 
+## December 24 Pacific — verified route ambiguity regression
+
+[51702663902](https://github.com/HKcode22/ReplitTranvr/actions/runs/51702663902) — `050b15fdb95e68165089683db95f778e86719e2f` SUCCESS 799/799 native regressions, no failures/skips, route ambiguity/ticket protection.
+
 ## December 24 — verified corrected challenger results
 
 | Stage | CI run | Exact SHA | Verified result |

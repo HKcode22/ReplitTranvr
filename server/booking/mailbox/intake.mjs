@@ -273,8 +273,12 @@ export function intakeMessage(raw, s, io) {
   if(s.realMailboxAuthorized&&!mail.date)
     return done('held',{reason:'missing message version clock'});
   const itin = parseItinerary(mail.text, mail.subject, mail.date ?? new Date(now));
+  if(itin.conflictingRecordLocatorCount)
+    return done('held',{reason:'ambiguous booking locator; no booking mutation'});
   if(itin.conflictingSegmentCount)
     return done('held',{reason:'ambiguous flight segment route or schedule; prior booking retained'});
+  if(s.realMailboxAuthorized&&!itin.recordLocator)
+    return done('held',{reason:'no unique booking locator for authorized mailbox intake'});
   if (!itin.segments.length) {
     // The pilot's own strict formats (explicit FLIGHT: lines, ViewTrip-like text) as a fallback.
     try {

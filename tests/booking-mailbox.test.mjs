@@ -325,3 +325,26 @@ test('same flight/date with incompatible complete routes or clocks is held witho
  assert.deepEqual(result,{status:'held',reason:'ambiguous ticket segment identity; prior booking retained'});
  assert.deepEqual(schedule(),before);assert.equal(Object.values(io.state.bookings)[0],clock);
 });
+
+test('distinct booking locators hold before update or cancellation, while repeated identical locator corroborates',()=>{
+ const {run,s,io,schedule}=setup();run('04-smartpoint-terminal.synthetic.eml');
+ const prior=schedule(),clock=Object.values(io.state.bookings)[0];
+ const head='Authentication-Results: mx1.hostinger.example; dkim=pass header.d=agency.example\nFrom: agent@agency.example\nDate: Sat, 19 Dec 2026 16:30:00 +0000\nContent-Type: text/plain; charset=utf-8\n';
+ const rows='1. DL 2045 Y 22DEC EWRATL HK2 600A 835A\n';
+ for(const [i,subject,body] of [
+  [0,'Trip update','Record Locator: XYZ789\nBooking Reference: ABC123\n'+rows],
+  [1,'Reservation cancelled','Record Locator: XYZ789\nBooking Reference: ABC123\nYour reservation has been cancelled.'],
+  [2,'Booking Reference: ABC123','Record Locator: XYZ789\n'+rows]
+ ]){
+  const r=intakeMessage(Buffer.from(head+'Subject: '+subject+'\nMessage-ID: <loc-'+i+'@agency.example>\n\n'+body),s,io);
+  assert.deepEqual(r,{status:'held',reason:'ambiguous booking locator; no booking mutation'});
+  assert.deepEqual(schedule(),prior);assert.equal(Object.values(io.state.bookings)[0],clock);
+ }
+ const q=parseItinerary('Record Locator: XYZ789\nBooking Reference: XYZ789\nUnited Airlines Confirmation Number: ABC123\n'+rows,'Trip',new Date(NOW));
+ assert.equal(q.recordLocator,'XYZ789');assert.equal(q.conflictingRecordLocatorCount,0);
+ assert.ok(!JSON.stringify(io.state).includes('XYZ789'));assert.ok(!JSON.stringify(io.state).includes('ABC123'));
+ const real=setup({PILOT_REAL_MAILBOX_AUTHORIZED:'yes',MAILBOX_AUTHSERV_ID:'mx1.hostinger.example'});
+ const noLocator=intakeMessage(Buffer.from(head+'Subject: Trip\nMessage-ID: <no-locator@agency.example>\n\n'+rows),real.s,real.io);
+ assert.deepEqual(noLocator,{status:'held',reason:'no unique booking locator for authorized mailbox intake'});
+ assert.deepEqual(real.schedule(),[]);
+});

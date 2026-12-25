@@ -395,9 +395,10 @@ function locatorAfter(text, at) {
         return null;
     return m[1];
 }
-/** The agency's record locator; an airline's own confirmation code is used only if nothing else is there. */
-export function findRecordLocator(text, subject) {
+/** Gather distinct candidates at the highest available label precedence; never select by position. */
+function recordLocatorCandidates(text, subject) {
     for (const [i, re] of LOCATOR_LABELS.entries()) {
+        const candidates=new Set();
         for (const src of [subject, text]) {
             re.lastIndex = 0;
             let m;
@@ -410,12 +411,16 @@ export function findRecordLocator(text, subject) {
                         continue;
                 }
                 const loc = locatorAfter(src, m.index + m[0].length);
-                if (loc)
-                    return loc;
+                if (loc)candidates.add(loc);
             }
         }
+        if(candidates.size)return [...candidates];
     }
-    return null;
+    return [];
+}
+export function findRecordLocator(text,subject){
+    const candidates=recordLocatorCandidates(text,subject);
+    return candidates.length===1?candidates[0]:null;
 }
 const NAME_TITLES = "MR|MRS|MS|MISS|MSTR|DR|MX";
 function cleanName(raw) {
@@ -473,8 +478,11 @@ export function parseItinerary(text, subject, reference) {
     const linkOnly = segments.length === 0 && /viewtrip/i.test(all);
     if (linkOnly)
         notes.push("only a ViewTrip link, no flights in the email");
+    const locators=recordLocatorCandidates(text,subject);
+    if(locators.length>1)notes.push('ambiguous booking locator');
     return {
-        recordLocator: findRecordLocator(text, subject),
+        recordLocator:locators.length===1?locators[0]:null,
+        conflictingRecordLocatorCount:locators.length>1?locators.length:0,
         segments,
         conflictingSegmentCount,
         passengers: findPassengers(text),
