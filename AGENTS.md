@@ -1,3 +1,7 @@
+# S199 — attestation walk and horizon scope (Dec 25 2026 UTC)
+
+Prevention rule: a bounded walk must not let members that are refused by scope spend a shared budget on every wake. Scope such members out before selection, and keep the reason in the test. Every bound that stops a walk is reported as a stop reason, never as a silent empty result. Count attested members against an examine budget, not against the issue budget that the handoff's wire bound protects.
+
 # S198 — overlay-scoped source guards; audit corrections (Dec 25 2026 UTC)
 
 Prevention rule: a guard that scans source directories must be scoped to the files its own tree owns. The complete-main overlay (`.uv022-main`) contains the original main's code, so the two source-scope ratchets in `tests/uv022-static-integrity.test.mjs` skip under that path and run on the branch tree. A guard that fails only in the overlay is a scope bug; do not relax the branch baseline to make it pass.

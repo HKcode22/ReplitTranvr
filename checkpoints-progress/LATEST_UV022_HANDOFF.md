@@ -1,3 +1,13 @@
+# S199 — detached PRE attestation walk; attestation horizon scope (Dec 25 2026 UTC / Dec 24 PST)
+
+Baseline `496cb80` (S198 guard fix): native CI run 51731993176, all four jobs `success` per job. Stage A engineering only; no gate is closed; deployment is not ready.
+
+What changed: the protected detached PRE attestation sweep walks the later-PRE reader's (day, shard) pages within one wake (`server/collection/detached-pre-walk.mjs`), so already-attested members no longer hold the first shard in every fresh process. Issuance stays at 96 wires; attested members use an examine budget of 384. The sweep's roster is scoped to T-6h (the evidence reader refuses other horizons; T-90m members were re-read and refused in every wake). Production PRE and enrollment are unchanged. Handoff count bounds: `issued <= 96`, `selected`/`alreadyVerified`/`unverified <= 384`.
+
+Verification: 9 walk tests (successive fresh node processes, JSON state standing in for the database); S199 horizon-scope test on the real reader; full local suite on the final tree 1324 tests, 1314 pass, 0 fail, 10 skipped.
+
+Next, in order: (1) commit and push; dispatch `uv022-offline.yml` on the new head; read the four jobs per job, not wrapper exit codes; (2) owner decision D1 (durable attested skip, SQL-backed, or batched presence pre-filter after a measured PG16 timing); (3) D2 and D3 scope decisions (native-tier and non-standalone T-6h members; T-90m and T-24h scope); (4) pin cut to the final green head before any relay admission (runbook step 3); (5) the remaining directive items not started: T24 and witnessed-T6 horizon engineering, POST engineering (G10/G15), Cycle 2 (G11), Phase 7B readiness, deadline-aware retention (G16).
+
 # S198 — full governance and code audit; static integrity guards; register errata (Dec 25 2026 05:30 UTC / Dec 24 PST)
 
 Baseline `0899eed` (S197): native four-job CI run 51728303290, all four `success`. S198 changes no production behavior. First S198 commit `858cf27`: native CI run 51730141614 **failed** in `complete-main-offline` (two overlay-scoped guard assertions, S198-18); the fix is in the next S198 commit. It adds `tests/uv022-static-integrity.test.mjs` (9 guards: broken imports, missing exports, undeclared packages, an empty-catch ratchet of 13 reviewed sites, a destructive-statement allowlist, DDL emitters that execute nothing), the audit `checkpoints-progress/2026-12-24/2026-12-24_S198_FULL_GOVERNANCE_CODE_AUDIT.md`, and its read-only probe.

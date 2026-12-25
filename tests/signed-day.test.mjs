@@ -122,10 +122,10 @@ test("F003/F034: unauthenticated stored child never opens a SOURCE writer or pro
  assert.equal(r.status,"SIGNED_SOURCE_CHILD_UNVERIFIED_NO_REPLAY");assert.equal(writes,0);assert.equal(r.originalVerified,false);
 });
 
-function laterFixture(){
+function laterFixture(horizon8="T-6h"){
  const s=sourceFixture(),source=JSON.parse(s.selected.payload_bytes).entries[0],scope={approvedCodeSha:trust.reviewedCodeSha,manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,independentlyApprovedStandaloneProtocolSha256:H("6")};
  const registryPath="data-collection/phase5/frozen/later_fixture_day18.json",evidence=H("4");
- const permit=(i)=>({manifestSha256:trust.manifestSha256,expectedReviewedSourceRightsSha256:trust.rightsSha256,expectedReviewedReleaseSha256:trust.releaseSha256,runDayIndex:18,queryDigestSha256:s.config.queryDigestSha256,flightInstanceId:"leg:p5v1:"+H(i),horizon:"T-6h",selectedTNativeUtc:iso(T+21600000+60000),expectedSourcePopulationQueryId:"12345678-1234-4234-9234-123456789012",identityEvidenceTier:"PROVIDER_NATIVE_OPERATING_LEG",externalNativeTPhysicalLegAndSourceUseReviewed:true,reviewedStandaloneLaterNoT24:{fixture:true}});
+ const permit=(i)=>({manifestSha256:trust.manifestSha256,expectedReviewedSourceRightsSha256:trust.rightsSha256,expectedReviewedReleaseSha256:trust.releaseSha256,runDayIndex:18,queryDigestSha256:s.config.queryDigestSha256,flightInstanceId:"leg:p5v1:"+H(i),horizon:i==="8"?horizon8:"T-6h",selectedTNativeUtc:iso(T+(i==="8"&&horizon8==="T-90m"?5400000:21600000)+60000),expectedSourcePopulationQueryId:"12345678-1234-4234-9234-123456789012",identityEvidenceTier:"PROVIDER_NATIVE_OPERATING_LEG",externalNativeTPhysicalLegAndSourceUseReviewed:true,reviewedStandaloneLaterNoT24:{fixture:true}});
  const packets=["5","8"].map(i=>{const v=permit(i),bytes=Buffer.from(JSON.stringify({schema:"v39.phase5.github-standalone-later-pre-asof-reviewed.v2",reviewedCodeSha:scope.approvedCodeSha,reviewArtifactSha256:H("7"),independentlyReviewedLaterWithoutT24AsOfAttested:true,prePermit:v,...(i==="5"?{}:{phase7FieldProof:{fixture:true}})}));return {...s.registry,kind:"LATER_PRE_PACKET",logical_path:"data-collection/phase5/frozen/later_member_"+i+".json",shard_index:2,content_sha256:hash(bytes),payload_bytes:bytes,external_review_sha256:evidence,externally_reviewed_at_utc:new Date(T-4800),committed_at_utc:new Date(T-4500)};});
  const entries=packets.map(r=>{const p=JSON.parse(r.payload_bytes).prePermit;return {filePath:r.logical_path,expectedPacketSha256:r.content_sha256,expectedQueryDigestSha256:p.queryDigestSha256,expectedFlightInstanceId:p.flightInstanceId,expectedHorizon:p.horizon,expectedSelectedTNativeUtc:p.selectedTNativeUtc,expectedSourcePopulationQueryId:p.expectedSourcePopulationQueryId}});
  const bytes=Buffer.from(JSON.stringify({schema:"v39.phase5.signed-later-pre-day-registry.v1",manifestSha256:trust.manifestSha256,reviewedCodeSha:scope.approvedCodeSha,sourceDayRegistrySha256:source.fileSha256,sourceDayRegistryFilePath:source.filePath,runDayIndex:18,shardIndex:2,entries}));
@@ -135,6 +135,12 @@ function laterFixture(){
  source.notBeforeUtc=iso(T-1800);source.hardLatestUtc=iso(T-100);
  return {head:row(1,null,[source,route]),packets:[s.registry,registry,...packets],scope,packetsOnly:packets};
 }
+test("S199: an attestation horizon scope removes out-of-scope members before selection, production scope unchanged",async()=>{
+ const s=laterFixture("T-90m"),f=fixture(s),config={pool:f.pool,trust,runDayIndex:18,shardIndex:2,scope:s.scope};
+ const all=await readProductionSignedLaterPreRoster(config);assert.equal(all.selected,2);
+ const scoped=await readProductionSignedLaterPreRoster({...config,attestHorizons:["T-6h"]});assert.equal(scoped.status,"SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO");assert.equal(scoped.selected,1);assert.equal(scoped.privateEntries.length,1);assert.equal(JSON.parse(scoped.privateEntries[0].bytes.toString("utf8")).prePermit.horizon,"T-6h");
+ await assert.rejects(readProductionSignedLaterPreRoster({...config,attestHorizons:["T-24h"]}),/LATER_HORIZON_SCOPE/);
+});
 test("F026 W064/W065 S019: exact signed later registry reads one batch, excludes bad peers and carries its review expiry",async()=>{
  const s=laterFixture(),f=fixture(s),config={pool:f.pool,trust,runDayIndex:18,shardIndex:2,scope:s.scope};
  const r=await readProductionSignedLaterPreRoster(config);assert.equal(r.status,"SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO");assert.equal(r.selected,2);assert.equal(r.rejected,0);assert.equal(r.providerCalls,0);assert.equal(f.calls.filter(x=>x.includes("FROM phase6_private.frozen_native_packet_v39")).length,3);assert.equal(f.calls.filter(x=>x.startsWith("BEGIN")).length,1);assert.ok(!JSON.stringify(r).includes(s.packetsOnly[0].content_sha256));

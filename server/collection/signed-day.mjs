@@ -23,6 +23,7 @@ const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const path=x=>typeof x==="string"&&/^data-collection\/phase5\/frozen\/[A-Za-z0-9_.-]{8,125}\.json$/.test(x);
 const exact=(x,keys)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
+import {DETACHED_PRE_WALK,DETACHED_PRE_ATTESTATION_HORIZONS,walkLaterPreInputPages} from "./detached-pre-walk.mjs";
 const need=(ok,why)=>{if(!ok)throw Error("UV022_SIGNED_DAY_"+why)};
 const utc=x=>{const n=typeof x==="string"?Date.parse(x):NaN;need(Number.isFinite(n)&&new Date(n).toISOString()===x,"UTC");return n};
 const db=x=>{need(x instanceof Date&&Number.isFinite(x.getTime()),"DB_CLOCK");return x.getTime()};
@@ -319,7 +320,7 @@ const selectedShardHint=Symbol("selected signed shard");
   }
   const eligible=[];
   for(const item of inspected){
-   const cutoffs=item.registry.members.filter(m=>!conflicts.has(m.key)&&now+2000<Math.min(m.cutoff,signed.valid,item.registry.lm.expiry,utc(item.route.hardLatestUtc))&&(selector.selectionPurpose!=="PRE_EXECUTION"||(now>=utc(item.route.notBeforeUtc)&&m.cutoff-preExecutionWindowMs(m.entry.expectedHorizon,selector.executionProfile)<=now))).map(m=>m.cutoff);
+   const cutoffs=item.registry.members.filter(m=>!conflicts.has(m.key)&&(!selector.attestHorizons||selector.attestHorizons.includes(m.entry.expectedHorizon))&&now+2000<Math.min(m.cutoff,signed.valid,item.registry.lm.expiry,utc(item.route.hardLatestUtc))&&(selector.selectionPurpose!=="PRE_EXECUTION"||(now>=utc(item.route.notBeforeUtc)&&m.cutoff-preExecutionWindowMs(m.entry.expectedHorizon,selector.executionProfile)<=now))).map(m=>m.cutoff);
    if(cutoffs.length)eligible.push({...item,deadline:Math.min(...cutoffs)});
   }
   eligible.sort((a,b)=>a.deadline-b.deadline||a.route.shardIndex-b.route.shardIndex);
@@ -354,6 +355,7 @@ const selectedShardHint=Symbol("selected signed shard");
    const {entry:e,cutoff,key}=m;
    if(sourcePaths.has(e.filePath)||!sourceQueries.has(e.expectedQueryDigestSha256)||selector.conflicts?.has(key)){rejected++;continue;}
    if(now+2000>=cutoff){elapsed++;continue;}
+   if(selector.attestHorizons&&!selector.attestHorizons.includes(e.expectedHorizon))continue;
    if(selector.selectionPurpose==="PRE_EXECUTION"&&(now<utc(route.notBeforeUtc)||cutoff-preExecutionWindowMs(e.expectedHorizon,selector.executionProfile)>now))continue;
    wanted.set(e.filePath,{entry:e,cutoff});
   }
@@ -392,10 +394,11 @@ const selectedShardHint=Symbol("selected signed shard");
   }
   return {candidates,elapsed,rejected,total:reg.entries.length,validUntil,expiry,hardLatest};
  }
- export async function readProductionSignedLaterPreRoster({pool,trust,runDayIndex,shardIndex,scope,selectionPurpose,afterShardIndex,prospectiveTiming,[selectedShardHint]:onSelectedShard}){
+ export async function readProductionSignedLaterPreRoster({pool,trust,runDayIndex,shardIndex,scope,selectionPurpose,afterShardIndex,prospectiveTiming,attestHorizons,[selectedShardHint]:onSelectedShard}){
+  need(attestHorizons===undefined||(Array.isArray(attestHorizons)&&attestHorizons.length>0&&attestHorizons.length<=2&&attestHorizons.every(h=>h==="T-6h"||h==="T-90m")),"LATER_HORIZON_SCOPE");
   const automatic=shardIndex===undefined;
   need((automatic?["ENROLLMENT","PRE_EXECUTION"].includes(selectionPurpose)&&(afterShardIndex===undefined||int(afterShardIndex,1,100000)):int(shardIndex,1,100000))&&scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256,"LATER_SELECTOR_SCOPE");
-  const result=await readSignedDay({pool,trust,runDayIndex},null,{shardIndex,selectionPurpose,afterShardIndex,onSelectedShard,scope:structuredClone(scope),executionProfile:bindProspectiveExecutionProfile(prospectiveTiming,scope)});
+  const result=await readSignedDay({pool,trust,runDayIndex},null,{shardIndex,selectionPurpose,afterShardIndex,attestHorizons,onSelectedShard,scope:structuredClone(scope),executionProfile:bindProspectiveExecutionProfile(prospectiveTiming,scope)});
   if(result.status!=="SIGNED_DAY_INDEX_VERIFIED_NO_GO")return result;
   const roster=result.privateLater,at=utc(result.observedDbClockUtc);
   const ready=roster.candidates.filter(x=>at+2000<Math.min(x.cutoff,x.notAfter)).sort((a,b)=>a.cutoff-b.cutoff||a.packetSha256.localeCompare(b.packetSha256));
@@ -1763,7 +1766,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
   // Otherwise a verified T6 committed under the earlier reviewed claim
   // window cannot be discovered by this attestation until C-180s.
   const executionProfile=bindProspectiveExecutionProfile(prospectiveTiming,scope);
-  const input=createStoredProductionLaterPreInput({pool:readerPool,trust,scope,calendar,selectionPurpose:"PRE_EXECUTION",...(executionProfile?{prospectiveTiming:executionProfile}:{})});
+  const input=createStoredProductionLaterPreInput({pool:readerPool,trust,scope,calendar,selectionPurpose:"PRE_EXECUTION",attestHorizons:DETACHED_PRE_ATTESTATION_HORIZONS,...(executionProfile?{prospectiveTiming:executionProfile}:{})});
   const attestationTrust=bindDetachedPreAttestationArchiveTrust(trust,archiveTrust);
   const proofReader=createProductionPreProofBatchReader({...archive,trust,pool:readerPool}),authority=createDetachedSettlementAuthority({...associationTrust,packetPolicy});
   need(authority.scope.reviewedCodeSha===attestationTrust.reviewedCodeSha&&[trust.dayReviewerFingerprintSha256,trust.queryReviewerFingerprintSha256].every(x=>associationTrust.forbiddenSignerFingerprints.includes(x)),"DETACHED_PRE_SWEEP_TRUST");
@@ -1772,7 +1775,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
   let running=false;
   return async()=>{
    need(!running,"DETACHED_PRE_SWEEP_OVERLAP");running=true;
-   const out={status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:0,issued:0,unverified:0,alreadyVerified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},wires=[],stages={};
+   const out={status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:0,issued:0,unverified:0,alreadyVerified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},wires=[],stages={};let walkStats=null;
    // Every unverified member is tallied under exactly one closed reason.
    const tally=reason=>{const key=detachedPreUnverifiedReasons.includes(reason)?reason:"MEMBER_EXCEPTION";out.unverified++;stages[key]=(stages[key]??0)+1};
    const finish=()=>{
@@ -1781,6 +1784,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     if(remaining){out.unverified+=remaining;stages.NOT_EVALUATED=(stages.NOT_EVALUATED??0)+remaining}
     const unverifiedStages=reconcileDetachedPreUnverifiedStages(stages,out.unverified);
     if(unverifiedStages&&Object.keys(unverifiedStages).length)out.unverifiedStages=unverifiedStages;
+    if(walkStats)Object.defineProperty(out,"walk",{value:walkStats,enumerable:false});
     return Object.freeze(Object.defineProperty(out,"privateWires",{value:Object.freeze(wires),enumerable:false}));
    };
    try{
@@ -1788,29 +1792,38 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     // not terminate the independent review lane or imply no due work.
     try{if(signal.aborted||await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";return finish()}}
     catch{out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";return finish()}
-    let entries;
-    try{entries=await input.readReviewedEntries({limit,signal})}
+    const processPage=async entries=>{
+     out.selected+=entries.length;
+     let pageIssued=0;
+     for(const entry of entries){
+      if(signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";return {issued:pageIssued,stop:true}}
+      try{
+       if(await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";return {issued:pageIssued,stop:true}}
+      }catch{out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";return {issued:pageIssued,stop:true}}
+      try{
+       const e=await read(entry);if(!e){tally("MEMBER_EXCEPTION");continue}
+       if(e.status==="DETACHED_PRE_ATTESTATION_NOT_ISSUED"){tally(e.reason);continue}
+       if(e.status==="DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED"){out.alreadyVerified++;continue}
+       // A failed global admission after the scoped read is not a member
+       // defect. Never issue a further wire or report a completed scan.
+       try{if(await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";return {issued:pageIssued,stop:true}}}
+       catch{out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";return {issued:pageIssued,stop:true}}
+       const review=authority.issuePre({evidence:e,preSigningKey});
+       if(review.issued!==1){tally("ISSUER_REJECTED");continue}
+       const item=Object.freeze({reference:review.privateReference,member:review.privateMember,wire:review.privateWire});
+       wires.push(item);out.issued++;pageIssued++;
+      }catch{tally("MEMBER_EXCEPTION")}
+     }
+     return {issued:pageIssued,stop:false};
+    };
+    // S199: one wake walks the reader's (day, shard) pages, so already-attested
+    // members never hold the first shard. Issuance stays capped at limit (96);
+    // attested members consume only the examine budget. See
+    // server/collection/detached-pre-walk.mjs for the bounds and their residual.
+    let walk;
+    try{walk=await walkLaterPreInputPages({input,signal,issueLimit:limit,examineLimit:DETACHED_PRE_WALK.examineLimit,maxPages:DETACHED_PRE_WALK.pageLimit,processPage})}
     catch{out.status="DETACHED_PRE_ATTESTATION_SELECTION_UNAVAILABLE";return finish()}
-    out.selected=entries.length;
-    for(const entry of entries){
-     if(signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";break}
-     try{
-      if(await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";break}
-     }catch{out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";break}
-     try{
-      const e=await read(entry);if(!e){tally("MEMBER_EXCEPTION");continue}
-      if(e.status==="DETACHED_PRE_ATTESTATION_NOT_ISSUED"){tally(e.reason);continue}
-      if(e.status==="DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED"){out.alreadyVerified++;continue}
-      // A failed global admission after the scoped read is not a member
-      // defect. Never issue a further wire or report a completed scan.
-      try{if(await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";break}}
-      catch{out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";break}
-      const review=authority.issuePre({evidence:e,preSigningKey});
-      if(review.issued!==1){tally("ISSUER_REJECTED");continue}
-      const item=Object.freeze({reference:review.privateReference,member:review.privateMember,wire:review.privateWire});
-      wires.push(item);out.issued++;
-     }catch{tally("MEMBER_EXCEPTION")}
-    }
+    walkStats=walk;
     return finish();
    }finally{running=false}
   };

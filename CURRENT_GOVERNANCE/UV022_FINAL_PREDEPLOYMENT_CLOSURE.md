@@ -1,3 +1,13 @@
+# S199 — detached PRE attestation walk across shards and days; attestation horizon scope; residual bounds (Dec 25 2026 UTC / Dec 24 PST)
+
+Stage A engineering only. No gate is closed. Baseline `496cb80` (S198 guard fix): native CI run 51731993176, all four jobs `success` per job. Detail: `checkpoints-progress/2026-12-24/2026-12-24_S199_ATTESTATION_WALK.md`.
+
+S199 changes only the protected detached PRE attestation sweep. The sweep walks the later-PRE reader's (day, shard) pages inside one wake, so already-attested members no longer hold the first shard in every fresh process. Issuance stays at 96 wires; attested members use an examine budget of 384. The sweep's roster is scoped to T-6h, because the evidence reader refuses every other horizon. Production PRE and enrollment do not pass the new options, so their selection is unchanged.
+
+G14 and G16 stay OPEN. S198-01 is partly addressed: the within-wake starvation is fixed and tested across successive fresh processes. Residuals, not closed: (1) the examine budget, because attested members are re-examined in every wake (no durable skip), so more than 384 in-scope members ahead of the first unattested one still stop a wake with `EXAMINE_BOUND` (decision D1); (2) per-member cost and the 180 s in-job timer are not measured on PG16; (3) T-6h members refused on tier or standalone flags are still re-read every wake (decision D2); (4) the sweep against PG16 is not exercised locally.
+
+Verification: walk tests 9 of 9 (successive fresh node processes against a JSON state standing in for the database); the signed-day S199 horizon-scope test passes and the existing later-roster test still passes; full local suite on the final tree: 1324 tests, 1314 pass, 0 fail, 10 skipped (the same ten as S198). Hosted CI for the S199 head is recorded in the handoff after it is read per job.
+
 # S198 — full governance and code audit; static integrity guards; register errata (Dec 25 2026 05:30 UTC / Dec 24 PST)
 
 S198 changes no production behavior. Baseline `0899eed` (S197): native four-job CI run 51728303290, all four `success`. First S198 commit `858cf27`: native CI run 51730141614 **failed** in `complete-main-offline` (two overlay-scoped guard assertions, S198-18); the fix is in the next S198 commit. Adds nine static guards (`tests/uv022-static-integrity.test.mjs`) and the audit `checkpoints-progress/2026-12-24/2026-12-24_S198_FULL_GOVERNANCE_CODE_AUDIT.md` with its read-only probe.
