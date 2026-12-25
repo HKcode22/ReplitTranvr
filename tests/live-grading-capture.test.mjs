@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {frozenOutcomeCoverage} from '../server/live/grading.mjs';
+import {frozenOutcomeCoverage,gradeRows,conflictingFrozenHashes} from '../server/live/grading.mjs';
 import {frozenReviewCapacity} from '../server/live/frozen-review-capacity.mjs';
 import {memoryStore,writeJson,readJson,readJsonl} from '../server/live/store.mjs';
 import {createFeed,matchedFrozenOutcome,frozenRecoveryDate,frozenRecoveryCandidate} from '../server/live/feed.mjs';
@@ -552,4 +552,43 @@ test('coverage and review must not inherit a grade status through the object pro
  assert.equal(frozenOutcomeCoverage([a],statuses).byHorizon[2].pendingOutcome,1);
  const p=frozenReviewCapacity([a],[receipt(a,1)],statuses).partitions[0];
  assert.equal(p.byHead.cancel.knownEvents,0);assert.equal(p.byHead.cancel.unknownOutcomes,1);
+});
+
+
+test('direct grade metrics quarantine reused frozen hashes while preserving raw receipts',()=>{
+ const a=reviewed('conflict',.8),b={...a,flightKey:'OTHER'},c=reviewed('clean',.3);
+ const grades=[receipt(a,1),receipt(b,1),receipt(c,0)];
+ const conflicts=conflictingFrozenHashes([a,b,c]);
+ const summary=gradeRows(grades,{quarantinedFrozenHashes:conflicts});
+ assert.equal(summary.rawGradeRecords,3);
+ assert.equal(summary.quarantinedFrozenGradeRecords,2);
+ assert.equal(summary.gradedFlightHorizons,1);
+ assert.equal(summary.byHorizon[2].cancel.count,1);
+ assert.equal(summary.byHorizon[2].cancel.positives,0);
+ assert.deepEqual(gradeRows(grades,{quarantinedFrozenHashes:conflictingFrozenHashes([c,b,a])}),summary);
+});
+
+test('grading loop never writes new grade or censor status for globally reused frozen digest',async()=>{
+ const store=memoryStore();
+ const a={...matchedRecord,modelVersion:'v2'},b={...a,flightKey:'OTHER'};
+ await store.write('scores/2026-12-22.jsonl',JSON.stringify(a)+'\n'+JSON.stringify(b)+'\n');
+ await writeJson(store,'boards/2026-12-22/STL-1.json',{legs:[matchedLeg]});
+ const feed=createFeed({adb:{configured:true},store,now:()=>T+4*DAY,readTrips:()=>[],env:{},fetch:async()=>{throw Error('no network allowed')}});
+ await feed.gradeAll();
+ assert.equal(Object.hasOwn(await readJson(store,'grading/done.json'),a.hash),false);
+ const summary=await readJson(store,'grades/summary.json');
+ assert.equal(summary.rawGradeRecords,0);
+ assert.equal(summary.frozenOutcomeCoverage.conflictingFrozenHashCount,1);
+ assert.equal(summary.frozenOutcomeCoverage.byHorizon[2].conflictingHashGroups,2);
+ assert.equal(summary.frozenOutcomeCoverage.byHorizon[2].gradedFlightHorizons,0);
+ // Existing evidence is retained, but no longer contributes to direct metrics.
+ const historical={...a,outcome:{cancel:1,material:1,dot:1},gradedAt:T+6*H};
+ await store.write('grades/2026-12-22.jsonl',JSON.stringify(historical)+'\n');
+ await writeJson(store,'grading/done.json',{[a.hash]:'graded'});
+ await feed.gradeAll();
+ const rebuilt=await readJson(store,'grades/summary.json');
+ assert.equal(rebuilt.rawGradeRecords,1);
+ assert.equal(rebuilt.quarantinedFrozenGradeRecords,1);
+ assert.equal(rebuilt.gradedFlightHorizons,0);
+ assert.equal((await readJson(store,'grading/done.json'))[a.hash],'graded');
 });

@@ -20,10 +20,12 @@ function auc(rows, head) {
   return (sum-pos*(pos+1)/2)/(pos*neg);
 }
 
-export function gradeRows(rows) {
+export function gradeRows(rows, {quarantinedFrozenHashes=new Set()} = {}) {
   const by = {}, distinct = new Set(), groups = new Map();
-  let invalidIdentityRows=0;
+  let invalidIdentityRows=0, quarantinedFrozenGradeRecords=0;
   for(const r of rows) {
+    // Preserve raw receipt count but never publish score metrics from a reused frozen identity.
+    if(quarantinedFrozenHashes.has(r?.hash)){quarantinedFrozenGradeRecords++;continue;}
     if(typeof r.flightKey!=='string' || !r.flightKey || ![24,6,2].includes(r.horizon)) {
       invalidIdentityRows++; continue;
     }
@@ -76,7 +78,7 @@ export function gradeRows(rows) {
     by[H]=out;
   }
   return {gradedFlights:distinct.size,gradedFlightHorizons:groups.size,rawGradeRecords:rows.length,
-    duplicateRecords,invalidIdentityRows,byHorizon:by,customerReady:false,
+    duplicateRecords,invalidIdentityRows,quarantinedFrozenGradeRecords,byHorizon:by,customerReady:false,
     physicalGateOutLabelsVerified:false,updatedAt:rows.reduce((m,x)=>Math.max(m,x.gradedAt??0),0)};
 }
 

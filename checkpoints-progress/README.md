@@ -8,7 +8,7 @@ One immutable Markdown checkpoint per substantive engineering commit, timestampe
 
 | Date | Reports | Open the day |
 |---|---:|---|
-| 2026-12-25 | 35 | [Browse latest first](2026-12-25/README.md) |
+| 2026-12-25 | 36 | [Browse latest first](2026-12-25/README.md) |
 | 2026-12-24 | 80 | [Browse latest first](2026-12-24/README.md) |
 | 2026-12-23 | 74 | [Browse latest first](2026-12-23/README.md) |
 | 2026-12-22 | 110 | [Browse latest first](2026-12-22/README.md) |
@@ -18,6 +18,7 @@ One immutable Markdown checkpoint per substantive engineering commit, timestampe
 
 ## Most recent reports
 
+- [2026-12-25T20-12-08-000Z-3bf7e2c7f42e.md](2026-12-25/2026-12-25T20-12-08-000Z-3bf7e2c7f42e.md)
 - [2026-12-25T20-01-30-000Z-cc202bd50186.md](2026-12-25/2026-12-25T20-01-30-000Z-cc202bd50186.md)
 - [2026-12-25T19-54-00-000Z-d07a7f9e85c2.md](2026-12-25/2026-12-25T19-54-00-000Z-d07a7f9e85c2.md)
 - [2026-12-25T11-36-35-000Z-bd6d5bdb1050.md](2026-12-25/2026-12-25T11-36-35-000Z-bd6d5bdb1050.md)
@@ -42,10 +43,10 @@ One immutable Markdown checkpoint per substantive engineering commit, timestampe
 - [2026-12-25T08-28-01-000Z-c47cac03fb75.md](2026-12-25/2026-12-25T08-28-01-000Z-c47cac03fb75.md)
 - [2026-12-25T08-21-20-210Z-ddeb000aecdf.md](2026-12-25/2026-12-25T08-21-20-210Z-ddeb000aecdf.md)
 - [2026-12-25T08-16-30-118Z-ae7861919a3f.md](2026-12-25/2026-12-25T08-16-30-118Z-ae7861919a3f.md)
-- [2026-12-25T08-10-41-555Z-a5e20feb83b8.md](2026-12-25/2026-12-25T08-10-41-555Z-a5e20feb83b8.md)
 
-## Complete immutable index (526 reports)
+## Complete immutable index (527 reports)
 
+- [2026-12-25/2026-12-25T20-12-08-000Z-3bf7e2c7f42e.md](2026-12-25/2026-12-25T20-12-08-000Z-3bf7e2c7f42e.md)
 - [2026-12-25/2026-12-25T20-01-30-000Z-cc202bd50186.md](2026-12-25/2026-12-25T20-01-30-000Z-cc202bd50186.md)
 - [2026-12-25/2026-12-25T19-54-00-000Z-d07a7f9e85c2.md](2026-12-25/2026-12-25T19-54-00-000Z-d07a7f9e85c2.md)
 - [2026-12-25/2026-12-25T11-36-35-000Z-bd6d5bdb1050.md](2026-12-25/2026-12-25T11-36-35-000Z-bd6d5bdb1050.md)

@@ -13,7 +13,7 @@ import { fetchPoint } from './nws.mjs';
 import { buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt, normalizedRegistration, aircraftResponseMatchesRegistration, historyReceiptRows, scheduleBoardCovered } from './inputs.mjs';
 import { loadModel, score, dueHorizon, missedHorizons, freeze, reconcileFrozenChainHead, restoreFrozenHorizonManifest } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
-import { gradeRows, frozenOutcomeCoverage } from './grading.mjs';
+import { gradeRows, frozenOutcomeCoverage, conflictingFrozenHashes } from './grading.mjs';
 import { frozenReviewCapacity } from './frozen-review-capacity.mjs';
 import { sourceReceiptFor } from './source-receipt-link.mjs';
 
@@ -624,7 +624,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const rows = [];
     for (const f of files) rows.push(...(await readJsonl(store, f)));
     const validRecoveryRows=rows.filter(r=>frozenRecoveryDate(r)!==null);
-    const open = validRecoveryRows.filter(r => !graded[r.hash]);
+    // Reconcile globally before any outcome matching, recovery or grade mutation.
+    const hashConflicts=conflictingFrozenHashes(rows);
+    const open = validRecoveryRows.filter(r => !hashConflicts.has(r.hash) && !graded[r.hash]);
     const qualified=new Set(),identities=new Map(),identityConflicts=new Set();
     for(const r of open) {
       const i=frozenRecoveryIdentity(r);
@@ -680,7 +682,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const all=[];
     for(const f of (await store.list('grades/')).filter(x=>x.endsWith('.jsonl'))) all.push(...(await readJsonl(store,f)));
     const summary={
-      ...gradeRows(all),frozenOutcomeCoverage:frozenOutcomeCoverage(rows,graded),
+      ...gradeRows(all,{quarantinedFrozenHashes:hashConflicts}),frozenOutcomeCoverage:frozenOutcomeCoverage(rows,graded),
       invalidFrozenRecoveryRows:rows.length-validRecoveryRows.length,
       frozenReviewCapacity:frozenReviewCapacity(rows,all,graded)
     };
