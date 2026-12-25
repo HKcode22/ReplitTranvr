@@ -1,5 +1,9 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 24 Pacific — verified aircraft original audit
+
+[51704090447](https://github.com/HKcode22/ReplitTranvr/actions/runs/51704090447) — `9768540c4e10403ebb3a1a3abe6b4291a20b67cd` SUCCESS 802/802 native tests zero failures/skips, original aircraft rotation audit tests passed.
+
 ## December 24 Pacific — verified booking locator protection
 
 [51702970488](https://github.com/HKcode22/ReplitTranvr/actions/runs/51702970488) — `edfaa1996b0ee5cb7c718e7dd45babfc8efb5991` SUCCESS 800/800 native regressions zero failures/skips.
