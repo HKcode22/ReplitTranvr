@@ -3,8 +3,6 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 const wf=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
-const owner=readFileSync("AGENTS.md","utf8");
-const clean=owner.startsWith("> **MANDATORY NEXT-GPT CONTINUATION HANDOFF");
 const block=name=>{
  const start=wf.indexOf("      - name: "+name+"\n");
  assert(start>=0,name);
@@ -12,7 +10,7 @@ const block=name=>{
  return wf.slice(start,end<0?undefined:end);
 };
 const shell=s=>s.split("        run: |\n")[1].split("\n").map(l=>l.slice(10)).join("\n");
-test("S075 named child refusal retains exact comparison, fails closed and discloses no value",{skip:!clean},()=>{
+test("S075 named child refusal retains exact comparison, fails closed and discloses no value",()=>{
  for(const [name,label,key] of [
  ["Exact existing branch, authorized original day sources and no provider","PREPARE","P5_CD_GH_PRE_APPROVED_CODE_SHA"],
  ["Verify exact clean-branch actor and separate paid child before opening restricted reader","SOURCE_BATCH","V39_P5_APPROVED_CODE_SHA"],
@@ -31,7 +29,7 @@ test("S075 named child refusal retains exact comparison, fails closed and disclo
   }
  }
 });
-test("S075 protected observer checks all existing approval comparisons, never authorizes an actor",{skip:!clean},()=>{
+test("S075 protected observer checks all existing approval comparisons, never authorizes an actor",()=>{
  const b=block("Observe existing protected admission predicates without provider or database credentials");
  assert(!/DATABASE_URL|AERODATABOX_API_KEY|RAPIDAPI_KEY|ROLE_PLAN_BASE64/.test(b));
  const env={GITHUB_SHA:"new-sha",V39_P5_APPROVED_CODE_SHA:"023c47ac9577a798a79ba76f5ee8ba28ca6aa480",P5_CD_GH_PRE_APPROVED_CODE_SHA:"never-output-this",V39_P5_SOURCE_OWNER_APPROVED:"1",V39_PHASE5_SOURCE_RIGHTS_APPROVED:"1",V39_P5_SEVEN_REST_BUDGET_SIGNED:"1",V39_PHASE5_FREEZE_SIGNED:"1",V39_P5_SOURCE_DB_ROLE_REVIEWED:"1",V39_PHASE6_PROCESS_ARMED:"0",P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",P5_CD_GH_PRE_MODE:"PHASE6_APPROVED",P5_CD_GH_PRE_ARMED:"1",P5_CD_GH_PRE_STOP:"0",P5_CD_GH_PREPARE_ARMED:"1",P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED:"1",P6_PRIVATE_LATER_ENROLL_ENABLED:"1"};
