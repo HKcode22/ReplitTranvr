@@ -1,0 +1,92 @@
+name: Pilot ML — SPC archived positive outlook information (up to 8 fits)
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-spc-outlook-models.yml'
+      - 'scripts/pilot_spc_outlook_models.py'
+      - 'scripts/test_pilot_spc_outlook_models.py'
+concurrency:
+  group: pilot-spc-outlook-models
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  faa-network:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test planning conflict cutoff and actual fits before downloads
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_faa.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_methistory.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_source_evolution_models.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_faa_plan_conflict_models.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_spc_outlook_models.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_faa_network_models.py -v
+          python -m py_compile scripts/pilot_spc_outlook_models.py
+          PYTHONPATH=scripts python scripts/pilot_faa_source_preflight.py
+      - name: Acquire six bounded original public day-1 SPC point archives
+        id: source
+        run: |
+          PYTHONPATH=scripts python scripts/pilot_spc_outlook_models.py source spc-originals
+          python - <<'PY'
+          import json,os
+          r=json.load(open('spc-originals/source-preflight.json'))
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('ready='+str(r['readyForBoundedMatchedResearch']).lower()+'\n')
+          PY
+      - name: Reconstruct exact matched public BTS flight cohort
+        if: steps.source.outputs.ready == 'true'
+        run: |
+          python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
+          python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
+          node --max-old-space-size=4096 scripts/export-six-hub-weather.mjs joint-six-hub-cohort pilot-data
+          python - <<'PY'
+          import json
+          assert json.load(open('joint-six-hub-cohort/manifest.json'))['originalFlightCohortSha256']=='0da6160aa1bcbd1bb7902236c5b8091fb231c8a882de0ce351321a352b7e9cac'
+          PY
+      - name: Fit matched models on actual positive archive coverage
+        if: steps.source.outputs.ready == 'true'
+        run: PYTHONPATH=scripts python scripts/pilot_spc_outlook_models.py fit joint-six-hub-cohort data/faa_events.parquet data/faa_plans.parquet spc-originals spc-outlook-results
+      - name: Verify actual fitted rows and unpromoted comparison
+        if: steps.source.outputs.ready == 'true'
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('spc-outlook-results/report.json'))
+          assert r['actualModelFitCount'] in (0,8) and r['variants']=={'CORRECTED_33':33,'CORRECTED_SPC_36':36}
+          assert r['sourceAudit']['correctedVectorSha256']=='3e9337fa99281098cf951adac53b0520bb0d1fc2a181e74eb1efada0f58f8aec'
+          assert not any(r[k] for k in ['customerReady','promotionAllowed','q2OutcomesUsedForFitOrEvaluation','independentHoldoutEvaluated','historicalReceiverReceiptVerified'])
+          for t in r.get('targets',{}).values():
+           assert t['actualModelFitCount']==4
+           for k,m in t['models'].items():
+            assert m['fitRows']==t['knownRowsByRole']['train'] and m['fitSeconds']>0 and len(m['inputFeatures'])==r['variants'][k.split('_',1)[1]]
+          PY
+      - name: Preserve aggregate receipts and partial actual fit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-spc-outlook-results
+          path: |
+            spc-originals/source-preflight.json
+            spc-originals/*.json
+            spc-outlook-results/report.json
+            spc-outlook-results/source-audit.json
+            spc-outlook-results/*/partial-fit-receipts.json
+            spc-outlook-results/*/target-report.json
+          retention-days: 30
+          if-no-files-found: warn
