@@ -123,13 +123,18 @@ export function readLocalOwnerEvidence(root,at=new Date()){
     available.push(record);
    }catch{rejected++}
   }
-  const audit=auditProspectiveObservations(available);
+  const audit=auditProspectiveObservations(available,{asOf:clock});
   schedules={status:rejected?'LOCAL_JOURNAL_INTEGRITY_HOLD':audit.status,
    totalLines:lines.length,rejected,futureExcluded:future,
    manualRows:audit.sourceKinds.MANUAL_OPERATOR_ENTRY,
    internalFixtureRows:audit.sourceKinds.SYNTHETIC_EXAMPLE,
    distinctManualScheduleVersions:audit.uniqueManualScheduleKeys,
    unambiguousT6AndT2Versions:audit.manualOverlapCandidateCoverage.scheduleKeysWithT6AndT2,
+   unambiguousT24AndT6Versions:audit.manualOverlapCandidateCoverage.scheduleKeysWithT24AndT6,
+   unambiguousT2AndT90Versions:audit.manualOverlapCandidateCoverage.scheduleKeysWithT2AndT90,
+   unambiguousAllFourVersions:audit.manualOverlapCandidateCoverage.scheduleKeysWithAllFour,
+   manualScheduleVersionsByCandidateHorizon:audit.manualCandidateScheduleKeys,
+   coverageInterpretation:'MANUAL_CAPTURE_DENSITY_NOT_QUALIFIED_SOURCE',
    qualifiedPredictions:0};
  }catch{schedules={status:'LOCAL_JOURNAL_READBACK_HOLD',qualifiedPredictions:0}}
  try{
@@ -214,6 +219,7 @@ export function progressMarkdown(p){
  '; distinct manual schedule versions '+(p.localEvidence.schedules.distinctManualScheduleVersions??'not verified')+
  '; original receipt inventory '+p.localEvidence.originals.status+
  '; integrity-verified original bodies '+(p.localEvidence.originals.integrityVerified??'not verified')+
+ '. Four-horizon distinct manual capture overlap '+(p.localEvidence.schedules.unambiguousAllFourVersions??'not verified')+
  '. Neither manual entry nor body integrity authenticates airline issue/identity or qualifies a forecast.\n\n':
  'Not requested. Run with --local-evidence only on the authorized local research store; no inference from absent counts.\n\n')+
  '## Exact-head CI evidence\n\n| Run | Result | Stage | What it proves |\n|---|---|---|---|\n'+ci+'\n\n'+

@@ -84,31 +84,50 @@ export function gradeRows(rows) {
 // Denominator accounting for every frozen score, including never-graded flights.
 // The denominator is ONLY frozen flight/horizon pairs; it cannot infer the
 // missing entire airport-window or customer-selection population.
+// A chain digest is a one-record identity, not a transferable grade token.
+// Detect inconsistent reuse across partitions before aggregating either
+// outcome coverage or reviewer capacity. Exact repeats remain deduplicable.
+// This is a diagnostic, not a substitute for cryptographic chain verification.
+export function conflictingFrozenHashes(rows){
+ const first=new Map(),conflicts=new Set();
+ for(const r of rows){
+  if(typeof r?.hash!=='string'||!r.hash)continue;
+  const sig=JSON.stringify([r.flightKey??null,r.horizon??null,r.modelVersion??null,
+   r.departure??null,r.scoredAt??null,r.input?.origin??null,r.input?.dest??null,
+   r.input?.flight??null,r.input?.carrier??null,r.score?.abstain??null,
+   ...HEADS.map(h=>validP(r.score?.[h])?r.score[h]:null)]);
+  if(first.has(r.hash)&&first.get(r.hash)!==sig)conflicts.add(r.hash);
+  else if(!first.has(r.hash))first.set(r.hash,sig);
+ }
+ return conflicts;
+}
 export function frozenOutcomeCoverage(scoreRows, statusByHash) {
   if(!Array.isArray(scoreRows) || !statusByHash || typeof statusByHash!=='object' ||
     Array.isArray(statusByHash))throw Error('PILOT_FROZEN_COVERAGE_REFUSED: score/status inputs');
   const groups=new Map();let invalidRows=0,duplicateFrozenRows=0;
+  const hashConflicts=conflictingFrozenHashes(scoreRows);
   for(const r of scoreRows){
     if(typeof r?.flightKey!=='string'||!r.flightKey||![2,6,24].includes(r.horizon)||
        typeof r.hash!=='string'||!r.hash){
       invalidRows++;continue;
     }
-    const status=statusByHash[r.hash];
+    const status=Object.hasOwn(statusByHash,r.hash)?statusByHash[r.hash]:undefined;
     if(status!==undefined&&status!=='graded'&&status!=='no-outcome')
       throw Error('PILOT_FROZEN_COVERAGE_REFUSED: unexpected grade status');
     const key=JSON.stringify([r.flightKey,r.horizon]);
     if(!groups.has(key))groups.set(key,{horizon:r.horizon,statuses:[]});
     else duplicateFrozenRows++;
-    groups.get(key).statuses.push(status??'pending');
+    groups.get(key).statuses.push(hashConflicts.has(r.hash)?'hash-conflict':status??'pending');
   }
   const by={};
   for(const h of [24,6,2]){
     const rows=[...groups.values()].filter(x=>x.horizon===h);
     const summary={frozenFlightHorizons:rows.length,gradedFlightHorizons:0,
-      noOutcomeAfterGrace:0,pendingOutcome:0,conflictingDuplicateStatus:0};
+      noOutcomeAfterGrace:0,pendingOutcome:0,conflictingDuplicateStatus:0,conflictingHashGroups:0};
     for(const r of rows){
       const v=[...new Set(r.statuses)];
-      if(v.length>1)summary.conflictingDuplicateStatus++;
+      if(v.includes('hash-conflict'))summary.conflictingHashGroups++;
+      else if(v.length>1)summary.conflictingDuplicateStatus++;
       else if(v[0]==='graded')summary.gradedFlightHorizons++;
       else if(v[0]==='no-outcome')summary.noOutcomeAfterGrace++;
       else summary.pendingOutcome++;
@@ -121,6 +140,7 @@ export function frozenOutcomeCoverage(scoreRows, statusByHash) {
   return {schema:'travnr-pilot-shadow-frozen-outcome-coverage-v1',
     rawFrozenScoreRecords:scoreRows.length,distinctFrozenFlightHorizons:groups.size,
     duplicateFrozenRecords:duplicateFrozenRows,invalidFrozenSourceRows:invalidRows,
+    conflictingFrozenHashCount:hashConflicts.size,
     byHorizon:by,allEligibleFlightCoverage:null,
     qualifiedGateOutTruth:false,customerReady:false,
     note:'A scored-flight denominator does not include never-enrolled or never-frozen flights. Censoring and model-version/target missingness must be reported alongside any observed-only Brier or AUC.'};

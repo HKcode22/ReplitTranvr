@@ -517,3 +517,39 @@ test('malformed frozen date remains visible without aborting a valid pending den
  assert.equal(summary.frozenOutcomeCoverage.byHorizon[2].pendingOutcome,2);
  assert.equal(summary.customerReady,false);
 });
+
+test('reused frozen hash across different flights or model versions cannot grant outcomes or fill review capacity',()=>{
+ const a=reviewed('unique-a',.9),b={...reviewed('unique-b',.8,'v3'),hash:a.hash},c=reviewed('unaffected',.7);
+ const grades=[receipt(a,1),receipt(c,0)],statuses={[a.hash]:'graded',[c.hash]:'graded'};
+ const coverage=frozenOutcomeCoverage([a,b,c],statuses);
+ assert.equal(coverage.conflictingFrozenHashCount,1);
+ assert.equal(coverage.byHorizon[2].frozenFlightHorizons,3);
+ assert.equal(coverage.byHorizon[2].conflictingHashGroups,2);
+ assert.equal(coverage.byHorizon[2].gradedFlightHorizons,1);
+ assert.equal(coverage.byHorizon[2].observedOutcomeShareOfFrozen,1/3);
+ const r=frozenReviewCapacity([a,b,c],grades,statuses);
+ assert.equal(r.conflictingFrozenHashCount,1);assert.equal(r.partitions.length,2);
+ assert.equal(r.partitions[0].conflictingHashGroups,1);
+ assert.equal(r.partitions[0].byHead.cancel.knownEvents,0);
+ assert.equal(r.partitions[0].byHead.cancel.rankableFlights,1);
+ assert.equal(r.partitions[1].byHead.cancel.rankableFlights,0);
+ assert.equal(r.partitions[1].byHead.cancel.capacities['0.1'].unfilledSlots,1);
+ assert.deepEqual(frozenReviewCapacity([c,b,a],grades,statuses),r);
+});
+test('exact repeated frozen hash remains deduplicated; same-key changed score cannot inherit grade',()=>{
+ const a=reviewed('same-digest',.9),b={...a,score:{...a.score,cancel:.2}};
+ const exact=frozenOutcomeCoverage([a,{...a}],{[a.hash]:'graded'});
+ assert.equal(exact.conflictingFrozenHashCount,0);assert.equal(exact.byHorizon[2].gradedFlightHorizons,1);
+ const conflict=frozenOutcomeCoverage([a,b],{[a.hash]:'graded'});
+ assert.equal(conflict.byHorizon[2].conflictingHashGroups,1);
+ assert.equal(conflict.byHorizon[2].gradedFlightHorizons,0);
+ const p=frozenReviewCapacity([a,b],[receipt(a,1)],{[a.hash]:'graded'}).partitions[0];
+ assert.equal(p.byHead.cancel.rankableFlights,0);assert.equal(p.byHead.cancel.unknownOutcomes,1);
+ assert.equal(p.byHead.cancel.capacities['0.1'].unfilledSlots,1);
+});
+test('coverage and review must not inherit a grade status through the object prototype',()=>{
+ const a=reviewed('inherited-grade',.8),statuses=Object.create({[a.hash]:'graded'});
+ assert.equal(frozenOutcomeCoverage([a],statuses).byHorizon[2].pendingOutcome,1);
+ const p=frozenReviewCapacity([a],[receipt(a,1)],statuses).partitions[0];
+ assert.equal(p.byHead.cancel.knownEvents,0);assert.equal(p.byHead.cancel.unknownOutcomes,1);
+});

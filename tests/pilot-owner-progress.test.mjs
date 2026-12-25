@@ -56,6 +56,10 @@ test('opt-in local readback reports only bounded aggregates, excludes future and
   const r=readLocalOwnerEvidence(root,at);
   assert.equal(r.schedules.totalLines,3);assert.equal(r.schedules.manualRows,1);assert.equal(r.schedules.internalFixtureRows,1);
   assert.equal(r.schedules.futureExcluded,1);assert.equal(r.schedules.distinctManualScheduleVersions,1);
+  assert.equal(r.schedules.manualScheduleVersionsByCandidateHorizon.T_MINUS_6,1);
+  assert.equal(r.schedules.manualScheduleVersionsByCandidateHorizon.T_MINUS_24,0);
+  assert.equal(r.schedules.unambiguousAllFourVersions,0);
+  assert.equal(r.schedules.coverageInterpretation,'MANUAL_CAPTURE_DENSITY_NOT_QUALIFIED_SOURCE');
   assert.equal(r.originals.integrityVerified,1);assert.equal(r.originals.independentlyAuthenticatedFlightReceipts,0);
   assert.equal(r.customerReady,false);
   assert.doesNotMatch(JSON.stringify(r),/9999|receipt-[a-zA-Z0-9]{6}|flights\/test/);

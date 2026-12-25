@@ -1,5 +1,6 @@
 // Research-only all-frozen advisor capacity accounting. Never rank using labels.
 // UTC departure dates are explicit proxy review-day buckets, not agency shifts.
+import {conflictingFrozenHashes} from './grading.mjs';
 const HEADS=['cancel','material','dot'];
 const validP=p=>Number.isFinite(p)&&p>=0&&p<=1;
 const knownY=y=>y===0||y===1;
@@ -23,6 +24,7 @@ const flightIdentity=r=>{
 export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
  if(!Array.isArray(scoreRows)||!Array.isArray(gradeRows)||!statusByHash||typeof statusByHash!=='object')
    throw Error('Invalid frozen review inputs');
+ const hashConflicts=conflictingFrozenHashes(scoreRows);
  const grades=new Map();
  for(const g of gradeRows){
    if(typeof g?.hash!=='string'||!g.hash)continue;
@@ -44,9 +46,10 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
    const matching=receipts.filter(g=>g.flightKey===s.flightKey&&g.horizon===s.horizon&&
      g.departure===s.departure&&version(g)===v&&g.scoredAt===s.scoredAt&&
      scoreSignature(g)===scoreSignature(s));
-   const valid=statusByHash[s.hash]==='graded'&&matching.length>0&&
+   const status=Object.hasOwn(statusByHash,s.hash)?statusByHash[s.hash]:undefined;
+   const valid=!hashConflicts.has(s.hash)&&status==='graded'&&matching.length>0&&
      matching.length===receipts.length&&matching.every(g=>gradeSignature(g)===gradeSignature(matching[0]));
-   if(statusByHash[s.hash]==='graded'&&!valid)unmatchedGradeReceipts++;
+   if(status==='graded'&&!valid)unmatchedGradeReceipts++;
    groups.get(key).push({s,y:valid?labels(matching[0]):HEADS.map(()=>null)});
  }
  const partitions=new Map();
@@ -65,14 +68,16 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
    const id=flightIdentity(s);
    const sameIdentity=id!==null&&copies.every(x=>flightIdentity(x.s)===id);
    const withinHorizon=copies.every(x=>inNominalWindow(x.s));
-   const stable=sameScore&&sameScoringTime&&sameIdentity&&withinHorizon;
+   const hashConflict=copies.some(x=>hashConflicts.has(x.s.hash));
+   const stable=!hashConflict&&sameScore&&sameScoringTime&&sameIdentity&&withinHorizon;
    partitions.get(partitionKey).rows.push({id:s.flightKey,
      day:sameDeparture?new Date(s.departure).toISOString().slice(0,10):null,
      p:stable&&!s.score?.abstain?probabilities(s):HEADS.map(()=>null),
-     y:sameLabel&&sameDeparture&&sameScoringTime&&sameIdentity?y:HEADS.map(()=>null),
+     y:!hashConflict&&sameLabel&&sameDeparture&&sameScoringTime&&sameIdentity?y:HEADS.map(()=>null),
+     hashConflict,
      identityUnqualified:!sameIdentity,scoringTimeConflict:!sameScoringTime,
      outsideNominalHorizon:!withinHorizon,
-     conflict:!sameDeparture||!sameScore||!sameLabel||!sameScoringTime||!sameIdentity});
+     conflict:hashConflict||!sameDeparture||!sameScore||!sameLabel||!sameScoringTime||!sameIdentity});
  }
  const result=[];
  for(const part of [...partitions.values()].sort((a,b)=>a.modelVersion.localeCompare(b.modelVersion)||a.horizon-b.horizon)){
@@ -137,6 +142,7 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
      distinctFrozenFlights:part.rows.length,datedFrozenFlights:eligible.length,
      ambiguousDepartureGroups:part.rows.length-eligible.length,
      conflictingGroups:part.rows.filter(r=>r.conflict).length,
+     conflictingHashGroups:part.rows.filter(r=>r.hashConflict).length,
      identityUnqualifiedGroups:part.rows.filter(r=>r.identityUnqualified).length,
      scoringTimeConflictGroups:part.rows.filter(r=>r.scoringTimeConflict).length,
      outsideNominalHorizonGroups:part.rows.filter(r=>r.outsideNominalHorizon).length,byHead});
@@ -144,7 +150,7 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
  return {schema:'travnr-pilot-frozen-review-capacity-v1',
    denominator:'DATED_FROZEN_FLIGHT_HORIZON_PER_MODEL_VERSION_NOT_ALL_ELIGIBLE_FLIGHTS',
    reviewDay:'UTC_SCHEDULED_DEPARTURE_DATE_PROXY',selectedUsingLabels:false,
-   invalidFrozenRows,unversionedFrozenRows,unmatchedGradeReceipts,
+   invalidFrozenRows,unversionedFrozenRows,unmatchedGradeReceipts,conflictingFrozenHashCount:hashConflicts.size,
    partitions:result,customerReady:false,qualifiedGateOutTruth:false,
    note:'Descriptive research only; distinct model versions may have different cohorts. Out-of-window frozen scores retain dated workload but cannot fill review slots. Outcome bounds allocate pending/censored labels adversarially; same-rankable-pool random comparator assumes known-label observation is unbiased, which is NOT proven. No advisor intervention or customer benefit inferred.'};
 }
