@@ -1146,7 +1146,8 @@ try{
  const publishPre=createProductionDetachedPreAttestationPublisher({...archiveCfg,writerPool:privateReader.publisherPool,readerPool:privateReader.pool});
  const privatePre={reference:approvalRef,member:preProjection,wire:preWire};
  await assert.rejects(()=>publishPre({...privatePre,member:{...preProjection,flightNumber:"SQ998"}}),/PRE_BINDING/);
- const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:1,issued:1,unverified:0,providerCalls:0,databaseWrites:0},
+ // S201: a PRE receipt states its coverage. This one is a complete single-member scope.
+const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:1,issued:1,unverified:0,providerCalls:0,databaseWrites:0,coverageComplete:true,heldShards:0},
   "privateWires",{value:Object.freeze([privatePre]),enumerable:false});
  let prePublisherClosed=0;
  const publishedPre=await executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_PRE_ATTESTATION",
