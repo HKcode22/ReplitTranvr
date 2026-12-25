@@ -103,7 +103,10 @@ export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool
     // Detached attestation must reconstruct the exact committed packet.
     // Unlike ordinary PRE, a missing signed field cannot be substituted.
     if(!got)return notIssued("SUPPLEMENTAL_UNAVAILABLE");
-    supplemental=captureReviewedPreSupplementalRows(got,wanted).receipts;
+    // S201: a partial or malformed optional source is an outage, not absence.
+    const captured=captureReviewedPreSupplementalRows(got,wanted);
+    if(captured.unavailable!==0)return notIssued("SUPPLEMENTAL_UNAVAILABLE");
+    supplemental=captured.receipts;
    }catch{return notIssued("SUPPLEMENTAL_UNAVAILABLE")}
    if(!await admitted())return notIssued("ADMISSION_LOST");
   }
