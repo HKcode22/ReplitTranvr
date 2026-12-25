@@ -1,1 +1,1 @@
-S217 Cycle2 real-input unsigned review package; offline only
+S218 existing signer census and settlement-only policy preflight; offline only

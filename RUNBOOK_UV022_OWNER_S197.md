@@ -1,3 +1,9 @@
+# S218 correction — read this before historical steps below
+
+Owner 2026-12-25 inventory confirms all existing PRE proof, detached PRE attestation and POST outcome signing secret names are present, including lane public key/fingerprint. **Do not regenerate or replace keys.** Presence is not fingerprint validation. Repo-scope secrets were not in the supplied census; check only missing required names there. Do not duplicate existing bindings.
+
+Detached PRE and nonpaid POST settlement can validate the common independently reviewed scope without a paid acquisition route. New `--settlement-only` mode of `scripts/uv022-owner-post-config-preflight.mjs` consumes a private 0600 five-binding text file (V39_P5_POST_APPROVED_CODE_SHA plus UV022_POST_SETTLEMENT_SCOPE_BASE64/SHA256, UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256, UV022_POST_ASSOCIATION_POLICY_SHA256). These are reviewer-provided bytes and separately approved commitments; never generate approval booleans or compute a substitute independent commitment. The command uses actual Packet B and Ed25519 public-key verification, but does not check protected private key match or authorize any operation. Current signer private keys already configured; compare the public fingerprints in the report to existing independent custody and run protected admission after the release is frozen. No private key should be pasted into chat. Paid acquisition still needs its separate reviewed route and commitment. G11 needs real successor frame/treatment/budget and independent calendar review, not just a new key. Deadline Dec 25 23:59 PST. Historical S197 key-generation and deadline guidance below is superseded where inconsistent.
+
 # UV022 owner runbook (S197)
 
 Run these yourself, from the Replit Shell or your own terminal. Do not paste tokens,
