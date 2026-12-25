@@ -754,3 +754,6 @@ Don't copy the fix, share it (S203, rule 9): when the same defect appears at a s
 
 ## S216 finite acceptance and same-expiry preservation
 Use the current closure handoff, not historical OPEN snapshots. Owner authorizes engineering and applicable commissioning; independent scientific authority remains independent. Do not add new gates or treat Stage C as prelaunch. A degenerate expiry range requires real ordered key metadata, not an invented timestamp or first-page-only fallback. Preserve exact filters and microseconds; rotation is not proof of deadline capacity. Avoid further audit-only work unless directly tied to a remaining gate or reproducible preservation defect.
+
+## S219 — Phase5B reuse and release checks
+Existing Ed25519 keys have no intrinsic expiry. Reuse original reviewed trust and keys for compatible scope; only actual policy/rights validity, revocation and executable review govern admission. Never regenerate keys merely for a new UV or duplicate CI pass. Exact-head successful retries are not a reason for a new commit; newest completed exact-head registered run must be green and its four unique job receipts verified before rebind. Phase7 P7-0 fit uses only explicitly rights-cleared development inputs, never test labels or invented release. Real P7-1 authority remains distinct.

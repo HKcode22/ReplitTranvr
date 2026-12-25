@@ -22,23 +22,30 @@ gh auth status >/dev/null 2>&1
 HEAD=$(gh api "repos/$R/git/ref/heads/$B" --jq .object.sha)
 [[ "$HEAD" =~ ^[a-f0-9]{40}$ ]] || { echo 'HOLD_BRANCH_HEAD_INVALID'; exit 2; }
 
-# Do not mutate an approval secret until one and only one exact-head run has
-# passed the four required offline job families.
-mapfile -t RUNS < <(gh api "repos/$R/actions/workflows/$CI/runs?branch=$B&per_page=100" \
-  --jq ".workflow_runs[] | select(.head_sha==\"$HEAD\" and .status==\"completed\" and .conclusion==\"success\") | .id")
-[[ "${#RUNS[@]}" == 1 ]] || {
-  echo 'HOLD_EXACT_HEAD_FOUR_JOB_CI_NOT_UNIQUELY_GREEN'
+# An exact-head successful retry does not invalidate another successful
+# run on identical bytes. Select the latest completed successful run of
+# this registered workflow, then independently check every required job.
+# A newer failed run is not silently ignored: hold if the latest completed
+# run for this exact head is not successful.
+CI_RUN=$(gh api "repos/$R/actions/workflows/$CI/runs?branch=$B&per_page=100" \
+  --jq "[.workflow_runs[] | select(.head_sha==\"$HEAD\" and .status==\"completed\")] | sort_by(.id) | last | select(.conclusion==\"success\") | .id // empty")
+[[ "$CI_RUN" =~ ^[1-9][0-9]+$ ]] || {
+  echo 'HOLD_EXACT_HEAD_FOUR_JOB_CI_NOT_GREEN'
   exit 2
 }
-CI_RUN=${RUNS[0]}
 for job in regression pg16-disposable pg16-authentic-sql-contracts complete-main-offline; do
-  mapfile -t JOBS < <(gh api "repos/$R/actions/runs/$CI_RUN/jobs?per_page=100" \
-    --jq ".jobs[] | select(.name==\"$job\" and .conclusion==\"success\") | .id")
-  [[ "${#JOBS[@]}" == 1 ]] || {
+  COUNT=$(gh api "repos/$R/actions/runs/$CI_RUN/jobs?per_page=100" \
+    --jq "[.jobs[] | select(.name==\"$job\" and .status==\"completed\" and .conclusion==\"success\")] | length")
+  [[ "$COUNT" == 1 ]] || {
     echo "HOLD_OFFLINE_CI_JOB_$job"
     exit 2
   }
 done
+# Avoid applying a pin after the branch changed during readback.
+[[ "$(gh api "repos/$R/git/ref/heads/$B" --jq .object.sha)" == "$HEAD" ]] || {
+  echo 'HOLD_BRANCH_HEAD_CHANGED_DURING_REVIEW'
+  exit 2
+}
 echo "S136_EXACT_HEAD_FOUR_JOB_GREEN run=$CI_RUN"
 
 # Both registered protected workflows consume these branch pins in the

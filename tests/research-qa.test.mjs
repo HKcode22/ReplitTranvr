@@ -485,3 +485,23 @@ test("F026/F042 P7-1: selected conditional T6 must equal independently retained 
  assert.throws(()=>verifyRetainedP7JointPreBundleParity(policy,[train],[{bundle:altered,approvalSha256:h("approved train") }]),
   /RESEARCH_CANDIDATE_T6_PRE_BUNDLE_DRIFT/);
 });
+
+test("G17 executable development fit consumes actual candidate development projection, refuses test or mismatched review, reports only aggregates",()=>{
+ const entries=[{bundle:solo(frag(1),0),approvalSha256:h("a1")},{bundle:solo(frag(20),1),approvalSha256:h("a2")},{bundle:solo(frag(21),0),approvalSha256:h("a3")},{bundle:solo(frag(25),1),approvalSha256:h("a4")}];
+ const c=previewOfflineConditionalResearchCandidate({policy,entries,conditionalPolicySha256:target,observedAtUtc:iso(native)});
+ const d=c.privateDevelopment,dir=mkdtempSync(join(tmpdir(),"uv022-dev-fit-"));
+ try{
+  const file=join(dir,"development.json"),env={PATH:process.env.PATH??"",HOME:process.env.HOME??"",LANG:"C",TZ:"UTC"};
+  const invoke=(development=d,devSha=researchDigest(development),reviewSha=researchDigest(cfg.review),extraEnv={})=>{
+   const input=JSON.stringify({schema:"v39.uv022.p7-offline-development-fit-input.v1",policy:cfg,development});
+   writeFileSync(file,input,{mode:0o600});
+   return spawnSync(process.execPath,["scripts/uv022-research-qa.mjs","--development-fit",file,h(input),reviewSha,target,devSha],{encoding:"utf8",env:{...env,...extraEnv}});
+  };
+  const ok=invoke();assert.equal(ok.status,0,ok.stderr);const r=JSON.parse(ok.stdout);
+  assert.equal(r.train.rows,2);assert.equal(r.validation.rows,2);assert.equal(r.validation.rocAuc,0.5);assert.equal(r.testEvaluated,false);assert.equal(r.trainingAuthorized,false);assert.equal(r.modelReleaseAuthorized,false);assert.equal(r.storageReadbackVerified,false);
+  assert(!ok.stdout.includes(d.train[0].groupId));assert(!ok.stdout.includes("privateModel"));assert(!ok.stdout.includes("weights"));
+  for(const v of [{...d,test:[]},{...d,contractSha256:h("other")},{...d,features:[{name:"other_bucket",bucketCount:2}]}])assert.equal(invoke(v).status,2);
+  assert.equal(invoke(d,h("wrong pin")).status,2);assert.equal(invoke(d,researchDigest(d),h("wrong review")).status,2);
+  assert.equal(invoke(d,researchDigest(d),researchDigest(cfg.review),{P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:"synthetic-do-not-echo"}).status,2);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});
