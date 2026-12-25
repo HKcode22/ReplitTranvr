@@ -1,1 +1,1 @@
-UV022 S213 bounded PRE coverage and async fence; offline only
+UV022 S214 default-off PRE attestation intent and root isolation; offline only

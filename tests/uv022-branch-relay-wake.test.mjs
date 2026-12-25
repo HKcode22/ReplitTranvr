@@ -271,3 +271,36 @@ test("S166 independently enabled nonpaid POST settlement remains scheduled witho
  x.UV022_POST_SETTLEMENT_INTENT_ENABLED="0";x.UV022_POST_LIFECYCLE_INTENT_ENABLED="0";
  assert.equal(selectIndependentBranchWakeModes(x,code).length,3);
 });
+
+test("G14/G17: independently enabled PRE attestation intent composes with existing POST and retains root isolation",async()=>{
+ const x=env();for(const k of Object.keys(x))if(/^(V39_|P5_|P6_)/.test(k))delete x[k];
+ x.UV022_BRANCH_WAKE_INTENT_ONLY="1";x.UV022_POST_SETTLEMENT_INTENT_ENABLED="1";
+ assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(z=>z.lane),["SOURCE_BATCH","PREPARE","PRE","POST_SETTLE"]);
+ x.UV022_PRE_ATTESTATION_INTENT_ENABLED="true";
+ assert.equal(selectIndependentBranchWakeModes(x,code).length,4);
+ x.UV022_PRE_ATTESTATION_INTENT_ENABLED="1";
+ assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(z=>z.lane),["SOURCE_BATCH","PREPARE","PRE","PRE_ATTESTATION","POST_SETTLE"]);
+ const m=mock(),out=await dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher});
+ assert.equal(out.selected,5);assert.equal(out.acknowledged,5);assert.equal(out.paidGo,false);assert.equal(branchWakeExitCode(out),0);
+ assert.equal(m.requests.filter(r=>r.method==="POST").length,5);
+ assert.equal(JSON.parse(m.requests.find(r=>r.body?.includes("DETACHED_PRE_ATTESTATION")).body).inputs.confirm,"UV022_RUN_SIGNED_DETACHED_PRE_ATTESTATION_NO_PROVIDER");
+ for(const key of ["P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64","P6_PHASE7_POST_SCOPED_DATABASE_URL","UV022_PROTECTED_ROLE_PLAN_BASE64","P6_NEW_RESTRICTED_DSN"]){
+  const q=mock();await assert.rejects(dispatchIndependentBranchWake({...x,[key]:"fixture"},code,{fetcher:q.fetcher}),/HOST_NO_GO/);assert.equal(q.requests.length,0);
+ }
+ const drift=mock();await assert.rejects(dispatchIndependentBranchWake(x,code,{fetcher:async(url,req)=>{const r=await drift.fetcher(url,req);if(req.method==="GET")x.UV022_PRE_ATTESTATION_INTENT_ENABLED="0";return r}}),/CODE_OR_SCOPE_DRIFT_NO_DISPATCH/);
+ assert.equal(drift.requests.length,1);
+});
+test("G14: registered branch job has nonpaid PRE-attestation intent, protected issuer/publisher and no cancellation",()=>{
+ const p=".github/workflows/phase6-private-transport-two-login-readonly-manual.yml";
+ const text=readFileSync(p,"utf8");
+ if(!text.includes("name: UV022 branch-only manual execution (STOP DEFAULT)"))return;
+ const root=text.split("\n  protected-branch-one-wake-dispatch:")[1].split("\n  protected-branch-detached-post-acquire:")[0];
+ assert.match(root,/UV022_PRE_ATTESTATION_INTENT_ENABLED: \$\{\{ vars\.UV022_PRE_ATTESTATION_INTENT_ENABLED \}\}/);
+ assert.doesNotMatch(root,/secrets\.|environment: phase6-protected-runtime/);
+ const child=text.split("\n  protected-branch-detached-pre-attestation:")[1].split("\n  protected-branch-existing-actors-readonly:")[0];
+ assert.match(child,/cancel-in-progress: false/);assert.match(child,/environment: phase6-protected-runtime/);
+ assert.match(child,/node scripts\/uv022-pre-attest-execution\.mjs --issue/);
+ assert.match(child,/node scripts\/uv022-pre-attest-execution\.mjs --publish/);
+ const publisher=child.split("Publish exact signed PRE attestations")[1];
+ assert.doesNotMatch(publisher,/P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64/);
+});

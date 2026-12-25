@@ -36,6 +36,8 @@ const restrictedRootVars=Object.freeze([
  "P6_INDEPENDENT_NONPAID_PRE_APPROVAL",
  "UV022_POST_REVIEWED_ROUTE_BASE64","UV022_POST_REVIEWED_ROUTE_SHA256","UV022_POST_SETTLEMENT_SCOPE_BASE64","UV022_POST_SETTLEMENT_SCOPE_SHA256","UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256","UV022_POST_ASSOCIATION_POLICY_SHA256","UV022_POST_RECOVERY_REFERENCES_BASE64"
 ]);
+// The root is not a signing or SQL actor, including future protected aliases.
+const rootPrivateMaterial=e=>Object.keys(e).some(k=>/^(?:UV022_|P6_|P5_|V39_).*(?:PRIVATE_KEY_BASE64|DATABASE_URL|_DSN|ROLE_PLAN_BASE64)$/.test(k)&&e[k]);
 const need=(v,c)=>{if(!v)throw Error("UV022_BRANCH_WAKE_"+c)};
 const modes=Object.freeze({
  SOURCE_BATCH:"UV022_DISPATCH_UP_TO_FOUR_SIGNED_SOURCE_NO_PROVIDER",
@@ -43,7 +45,8 @@ const modes=Object.freeze({
  POST_LIFECYCLE:"UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO",
  POST_SETTLE:"UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER",
  PREPARE:"UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER",
- PRE:"UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER"
+ PRE:"UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER",
+ PRE_ATTESTATION:"UV022_RUN_SIGNED_DETACHED_PRE_ATTESTATION_NO_PROVIDER"
 });
 export function protectedBranchWakeHostApproved(e,code){
  return !!e&&SHA40.test(code??"")&&e.GITHUB_ACTIONS==="true"&&
@@ -64,7 +67,7 @@ export function protectedBranchWakeHostApproved(e,code){
   // live independent intent-only coordinator MUST carry zero restricted
   // approval, signer, POST locator or paid control values.
   (e.UV022_BRANCH_WAKE_INTENT_ONLY!=="1"||
-   restrictedRootVars.every(k=>!e[k]));
+   restrictedRootVars.every(k=>!e[k])&&!rootPrivateMaterial(e));
 }
 // Only schedule independently eligible _candidates_. This is NOT scientific
 // or paid admission; the original child checks signed policy, DB/STOP,
@@ -83,6 +86,7 @@ export function selectIndependentBranchWakeModes(e,code){
    Object.freeze({lane:"SOURCE_BATCH",confirm:modes.SOURCE_BATCH}),
    Object.freeze({lane:"PREPARE",confirm:modes.PREPARE}),
    Object.freeze({lane:"PRE",confirm:modes.PRE}),
+   ...(e.UV022_PRE_ATTESTATION_INTENT_ENABLED==="1"?[Object.freeze({lane:"PRE_ATTESTATION",confirm:modes.PRE_ATTESTATION})]:[]),
    ...(e.UV022_POST_LIFECYCLE_INTENT_ENABLED==="1"?[Object.freeze({lane:"POST_LIFECYCLE",confirm:modes.POST_LIFECYCLE})]:e.UV022_POST_SETTLEMENT_INTENT_ENABLED==="1"?[Object.freeze({lane:"POST_SETTLE",confirm:modes.POST_SETTLE})]:[])
   ]);
  }
@@ -125,7 +129,7 @@ const result=(status,selected=0,acknowledged=0,unknown=0,children=[])=>Object.fr
 });
 export function branchWakeExitCode(r){
  if(r?.paidGo!==false||r.providerCalls!==0||r.databaseWrites!==0||
-   !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>4||
+   !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>5||
    !Number.isSafeInteger(r.acknowledged)||r.acknowledged<0||
    !Number.isSafeInteger(r.unknown)||r.unknown<0||
    r.acknowledged+r.unknown!==r.selected||!Array.isArray(r.children)||
@@ -145,7 +149,7 @@ export async function dispatchIndependentBranchWake(e,code,{fetcher=fetch}={}){
  const keys=["GITHUB_ACTIONS","GITHUB_REPOSITORY","GITHUB_REF","GITHUB_WORKFLOW_REF",
   "GITHUB_JOB","GITHUB_EVENT_NAME","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID",
   "GITHUB_SHA","UV022_BRANCH_WAKE_CONFIRM","UV022_BRANCH_WAKE_INTENT_ONLY","UV022_BRANCH_WAKE_DISPATCH_TOKEN",
-  "ADB_AUTO_COLLECT","NODE_TLS_REJECT_UNAUTHORIZED","V39_PHASE6_PROCESS_ARMED","UV022_POST_LIFECYCLE_INTENT_ENABLED","UV022_POST_SETTLEMENT_INTENT_ENABLED",
+  "ADB_AUTO_COLLECT","NODE_TLS_REJECT_UNAUTHORIZED","V39_PHASE6_PROCESS_ARMED","UV022_POST_LIFECYCLE_INTENT_ENABLED","UV022_POST_SETTLEMENT_INTENT_ENABLED","UV022_PRE_ATTESTATION_INTENT_ENABLED",
   "V39_PHASE5_FREEZE_SIGNED","V39_PHASE5_SOURCE_RIGHTS_APPROVED",
   "P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","V39_P5_APPROVED_CODE_SHA",
   "V39_P5_SOURCE_OWNER_APPROVED","V39_P5_SEVEN_REST_BUDGET_SIGNED",
