@@ -90,6 +90,9 @@ export function readPostSettlementScope(e,code,trust){
  return readValidatedPostSettlementScope(e,code,trust);
 }
 export const postSettlementExitCode=r=>{
+ if(r?.status==="POST_SETTLEMENT_BOUNDED_WAKE_PROCESSED"){
+  return Number.isSafeInteger(r.pagesScanned)&&r.pagesScanned>=1&&r.pagesScanned<=POST_SETTLEMENT_WAKE_MAX_PAGES&&r.scanCoverageComplete===false&&r.softBudgetExceeded===false&&Number.isSafeInteger(r.selected)&&r.selected>=0&&r.selected<=r.pagesScanned*POST_SETTLEMENT_BATCH_LIMIT&&r.selected===r.processed&&r.processed===r.verified&&["rejected","unverified","conflicts","pending","locallyHeld","providerCalls"].every(k=>r[k]===0)?0:2;
+ }
  if(!r||!["NO_DUE_WORK","POST_TICK_COMPLETE"].includes(r.status)||
  !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>POST_SETTLEMENT_BATCH_LIMIT||
  !Number.isSafeInteger(r.processed)||r.processed<0||r.processed>r.selected||
@@ -100,7 +103,38 @@ export const postSettlementExitCode=r=>{
   r.status==="POST_TICK_COMPLETE"&&(r.processed!==r.verified||r.selected!==r.processed)))return 2;
  return 0;
 };
+
+ // Same restricted receiver across pages: preserve verified/pending/deferred
+ // state, no higher per-page bound or new paid authority.
+ export const POST_SETTLEMENT_WAKE_MAX_PAGES=4;
+ export const POST_SETTLEMENT_WAKE_SOFT_MS=150000;
+ export async function runBoundedPostSettlementWake({lane,signal,startedAtMs,now=()=>performance.now()}){
+  need(typeof lane?.tick==="function"&&typeof signal?.aborted==="boolean"&&Number.isFinite(startedAtMs)&&typeof now==="function","WAKE_INPUT");
+  const counters=["selected","processed","verified","reconciled","rejected","unverified","conflicts","locallyHeld","databaseWrites"];
+  const out={status:"POST_SETTLEMENT_BOUNDED_WAKE_PROCESSED",pagesScanned:0,scanCoverageComplete:false,softBudgetExceeded:false,pending:0,providerCalls:0,...Object.fromEntries(counters.map(k=>[k,0]))};
+  let partial=false;
+  const clock=()=>{const t=now();need(Number.isFinite(t)&&t>=startedAtMs,"WAKE_CLOCK");return t};
+  for(let i=0;i<POST_SETTLEMENT_WAKE_MAX_PAGES;i++){
+   if(signal.aborted){partial=true;break}
+   if(clock()-startedAtMs>=POST_SETTLEMENT_WAKE_SOFT_MS){out.softBudgetExceeded=true;partial=true;break}
+   const r=await lane.tick();
+   need(r&&typeof r.status==="string"&&r.providerCalls===0&&counters.every(k=>Number.isSafeInteger(r[k])&&r[k]>=0)&&Number.isSafeInteger(r.pending)&&r.pending>=0&&r.selected<=POST_SETTLEMENT_BATCH_LIMIT&&r.processed<=r.selected&&r.verified<=r.processed&&r.reconciled<=r.verified,"WAKE_PAGE_ACCOUNTING");
+   out.pagesScanned++;
+   for(const k of counters)out[k]+=r[k];
+   out.pending=r.pending;
+   if(postSettlementExitCode(r)!==0)partial=true;
+   if(clock()-startedAtMs>=POST_SETTLEMENT_WAKE_SOFT_MS){out.softBudgetExceeded=true;partial=true;break}
+   // Global HOLD/STOP stops subsequent work. Local unresolved members
+   // do not suppress independent peers. Empty page is not full coverage.
+   if(r.status==="NO_DUE_WORK"||!["POST_TICK_COMPLETE","POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED","POST_SETTLEMENT_PENDING_RECONCILIATION","POST_SETTLEMENT_AUTHORITY_DEFERRED"].includes(r.status))break;
+  }
+  if(signal.aborted)partial=true;
+  out.status=partial||out.pagesScanned===0?"POST_SETTLEMENT_BOUNDED_WAKE_PARTIAL":"POST_SETTLEMENT_BOUNDED_WAKE_PROCESSED";
+  return Object.freeze(out);
+ }
+
 export async function runProtectedBranchPostSettlement(e=process.env){
+ const startedAtMs=performance.now();
  need(e===process.env,"PROCESS");
  const code=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
  need(protectedPostSettleHost(e,code),"HOST");
@@ -152,7 +186,7 @@ export async function runProtectedBranchPostSettlement(e=process.env){
    writer:bundleWriter,policy,readReviewedBundles:select,claimSelectedBundle:select.claimOnce,
    assertCommissioned:admitted,liveAdmission:async()=>await admitted(),
    signal,intervalMs:1000,limit:POST_SETTLEMENT_BATCH_LIMIT});
-  const result=await lane.tick();
+  const result=await runBoundedPostSettlementWake({lane,signal,startedAtMs});
   need(stable(),"SCOPE_DRIFT_NO_REPLAY");
   return Object.freeze(result);
  }finally{
@@ -163,7 +197,7 @@ export async function runProtectedBranchPostSettlement(e=process.env){
 async function main(){
  need(process.argv.length===3&&process.argv[2]==="--once","USAGE");
  const r=await runProtectedBranchPostSettlement();
- const out={status:r.status};
+ const out={status:r.status,pagesScanned:r.pagesScanned,scanCoverageComplete:r.scanCoverageComplete,softBudgetExceeded:r.softBudgetExceeded};
  for(const k of ["selected","processed","verified","reconciled","rejected","unverified",
   "conflicts","pending","locallyHeld","databaseWrites"])
   if(Number.isSafeInteger(r[k])&&r[k]>=0)out[k]=r[k];

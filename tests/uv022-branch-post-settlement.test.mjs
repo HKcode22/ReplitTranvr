@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
-import {POST_SETTLE_CONFIRM,protectedPostSettleHost,readPostSettlementScope,postSettlementExitCode}
+import {POST_SETTLE_CONFIRM,protectedPostSettleHost,readPostSettlementScope,postSettlementExitCode,runBoundedPostSettlementWake}
  from "../scripts/uv022-branch-post-settlement-runtime.mjs";
 const SHA=b=>createHash("sha256").update(b).digest("hex");
 const code="a".repeat(40),h=c=>c.repeat(64);
@@ -112,4 +112,29 @@ test("S140 bounded nonpaid multi-group settlement requires independently verifie
  assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:8,processed:7,verified:7}),2);
  assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:8,processed:0,verified:0}),2);
  assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:9,processed:9,verified:9}),2);
+});
+
+const page=(n=8,over={})=>({status:"POST_TICK_COMPLETE",selected:n,processed:n,verified:n,reconciled:0,rejected:0,unverified:0,conflicts:0,locallyHeld:0,databaseWrites:n,pending:0,providerCalls:0,...over});
+test("G15/G16 bounded wake walks four pages without whole archive coverage claim",async()=>{
+ let n=0;const r=await runBoundedPostSettlementWake({lane:{tick:async()=>{n++;return page()}},signal:new AbortController().signal,startedAtMs:0,now:()=>100});
+ assert.equal(n,4);assert.equal(r.selected,32);assert.equal(r.verified,32);assert.equal(r.pagesScanned,4);assert.equal(r.scanCoverageComplete,false);assert.equal(postSettlementExitCode(r),0);
+ assert.equal(postSettlementExitCode({...r,selected:33,processed:33,verified:33}),2);
+ assert.equal(postSettlementExitCode({...r,scanCoverageComplete:true}),2);
+});
+test("G15 valid peers survive partial page; global hold stops new work",async()=>{
+ let n=0;const pages=[page(8,{status:"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED",verified:7,unverified:1,databaseWrites:7,pending:1}),page(8,{pending:1}),page(0,{status:"POST_SETTLEMENT_COMMISSIONING_HELD",pending:1})];
+ const r=await runBoundedPostSettlementWake({lane:{tick:async()=>pages[n++]},signal:new AbortController().signal,startedAtMs:0,now:()=>100});
+ assert.equal(n,3);assert.equal(r.verified,15);assert.equal(r.unverified,1);assert.equal(r.pending,1);assert.equal(r.status,"POST_SETTLEMENT_BOUNDED_WAKE_PARTIAL");assert.equal(postSettlementExitCode(r),2);
+});
+test("G15 deadline, STOP and invalid accounting cannot launch more work",async()=>{
+ let n=0,ms=0;const c=new AbortController();
+ const r=await runBoundedPostSettlementWake({lane:{tick:async()=>{n++;ms=150000;return page()}},signal:c.signal,startedAtMs:0,now:()=>ms});
+ assert.equal(n,1);assert.equal(r.verified,8);assert.equal(r.softBudgetExceeded,true);assert.equal(postSettlementExitCode(r),2);
+ c.abort();const stopped=await runBoundedPostSettlementWake({lane:{tick:async()=>{throw Error("must not start")}},signal:c.signal,startedAtMs:0,now:()=>0});
+ assert.equal(stopped.pagesScanned,0);assert.equal(postSettlementExitCode(stopped),2);
+ await assert.rejects(runBoundedPostSettlementWake({lane:{tick:async()=>page(9)},signal:new AbortController().signal,startedAtMs:0,now:()=>0}),/WAKE_PAGE_ACCOUNTING/);
+});
+test("G15 empty page stops bounded scan without claiming archive empty",async()=>{
+ let n=0;const r=await runBoundedPostSettlementWake({lane:{tick:async()=>{n++;return page(0,{status:"NO_DUE_WORK"})}},signal:new AbortController().signal,startedAtMs:0,now:()=>0});
+ assert.equal(n,1);assert.equal(r.scanCoverageComplete,false);assert.equal(postSettlementExitCode(r),0);
 });
