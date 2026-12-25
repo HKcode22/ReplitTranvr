@@ -1,3 +1,15 @@
+# S198 — full governance and code audit; static integrity guards; register errata (Dec 25 2026 05:30 UTC / Dec 24 PST)
+
+S198 changes no production behavior. Baseline `0899eed` (S197): native four-job CI run 51728303290, all four `success`. Adds nine static guards (`tests/uv022-static-integrity.test.mjs`) and the audit `checkpoints-progress/2026-12-24/2026-12-24_S198_FULL_GOVERNANCE_CODE_AUDIT.md` with its read-only probe.
+
+Gate status is unchanged. A Cycle 1 operational restart is blocked by G05 (C1_SCOPE, OPEN). Full predeployment is blocked by G10, G11, G14–G17 (OPEN). Live readback in this session: ten Replit-repo runs cited by CLOSED rows are `success`; nine relay-repo runs are not readable from this session, so G02, G03, G04 and G08 rest on register text.
+
+Register errata, not edited into accepted history: the summary line "S118 CURRENT: 9 OPEN / 4 CLOSED" is stale (the table shows 10 CLOSED, 7 OPEN). G07 is CLOSED in its state cell while its narrative says OPEN; G08 is CLOSED while its narrative says the persistent primary is not deployed. Owner to confirm both. `server/runtime.mjs` is `server/collection/runtime.mjs`.
+
+Decisions needed, not changed here: S198-01 attestation coverage stops at the first shard (G14/G16); S198-03 optional-peer read errors are recorded as absence (scientific owner); S198-04 enrollment clock refusal is reclassified (fix pending hosted PG16); S198-08 CI database literals (owner check).
+
+Verification: guard tests 9 of 9; full local suite 1314 tests, 1304 pass, 0 fail, 10 skipped.
+
 # S197 — full-shard attestation page, handoff bound, owner runbook (Dec 25 2026 04:55 UTC / Dec 24 PST)
 
 S197: the protected PRE attestation page is 96 members (was 8), and the handoff bound is 4 MiB (was 200000 bytes). A full 96-member batch of maximum-size wires needs about 2.4 MB. Local suite: 1305 tests, 1295 pass, 0 fail, 10 skipped. The authentic PG16 job runs on hosted CI only.

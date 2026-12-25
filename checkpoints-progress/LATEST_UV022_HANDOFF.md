@@ -1,3 +1,15 @@
+# S198 — full governance and code audit; static integrity guards; register errata (Dec 25 2026 05:30 UTC / Dec 24 PST)
+
+Baseline `0899eed` (S197): native four-job CI run 51728303290, all four `success`. S198 changes no production behavior. It adds `tests/uv022-static-integrity.test.mjs` (9 guards: broken imports, missing exports, undeclared packages, an empty-catch ratchet of 13 reviewed sites, a destructive-statement allowlist, DDL emitters that execute nothing), the audit `checkpoints-progress/2026-12-24/2026-12-24_S198_FULL_GOVERNANCE_CODE_AUDIT.md`, and its read-only probe.
+
+Result: deployment is not ready. A Cycle 1 operational restart is blocked by G05 (C1_SCOPE, OPEN). Full predeployment is blocked by G10, G11, G14, G15, G16 and G17 (OPEN). Ten CLOSED rows cite Replit-repo runs that read back as success; nine relay-repo runs cannot be read from this session.
+
+Decisions needed, not changed here: S198-01, attestation coverage stops at the first shard (G14/G16; a durable cursor or a reviewed reader change); S198-03, optional-peer read errors are recorded as absence (scientific owner); S198-04, enrollment clock refusal is reclassified as uncertain (fix pending hosted PG16); S198-08, CI database literals (owner check); S198-09, register summary is stale (9 open / 4 closed; the table shows 7 / 10) and G07/G08 state cells conflict with their narratives.
+
+Errata, accepted history not edited: `server/runtime.mjs` is `server/collection/runtime.mjs`; GOVERNANCE.md `TIERS/…` links resolve from CURRENT_GOVERNANCE; the main-only owner scripts cited as evidence are absent from this reduced branch.
+
+Verification: guard tests 9 of 9; full local suite 1314 tests, 1304 pass, 0 fail, 10 skipped (existing PG16-only skips).
+
 # S197 — full-shard attestation page, handoff bound, owner runbook (Dec 25 2026 04:55 UTC / Dec 24 PST)
 
 Baseline: `5234c0e` (S196). S197 changes: the protected attestation page is 96 members (was 8), so one wake covers a whole shard; the handoff bound is 4 MiB (was 200000 bytes, which would reject a full 96-member batch). Verified in code, not only by tests: an 8-slot page returns the same first members on every fresh reader (within-shard starvation).

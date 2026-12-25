@@ -20,6 +20,16 @@ cd ~/uv022 && npm ci
 bash scripts/uv022-replit-owner-review.sh --review-only
 ```
 
+Pre-flight checks (read-only; do them before step 3):
+
+```bash
+cd ~/uv022 && node --test tests/*.test.mjs 2>&1 | grep -E "^# (tests|pass|fail)"   # expect fail 0
+gh api repos/HKcode22/TravnrClockRelay --jq .full_name   # must print the relay name; if it errors, your login cannot change the pin
+```
+
+The relay check matters: step 3 needs write access to `HKcode22/TravnrClockRelay`. If the relay call fails, stop there and report it.
+The S198 audit (`checkpoints-progress/2026-12-24/2026-12-24_S198_FULL_GOVERNANCE_CODE_AUDIT.md`) lists the decisions you still need to make before the protected attestation can cover every shard.
+
 The review is read-only. It writes its report to `~/workspace/UV022_READONLY_REVIEWS`
 (or `~/UV022_READONLY_REVIEWS` if there is no workspace folder).
 
