@@ -1,3 +1,7 @@
+# S236 — current finite closure handoff (December 25 PST)
+
+G11/G16 exact V0108 cycle-aware retention candidate implemented, allowing revoked archived C1 scope after C2 authority replacement without deleting foreign-cycle rows or claims. [Checkpoint](2026-12-25/2026-12-25_S236_CYCLE_AWARE_RETENTION_SQL.md). Native verification pending; no migration installed, no replacement of existing legal retention. S235 exact review verifier regression green at initial check. S231 accepted actor contracts historical; G10 authentic route/association authority absent, G11 independent successor approval and combined migration, G14/G15 protected preservation, G16 capacity/retention commissioning, G17 final acceptance all open. Hard deadline Dec28 23:59 PST, earlier target tonight. No new gates or repeat owner census.
+
 # S235 — current finite closure handoff (December 25 PST)
 
 G11 exact unsigned package verifier implemented; no self-reported digest can substitute changed native plan bytes. [S235 checkpoint](2026-12-25/2026-12-25_S235_CYCLE2_EXACT_REVIEW_VERIFICATION.md). S233 actual artifact generated; S234 scoped PRE batching native verification ongoing at initial check. S231 protected actor contract acceptance preserved. Six full-scope gates open; no new gates, no paid activation or independent signature inferred. Hard deadline Dec28 23:59 PST, target tonight.

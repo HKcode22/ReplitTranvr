@@ -2064,6 +2064,12 @@ const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BA
  {const {buildCycleAuthorityHistoryCandidate}=await import("../scripts/uv022-cycle-authority-history.mjs");
   const {probeCycleAuthorityHistory}=await import("./cycle-authority-history-pg16.mjs");
   const client=await admin.connect();try{await probeCycleAuthorityHistory({client,assert,build:buildCycleAuthorityHistoryCandidate,c1:{manifestSha256:manifest,calendarSha256:cal},c2:{manifestSha256:hash("fixture successor authority"),calendarSha256:hash("fixture successor authority calendar")}})}finally{client.release(true)}}
+ // S236: original private expiry must remain callable for exact archived C1 after C2 rollover.
+ {const {buildCycleEpochNamespaceCandidate}=await import("../scripts/uv022-cycle-epoch-namespace.mjs");
+  const {buildCycleAuthorityHistoryCandidate}=await import("../scripts/uv022-cycle-authority-history.mjs");
+  const {buildCycleRetentionCandidate}=await import("../scripts/uv022-cycle-retention-candidate.mjs");
+  const {probeCycleRetention}=await import("./cycle-retention-pg16.mjs");
+  const client=await admin.connect();try{await probeCycleRetention({client,assert,build:buildCycleRetentionCandidate,buildNamespace:buildCycleEpochNamespaceCandidate,buildHistory:buildCycleAuthorityHistoryCandidate,c1:{manifestSha256:manifest,calendarSha256:cal},c2:{manifestSha256:hash("fixture retention successor"),calendarSha256:hash("fixture retention successor calendar")},hash})}finally{client.release(true)}}
  // S190 authentic owner-only rollover; no application actor gets a grant.
  {const {buildCycleAuthorityHistoryCandidate}=await import("../scripts/uv022-cycle-authority-history.mjs");
   const {buildCycleAuthorityRolloverCandidate}=await import("../scripts/uv022-cycle-authority-rollover.mjs");

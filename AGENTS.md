@@ -775,3 +775,6 @@ Protected final settlement must reserve earliest signed expiry page before rotat
 
 ## S233 revised deadline and actual review material
 Hard target Monday 2026-12-28 23:59 PST; aim earlier tonight, do not freeze defects. Preserve Dec23/24 misses and Dec25 superseded. S231 15-role plan installed and 8/8 exact scope readback accepted; no repeated census without drift. C2 single proposed seed, no reroll based on cost/outcomes; native unsigned plans generated from real geometry/frame and historical assumptions, independent review and actual current authority remain distinct. Never load REVIEW_ONLY drafts as live configuration.
+
+## S236 cycle-aware retention
+The original V0108 SQL accepts only the current singleton. Do not authorize C2 replacement before reviewed cycle-aware retention and namespace installation. The candidate compiler preserves exact original body except the bounded current/archived authority and same-cycle join changes. No production grants or mutation; existing legal retention must remain active until replacement is independently verified.
