@@ -198,8 +198,9 @@ export function safeLaterWorkerRefusal(error){
 // Reuse the native original T24 review key from the exact pinned daily
 // policy, not a separate owner key or a new scientific approval. Only the
 // branch-owned PREPARE job projects these existing optional T24 controls.
-export function selectBranchT24Enrollment(e,calendar,trust){
- if(e?.GITHUB_REF!=="refs/heads/phase6b/uv022-clean-restart"||e.P6_PRIVATE_T24_ENROLL_ENABLED!=="1")
+export function selectBranchT24Enrollment(e,calendar,trust,mode="ENROLLMENT"){
+ if(!["ENROLLMENT","EXECUTION"].includes(mode))return Object.freeze({status:"T24_ENROLLMENT_CONFIGURATION_HELD"});
+ if(e?.GITHUB_REF!=="refs/heads/phase6b/uv022-clean-restart"||e[mode==="ENROLLMENT"?"P6_PRIVATE_T24_ENROLL_ENABLED":"P6_PRIVATE_T24_EXECUTION_ENABLED"]!=="1")
   return Object.freeze({status:"T24_ENROLLMENT_DISABLED"});
  try{
   need(e.P5_CD_GH_T24_PREPARE_APPROVED==="1"&&e.P5_CD_GH_T24_WITNESS_APPROVED==="1","T24_EXISTING_APPROVALS");
@@ -214,12 +215,25 @@ export function selectBranchT24Enrollment(e,calendar,trust){
  }catch{return Object.freeze({status:"T24_ENROLLMENT_CONFIGURATION_HELD"})}
 }
 
+
+// The original daily policy is already independently pinned. Project its
+// conditional scope only when the existing active protocol pin agrees.
+// A malformed optional projection cannot become a wider review.
+export function selectBranchConditionalPreScope(e,calendar,trust){
+ try{
+  need(Buffer.isBuffer(calendar?.policyBytes)&&sha(calendar.policySha256)&&hash(calendar.policyBytes)===calendar.policySha256&&calendar.policySha256===e.P6_NONPAID_DAILY_POLICY_SHA256,"CONDITIONAL_DAILY_PIN");
+  const p=JSON.parse(calendar.policyBytes.toString("utf8")),v=p.conditionalPreFeatureReview;
+  need(p.approvedCodeSha===trust.reviewedCodeSha&&["manifestSha256","calendarSha256","releaseSha256","rightsSha256"].every(k=>p[k]===trust[k]&&sha(p[k]))&&v?.schema==="v39.phase5.conditional-pre-feature-review-policy.v1"&&v.approved===true&&v.rightsSha256===trust.rightsSha256&&sha(v.protocolSha256)&&v.protocolSha256===e.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256&&sha(v.externalContentUseReviewSha256),"CONDITIONAL_REVIEW_SCOPE");
+  return Object.freeze({protocolSha256:v.protocolSha256,externalContentUseReviewSha256:v.externalContentUseReviewSha256});
+ }catch{return undefined}
+}
+
 export async function runUv022CurrentLaterEnrollment(env,ctx){
  need(env===process.env&&protectedLaterEnrollmentHostApproved(env)&&ctx?.calendar&&ctx.runDayIndices?.length===0&&ctx.scoped?.gate?.stop===false,"PROTECTED_OWNER");
  const code=env.GITHUB_SHA;
  need(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim()===code,"EXECUTABLE_DRIFT");
  const t=ctx.trust;
- const scope=resolveUv022EnrollmentStudyScope(env,ctx,code);
+ const baseScope=resolveUv022EnrollmentStudyScope(env,ctx,code);
  // Original main-file read remains supported for the existing owner,
  // while a branch-owned caller can project those very same signed and
  // hashed raw day bytes from its reviewed read-only source.
@@ -227,9 +241,11 @@ export async function runUv022CurrentLaterEnrollment(env,ctx){
  const pinNames=["GITHUB_RUN_ID","GITHUB_SHA","GITHUB_WORKFLOW_REF","GITHUB_EVENT_NAME",
   "P6_PRIVATE_READER_DATABASE_URL","P5_V39_PREPARE_DATABASE_URL",
   "P6_NONPAID_DAILY_POLICY_BASE64","P6_NONPAID_DAILY_POLICY_SHA256",
-  "P6_PRIVATE_T24_ENROLL_ENABLED","P5_CD_GH_T24_PREPARE_APPROVED","P5_CD_GH_T24_WITNESS_APPROVED"];
+  "P6_PRIVATE_T24_ENROLL_ENABLED","P5_CD_GH_T24_PREPARE_APPROVED","P5_CD_GH_T24_WITNESS_APPROVED","P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256"];
  const pinned=pinNames.map(k=>env[k]);
  const optionalT24=selectBranchT24Enrollment(env,calendar,t);
+ const conditional=env.GITHUB_REF==="refs/heads/phase6b/uv022-clean-restart"?selectBranchConditionalPreScope(env,calendar,t):undefined;
+ const scope=conditional?Object.freeze({...baseScope,conditionalPreScope:conditional}):baseScope;
  const ports=createUv022AdmittedEnrollmentPools(ctx);
  const controller=new AbortController(),stop=()=>controller.abort();
  process.once("SIGTERM",stop);process.once("SIGINT",stop);

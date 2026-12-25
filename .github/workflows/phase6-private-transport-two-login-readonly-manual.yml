@@ -289,6 +289,7 @@ jobs:
       P5_V39_PREPARE_DATABASE_URL: ${{ secrets.P5_V39_PREPARE_DATABASE_URL }}
       P6_NONPAID_DAILY_POLICY_BASE64: ${{ secrets.P6_NONPAID_DAILY_POLICY_BASE64 }}
       P6_NONPAID_DAILY_POLICY_SHA256: ${{ secrets.P6_NONPAID_DAILY_POLICY_SHA256 }}
+      P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256: ${{ vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 }}
       V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
       V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
       V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
@@ -1026,6 +1027,11 @@ jobs:
     timeout-minutes: 7
     env:
       UV022_BRANCH_PRE_CONFIRM: ${{ inputs.confirm }}
+      P6_PRIVATE_T24_EXECUTION_ENABLED: ${{ vars.P6_PRIVATE_T24_EXECUTION_ENABLED }}
+      P6_T24_CUSTODY_ENABLED: ${{ vars.P6_T24_CUSTODY_ENABLED }}
+      P6_T24_CUSTODY_APPROVED: ${{ secrets.P6_T24_CUSTODY_APPROVED }}
+      P5_CD_GH_T24_PREPARE_APPROVED: ${{ secrets.P5_CD_GH_T24_PREPARE_APPROVED }}
+      P5_CD_GH_T24_WITNESS_APPROVED: ${{ secrets.P5_CD_GH_T24_WITNESS_APPROVED }}
       P5_CD_GH_PRE_MODE: ${{ vars.P5_CD_GH_PRE_MODE }}
       P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_PRE_CODE_SHA }}
       P5_CD_GH_PRE_ARMED: ${{ secrets.P5_CD_GH_PRE_ARMED }}
@@ -1111,8 +1117,10 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund >/dev/null
           node scripts/uv022-verify-governance.mjs
           node --test tests/uv022-branch-pre-runtime.test.mjs
-      - name: Execute one independent native signed T-6h/T-90m PRE tick
+      - name: Execute existing native signed PRE tick with optional reviewed T24 witness
         shell: bash
+        env:
+          P5_V39_T24_WITNESS_DATABASE_URL: ${{ vars.P6_PRIVATE_T24_EXECUTION_ENABLED == '1' && vars.P6_T24_CUSTODY_ENABLED == '1' && secrets.P6_T24_CUSTODY_APPROVED == '1' && secrets.P5_CD_GH_T24_PREPARE_APPROVED == '1' && secrets.P5_CD_GH_T24_WITNESS_APPROVED == '1' && secrets.P5_V39_T24_WITNESS_DATABASE_URL || '' }}
         run: |
           set -Eeuo pipefail
           set +x
@@ -1434,6 +1442,7 @@ jobs:
           P7_BUNDLE_READER_DATABASE_URL: ${{ secrets.P6_PHASE7_POST_BUNDLE_READER_DATABASE_URL }}
           P7_BUNDLE_WRITER_DATABASE_URL: ${{ secrets.P6_PHASE7_POST_BUNDLE_WRITER_DATABASE_URL }}
           P6_PHASE7_POST_SCOPED_DATABASE_URL: ${{ secrets.P6_PHASE7_POST_SCOPED_DATABASE_URL }}
+          P5_V39_T24_WITNESS_DATABASE_URL: ${{ secrets.P5_V39_T24_WITNESS_DATABASE_URL }}
         run: |
           set -Eeuo pipefail
           set +x

@@ -238,3 +238,13 @@ test("S167 exact newly installed reader SQL bytes and restricted ACLs; no PRE de
  }
  assert(!scopeSpecs.SOURCE_READ.functions.some(n=>n.includes("custody_census")));
 });
+
+test("G14 existing WITNESS candidate requires exact profile function and witness-only observed table ACL",async()=>{
+ const {witnessScopeSpec:spec}=await import("../scripts/uv022-protected-sql-plan-candidate-readonly.mjs");
+ const signature=spec.exactSignatures[0],fn={...f(signature.split("(")[0]),signature,owner:spec.expectedOwner};
+ const tables=spec.tables.map(relation=>{const a=spec.tableAcl[relation];return {relation,sel:a.select,sel_any:a.select,ins:a.insert,ins_any:a.insert,upd:false,del:false,trunc:false}});
+ assert.equal(projectAlias({spec,rows:[fn],tableRows:tables}).reviewCandidateUsable,true);
+ assert.equal(projectAlias({spec,rows:[{...fn,can_execute:false}],tableRows:tables}).reviewCandidateUsable,false);
+ assert.equal(projectAlias({spec,rows:[fn],tableRows:tables.map((r,i)=>i===0?{...r,ins:true,ins_any:true}:r)}).reviewCandidateUsable,false);
+ assert.equal(projectAlias({spec,rows:[],tableRows:tables}).reviewCandidateUsable,false);
+});

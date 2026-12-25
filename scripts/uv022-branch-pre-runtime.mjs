@@ -12,7 +12,7 @@ import {createProductionLaterPreLanes} from "../server/collection/signed-day.mjs
 import {loadPacketBPolicy} from "../server/collection/packet.mjs";
 import {summarizeRuntimeResult} from "../server/collection/runtime.mjs";
 import {workerReceiptConcern,unresolvedWorkerStatus} from "../server/collection/worker.mjs";
-import {loadUv022EnrollmentCalendar,originalReviewedLaterScope,safeLaterWorkerRefusal} from "./uv022-prepare-runtime.mjs";
+import {loadUv022EnrollmentCalendar,originalReviewedLaterScope,safeLaterWorkerRefusal,selectBranchT24Enrollment,selectBranchConditionalPreScope} from "./uv022-prepare-runtime.mjs";
 import {loadOriginalSignedDayPlans} from "./uv022-branch-prepare-runtime.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
 
@@ -23,10 +23,24 @@ const sha40=x=>typeof x==="string"&&/^[0-9a-f]{40}$/.test(x);
 const sha64=x=>typeof x==="string"&&/^[0-9a-f]{64}$/.test(x);
 const hash=b=>createHash("sha256").update(b).digest("hex");
 const need=(x,why)=>{if(!x)throw Error("UV022_BRANCH_PRE_"+why)};
+const t24ExecutionFlags=["P6_PRIVATE_T24_EXECUTION_ENABLED","P6_T24_CUSTODY_ENABLED","P6_T24_CUSTODY_APPROVED","P5_CD_GH_T24_PREPARE_APPROVED","P5_CD_GH_T24_WITNESS_APPROVED"];
+const t24ExecutionEnabled=e=>t24ExecutionFlags.every(k=>e?.[k]==="1");
+export function selectOptionalNativeT24Witness(e,calendar,trust,plan){
+ if(e?.P6_PRIVATE_T24_EXECUTION_ENABLED!=="1")return Object.freeze({status:"T24_EXECUTION_DISABLED"});
+ if(!t24ExecutionEnabled(e))return Object.freeze({status:"T24_EXECUTION_CONFIGURATION_HELD"});
+ const review=selectBranchT24Enrollment(e,calendar,trust,"EXECUTION");
+ const role=plan?.roles?.WITNESS;
+ const tables=role?.tables??[],witness=tables.find(x=>x.relation==="clean.phase5_t24_postcommit_witness_v39"),snapshot=tables.find(x=>x.relation==="clean.flight_snapshots");
+ const safe=x=>x?.update===false&&x.delete===false&&x.truncate===false;
+ if(review.status!=="T24_ENROLLMENT_REVIEW_CONFIGURED"||role?.actor!=="WITNESS"||role.expectedLogin!=="phase5_p30_witness_login_20261107"||role.databaseUrlEnv!=="P5_V39_T24_WITNESS_DATABASE_URL"||typeof e.P5_V39_T24_WITNESS_DATABASE_URL!=="string"||e.P5_V39_T24_WITNESS_DATABASE_URL.length===0||!safe(witness)||witness.select!==true||witness.insert!==true||!safe(snapshot)||snapshot.select!==true||snapshot.insert!==false||!tables.every(x=>safe(x)&&(x.relation===witness.relation||x.insert===false)))
+  return Object.freeze({status:"T24_EXECUTION_CONFIGURATION_HELD"});
+ return Object.freeze({status:"T24_EXECUTION_REVIEW_CONFIGURED",t24ReviewerPublicKeyPem:review.t24ReviewerPublicKeyPem});
+}
+
 const noBroadCredential=e=>!["DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_API_KEY","RAPIDAPI_KEY",
  "AERODATABOX_WEBHOOK_SECRET","GH_TOKEN","GITHUB_TOKEN","P5_V39_PREPARE_DATABASE_URL",
- "P5_V39_T24_WITNESS_DATABASE_URL","P6_PRIVATE_PUBLISHER_DATABASE_URL",
- "P5_V39_OTHER_REST_REVIEW_DATABASE_URL","P5_V39_OTHER_REST_RESERVE_DATABASE_URL"].some(k=>e[k]);
+ "P6_PRIVATE_PUBLISHER_DATABASE_URL",
+ "P5_V39_OTHER_REST_REVIEW_DATABASE_URL","P5_V39_OTHER_REST_RESERVE_DATABASE_URL"].some(k=>e[k])&&(!e.P5_V39_T24_WITNESS_DATABASE_URL||t24ExecutionEnabled(e));
 
 // Preserve two ALREADY reviewed operating modes. A signed owner can
 // execute PRE in the original Phase6 armed collection scope, or after
@@ -185,7 +199,7 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
   "P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256","UV022_PROTECTED_ROLE_PLAN_BASE64",
   "UV022_PROTECTED_ROLE_PLAN_SHA256","P6_PRIVATE_READER_DATABASE_URL",
   "P5_V39_PRE_DATABASE_URL","V39_P5_SOURCE_DATABASE_URL",
-  "P6_PHASE7_PRE_READBACK_DATABASE_URL","NODE_TLS_REJECT_UNAUTHORIZED",
+  "P6_PHASE7_PRE_READBACK_DATABASE_URL",...t24ExecutionFlags,"P5_V39_T24_WITNESS_DATABASE_URL","NODE_TLS_REJECT_UNAUTHORIZED",
   "DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_API_KEY"];
  const pins=names.map(k=>env[k]);
  const stable=()=>protectedBranchNativePreHostApproved(env,code)&&names.every((k,i)=>env[k]===pins[i]);
@@ -221,13 +235,16 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
  const standalone=nativeStandaloneLaterProtocol(env);
  // Current executable approval and exact role-plan pin were verified above.
  // The signed queue/roster scope must retain the ORIGINAL study SHA.
- const scope=originalReviewedLaterScope(trust,{independentlyApprovedStandaloneProtocolSha256:standalone});
+ const conditionalPreScope=selectBranchConditionalPreScope(env,calendar,trust);
+ const scope=originalReviewedLaterScope(trust,{independentlyApprovedStandaloneProtocolSha256:standalone,conditionalPreScope});
+ const optionalT24=selectOptionalNativeT24Witness(env,calendar,trust,plan);
  const credentials=Object.fromEntries(roles.map(k=>{
   const name=plan.roles[k].databaseUrlEnv;
   return [name,env[name]];
  }));
  need(roles.every(k=>typeof env[plan.roles[k].databaseUrlEnv]==="string"&&
   env[plan.roles[k].databaseUrlEnv].length>0),"RESTRICTED_URLS");
+ if(optionalT24.status==="T24_EXECUTION_REVIEW_CONFIGURED")credentials.P5_V39_T24_WITNESS_DATABASE_URL=env.P5_V39_T24_WITNESS_DATABASE_URL;
  const ports=createProtectedRuntimePorts({plan,env:credentials,actualCodeSha:code});
  const ctrl=new AbortController(),abort=()=>ctrl.abort();
  const timer=setTimeout(abort,240000);
@@ -236,6 +253,12 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
   const admitted=async()=>!ctrl.signal.aborted&&stable()&&
    await ports.commission(roles)===true&&!ctrl.signal.aborted&&stable();
   need(await admitted(),"RESTRICTED_COMMISSION");
+  let t24ExecutionConfiguration=optionalT24.status,witnessOptions={};
+  if(optionalT24.status==="T24_EXECUTION_REVIEW_CONFIGURED"){
+   if(await ports.commission(["WITNESS"])===true&&!ctrl.signal.aborted&&stable()){
+    witnessOptions={t24ReviewerPublicKeyPem:optionalT24.t24ReviewerPublicKeyPem,witnessPool:ports.get("WITNESS"),assertWitnessCommissioned:async()=>await admitted()&&await ports.commission(["WITNESS"])===true&&!ctrl.signal.aborted&&stable()};
+   }else t24ExecutionConfiguration="T24_EXECUTION_CONFIGURATION_HELD";
+  }
   const lane=createProductionLaterPreLanes({
    readerPool:ports.get("DAY_READER"),prePool:ports.get("PRE_WRITER"),
    sourcePool:ports.get("SOURCE_READ"),fragmentReader:ports.get("FRAGMENT_READER"),
@@ -244,12 +267,14 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
    assertPreCommissioned:admitted,
    livePreAdmission:async()=>await admitted(),
    preIntervalMs:1000,owner:"uv022-gh-"+env.GITHUB_RUN_ID,
-   claimLimit:2,leaseSeconds:120
+   claimLimit:2,leaseSeconds:120,...witnessOptions
   },["PRE"]).PRE;
-  const result=summarizeRuntimeResult("PRE",await lane.tick());
+  const rawResult=await lane.tick();
+  if(t24ExecutionConfiguration==="T24_EXECUTION_REVIEW_CONFIGURED"&&rawResult.t24Configuration!=="T24_CONFIGURED")t24ExecutionConfiguration="T24_EXECUTION_CONFIGURATION_HELD";
+  const result=summarizeRuntimeResult("PRE",rawResult);
   need(stable(),"POST_TICK_SCOPE_DRIFT_NO_REPLAY");
   return Object.freeze({...result,
-   optionalPreProofArchiveConfigurationHeld:optionalProofArchive.archiveConfigurationHeld});
+   t24ExecutionConfiguration,optionalPreProofArchiveConfigurationHeld:optionalProofArchive.archiveConfigurationHeld});
  }finally{
   clearTimeout(timer);process.removeListener("SIGTERM",abort);
   process.removeListener("SIGINT",abort);await ports.close();

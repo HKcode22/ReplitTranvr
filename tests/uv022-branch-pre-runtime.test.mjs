@@ -317,3 +317,26 @@ test("S061/T444: disabled/invalid optional signed archive cannot veto a correctl
  assert.match(worker,/optionalPreProofArchiveConfigurationHeld:optionalProofArchive.archiveConfigurationHeld/);
  assert.doesNotMatch(worker,/P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64:/);
 });
+
+test("G14 optional T24 native witness reuses exact current policy and separately reviewed WITNESS role",async()=>{
+ const {selectOptionalNativeT24Witness}=await import("../scripts/uv022-branch-pre-runtime.mjs");
+ const {selectBranchConditionalPreScope}=await import("../scripts/uv022-prepare-runtime.mjs");
+ const k=generateKeyPairSync("ed25519").publicKey,fp=hash(k.export({type:"spki",format:"der"}));
+ const trust={reviewedCodeSha:code,manifestSha256:hash("m"),rightsSha256:hash("r"),calendarSha256:hash("c"),releaseSha256:hash("release"),dayReviewerFingerprintSha256:hash("day"),queryReviewerFingerprintSha256:hash("query")};
+ const conditional={schema:"v39.phase5.conditional-pre-feature-review-policy.v1",approved:true,rightsSha256:trust.rightsSha256,protocolSha256:hash("protocol"),externalContentUseReviewSha256:hash("review")};
+ const policy={approvedCodeSha:code,...Object.fromEntries(["manifestSha256","rightsSha256","calendarSha256","releaseSha256"].map(k=>[k,trust[k]])),conditionalPreFeatureReview:conditional,nativeLaterReview:{nativeT24ReviewApproved:true,independentT24WitnessProtocolReviewed:true,reviewedWitnessOnlyRole:"phase5_fids_t24_witness_prod_20261107",laterReviewerFingerprintSha256:fp,laterReviewerPublicKeyPem:k.export({type:"spki",format:"pem"}).toString()}};
+ const policyBytes=Buffer.from(JSON.stringify(policy)),calendar={policyBytes,policySha256:hash(policyBytes)};
+ const e={...env(),P6_NONPAID_DAILY_POLICY_SHA256:calendar.policySha256,P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:conditional.protocolSha256,P6_PRIVATE_T24_EXECUTION_ENABLED:"1",P6_T24_CUSTODY_ENABLED:"1",P6_T24_CUSTODY_APPROVED:"1",P5_CD_GH_T24_PREPARE_APPROVED:"1",P5_CD_GH_T24_WITNESS_APPROVED:"1",P5_V39_T24_WITNESS_DATABASE_URL:"fixture-only"};
+ const table=(relation,insert)=>({relation,select:true,insert,update:false,delete:false,truncate:false});
+ const role={actor:"WITNESS",expectedLogin:"phase5_p30_witness_login_20261107",databaseUrlEnv:"P5_V39_T24_WITNESS_DATABASE_URL",tables:[table("clean.flight_snapshots",false),table("clean.phase5_t24_postcommit_witness_v39",true)]};
+ const plan={roles:{WITNESS:role}};
+ assert.equal(protectedBranchNativePreHostApproved(e,code),true);
+ assert.equal(selectOptionalNativeT24Witness(e,calendar,trust,plan).status,"T24_EXECUTION_REVIEW_CONFIGURED");
+ assert.equal(selectOptionalNativeT24Witness(e,calendar,trust,{roles:{}}).status,"T24_EXECUTION_CONFIGURATION_HELD");
+ for(const key of ["P6_T24_CUSTODY_APPROVED","P5_CD_GH_T24_PREPARE_APPROVED","P5_CD_GH_T24_WITNESS_APPROVED"]){assert.equal(protectedBranchNativePreHostApproved({...e,[key]:"0"},code),false);assert.equal(selectOptionalNativeT24Witness({...e,[key]:"0"},calendar,trust,plan).status,"T24_EXECUTION_CONFIGURATION_HELD")}
+ assert.equal(selectOptionalNativeT24Witness({...e,P6_PRIVATE_T24_EXECUTION_ENABLED:"0"},calendar,trust,plan).status,"T24_EXECUTION_DISABLED");
+ assert.equal(selectOptionalNativeT24Witness(e,calendar,trust,{roles:{WITNESS:{...role,expectedLogin:"wrong"}}}).status,"T24_EXECUTION_CONFIGURATION_HELD");
+ assert.equal(selectOptionalNativeT24Witness(e,calendar,trust,{roles:{WITNESS:{...role,tables:[table("clean.flight_snapshots",true),role.tables[1]]}}}).status,"T24_EXECUTION_CONFIGURATION_HELD");
+ assert.deepEqual(selectBranchConditionalPreScope(e,calendar,trust),{protocolSha256:conditional.protocolSha256,externalContentUseReviewSha256:conditional.externalContentUseReviewSha256});
+ assert.equal(selectBranchConditionalPreScope({...e,P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:hash("wrong")},calendar,trust),undefined);
+});
