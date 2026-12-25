@@ -1311,13 +1311,13 @@ export function snapshotReviewedSettlementPage(raw,limit){
   if(!Array.isArray(raw)||Object.getPrototypeOf(raw)!==Array.prototype||
      !Number.isSafeInteger(limit)||limit<1||limit>96)return null;
   const d=Object.getOwnPropertyDescriptors(raw),keys=Reflect.ownKeys(d);
-  const size=d.length?.value,meta=d.unverified;
+  const size=d.length?.value,meta=d.unverified,excludedMeta=d.excludedFromPage;
   if(!Number.isSafeInteger(size)||size<0||size>limit||
-     keys.length!==size+1+(meta?1:0)||keys.some(k=>typeof k!=="string")||
-     meta&&(meta.enumerable!==false||!Object.hasOwn(meta,"value")))return null;
-  const unverified=meta?.value??0;
-  if(!Number.isSafeInteger(unverified)||unverified<0||
-     unverified+size>limit)return null;
+     keys.length!==size+1+(meta?1:0)+(excludedMeta?1:0)||keys.some(k=>typeof k!=="string")||
+     meta&&(meta.enumerable!==false||!Object.hasOwn(meta,"value"))||excludedMeta&&(excludedMeta.enumerable!==false||!Object.hasOwn(excludedMeta,"value")))return null;
+  const unverified=meta?.value??0,excludedFromPage=excludedMeta?.value??0;
+  if(!Number.isSafeInteger(unverified)||unverified<0||!Number.isSafeInteger(excludedFromPage)||excludedFromPage<0||
+     unverified+size+excludedFromPage>limit)return null;
   const entries=[];let rejected=0;
   for(let i=0;i<size;i++){
    const slot=d[String(i)];
@@ -1328,7 +1328,7 @@ export function snapshotReviewedSettlementPage(raw,limit){
    try{entries.push(freeze(JSON.parse(canonicalResearchBytes(slot.value))));}
    catch{rejected++;}
   }
-  return Object.freeze({selected:size,unverified,rejected,
+  return Object.freeze({selected:size,unverified,rejected,excludedFromPage,
    entries:Object.freeze(entries)});
  }catch{return null}
 }
@@ -1345,7 +1345,7 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
  let running=false;
  return Object.freeze({intervalMs,tick:async()=>{
   need(!running,"SETTLEMENT_LANE_OVERLAP");running=true;
-  const out={status:"POST_TICK_COMPLETE",selected:0,processed:0,verified:0,reconciled:0,rejected:0,unverified:0,conflicts:0,locallyHeld:0,providerCalls:0,databaseWrites:0,outcomes:{}};
+  const out={status:"POST_TICK_COMPLETE",selected:0,processed:0,verified:0,reconciled:0,rejected:0,unverified:0,conflicts:0,locallyHeld:0,excludedFromPage:0,providerCalls:0,databaseWrites:0,outcomes:{}};
   const finish=status=>Object.freeze({...out,status,pending:pending.size,outcomes:Object.freeze(out.outcomes)});
   const outcome=k=>{out.outcomes[k]=(out.outcomes[k]??0)+1};
   const admitted=async()=>{try{return !signal.aborted&&await assertCommissioned()===true&&!signal.aborted}catch{return false}};
@@ -1366,6 +1366,7 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
    out.selected=page.selected;
    out.unverified=page.unverified;
    out.rejected=page.rejected;
+   out.excludedFromPage=page.excludedFromPage;
    deferred.clear();
    if(!page.entries.length){
     // The bounded selection intentionally skips local unresolved attempts
@@ -1373,7 +1374,7 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
     // reconciled, or that an authority-held candidate ceased to exist.
     const pendingReadback=pending.size>0,authorityDeferred=excludedDeferred.size>0;
     return finish(pendingReadback?"POST_SETTLEMENT_PENDING_RECONCILIATION":authorityDeferred?"POST_SETTLEMENT_AUTHORITY_DEFERRED":
-     out.unverified||out.rejected?"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED":"NO_DUE_WORK");
+     out.unverified||out.rejected?"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED":out.excludedFromPage>0?"POST_SETTLEMENT_EXCLUDED_PAGE_ADVANCED":"NO_DUE_WORK");
    }
    const candidates=new Map(),conflicts=new Set();
    for(const e of page.entries){

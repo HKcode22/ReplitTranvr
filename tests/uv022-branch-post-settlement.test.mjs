@@ -114,7 +114,7 @@ test("S140 bounded nonpaid multi-group settlement requires independently verifie
  assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:9,processed:9,verified:9}),2);
 });
 
-const page=(n=8,over={})=>({status:"POST_TICK_COMPLETE",selected:n,processed:n,verified:n,reconciled:0,rejected:0,unverified:0,conflicts:0,locallyHeld:0,databaseWrites:n,pending:0,providerCalls:0,...over});
+const page=(n=8,over={})=>({status:"POST_TICK_COMPLETE",selected:n,processed:n,verified:n,reconciled:0,rejected:0,unverified:0,conflicts:0,locallyHeld:0,databaseWrites:n,excludedFromPage:0,pending:0,providerCalls:0,...over});
 test("G15/G16 bounded wake walks four pages without whole archive coverage claim",async()=>{
  let n=0;const r=await runBoundedPostSettlementWake({lane:{tick:async()=>{n++;return page()}},signal:new AbortController().signal,startedAtMs:0,now:()=>100});
  assert.equal(n,4);assert.equal(r.selected,32);assert.equal(r.verified,32);assert.equal(r.pagesScanned,4);assert.equal(r.scanCoverageComplete,false);assert.equal(postSettlementExitCode(r),0);
@@ -137,4 +137,10 @@ test("G15 deadline, STOP and invalid accounting cannot launch more work",async()
 test("G15 empty page stops bounded scan without claiming archive empty",async()=>{
  let n=0;const r=await runBoundedPostSettlementWake({lane:{tick:async()=>{n++;return page(0,{status:"NO_DUE_WORK"})}},signal:new AbortController().signal,startedAtMs:0,now:()=>0});
  assert.equal(n,1);assert.equal(r.scanCoverageComplete,false);assert.equal(postSettlementExitCode(r),0);
+});
+
+test("G15 bounded wake continues after excluded-only page without reprocessing verified members",async()=>{
+ let n=0;const pages=[page(8),page(0,{status:"POST_SETTLEMENT_EXCLUDED_PAGE_ADVANCED",excludedFromPage:8}),page(8),page(0,{status:"NO_DUE_WORK"})];
+ const r=await runBoundedPostSettlementWake({lane:{tick:async()=>pages[n++]},signal:new AbortController().signal,startedAtMs:0,now:()=>100});
+ assert.equal(n,4);assert.equal(r.verified,16);assert.equal(r.excludedFromPage,8);assert.equal(r.scanCoverageComplete,false);assert.equal(postSettlementExitCode(r),0);
 });

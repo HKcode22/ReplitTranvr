@@ -1,1 +1,1 @@
-S226 existing native T24 enrollment wiring; offline only
+S227 excluded-only POST page continuation; offline only

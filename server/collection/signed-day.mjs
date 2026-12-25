@@ -1802,6 +1802,8 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
    try{
     need(await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
     const page=await scan(limit),excluded=new Set(excludePacketIds),rows=page.rows.filter(v=>!excluded.has(v.ref.reference.groupId));
+    const excludedFromPage=page.rows.length-rows.length;
+    const pageResult=(out,unverified)=>Object.defineProperties(out,{unverified:{value:unverified,enumerable:false},excludedFromPage:{value:excludedFromPage,enumerable:false}});
     need(await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
     if(!rows.length){
      // A malformed immutable peer is not an empty population. Advance
@@ -1809,7 +1811,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
      // proceed; retain the unverified count and revisit on the next scan.
      // No marker or writer is invoked for the rejected page.
      page.advance();
-     return Object.defineProperty([],"unverified",{value:page.invalidRows+page.expiredRows,enumerable:false});
+     return pageResult([],page.invalidRows+page.expiredRows);
     }
     const batch=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,references:rows.map(x=>x.ref.reference),assertCommissioned,signal});
     need(batch.status!=="RETAINED_FRAGMENT_HOLD"&&await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
@@ -1825,7 +1827,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
       Number.isSafeInteger(batch.missing)&&Number.isSafeInteger(batch.rejected)&&
       batch.missing+batch.rejected===rows.length,"DETACHED_SETTLEMENT_FRAGMENT_UNAVAILABLE");
      page.advance();
-     return Object.defineProperty([],"unverified",{value:page.invalidRows+page.expiredRows+rows.length,enumerable:false});
+     return pageResult([],page.invalidRows+page.expiredRows+rows.length);
     }
     const fragments=new Map(batch.privateFragments.map(f=>[f.packet.rows[0].releaseRowId,f])),out=[],conflicts=new Set();
     const now=utc(batch.observedAtUtc);need(now>=page.observedAtMs,"DETACHED_SETTLEMENT_CLOCK_REGRESSION");
@@ -1846,8 +1848,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     // conflicting or lacks its retained fragment. Carry only the aggregate
     // count across the existing bounded receiver; no source identity or
     // private member detail leaves the protected selector.
-    Object.defineProperty(out,"unverified",{value:page.invalidRows+page.expiredRows+rows.length-selected.size,enumerable:false});
-    return out;
+    return pageResult(out,page.invalidRows+page.expiredRows+rows.length-selected.size);
    }finally{running=false}
   };
   if(mode==="SETTLE")Object.defineProperty(select,"claimOnce",{value:async(entry,callerSignal)=>{

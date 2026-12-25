@@ -93,6 +93,7 @@ export const postSettlementExitCode=r=>{
  if(r?.status==="POST_SETTLEMENT_BOUNDED_WAKE_PROCESSED"){
   return Number.isSafeInteger(r.pagesScanned)&&r.pagesScanned>=1&&r.pagesScanned<=POST_SETTLEMENT_WAKE_MAX_PAGES&&r.scanCoverageComplete===false&&r.softBudgetExceeded===false&&Number.isSafeInteger(r.selected)&&r.selected>=0&&r.selected<=r.pagesScanned*POST_SETTLEMENT_BATCH_LIMIT&&r.selected===r.processed&&r.processed===r.verified&&["rejected","unverified","conflicts","pending","locallyHeld","providerCalls"].every(k=>r[k]===0)?0:2;
  }
+ if(r?.status==="POST_SETTLEMENT_EXCLUDED_PAGE_ADVANCED")return r.selected===0&&r.processed===0&&r.verified===0&&Number.isSafeInteger(r.excludedFromPage)&&r.excludedFromPage>=1&&r.excludedFromPage<=POST_SETTLEMENT_BATCH_LIMIT&&["rejected","unverified","conflicts","pending","locallyHeld","providerCalls"].every(k=>r[k]===0)?0:2;
  if(!r||!["NO_DUE_WORK","POST_TICK_COMPLETE"].includes(r.status)||
  !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>POST_SETTLEMENT_BATCH_LIMIT||
  !Number.isSafeInteger(r.processed)||r.processed<0||r.processed>r.selected||
@@ -110,7 +111,7 @@ export const postSettlementExitCode=r=>{
  export const POST_SETTLEMENT_WAKE_SOFT_MS=150000;
  export async function runBoundedPostSettlementWake({lane,signal,startedAtMs,now=()=>performance.now()}){
   need(typeof lane?.tick==="function"&&typeof signal?.aborted==="boolean"&&Number.isFinite(startedAtMs)&&typeof now==="function","WAKE_INPUT");
-  const counters=["selected","processed","verified","reconciled","rejected","unverified","conflicts","locallyHeld","databaseWrites"];
+  const counters=["selected","processed","verified","reconciled","rejected","unverified","conflicts","locallyHeld","databaseWrites","excludedFromPage"];
   const out={status:"POST_SETTLEMENT_BOUNDED_WAKE_PROCESSED",pagesScanned:0,scanCoverageComplete:false,softBudgetExceeded:false,pending:0,providerCalls:0,...Object.fromEntries(counters.map(k=>[k,0]))};
   let partial=false;
   const clock=()=>{const t=now();need(Number.isFinite(t)&&t>=startedAtMs,"WAKE_CLOCK");return t};
@@ -118,7 +119,7 @@ export const postSettlementExitCode=r=>{
    if(signal.aborted){partial=true;break}
    if(clock()-startedAtMs>=POST_SETTLEMENT_WAKE_SOFT_MS){out.softBudgetExceeded=true;partial=true;break}
    const r=await lane.tick();
-   need(r&&typeof r.status==="string"&&r.providerCalls===0&&counters.every(k=>Number.isSafeInteger(r[k])&&r[k]>=0)&&Number.isSafeInteger(r.pending)&&r.pending>=0&&r.selected<=POST_SETTLEMENT_BATCH_LIMIT&&r.processed<=r.selected&&r.verified<=r.processed&&r.reconciled<=r.verified,"WAKE_PAGE_ACCOUNTING");
+   need(r&&typeof r.status==="string"&&r.providerCalls===0&&counters.every(k=>Number.isSafeInteger(r[k])&&r[k]>=0)&&Number.isSafeInteger(r.pending)&&r.pending>=0&&r.selected+r.excludedFromPage<=POST_SETTLEMENT_BATCH_LIMIT&&r.processed<=r.selected&&r.verified<=r.processed&&r.reconciled<=r.verified,"WAKE_PAGE_ACCOUNTING");
    out.pagesScanned++;
    for(const k of counters)out[k]+=r[k];
    out.pending=r.pending;
@@ -126,7 +127,7 @@ export const postSettlementExitCode=r=>{
    if(clock()-startedAtMs>=POST_SETTLEMENT_WAKE_SOFT_MS){out.softBudgetExceeded=true;partial=true;break}
    // Global HOLD/STOP stops subsequent work. Local unresolved members
    // do not suppress independent peers. Empty page is not full coverage.
-   if(r.status==="NO_DUE_WORK"||!["POST_TICK_COMPLETE","POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED","POST_SETTLEMENT_PENDING_RECONCILIATION","POST_SETTLEMENT_AUTHORITY_DEFERRED"].includes(r.status))break;
+   if(r.status==="NO_DUE_WORK"||!["POST_TICK_COMPLETE","POST_SETTLEMENT_EXCLUDED_PAGE_ADVANCED","POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED","POST_SETTLEMENT_PENDING_RECONCILIATION","POST_SETTLEMENT_AUTHORITY_DEFERRED"].includes(r.status))break;
   }
   if(signal.aborted)partial=true;
   out.status=partial||out.pagesScanned===0?"POST_SETTLEMENT_BOUNDED_WAKE_PARTIAL":"POST_SETTLEMENT_BOUNDED_WAKE_PROCESSED";
@@ -199,7 +200,7 @@ async function main(){
  const r=await runProtectedBranchPostSettlement();
  const out={status:r.status,pagesScanned:r.pagesScanned,scanCoverageComplete:r.scanCoverageComplete,softBudgetExceeded:r.softBudgetExceeded};
  for(const k of ["selected","processed","verified","reconciled","rejected","unverified",
-  "conflicts","pending","locallyHeld","databaseWrites"])
+  "conflicts","pending","locallyHeld","excludedFromPage","databaseWrites"])
   if(Number.isSafeInteger(r[k])&&r[k]>=0)out[k]=r[k];
  console.log(JSON.stringify({...out,providerCalls:0,paidGo:false,scientificAcceptance:false}));
  process.exitCode=postSettlementExitCode(r);
