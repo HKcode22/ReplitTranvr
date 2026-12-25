@@ -1,5 +1,17 @@
 > **Current progress reporting:** [Timestamped checkpoints-progress folder](../checkpoints-progress/README.md). This file preserves the earlier consolidated evidence history; every substantive engineering commit adds its own dated report. [Actual CI source/run links](ML_CI_EVIDENCE.md).
 
+## December 25 Pacific — original-response integrity and issue-delay native readback
+
+[51760803272](https://github.com/HKcode22/ReplitTranvr/actions/runs/51760803272) — `2a1e0c5179313b1a0b39fefae4d04b77c2b4d270` SUCCESS 818 native tests passed zero failures/skips and 508 canonical checkpoints.
+
+[51760359964](https://github.com/HKcode22/ReplitTranvr/actions/runs/51760359964) — `b8565652f85da00a493a71e436e5b27b09b6523f` SUCCESS 818 native tests and both original receipt binding regressions passed.
+
+[51760359905](https://github.com/HKcode22/ReplitTranvr/actions/runs/51760359905) — `b8565652f85da00a493a71e436e5b27b09b6523f` SUCCESS Exact immutable evidence trace completed successfully.
+
+[51760359915](https://github.com/HKcode22/ReplitTranvr/actions/runs/51760359915) — `b8565652f85da00a493a71e436e5b27b09b6523f` SUCCESS Registered preview smoke succeeded internal only.
+
+[51760360018](https://github.com/HKcode22/ReplitTranvr/actions/runs/51760360018) — `b8565652f85da00a493a71e436e5b27b09b6523f` SUCCESS Combined-team same booking internal regression succeeded.
+
 ## December 25 Pacific — calibration closure and journal acceptance
 
 [51756207334](https://github.com/HKcode22/ReplitTranvr/actions/runs/51756207334) — `cb49e8836b4bcb5562137d5ab0ff226b42eca197` SUCCESS Four full baseline fits and four calibrators independently verified; stack rejected, slope inconclusive, no promotion.

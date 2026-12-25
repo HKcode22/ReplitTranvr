@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {reviewNoaaForSchedule,reviewNoaaAtScheduleClock} from '../server/ml/noaa-shadow-join.mjs';
 import {prospectiveObservation} from '../server/ml/prospective-observation.mjs';
 import {createOriginalReceiptWriter} from '../server/live/source-receipt.mjs';
-import {auditFlightWeatherAtCutoffs,auditFlightScheduleVersions} from '../scripts/audit-flight-weather-cutoffs.mjs';
+import {auditFlightWeatherAtCutoffs,auditFlightScheduleVersions,auditFlightWeatherInventory,selectWeatherInventoryProduct} from '../scripts/audit-flight-weather-cutoffs.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const now=new Date('2026-12-20T00:00:00Z');
 const canonicalRow=v=>Array.isArray(v)?
@@ -194,4 +194,72 @@ test('latest unqualified or tied original cannot be rescued by older unique sche
  const tie=save(root,Date.parse('2026-12-20T01:00:00Z'));
  assert.equal(run([early.receiptId,late.receiptId,tie.receiptId]).horizons[1].status,'AMBIGUOUS_LATEST_RECEIPT_CLOCK');
  assert.throws(()=>run([early.receiptId,early.receiptId]),/Unique bounded/);
+}));
+
+function laterWeather({missingTaf=false}={}){
+ const f=fixtures();
+ for(const p of f.manifest.products){
+  p.fetchedStartedUtc='2026-12-20T03:55:00.000Z';
+  p.fetchedFinishedUtc='2026-12-20T03:55:01.000Z';
+  p.durableReadbackUtc='2026-12-20T03:55:02.000Z';
+  if(p.product==='metar'){
+   const raw=JSON.parse(f.bodies.metar)[0];
+   raw.obsTime='2026-12-20T03:30:00Z';raw.receiptTime='2026-12-20T03:31:00Z';
+   p.rows[0].observedAtUtc='2026-12-20T03:30:00.000Z';p.rows[0].upstreamReceiptUtc='2026-12-20T03:31:00.000Z';
+   f.bodies.metar=Buffer.from(JSON.stringify([raw]));
+   p.originalBytes=f.bodies.metar.length;p.originalBodySha256=sha(f.bodies.metar);p.rows[0].originalRowSha256=rowSha(raw);
+  }
+  if(p.product==='taf'&&missingTaf){
+   p.status='SOURCE_UNAVAILABLE';p.rows=[];p.originalFile=null;p.originalBytesVerifiedAfterFsync=false;
+   p.durableReadbackUtc=null;delete f.bodies.taf;
+  }
+ }
+ return f;
+}
+test('separate original NOAA captures preserve T6 and admit newer T2 METAR only at T2',()=>local(root=>{
+ const early=fixtures(),late=laterWeather(),receipt=save(root);
+ const a=auditFlightWeatherInventory(root,[receipt.receiptId],args,[early,late],{at:D});
+ assert.equal(a.horizons.length,2);
+ const [h6,h2]=a.horizons.map(h=>h.weatherReplay.products.metar);
+ assert.equal(h6.originalBodySha256,early.manifest.products[1].originalBodySha256);
+ assert.equal(h2.originalBodySha256,late.manifest.products[1].originalBodySha256);
+ assert.equal(h6.availableOriginals,1);assert.equal(h2.availableOriginals,2);
+ assert.equal(h6.originTimeCandidates,1);assert.equal(h2.originTimeCandidates,1);
+ assert.equal(a.qualifiedTMinusPredictions,0);assert.equal(a.customerReady,false);
+ const r=auditFlightWeatherInventory(root,[receipt.receiptId],args,[late,early],{at:D});
+ assert.deepEqual(r,a);
+}));
+test('unorderable missing TAF holds only TAF; no fallback, METAR and original denominator retained',()=>local(root=>{
+ const a=auditFlightWeatherInventory(root,[save(root).receiptId],args,[fixtures(),laterWeather({missingTaf:true})],{at:D});
+ for(const h of a.horizons){
+  assert.equal(h.weatherReplay.products.taf.status,'UNORDERED_MISSING_PRODUCT_ATTEMPT_HOLD');
+  assert.equal(h.weatherReplay.products.taf.originTimeCandidates,0);
+  assert.equal(h.weatherReplay.products.metar.originTimeCandidates,1);
+ }
+ assert.equal(a.weatherOriginals.originalFiles,3);
+ assert.equal(a.customerReady,false);
+}));
+test('tied or overlapping requests cannot rescue older weather; invalid bytes and scope hold',()=>local(root=>{
+ const e=fixtures(),l=laterWeather(),id=save(root).receiptId;
+ const run=b=>auditFlightWeatherInventory(root,[id],args,b,{at:D});
+ const a=run([e,l,l]);
+ assert.equal(a.horizons[0].weatherReplay.products.metar.originTimeCandidates,1);
+ assert.equal(a.horizons[1].weatherReplay.products.metar.status,'AMBIGUOUS_LATEST_PRODUCT_REQUEST_HOLD');
+ const overlap=laterWeather();overlap.manifest.products[1].fetchedStartedUtc='2026-12-19T23:59:59.200Z';
+ // Make this earlier-overlapping METAR internally unqualified but still original bytes.
+ const p=overlap.manifest.products[1];p.rows[0].clockCandidate=false;p.rows[0].clockAssessment='METAR_UNQUALIFIED_CLOCK_OR_STATION';
+ assert.equal(run([e,overlap]).horizons[1].weatherReplay.products.metar.status,'AMBIGUOUS_LATEST_PRODUCT_REQUEST_HOLD');
+ const bad=laterWeather();bad.bodies.metar=Buffer.from('[]');assert.throws(()=>run([e,bad]),/SHA/);
+ const wrong=fixtures();wrong.manifest.schema='travnr-pilot-noaa-research-originals-v2';
+ wrong.manifest.requestedStations=['KSTL','KBOS','KORD','KATL','KDEN','KDFW','KLAX'];
+ assert.throws(()=>run([e,wrong]),/scope differs/);
+ assert.throws(()=>run([]),/One to eight/);
+}));
+test('fixed original schedule revision still blocks T2 weather inventory',()=>local(root=>{
+ const early=save(root),late=save(root,Date.parse('2026-12-20T01:00:00Z'),[
+  {...flight,departure:{...flight.departure,scheduledTime:{utc:'2026-12-20 07:00Z'}}}]);
+ const a=auditFlightWeatherInventory(root,[early.receiptId,late.receiptId],args,[fixtures(),laterWeather()],{at:D});
+ assert.equal(a.horizons[0].status,'UNCHANGED_RETAINED_VERSION_RESEARCH_ONLY');
+ assert.equal(a.horizons[1].status,'SCHEDULE_REVISION_HOLD_AT_FIXED_REFERENCE_CUTOFF');
+ assert.equal(a.horizons[1].weatherReplay,null);
 }));
