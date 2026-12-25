@@ -112,23 +112,32 @@ export const postSettlementExitCode=r=>{
  export async function runBoundedPostSettlementWake({lane,signal,startedAtMs,now=()=>performance.now()}){
   need(typeof lane?.tick==="function"&&typeof signal?.aborted==="boolean"&&Number.isFinite(startedAtMs)&&typeof now==="function","WAKE_INPUT");
   const counters=["selected","processed","verified","reconciled","rejected","unverified","conflicts","locallyHeld","databaseWrites","excludedFromPage"];
-  const out={status:"POST_SETTLEMENT_BOUNDED_WAKE_PROCESSED",pagesScanned:0,scanCoverageComplete:false,softBudgetExceeded:false,pending:0,providerCalls:0,...Object.fromEntries(counters.map(k=>[k,0]))};
-  let partial=false;
-  const clock=()=>{const t=now();need(Number.isFinite(t)&&t>=startedAtMs,"WAKE_CLOCK");return t};
+  const out={status:"POST_SETTLEMENT_BOUNDED_WAKE_PROCESSED",pagesScanned:0,scanCoverageComplete:false,softBudgetExceeded:false,pending:0,providerCalls:0,elapsedMs:0,pageElapsedMsTotal:0,maxPageElapsedMs:0,pagesWithVerified:0,...Object.fromEntries(counters.map(k=>[k,0]))};
+  let partial=false,lastClock=startedAtMs,pageElapsedTotal=0,maxPageElapsed=0;
+  const clock=()=>{const t=now();need(Number.isFinite(t)&&t>=lastClock,"WAKE_CLOCK");lastClock=t;return t};
   for(let i=0;i<POST_SETTLEMENT_WAKE_MAX_PAGES;i++){
    if(signal.aborted){partial=true;break}
-   if(clock()-startedAtMs>=POST_SETTLEMENT_WAKE_SOFT_MS){out.softBudgetExceeded=true;partial=true;break}
+   const pageStarted=clock();
+   if(pageStarted-startedAtMs>=POST_SETTLEMENT_WAKE_SOFT_MS){out.softBudgetExceeded=true;partial=true;break}
    const r=await lane.tick();
+   const pageEnded=clock(),pageElapsed=pageEnded-pageStarted;
+   pageElapsedTotal+=pageElapsed;maxPageElapsed=Math.max(maxPageElapsed,pageElapsed);
    need(r&&typeof r.status==="string"&&r.providerCalls===0&&counters.every(k=>Number.isSafeInteger(r[k])&&r[k]>=0)&&Number.isSafeInteger(r.pending)&&r.pending>=0&&r.selected+r.excludedFromPage<=POST_SETTLEMENT_BATCH_LIMIT&&r.processed<=r.selected&&r.verified<=r.processed&&r.reconciled<=r.verified,"WAKE_PAGE_ACCOUNTING");
    out.pagesScanned++;
+   if(r.verified>0)out.pagesWithVerified++;
    for(const k of counters)out[k]+=r[k];
    out.pending=r.pending;
    if(postSettlementExitCode(r)!==0)partial=true;
-   if(clock()-startedAtMs>=POST_SETTLEMENT_WAKE_SOFT_MS){out.softBudgetExceeded=true;partial=true;break}
+   if(pageEnded-startedAtMs>=POST_SETTLEMENT_WAKE_SOFT_MS){out.softBudgetExceeded=true;partial=true;break}
    // Global HOLD/STOP stops subsequent work. Local unresolved members
    // do not suppress independent peers. Empty page is not full coverage.
    if(r.status==="NO_DUE_WORK"||!["POST_TICK_COMPLETE","POST_SETTLEMENT_EXCLUDED_PAGE_ADVANCED","POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED","POST_SETTLEMENT_PENDING_RECONCILIATION","POST_SETTLEMENT_AUTHORITY_DEFERRED"].includes(r.status))break;
   }
+  out.elapsedMs=Math.ceil(clock()-startedAtMs);
+  out.pageElapsedMsTotal=Math.ceil(pageElapsedTotal);
+  out.maxPageElapsedMs=Math.ceil(maxPageElapsed);
+  // Aggregate timing is advisory only; a bounded wake never certifies the archive.
+  if(lastClock-startedAtMs>=POST_SETTLEMENT_WAKE_SOFT_MS){out.softBudgetExceeded=true;partial=true}
   if(signal.aborted)partial=true;
   out.status=partial||out.pagesScanned===0?"POST_SETTLEMENT_BOUNDED_WAKE_PARTIAL":"POST_SETTLEMENT_BOUNDED_WAKE_PROCESSED";
   return Object.freeze(out);
@@ -200,7 +209,7 @@ async function main(){
  const r=await runProtectedBranchPostSettlement();
  const out={status:r.status,pagesScanned:r.pagesScanned,scanCoverageComplete:r.scanCoverageComplete,softBudgetExceeded:r.softBudgetExceeded};
  for(const k of ["selected","processed","verified","reconciled","rejected","unverified",
-  "conflicts","pending","locallyHeld","excludedFromPage","databaseWrites"])
+  "conflicts","pending","locallyHeld","excludedFromPage","databaseWrites","elapsedMs","pageElapsedMsTotal","maxPageElapsedMs","pagesWithVerified"])
   if(Number.isSafeInteger(r[k])&&r[k]>=0)out[k]=r[k];
  console.log(JSON.stringify({...out,providerCalls:0,paidGo:false,scientificAcceptance:false}));
  process.exitCode=postSettlementExitCode(r);

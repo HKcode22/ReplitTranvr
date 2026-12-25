@@ -1,1 +1,1 @@
-S228 existing T24 witness execution and conditional scope; offline only
+S229 scoped witness catalog and measured settlement timing; offline only

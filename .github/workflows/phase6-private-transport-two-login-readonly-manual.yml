@@ -1385,6 +1385,7 @@ jobs:
           P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
           P5_V39_PREPARE_DATABASE_URL: ${{ secrets.P5_V39_PREPARE_DATABASE_URL }}
           P5_V39_PRE_DATABASE_URL: ${{ secrets.P5_V39_PRE_DATABASE_URL }}
+          P5_V39_T24_WITNESS_DATABASE_URL: ${{ secrets.P5_V39_T24_WITNESS_DATABASE_URL }}
           P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ${{ secrets.P5_V39_OTHER_REST_REVIEW_DATABASE_URL }}
           P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ${{ secrets.P5_V39_OTHER_REST_RESERVE_DATABASE_URL }}
           P6_PRIVATE_PUBLISHER_DATABASE_URL: ${{ secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL }}
@@ -1407,7 +1408,7 @@ jobs:
             # One disarmed subprocess per exact existing actor scope.
             # Redacted SQL catalog results report MATCH versus HOLD by lane;
             # an optional POST reviewer cannot veto an eligible SOURCE/PRE.
-            for scope in lane:SOURCE lane:PREPARE lane:PRE lane:POST_ACQUIRE science:POST_REVIEW_ISSUE science:POST_REVIEW_PUBLISH science:POST_SETTLE; do
+            for scope in lane:SOURCE lane:PREPARE lane:PRE pre:T-24h lane:POST_ACQUIRE science:POST_REVIEW_ISSUE science:POST_REVIEW_PUBLISH science:POST_SETTLE; do
               if timeout 35s node scripts/uv022-operator-audit.mjs --verify-configured-catalog-scope "$scope"; then
                 echo "UV022_CATALOG_SCOPE $scope READONLY_MATCH_NOT_PAID_GO"
               else

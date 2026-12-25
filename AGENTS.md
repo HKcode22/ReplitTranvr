@@ -763,3 +763,6 @@ Fresh-wake rotation can legitimately change which page is first. Native tests mu
 
 ## S225 overlay dependency prevention
 Any native test that reads a non-test file must check the hosted and owner-local additive overlay exact path allowlists together; include only nonconfidential required files, preserve original blob comparison and staged-tree identity. S223/224 red complete-main history preserved. Do not repeat current paired-frame readback or PITR without actual drift. Four named HUBs and five paired contrasts are the D2 proposed scope; do not invent fifth or assert original five-HUB Gate2.
+
+## S229 witness and measured settlement capacity
+T24 protected enrollment and execution reuse the original daily policy key and existing approval flags. Never create a replacement witness login, reuse PRE writer for witness or make missing witness a base PRE veto. Use existing pre:T-24h configured read-only scope and the candidate role inspection; candidate is not an approval. Capacity telemetry is monotonic measured work time and verified pages only; no full-archive or deadline proof from bounded scan. Do not repeat absent-package validator, current frame check or PITR.

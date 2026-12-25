@@ -144,3 +144,10 @@ test("G15 bounded wake continues after excluded-only page without reprocessing v
  const r=await runBoundedPostSettlementWake({lane:{tick:async()=>pages[n++]},signal:new AbortController().signal,startedAtMs:0,now:()=>100});
  assert.equal(n,4);assert.equal(r.verified,16);assert.equal(r.excludedFromPage,8);assert.equal(r.scanCoverageComplete,false);assert.equal(postSettlementExitCode(r),0);
 });
+
+test("G16 actual monotonic timing includes setup, per-page work and verified-page count without claiming capacity",async()=>{
+ let ms=1000,n=0;const durations=[2500,8000,12500,1000],pages=[page(8),page(0,{status:"POST_SETTLEMENT_EXCLUDED_PAGE_ADVANCED",excludedFromPage:8}),page(8),page(0,{status:"NO_DUE_WORK"})];
+ const r=await runBoundedPostSettlementWake({lane:{tick:async()=>{ms+=durations[n];return pages[n++]}},signal:new AbortController().signal,startedAtMs:0,now:()=>ms});
+ assert.equal(r.elapsedMs,25000);assert.equal(r.pageElapsedMsTotal,24000);assert.equal(r.maxPageElapsedMs,12500);assert.equal(r.pagesWithVerified,2);assert.equal(r.verified,16);assert.equal(r.scanCoverageComplete,false);
+ let i=0;await assert.rejects(runBoundedPostSettlementWake({lane:{tick:async()=>page(8)},signal:new AbortController().signal,startedAtMs:0,now:()=>[5,4][i++]}),/WAKE_CLOCK/);
+});
