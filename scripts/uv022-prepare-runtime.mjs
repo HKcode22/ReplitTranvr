@@ -1,7 +1,7 @@
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Existing protected later-enrollment owner adapter. No new schedule,
 // signer, raw SOURCE reader, PRE writer or independent approval.
-import {createHash} from "node:crypto";
+import {createHash,createPublicKey} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
@@ -194,6 +194,26 @@ export function safeLaterWorkerRefusal(error){
  let label;try{label=error?.message}catch{return "UNCLASSIFIED_REDACTED"}
  return typeof label==="string"&&laterRefusalLabels.has(label)?label:"UNCLASSIFIED_REDACTED";
 }
+
+// Reuse the native original T24 review key from the exact pinned daily
+// policy, not a separate owner key or a new scientific approval. Only the
+// branch-owned PREPARE job projects these existing optional T24 controls.
+export function selectBranchT24Enrollment(e,calendar,trust){
+ if(e?.GITHUB_REF!=="refs/heads/phase6b/uv022-clean-restart"||e.P6_PRIVATE_T24_ENROLL_ENABLED!=="1")
+  return Object.freeze({status:"T24_ENROLLMENT_DISABLED"});
+ try{
+  need(e.P5_CD_GH_T24_PREPARE_APPROVED==="1"&&e.P5_CD_GH_T24_WITNESS_APPROVED==="1","T24_EXISTING_APPROVALS");
+  need(Buffer.isBuffer(calendar?.policyBytes)&&sha(calendar.policySha256)&&hash(calendar.policyBytes)===calendar.policySha256&&calendar.policySha256===e.P6_NONPAID_DAILY_POLICY_SHA256,"T24_POLICY_PIN");
+  const p=JSON.parse(calendar.policyBytes.toString("utf8")),v=p.nativeLaterReview;
+  need(p.approvedCodeSha===trust.reviewedCodeSha&&["manifestSha256","calendarSha256","releaseSha256","rightsSha256"].every(k=>p[k]===trust[k]&&sha(p[k]))&&v?.nativeT24ReviewApproved===true&&v.independentT24WitnessProtocolReviewed===true&&v.reviewedWitnessOnlyRole==="phase5_fids_t24_witness_prod_20261107"&&sha(v.laterReviewerFingerprintSha256)&&![trust.dayReviewerFingerprintSha256,trust.queryReviewerFingerprintSha256].includes(v.laterReviewerFingerprintSha256),"T24_REVIEW_SCOPE");
+  const pem=v.laterReviewerPublicKeyPem;
+  need(typeof pem==="string"&&pem.length<=4096&&pem.startsWith("-----BEGIN PUBLIC KEY-----"),"T24_KEY");
+  const key=createPublicKey(pem);
+  need(key.asymmetricKeyType==="ed25519"&&hash(key.export({type:"spki",format:"der"}))===v.laterReviewerFingerprintSha256,"T24_KEY");
+  return Object.freeze({status:"T24_ENROLLMENT_REVIEW_CONFIGURED",t24ReviewerPublicKeyPem:pem});
+ }catch{return Object.freeze({status:"T24_ENROLLMENT_CONFIGURATION_HELD"})}
+}
+
 export async function runUv022CurrentLaterEnrollment(env,ctx){
  need(env===process.env&&protectedLaterEnrollmentHostApproved(env)&&ctx?.calendar&&ctx.runDayIndices?.length===0&&ctx.scoped?.gate?.stop===false,"PROTECTED_OWNER");
  const code=env.GITHUB_SHA;
@@ -206,8 +226,10 @@ export async function runUv022CurrentLaterEnrollment(env,ctx){
  const calendar=loadUv022EnrollmentCalendar(env,ctx.calendar.dayPlans??readFileSync);
  const pinNames=["GITHUB_RUN_ID","GITHUB_SHA","GITHUB_WORKFLOW_REF","GITHUB_EVENT_NAME",
   "P6_PRIVATE_READER_DATABASE_URL","P5_V39_PREPARE_DATABASE_URL",
-  "P6_NONPAID_DAILY_POLICY_BASE64","P6_NONPAID_DAILY_POLICY_SHA256"];
+  "P6_NONPAID_DAILY_POLICY_BASE64","P6_NONPAID_DAILY_POLICY_SHA256",
+  "P6_PRIVATE_T24_ENROLL_ENABLED","P5_CD_GH_T24_PREPARE_APPROVED","P5_CD_GH_T24_WITNESS_APPROVED"];
  const pinned=pinNames.map(k=>env[k]);
+ const optionalT24=selectBranchT24Enrollment(env,calendar,t);
  const ports=createUv022AdmittedEnrollmentPools(ctx);
  const controller=new AbortController(),stop=()=>controller.abort();
  process.once("SIGTERM",stop);process.once("SIGINT",stop);
@@ -217,8 +239,10 @@ export async function runUv022CurrentLaterEnrollment(env,ctx){
   // their actual SQL catalog checks in the operation, once per checkout.
   const assertEnrollmentCommissioned=async()=>!controller.signal.aborted&&protectedLaterEnrollmentHostApproved(env)&&pinNames.every((k,i)=>env[k]===pinned[i]);
   if(!await assertEnrollmentCommissioned())return {status:"ENROLLMENT_COMMISSIONING_REQUIRED",providerCalls:0,scientificPreVerified:false};
-  const {PREPARE}=createProductionLaterPreLanes({readerPool:ports.readerPool,preparePool:ports.preparePool,trust:t,scope,calendar,assertEnrollmentCommissioned,signal:controller.signal,prepareIntervalMs:1000},["PREPARE"]);
-  return summarizeRuntimeResult("PREPARE",await PREPARE.tick());
+  const {PREPARE}=createProductionLaterPreLanes({readerPool:ports.readerPool,preparePool:ports.preparePool,trust:t,scope,calendar,assertEnrollmentCommissioned,signal:controller.signal,prepareIntervalMs:1000,t24ReviewerPublicKeyPem:optionalT24.t24ReviewerPublicKeyPem},["PREPARE"]);
+  const result=await PREPARE.tick();
+  const t24EnrollmentConfiguration=optionalT24.status==="T24_ENROLLMENT_REVIEW_CONFIGURED"&&result.t24Configuration!=="T24_CONFIGURED"?"T24_ENROLLMENT_CONFIGURATION_HELD":optionalT24.status;
+  return Object.freeze({...summarizeRuntimeResult("PREPARE",result),t24EnrollmentConfiguration});
  }finally{process.removeListener("SIGTERM",stop);process.removeListener("SIGINT",stop);await ports.close();}
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
