@@ -13,6 +13,7 @@ import { verifyChain, savedModelIdentity } from '../server/live/scoring.mjs';
 import { readTrips } from '../server/booking/store.mjs';
 import { acquirePilotFeedLease } from '../server/live/lease.mjs';
 import { createOriginalReceiptWriter } from '../server/live/source-receipt.mjs';
+import { nextPilotCycleTick } from '../server/live/cycle-schedule.mjs';
 
 const args = process.argv.slice(2);
 // Exactly one mode; an unrecognized flag must never fall through to paid I/O.
@@ -93,15 +94,37 @@ const adb = createAeroDataBox({ ledger: storeLedger(store), originalReceipt });
 if (!adb.configured) { console.error('AERODATABOX_API_KEY is not set in this runtime. Ask the authorized credential custodian; do not paste keys. (Use --dry-run without a key.)'); process.exit(2); }
 const feed = createFeed({ adb, store, readTrips, log: say });
 if (args.includes('--grade')) { await feed.gradeAll(); process.exit(0); }
+// Anchor to intended start slots rather than sleeping a full interval after
+// each run. Do not overlap, backdate, replay or catch up missed paid ticks.
+let scheduledAt=Date.now();
 do {
+  const startedAt=Date.now();
   try {
+    if(startedAt<scheduledAt)throw Error('PILOT_CYCLE_CLOCK_OR_INTERVAL_REFUSED');
     const r = await feed.runCycle(); for (const e of r.errors) say('note:', e);
-    if (!args.includes('--loop') && r.errors.length) process.exitCode=1;
-  }
-  catch (e) {
+    // Any reported failure is an explicit operator review hold, not another
+    // unattended paid attempt. Retain all existing ledger/original evidence.
+    if (r.errors.length) {
+      say('PILOT_CYCLE_REVIEW_HOLD: reported cycle errors; no automatic continuation');
+      process.exitCode=1;break;
+    }
+    if (!args.includes('--loop')) break;
+    const finishedAt=Date.now();
+    if(finishedAt<startedAt)throw Error('PILOT_CYCLE_CLOCK_OR_INTERVAL_REFUSED');
+    const tick=nextPilotCycleTick(scheduledAt,finishedAt,minutes*60000);
+    say('PILOT_CYCLE_CADENCE',JSON.stringify({scheduledAt,startedAt,finishedAt,...tick}));
+    scheduledAt=tick.nextAt;
+    // setTimeout can wake early; loop until the target clock, without paid I/O.
+    // A backward clock is a review hold, not an unbounded sleep or replay.
+    let observed=finishedAt;
+    while(observed<scheduledAt){
+      await new Promise(r=>setTimeout(r,scheduledAt-observed));
+      const current=Date.now();
+      if(current<observed)throw Error('PILOT_CYCLE_CLOCK_OR_INTERVAL_REFUSED');
+      observed=current;
+    }
+  } catch (e) {
     say('cycle failed:', e.message);
-    if (!args.includes('--loop')) process.exitCode=1;
+    process.exitCode=1;break;
   }
-  if (!args.includes('--loop')) break;
-  await new Promise(r => setTimeout(r, minutes * 60_000));
 } while (true);

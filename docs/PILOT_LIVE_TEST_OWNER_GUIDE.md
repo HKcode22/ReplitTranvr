@@ -56,3 +56,7 @@ Parent 9eb5ae698de9c8d6c75e7b88d31b32e73b0deafc native 858/858, zero failures/sk
 ## December 25 next bridge
 
 [Real enrolled flight evidence cohort](PILOT_REAL_FLIGHT_EVIDENCE_COHORT.md) explains the new no-network fixed-denominator audit, actual receipt inputs and why synthetic tests are not the models. No fabricated flight inventory or prospective accuracy claim.
+
+## December 25 cadence update
+
+[Cadence repair and FAA group study](PILOT_T24_FAA_GROUP_ABLATION.md): new fixed start-slot calculation replaces the old sleep-after-processing loop. Skips elapsed ticks without catch-up requests; any reported cycle error holds the loop. Native successor CI required; no claim of guaranteed horizon coverage or live deployment.

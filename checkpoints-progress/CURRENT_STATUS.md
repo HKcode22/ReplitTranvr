@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**December 25 Pacific — T24 metric evidence and fixed-cadence repair:** Parent 2731c6e9eba04b6dc8868c9f96a0c314404ffbd0 offline #51866425400 SUCCESS 864/864, zero fail/skip, 531 reports; #51866425482 confirmed FAA AUC .645880/.642003 vs static .575867/.612011, but 168/883 vs 194/917 captures at 5215 reviews and both paired Brier intervals cross zero. Mixed, no promotion. Native Linux scheduler 3/3 pass, fixed start slots, skip missed, stop on error, successor CI pending. New exploratory T24 origin vs peer FAA eight-fit workflow, independent support gates, 154 prior full fits. No real acquisition or Replit deployment. LIVE_CUSTOMER_HOLD.
+
+[Guide](../docs/PILOT_T24_FAA_GROUP_ABLATION.md); [checkpoint](2026-12-25/2026-12-25T23-52-00-000Z-2731c6e9eba0.md). No new operational acceptance.
+
 **December 25 Pacific — real flight cohort bridge and historical metric readback:** Exact parent 8cd369b99cf14aa5e9b8d848999d85dbdb651927 offline #51865893995 SUCCESS 861/861, zero fail/skip, 530 reports; preview/team success. Fake sources only dry-run, actual historical models distinct. New fixed original-receipt cohort denominator across T24/T6/T120/T90; all missing/late/revised cases retained, no genuine enrollment supplied or calls. Pinned T24 FAA metric readback CI added; 154 historical fits unchanged. Native successor pending. LIVE_CUSTOMER_HOLD.
 
 [Guide](../docs/PILOT_REAL_FLIGHT_EVIDENCE_COHORT.md); [checkpoint](2026-12-25/2026-12-25T23-48-00-000Z-8cd369b99cf1.md). No end-to-end P0 acceptance.
