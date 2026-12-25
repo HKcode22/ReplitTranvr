@@ -1,5 +1,11 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 25 Pacific — T90 source implementation native acceptance
+
+[51771433631](https://github.com/HKcode22/ReplitTranvr/actions/runs/51771433631) — `bb04c1723385e8caa74bda105ea9e912c81eae83` SUCCESS 828 native tests, 513 canonical reports, no failures or skips.
+
+[51771433579](https://github.com/HKcode22/ReplitTranvr/actions/runs/51771433579) — `bb04c1723385e8caa74bda105ea9e912c81eae83` SUCCESS Immutable evidence trace success.
+
 ## December 25 Pacific — verified FAA identity and NOAA trace
 
 [51764246131](https://github.com/HKcode22/ReplitTranvr/actions/runs/51764246131) — `b7bc0a4e0b1f78f62e02981403837ef9001bb5f4` SUCCESS 828 native tests and 512 canonical reports, both FAA integrity groups passed.

@@ -45,3 +45,39 @@ test('fetchPoint preserves successful SPC day two if SPC day one and VTEC fail',
  assert.equal(p.spc1,null);assert.equal(p.spc3,null);assert.equal(p.vtec,null);
  assert.equal(nwsFeatures(p,X,T).spc,null);
 });
+
+test('malformed NWS clocks, intervals and levels cannot silently produce a clear feature',()=>{
+ const full={spc1:[outlook],spc2:[],spc3:[],vtec:[warning]};
+ for(const bad of [
+  {...outlook,utc_expire:'2026-02-30T00:00:00Z'},
+  {...outlook,utc_product_issue:'2026-12-22T06:00:00'},
+  {...outlook,utc_expire:outlook.utc_issue},
+  {...outlook,utc_product_issue:outlook.utc_expire},
+  {...outlook,threshold:'UNRECOGNIZED'},null
+ ]){
+  const p=nwsFeatures({...full,spc2:[bad]},X,T);
+  assert.equal(p.spc,null);assert.equal(p.spcKnown,false);assert.equal(p.winter,3);
+ }
+ for(const bad of [
+  {...warning,issue:'2026-12-22T25:00:00Z'},
+  {...warning,expire:warning.issue},
+  {...warning,significance:'Q'}, {...warning,phenomena:'UNKNOWN'},null
+ ]){
+  const p=nwsFeatures({...full,vtec:[bad]},X,T);
+  assert.equal(p.spc,3);assert.equal(p.vtecKnown,false);
+  for(const c of NWS_CATEGORIES)assert.equal(p[c],null);
+ }
+ const p=nwsFeatures(full,NaN,T);assert.equal(p.known,false);assert.equal(p.spc,null);
+});
+test('valid explicit UTC variants and unrelated VTEC codes do not invent or erase tracked hazards',()=>{
+ const p=nwsFeatures({spc1:[{...outlook,utc_product_issue:'2026-12-22 06:00+00:00'}],
+  spc2:[],spc3:[],vtec:[warning,{...warning,phenomena:'XX',significance:'Q'}]},X,T);
+ assert.equal(p.known,true);assert.equal(p.spc,3);assert.equal(p.winter,3);
+});
+test('fetchPoint validates all original rows before expiry filtering and preserves other families',async()=>{
+ const fetch=async url=>({ok:true,json:async()=>url.includes('vtec_events_bypoint')?{events:[warning]}:
+  {outlooks:url.includes('day=1')?[{...outlook,utc_expire:'not-a-clock'}]:url.includes('day=2')?[outlook]:[]}});
+ const p=await fetchPoint({lat:0,lon:0},T,{fetch,receivedAt:()=>T});
+ assert.equal(p.spc1,null);assert.deepEqual(p.spc2,[outlook]);assert.deepEqual(p.vtec,[warning]);
+ const v=nwsFeatures(p,X,T);assert.equal(v.spc,null);assert.equal(v.winter,3);
+});

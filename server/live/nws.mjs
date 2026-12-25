@@ -10,37 +10,59 @@ const CAT = {
 };
 const LV = { W: 3, A: 2, Y: 1, S: 1 };
 export const NWS_CATEGORIES = Object.keys(CAT);
+const TRACKED_PHENOMENA = new Set(Object.values(CAT).flat());
 
-/** point: {spc1, spc2, spc3, vtec} as fetched below. X = scheduled time at that airport, T = scoring time. */
+// Reject invalid civil dates, guessed local clocks and malformed row values.
+// Unknown source data must not become a reassuring zero-hazard feature.
+function sourceUtc(value) {
+  if (typeof value !== 'string') return null;
+  const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(?:Z|\+00:00)$/.exec(value);
+  if (!m) return null;
+  const canonical = m[1]+'T'+m[2]+':'+(m[3]??'00')+'.'+(m[4]??'').padEnd(3,'0')+'Z';
+  const v=Date.parse(canonical);
+  return Number.isFinite(v)&&new Date(v).toISOString()===canonical ? v : null;
+}
+function spcRow(row) {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
+  const a=sourceUtc(row.utc_issue), b=sourceUtc(row.utc_expire), p=sourceUtc(row.utc_product_issue);
+  const cat=typeof row.threshold==='string'?row.threshold.toUpperCase():null;
+  if (a===null||b===null||p===null||b<=a||p>=b||!Object.hasOwn(TH,cat)) return null;
+  return {a,b,p,rank:TH[cat]};
+}
+function vtecRow(row) {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
+  const a=sourceUtc(row.issue), b=sourceUtc(row.expire);
+  if (a===null||b===null||b<=a||typeof row.phenomena!=='string'||!/^[A-Z]{2}$/.test(row.phenomena)||
+      typeof row.significance!=='string'||!/^[A-Z]$/.test(row.significance)||
+      (TRACKED_PHENOMENA.has(row.phenomena)&&!Object.hasOwn(LV,row.significance))) return null;
+  return {a,b,phenomena:row.phenomena,level:LV[row.significance]};
+}
+function qualifyRows(rows,decode) {
+  if (!Array.isArray(rows)||rows.length>100000) return null;
+  const q=Array.from(rows,decode);
+  return q.some(v=>v===null)?null:q;
+}
+
+/** Historical/live point proxy only. VTEC event start is not an authenticated
+ * product issuance timestamp. Incomplete/malformed independent families
+ * remain missing rather than confidently clear. */
 export function nwsFeatures(point, X, T) {
-  // A point snapshot received after the scoring cutoff is FUTURE data, even
-  // if all individual outlooks claim older product-issue timestamps. Never
-  // backfill a prior research prediction from a later HTTP response.
+  if (!Number.isFinite(X)||!Number.isFinite(T)) point=null;
   if (point && Object.hasOwn(point, 'fetchedAt') &&
       (!Number.isFinite(point.fetchedAt) || point.fetchedAt > T)) point = null;
-  // A failed provider family is MISSING, never equivalent to a zero hazard.
-  // All three independent SPC horizons are required for exact categorical
-  // severity; a partial response cannot prove that no stronger risk exists.
-  const spcKnown = [1,2,3].every(day=>Array.isArray(point?.[`spc${day}`]));
-  const vtecKnown = Array.isArray(point?.vtec);
-  const out = { spc: spcKnown ? 0 : null };
-  for (const c of NWS_CATEGORIES) out[c] = vtecKnown ? 0 : null;
-  if (!spcKnown && !vtecKnown) return { ...out, known:false, spcKnown, vtecKnown };
-  if (spcKnown) for (const day of [1, 2, 3]) {
-    for (const o of point[`spc${day}`]) {
-      const iss = Date.parse(o.utc_issue), exp = Date.parse(o.utc_expire), pis = Date.parse(o.utc_product_issue);
-      if (X >= iss && X < exp && T >= pis) out.spc = Math.max(out.spc, TH[o.threshold] ?? 0);
-    }
+  const spc=[1,2,3].map(day=>qualifyRows(point?.[`spc${day}`],spcRow));
+  const vtec=qualifyRows(point?.vtec,vtecRow);
+  const spcKnown=spc.every(q=>q!==null), vtecKnown=vtec!==null;
+  const out={spc:spcKnown?0:null};
+  for(const c of NWS_CATEGORIES)out[c]=vtecKnown?0:null;
+  if(spcKnown)for(const rows of spc)for(const o of rows){
+    if(X>=o.a&&X<o.b&&T>=o.p)out.spc=Math.max(out.spc,o.rank);
   }
-  if (vtecKnown) for (const e of point.vtec) {
-    if (!e.issue || !e.expire) continue;
-    const iss = Date.parse(e.issue), exp = Date.parse(e.expire);
-    for (const [c, ph] of Object.entries(CAT)) {
-      if (!ph.includes(e.phenomena)) continue;
-      if (T >= iss && iss <= X + HR && exp >= X - HR) out[c] = Math.max(out[c], LV[e.significance] ?? 1);
-    }
+  if(vtecKnown)for(const e of vtec)for(const [c,ph] of Object.entries(CAT)){
+    if(ph.includes(e.phenomena)&&T>=e.a&&e.a<=X+HR&&e.b>=X-HR)
+      out[c]=Math.max(out[c],e.level);
   }
-  return { ...out, known: spcKnown && vtecKnown, spcKnown, vtecKnown };
+  return {...out,known:spcKnown&&vtecKnown,spcKnown,vtecKnown};
 }
 
 /** Fetch three SPC outlook families and VTEC independently, with one total
@@ -64,10 +86,12 @@ export async function fetchPoint({ lat, lon }, now, {
   const [one,two,three,v] = await Promise.all(urls.map(url=>getJson(fetch,url,deadline)));
   const r = {};
   for(const [day,d] of [[1,one],[2,two],[3,three]]) {
-    r[`spc${day}`] = Array.isArray(d?.outlooks)
-      ? d.outlooks.filter(o => Date.parse(o.utc_expire) >= now - 86_400_000) : null;
+    // Validate BEFORE filtering old records. A malformed row with an invalid
+    // expiry must not disappear into a seemingly complete empty response.
+    const decoded=qualifyRows(d?.outlooks,spcRow);
+    r[`spc${day}`] = decoded===null?null:d.outlooks.filter((_,i)=>decoded[i].b>=now-86_400_000);
   }
-  r.vtec = Array.isArray(v?.events) ? v.events : null;
+  r.vtec = qualifyRows(v?.events,vtecRow)===null?null:v.events;
   if ([r.spc1,r.spc2,r.spc3,r.vtec].every(value=>value===null)) return null;
   const at=receivedAt();
   if (!Number.isFinite(at) || at < now)
