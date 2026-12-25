@@ -1,0 +1,33 @@
+name: Pilot ML — independent T24 FAA metric artifact readback
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-t24-faa-result-readback.yml'
+      - 'scripts/read_pilot_t24_faa_results.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readback:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact prior artifact and matched metrics without retraining
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/HKcode22/ReplitTranvr/actions/artifacts/17878403515/zip > t24-faa.zip
+          python scripts/read_pilot_t24_faa_results.py t24-faa.zip t24-faa-aggregate.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-t24-faa-verified-aggregate
+          path: t24-faa-aggregate.json
+          if-no-files-found: error
+          retention-days: 30

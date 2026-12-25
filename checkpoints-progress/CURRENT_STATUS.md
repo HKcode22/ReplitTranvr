@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**December 25 Pacific — real flight cohort bridge and historical metric readback:** Exact parent 8cd369b99cf14aa5e9b8d848999d85dbdb651927 offline #51865893995 SUCCESS 861/861, zero fail/skip, 530 reports; preview/team success. Fake sources only dry-run, actual historical models distinct. New fixed original-receipt cohort denominator across T24/T6/T120/T90; all missing/late/revised cases retained, no genuine enrollment supplied or calls. Pinned T24 FAA metric readback CI added; 154 historical fits unchanged. Native successor pending. LIVE_CUSTOMER_HOLD.
+
+[Guide](../docs/PILOT_REAL_FLIGHT_EVIDENCE_COHORT.md); [checkpoint](2026-12-25/2026-12-25T23-48-00-000Z-8cd369b99cf1.md). No end-to-end P0 acceptance.
+
 **December 25 Pacific — Mahid live-test audit and owner walkthrough:** exact parent 9eb5ae698de9c8d6c75e7b88d31b32e73b0deafc offline #51863966596 SUCCESS 858/858 zero fail/skip, 529 reports; preview/team success. T24 FAA #51863150361 SUCCESS eight full 104438-row fits, 154 cumulative; prior T24 SPC held 0 (14 calibration positive rows), metric artifact pending read. Current live feed V2 24/6/2, dry run fake memory only. CLI strict modes/interval, failure exit, synthetic pass contract and artifact fingerprint added; native successor CI pending. Owner safe guide [docs/PILOT_LIVE_TEST_OWNER_GUIDE.md](../docs/PILOT_LIVE_TEST_OWNER_GUIDE.md), no paid or email activation, no assumed secrets. LIVE_CUSTOMER_HOLD.
 
 Detailed checkpoint: [2026-12-25T23-35-00-000Z-9eb5ae698de9.md](2026-12-25/2026-12-25T23-35-00-000Z-9eb5ae698de9.md). No end-to-end P0 acceptance.

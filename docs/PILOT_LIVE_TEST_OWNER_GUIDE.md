@@ -52,3 +52,7 @@ Expected receipt fields: SYNTHETIC_ONLY, passed true, model version travnr-combi
 ## Current research reconciliation
 
 Parent 9eb5ae698de9c8d6c75e7b88d31b32e73b0deafc native 858/858, zero failures/skips, 529 checkpoints; preview and combined-team fixture workflow success. T24 combined FAA/SPC #51840024204 independently read in #51863150361: SOURCE_COVERAGE_OR_VARIATION_HOLD_NO_FIT, T1440 positives train 355, calibration 14, development 132. Separate predeclared FAA-only versus static #51863150361 succeeded with eight real 104438-row fits, source coverage 87014/16038/30742 positive rows across roles. 154 cumulative recent full fits, four separate calibrators. Artifact 17878403515 SHA256 fbee584332d2c6ccae2301a4af49ae182e40480a66fdf5ba4cb0029c90c4a3b3; metric report not independently inspected here. No promotion. No new tier closure or P0 acceptance. Science freeze Dec 27 18:00 PST; code/evidence freeze Dec 28 20:00 PST; delivery Dec 28 23:59 PST. Eight-day experiment is a post-delivery evidence milestone if launched now, not a reason to fabricate acceptance.
+
+## December 25 next bridge
+
+[Real enrolled flight evidence cohort](PILOT_REAL_FLIGHT_EVIDENCE_COHORT.md) explains the new no-network fixed-denominator audit, actual receipt inputs and why synthetic tests are not the models. No fabricated flight inventory or prospective accuracy claim.
