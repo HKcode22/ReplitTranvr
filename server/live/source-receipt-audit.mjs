@@ -13,11 +13,11 @@ function privateDirectory(p){
 function boundedFile(p,max){
  const fd=openSync(p,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
  try{
-  const st=fstatSync(fd);if(!st.isFile()||(st.mode&0o077)!==0||st.size>max)throw Error('UNSAFE_OR_OVERSIZE_FILE');
+  const st=fstatSync(fd);if(!st.isFile()||st.nlink!==1||(st.mode&0o077)!==0||st.size>max)throw Error('UNSAFE_OR_OVERSIZE_FILE');
   const b=Buffer.alloc(st.size+1);let n=0;
   while(n<b.length){const k=readSync(fd,b,n,b.length-n,null);if(k===0)break;n+=k}
   const after=fstatSync(fd);
-  if(n!==st.size||after.size!==st.size||after.mtimeMs!==st.mtimeMs||after.ctimeMs!==st.ctimeMs||(after.mode&0o077)!==0)throw Error('FILE_CHANGED_DURING_READ');
+  if(n!==st.size||after.size!==st.size||after.mtimeMs!==st.mtimeMs||after.ctimeMs!==st.ctimeMs||after.nlink!==1||!after.isFile()||(after.mode&0o077)!==0)throw Error('FILE_CHANGED_DURING_READ');
   return b.subarray(0,n);
  }finally{closeSync(fd)}
 }
