@@ -23,3 +23,5 @@ node scripts/uv022-cycle2-native-plan-compiler.mjs --unsigned-package \
 ```
 
 If an interrupted output directory has no final manifest, treat it as incomplete; use a new private directory after reviewing the cause. Do not upload any candidate as live signed authority.
+
+S220 corrects the matched-treatment compiler: 21 ordinary days must be 4h, and each of the five fixed pairs has one control and the original designated alternative (three split, two six-hour). The branch helper `buildCycleTwoTreatmentEnvelopeCandidate` reproduces the original solver's seed-to-order calculation over the exact date geometry. Supply a genuinely frozen and independently witnessed prospective seed after pair/contrast/eligibility freeze; it does not choose a new seed or approve a calendar. A successful template count cannot conceal incorrect treatment assignment.

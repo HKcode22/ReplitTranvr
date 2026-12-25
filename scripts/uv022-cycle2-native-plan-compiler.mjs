@@ -11,6 +11,59 @@ const h=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
 const need=(v,c)=>{if(!v)throw Error("UV022_C2_COMPILER_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const slots=["HUB","MID_A","MID_B","REGIONAL"];
+
+// Original f.8 §8.7: five matched contrasts, not merely global 26/3/2
+// totals. Original strict solver assigns pairs 1–3 split, 4–5 six-hour.
+// The historical geometry is a proposal; this check is not seed or rights
+// approval. Ordinary days remain 4h and unselected.
+export function assertCycleTwoMatchedTreatments(days){
+ need(Array.isArray(days)&&days.length===31,"TREATMENT_DAY_COUNT");
+ const pairs=new Map();let ordinary=0;
+ for(const d of days){
+  if(d.pairId===null){
+   need(d.crossoverPeriod===null&&d.pairRole===null&&d.windowShape==="4h"&&d.pairedAirportCandidates===null,"ORDINARY_TREATMENT");
+   ordinary++;continue;
+  }
+  need(/^pair-[1-5]$/.test(d.pairId)&&[1,2].includes(d.crossoverPeriod)&&["control","alternative"].includes(d.pairRole)&&
+   d.pairedAirportCandidates&&slots.every(s=>/^[A-Z]{4}$/.test(d.pairedAirportCandidates[s]??""))&&new Set(slots.map(s=>d.pairedAirportCandidates[s])).size===4,"PAIR_TREATMENT");
+  const alt=Number(d.pairId.slice(5))<=3?"2x2h":"up-to-6h";
+  need(d.windowShape===(d.pairRole==="control"?"4h":alt),"PAIR_CONTRAST");
+  const list=pairs.get(d.pairId)??[];list.push(d);pairs.set(d.pairId,list);
+ }
+ need(ordinary===21&&pairs.size===5,"F8_PAIR_OR_ORDINARY_COUNT");
+ for(const list of pairs.values()){
+  const [a,b]=list;
+  need(list.length===2&&a.crossoverPeriod===1&&b.crossoverPeriod===2&&a.pairRole!==b.pairRole&&a.utcSlot===b.utcSlot&&a.partition===b.partition&&slots.every(s=>a.pairedAirportCandidates[s]===b.pairedAirportCandidates[s]),"PAIR_REPLAY_OR_ROLE");
+  const weekday=x=>new Date(x.startUtc).getUTCDay()%6!==0;
+  need(weekday(a)===weekday(b),"PAIR_WEEKDAY");
+ }
+ return true;
+}
+// Derive only the treatment shape candidate from an already-frozen
+// geometry and independently witnessed seed. Match the exact original
+// strict solver's hash preimage (JSON.stringify of the seed/pair string).
+// Do not invent region assignments, ordinary ICAOs, rights or budget.
+export function buildCycleTwoTreatmentEnvelopeCandidate({geometry,expectedGeometrySha256,crossoverSeed}){
+ need(geometry?.schema==="travnr.phase6b.cycle2.original-date-geometry-review-candidate.v1"&&geometry.status==="PROPOSED_NOT_SIGNED_NOT_APPROVED_NO_GO"&&sha(expectedGeometrySha256)&&h(geometry)===expectedGeometrySha256&&sha(crossoverSeed)&&Array.isArray(geometry.days)&&geometry.days.length===31,"TREATMENT_INPUT");
+ const H=3600000,iso=ms=>new Date(ms).toISOString();
+ const days=geometry.days.map((g,i)=>{
+  need(g.runDayIndex===i+1&&g.airportsIfKnown!==undefined&&typeof g.conservativeStartUtc==="string"&&Number.isFinite(Date.parse(g.conservativeStartUtc)),"TREATMENT_GEOMETRY");
+  let pairRole=null,windowShape="4h";
+  if(g.pairId!==null){
+   need(/^pair-[1-5]$/.test(g.pairId)&&[1,2].includes(g.crossoverPeriod),"PAIR_TREATMENT");
+   const alternativeFirst=parseInt(h(crossoverSeed+"|"+g.pairId).slice(0,8),16)%2===1;
+   const alternative=(g.crossoverPeriod===1)===alternativeFirst;
+   pairRole=alternative?"alternative":"control";
+   if(alternative)windowShape=Number(g.pairId.slice(5))<=3?"2x2h":"up-to-6h";
+  }
+  const start=Date.parse(g.conservativeStartUtc);
+  const seg=windowShape==="2x2h"?[[start,start+2*H],[start+3*H,start+5*H]]:[[start,start+(windowShape==="4h"?4:6)*H]];
+  return {runDayIndex:i+1,startUtc:g.conservativeStartUtc,utcSlot:g.utcSlot,partition:i<20?"train":i<25?"validation":"test",windowShape,pairId:g.pairId,crossoverPeriod:g.crossoverPeriod,pairRole,pairedAirportCandidates:structuredClone(g.airportsIfKnown),activeSegments:seg.map(([a,b],j)=>({segmentIndex:j+1,startUtc:iso(a),endUtc:iso(b)})),latestPermittedEarlyDrawUtcInclusive:iso(start-48*H)};
+ });
+ assertCycleTwoMatchedTreatments(days);
+ return Object.freeze({schema:"v39.phase5.31day-shape-with-prospective-adaptive-draws.v1",days,shapeEnvelopeSha256:h(days),phase6PaidGo:false});
+}
+
 export function compileCycleTwoPlanCandidate({geometry,expectedGeometrySha256,predecessor,stage,envelope,timing,expectedStageInputSha256,expectedShapeEnvelopeSha256,expectedTimingJsonSha256}){
  need(geometry?.schema==="travnr.phase6b.cycle2.original-date-geometry-review-candidate.v1"&&geometry.status==="PROPOSED_NOT_SIGNED_NOT_APPROVED_NO_GO"&&sha(expectedGeometrySha256)&&h(geometry)===expectedGeometrySha256&&Array.isArray(geometry.days)&&geometry.days.length===31,"DATE_GEOMETRY_PIN");
  need(predecessor&&sha(predecessor.manifestSha256)&&sha(predecessor.calendarSha256)&&stage?.manifestSha256!==predecessor.manifestSha256&&stage?.calendarSha256!==predecessor.calendarSha256&&stage?.slotBudgetInput&&Array.isArray(envelope?.days)&&envelope.days.length===31,"DISTINCT_CYCLE");
@@ -20,6 +73,14 @@ export function compileCycleTwoPlanCandidate({geometry,expectedGeometrySha256,pr
   const g=geometry.days[i],d=envelope.days[i];
   need(g?.runDayIndex===i+1&&d?.runDayIndex===i+1&&d.startUtc===g.conservativeStartUtc&&d.utcSlot===g.utcSlot&&d.pairId===g.pairId&&d.crossoverPeriod===g.crossoverPeriod&&d.partition===(i<20?"train":i<25?"validation":"test"),"GEOMETRY_OR_PARTITION_DRIFT");
   need(g.airportsIfKnown===null?d.pairedAirportCandidates===null:d.pairedAirportCandidates&&slots.every(s=>d.pairedAirportCandidates[s]===g.airportsIfKnown[s]),"PAIRED_SITE_DRIFT");
+ }
+ assertCycleTwoMatchedTreatments(envelope.days);
+ // The budget calculator sees the same exact contrast and calendar as the
+ // compiler; reject role/pair drift even when aggregate cost is unchanged.
+ need(Array.isArray(stage.calendarDays)&&stage.calendarDays.length===31&&Array.isArray(stage.slotBudgetInput.calendarDays)&&stage.slotBudgetInput.calendarDays.length===31,"TREATMENT_CALENDAR_COUNT");
+ for(let i=0;i<31;i++){
+  const d=envelope.days[i],a=stage.calendarDays[i],b=stage.slotBudgetInput.calendarDays[i],pair=d.pairId===null?null:"pair_00"+d.pairId.slice(5);
+  for(const row of [a,b])need(row?.pairId===pair&&row.crossoverPeriod===d.crossoverPeriod&&row.pairRole===d.pairRole&&row.drawType===(d.crossoverPeriod===2?"PAIR_REPLAY":"NEW_TEMPLATE"),"TREATMENT_CALENDAR_DRIFT");
  }
  const result=compileP6UnsignedFutureSourceDayPlans({stage,envelope,timing,expectedStageInputSha256,expectedShapeEnvelopeSha256,expectedTimingJsonSha256});
  const budget=buildP5PrelaunchSlotBudgetEnvelope(stage.slotBudgetInput);
