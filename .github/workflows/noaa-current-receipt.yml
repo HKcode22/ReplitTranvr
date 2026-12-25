@@ -38,7 +38,7 @@ jobs:
       - name: Verify bounded original NOAA receipts and real acquisition clocks
         run: |
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_noaa_shadow_snapshot.py' -v
-          python scripts/noaa_shadow_snapshot.py --out pilot-artifacts/noaa/prospective-originals.json --originals-dir pilot-artifacts/noaa/originals
+          python scripts/noaa_shadow_snapshot.py --six-hub-scope --out pilot-artifacts/noaa/prospective-originals.json --originals-dir pilot-artifacts/noaa/originals
           python scripts/noaa_shadow_snapshot.py --verify-only --out pilot-artifacts/noaa/prospective-originals.json --originals-dir pilot-artifacts/noaa/originals
       - name: Audit real original NOAA evidence without invented flight records
         run: npm run shadow:weather:audit

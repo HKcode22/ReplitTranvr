@@ -267,3 +267,25 @@ test('default weather audit refuses orphan originals and inaccessible manifests'
  assert.deepEqual(resolveLocalWeatherAudit([],{stat:()=>({})}).paths,
   ['pilot-artifacts/noaa/prospective-originals.json','pilot-artifacts/noaa/originals']);
 });
+
+test('expanded exact six-hub-plus-BOS receipt scope never retroactively broadens v1',()=>{
+ const f=fixtures();
+ for(const p of f.manifest.products){
+  const raw=JSON.parse(f.bodies[p.product].toString('utf8'))[0];raw.icaoId='KORD';
+  f.bodies[p.product]=Buffer.from(JSON.stringify([raw]));
+  p.originalBytes=f.bodies[p.product].length;p.originalBodySha256=sha(f.bodies[p.product]);
+  p.rows[0].stationIcao='KORD';p.rows[0].originalRowSha256=rowSha(raw);
+ }
+ assert.throws(()=>verifyNoaaOriginalBodies(f.manifest,f.bodies),/identity/);
+ f.manifest.schema='travnr-pilot-noaa-research-originals-v2';
+ f.manifest.requestedStations=['KSTL','KBOS','KORD','KATL','KDEN','KDFW','KLAX'];
+ assert.equal(verifyNoaaOriginalBodies(f.manifest,f.bodies).sourceRows,2);
+ const record=prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',sourceKind:'MANUAL_OPERATOR_ENTRY',
+  flight:{operatingCarrier:'AA',flightNumber:'1234',origin:'ORD',dest:'BOS',
+    scheduledDepartureUtc:'2026-12-20T06:00:00Z'}},new Date('2026-12-19T23:59:50Z'));
+ const a=auditNoaaManualJournal([record],f.manifest,f.bodies,now);
+ assert.equal(a.tafWholeProductTimeCandidates,1);assert.equal(a.metarObservedTimeCandidates,1);
+ assert.equal(a.qualifiedDynamicModelFeatures,0);assert.equal(a.customerReady,false);
+ f.manifest.requestedStations.push('KJFK');
+ assert.throws(()=>verifyNoaaOriginalBodies(f.manifest,f.bodies),/station scope/);
+});

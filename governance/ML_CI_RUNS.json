@@ -2,9 +2,39 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-25T01:54:31.691Z",
+  "verifiedThroughUtc": "2026-12-25T06:41:08.227Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z. December 24 10:29 UTC addendum: verified recent completed destination/earlier, expanded destination, FAA network, offline and bounded NOAA runs; still-running combined experiment intentionally excluded. 10:33 UTC: preserved both catalog cross-link failures and successful internal team/preview jobs; repair all missing links in both canonical Markdown references.",
   "runs": [
+    {
+      "runId": 51704334639,
+      "sha": "e6fc78d908109331e9ee3b6bd164e81813287002",
+      "conclusion": "success",
+      "stage": "faa_quality_indicator_eight_full_fits",
+      "what": "Eight actual corrected vector fits, cancellation deteriorated and Material60 mixed, artifact SHA verified",
+      "how": "Job 159833023861 artifact 17817172193 independently downloaded",
+      "why": "Evaluate explicit source ambiguity without restoring values",
+      "report": "docs/PILOT_FAA_QUALITY_INDICATOR_8FIT_RESULTS.md"
+    },
+    {
+      "runId": 51705233244,
+      "sha": "68a1c36e18ef1c023c20045c7b97dc6c3de3b7a4",
+      "conclusion": "success",
+      "stage": "rotation_target_state_native_offline",
+      "what": "803/803 native regression tests zero failures/skips",
+      "how": "Exact job 159835951101 logs",
+      "why": "Verify newer target state hold",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T06-41-08-227Z-68a1c36e18ef.md"
+    },
+    {
+      "runId": 51705233174,
+      "sha": "68a1c36e18ef1c023c20045c7b97dc6c3de3b7a4",
+      "conclusion": "success",
+      "stage": "rotation_target_state_online_trace",
+      "what": "184 exact historical entries checked against GitHub",
+      "how": "Exact job 159835950580 logs",
+      "why": "Preserve negative and positive evidence",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T06-41-08-227Z-68a1c36e18ef.md"
+    },
     {
       "runId": 51702664042,
       "sha": "050b15fdb95e68165089683db95f778e86719e2f",

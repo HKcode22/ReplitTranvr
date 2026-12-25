@@ -18,6 +18,13 @@ import urllib.request
 from noaa_current_probe import BASE, STATIONS, MAX_BYTES
 
 SCHEMA = "travnr-pilot-noaa-research-originals-v1"
+EXPANDED_SCHEMA = "travnr-pilot-noaa-research-originals-v2"
+EXPANDED_STATIONS = ("KSTL", "KBOS", "KORD", "KATL", "KDEN", "KDFW", "KLAX")
+
+def station_scope(stations):
+    if tuple(stations) not in (STATIONS, EXPANDED_STATIONS):
+        raise ValueError("Unapproved exact NOAA station scope")
+    return tuple(stations)
 PRODUCTS = ("taf", "metar")
 STAMP = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|\+00:00)$")
 SHA = re.compile(r"^[0-9a-f]{64}$")
@@ -63,10 +70,11 @@ def sha256(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def capture_product(product, fetcher=urllib.request.urlopen, clock=clock_utc):
+def capture_product(product, fetcher=urllib.request.urlopen, clock=clock_utc, *, stations=STATIONS):
+    stations = station_scope(stations)
     if product not in PRODUCTS:
         raise ValueError("Unsupported weather product")
-    url = BASE + "/" + product + "?ids=" + ",".join(STATIONS) + "&format=json"
+    url = BASE + "/" + product + "?ids=" + ",".join(stations) + "&format=json"
     req = urllib.request.Request(url, headers={
         "Accept": "application/json",
         "User-Agent": "TravnrPilot-Research/0.1 (two-station public-source provenance)"
@@ -99,7 +107,7 @@ def capture_product(product, fetcher=urllib.request.urlopen, clock=clock_utc):
         station = r.get("icaoId")
         if station is None:
             station = r.get("stationId")
-        valid_station = isinstance(station, str) and station in STATIONS
+        valid_station = isinstance(station, str) and station in stations
         # These field names come from NOAA AWC JSON, but their CLOCK SEMANTICS
         # remain a source-specific contract, not independent UTC authentication.
         issued = iso_utc(r.get("issueTime")) if product == "taf" else None
@@ -155,7 +163,8 @@ def _private_original(path, body):
         raise ValueError("Original weather bytes failed immutable readback")
 
 
-def write_bundle(results, original_bodies, out, originals, clock=clock_utc):
+def write_bundle(results, original_bodies, out, originals, clock=clock_utc, *, stations=STATIONS):
+    stations = station_scope(stations)
     out, originals = Path(out), Path(originals)
     if len(results) != len(PRODUCTS) or len(set(p["product"] for p in results)) != len(PRODUCTS):
         raise ValueError("Two distinct original source products required")
@@ -184,7 +193,7 @@ def write_bundle(results, original_bodies, out, originals, clock=clock_utc):
             e["originalBytesVerifiedAfterFsync"] = False
         receipts.append(e)
     report = {
-        "schema": SCHEMA, "status": "PROSPECTIVE_PUBLIC_SOURCE_CUSTODY_ONLY_NO_MODEL",
+        "schema": EXPANDED_SCHEMA if stations == EXPANDED_STATIONS else SCHEMA, "status": "PROSPECTIVE_PUBLIC_SOURCE_CUSTODY_ONLY_NO_MODEL",
         "provider": "NOAA_AWC_EXISTING_PUBLIC_SOURCE",
         "products": receipts, "sourceProductsRequested": list(PRODUCTS),
         "flightRecordsBound": 0, "qualifiedTMinusPredictions": 0,
@@ -194,6 +203,8 @@ def write_bundle(results, original_bodies, out, originals, clock=clock_utc):
         "customerReady": False, "promotionAllowed": False,
         "researchOnly": True
     }
+    if stations == EXPANDED_STATIONS:
+        report["requestedStations"] = list(stations)
     out.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with out.open("x", encoding="utf-8") as fp:
         json.dump(report, fp, sort_keys=True, indent=2)
@@ -206,7 +217,13 @@ def write_bundle(results, original_bodies, out, originals, clock=clock_utc):
 
 def verify_bundle(path, originals):
     manifest = json.loads(Path(path).read_text(encoding="utf-8"))
-    if manifest.get("schema") != SCHEMA or manifest.get("customerReady") is not False or \
+    schema = manifest.get("schema")
+    if schema == EXPANDED_SCHEMA:
+        if manifest.get("requestedStations") != list(EXPANDED_STATIONS):
+            raise ValueError("Expanded station scope mismatch")
+    elif schema != SCHEMA or "requestedStations" in manifest:
+        raise ValueError("Unrecognized original station scope")
+    if manifest.get("customerReady") is not False or \
        manifest.get("promotionAllowed") is not False or \
        manifest.get("flightRecordsBound") != 0 or \
        len(manifest.get("products", [])) != 2:
@@ -249,14 +266,16 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--originals-dir", type=Path, required=True)
     parser.add_argument("--verify-only", action="store_true")
+    parser.add_argument("--six-hub-scope", action="store_true", help="Six study hubs plus legacy BOS")
     args = parser.parse_args()
+    stations = EXPANDED_STATIONS if args.six_hub_scope else STATIONS
     if args.verify_only:
         print(json.dumps(verify_bundle(args.out, args.originals_dir), sort_keys=True))
         return
     results, originals = [], {}
     for product in PRODUCTS:
         try:
-            record, raw = capture_product(product)
+            record, raw = capture_product(product, stations=stations)
             results.append(record)
             if raw is not None:
                 originals[product] = raw
@@ -266,7 +285,7 @@ def main():
             # source is unavailable; the other product remains independently useful.
             results.append({"product": product, "status": "SOURCE_UNAVAILABLE",
                 "errorType": type(err).__name__, "rows": [], "originalFile": None})
-    report = write_bundle(results, originals, args.out, args.originals_dir)
+    report = write_bundle(results, originals, args.out, args.originals_dir, stations=stations)
     print(json.dumps({"status": report["status"],
         "perProduct": [{
             "product": r["product"], "status": r["status"],

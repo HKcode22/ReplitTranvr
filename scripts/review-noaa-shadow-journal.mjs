@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {readPrivateProspectiveJournal} from './read-private-prospective-journal.mjs';
 import {auditProspectiveObservations,scheduleKey} from '../server/ml/prospective-audit.mjs';
-import {reviewNoaaForSchedule,validateNoaaSourceReport,latestStationRow} from '../server/ml/noaa-shadow-join.mjs';
+import {reviewNoaaForSchedule,validateNoaaSourceReport,latestStationRow,noaaRequestedStations} from '../server/ml/noaa-shadow-join.mjs';
 import {decodeBoundedTafSegment} from '../server/ml/taf-segment.mjs';
 
 const hash=b=>createHash('sha256').update(b).digest('hex');
@@ -37,9 +37,9 @@ function utcClock(v,{epoch=false}={}){
  return Number.isFinite(d.getTime())&&d.toISOString().slice(0,19)===normalized.slice(0,19)?
   d.toISOString():null;
 }
-function originalClockProof(source,report,product){
+function originalClockProof(source,report,product,stations){
  const station=source.icaoId??source.stationId;
- const expectedStation=['KSTL','KBOS'].includes(station)?station:null;
+ const expectedStation=stations.includes(station)?station:null;
  const issued=product==='taf'?utcClock(source.issueTime):null;
  const observed=product==='metar'?utcClock(source.obsTime,{epoch:true}):null;
  const upstream=product==='metar'?utcClock(source.receiptTime):null;
@@ -59,7 +59,8 @@ function originalClockProof(source,report,product){
   clockAssessment:state,clockCandidate:!!candidate};
 }
 export function verifyNoaaOriginalBodies(manifest,bodies){
- if(manifest?.schema!=='travnr-pilot-noaa-research-originals-v1'||
+ const stations=noaaRequestedStations(manifest);
+ if(
    manifest.status!=='PROSPECTIVE_PUBLIC_SOURCE_CUSTODY_ONLY_NO_MODEL'||
    manifest.provider!=='NOAA_AWC_EXISTING_PUBLIC_SOURCE'||
    manifest.customerReady!==false||manifest.promotionAllowed!==false||
@@ -88,12 +89,12 @@ export function verifyNoaaOriginalBodies(manifest,bodies){
    refuse('Original source row denominator mismatch');
   for(let i=0;i<parsed.length;i++){
    const station=parsed[i].icaoId??parsed[i].stationId;
-   const expected=['KSTL','KBOS'].includes(station)?station:null;
+   const expected=stations.includes(station)?station:null;
    const row=p.rows[i];
    const realRowDigest=hash(Buffer.from(sourceRowCanonicalJson(parsed[i]),'utf8'));
    if(row?.originalRowSha256!==realRowDigest)
     refuse('Original row SHA mismatch with provider JSON body');
-   const clock=originalClockProof(parsed[i],p,p.product);
+   const clock=originalClockProof(parsed[i],p,p.product,stations);
    if(row?.stationIcao!==expected||
      !sha.test(row?.originalRowSha256||'')||
      Object.entries(clock).some(([key,value])=>row[key]!==value)||

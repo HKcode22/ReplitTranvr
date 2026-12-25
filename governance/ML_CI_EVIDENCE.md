@@ -1,5 +1,13 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 24 Pacific — verified FAA source quality fits
+
+[51704334639](https://github.com/HKcode22/ReplitTranvr/actions/runs/51704334639) — `e6fc78d908109331e9ee3b6bd164e81813287002` SUCCESS Eight actual corrected vector fits, cancellation deteriorated and Material60 mixed, artifact SHA verified.
+
+[51705233244](https://github.com/HKcode22/ReplitTranvr/actions/runs/51705233244) — `68a1c36e18ef1c023c20045c7b97dc6c3de3b7a4` SUCCESS 803/803 native regression tests zero failures/skips.
+
+[51705233174](https://github.com/HKcode22/ReplitTranvr/actions/runs/51705233174) — `68a1c36e18ef1c023c20045c7b97dc6c3de3b7a4` SUCCESS 184 exact historical entries checked against GitHub.
+
 ## December 24 Pacific — verified corrected joint full fits
 
 [51702664042](https://github.com/HKcode22/ReplitTranvr/actions/runs/51702664042) — `050b15fdb95e68165089683db95f778e86719e2f` SUCCESS Six full corrected-source fits, nested coherence zero violations, improved cancellation ranking and degraded fitted calibration.

@@ -132,5 +132,29 @@ class OriginalSnapshotTests(unittest.TestCase):
                              ["sourceRows"], 0)
 
 
+class ExpandedScopeTests(unittest.TestCase):
+    def test_original_scope_version_and_exact_requested_stations(self):
+        from noaa_shadow_snapshot import EXPANDED_STATIONS, EXPANDED_SCHEMA
+        rows = [{"icaoId":"KORD","obsTime":"2026-12-19T10:59:00Z","receiptTime":"2026-12-19T11:02:00Z"},
+                {"icaoId":"KJFK","obsTime":"2026-12-19T10:59:00Z","receiptTime":"2026-12-19T11:02:00Z"}]
+        now = "2026-12-19T12:00:00.000Z"
+        def fetch(req, timeout):
+            self.assertIn("ids="+",".join(EXPANDED_STATIONS), req.full_url)
+            return Http(json.dumps(rows).encode())
+        a,raw = capture_product("metar",fetch,lambda:now,stations=EXPANDED_STATIONS)
+        self.assertEqual([r["stationIcao"] for r in a["rows"]],["KORD",None])
+        self.assertEqual(a["clockCandidateCount"],1)
+        with self.assertRaises(ValueError):
+            capture_product("metar",fetch,lambda:now,stations=("KORD",))
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"manifest.json"; originals=Path(d)/"originals"
+            report=write_bundle([a,{"product":"taf","status":"SOURCE_UNAVAILABLE","rows":[]}],
+                {"metar":raw},path,originals,lambda:now,stations=EXPANDED_STATIONS)
+            self.assertEqual(report["schema"],EXPANDED_SCHEMA)
+            self.assertEqual(verify_bundle(path,originals)["sourceRows"],2)
+            report["requestedStations"].append("KJFK")
+            path.write_text(json.dumps(report))
+            with self.assertRaises(ValueError):verify_bundle(path,originals)
+
 if __name__ == "__main__":
     unittest.main()

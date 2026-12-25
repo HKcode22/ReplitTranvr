@@ -6,7 +6,15 @@ import {qualifyPreIssueEvidence} from './temporal-evidence.mjs';
 
 export const WEATHER_JOIN_SCHEMA='travnr-pilot-shadow-noaa-time-window-v1';
 const SHA=/^[0-9a-f]{64}$/;
-const AIRPORTS=Object.freeze({STL:'KSTL',BOS:'KBOS'});
+const LEGACY_STATIONS=Object.freeze(['KSTL','KBOS']);
+const EXPANDED_STATIONS=Object.freeze(['KSTL','KBOS','KORD','KATL','KDEN','KDFW','KLAX']);
+export function noaaRequestedStations(report){
+ if(report?.schema==='travnr-pilot-noaa-research-originals-v1'&&!Object.hasOwn(report,'requestedStations'))return LEGACY_STATIONS;
+ if(report?.schema==='travnr-pilot-noaa-research-originals-v2'&&
+    Array.isArray(report.requestedStations)&&JSON.stringify(report.requestedStations)===JSON.stringify(EXPANDED_STATIONS))
+  return EXPANDED_STATIONS;
+ throw Error('NOAA_SHADOW_JOIN_REFUSED: Unknown original station scope');
+}
 const WINDOWS=Object.freeze([
  ['T_MINUS_24',24*3600000],['T_MINUS_6',6*3600000],
  ['T_MINUS_2',2*3600000],['T_MINUS_90',90*60000]
@@ -20,7 +28,8 @@ function instant(value){
 }
 function refuse(message){throw Error('NOAA_SHADOW_JOIN_REFUSED: '+message);}
 export function validateNoaaSourceReport(r){
- if(r?.schema!=='travnr-pilot-noaa-research-originals-v1'||
+ const stations=noaaRequestedStations(r);
+ if(
     r.status!=='PROSPECTIVE_PUBLIC_SOURCE_CUSTODY_ONLY_NO_MODEL'||
     r.provider!=='NOAA_AWC_EXISTING_PUBLIC_SOURCE'||
     r.customerReady!==false||r.promotionAllowed!==false||
@@ -52,7 +61,7 @@ export function validateNoaaSourceReport(r){
    refuse('Original product custody/timestamps not verified');
   for(const row of product.rows){
    if(!row||typeof row!=='object'||!SHA.test(row.originalRowSha256||'')||
-     (row.stationIcao!==null&&!/^K[A-Z]{3}$/.test(row.stationIcao||''))||
+     (row.stationIcao!==null&&!stations.includes(row.stationIcao))||
      typeof row.clockCandidate!=='boolean'||
      row.asOfFlightEligible!==false||
      row.airlineScheduleAuthenticated!==false||
@@ -111,7 +120,7 @@ export function reviewNoaaAtScheduleClock(schedule,sourceReport,decisionTime){
   refuse('Forecast validity target cannot precede scheduled departure');
  const leadMs=departure-now;
  const horizonCandidates=WINDOWS.filter(([,ms])=>Math.abs(leadMs-ms)<=15*60000).map(([name])=>name);
- const station=AIRPORTS[schedule.origin]||null;
+ const station=noaaRequestedStations(sourceReport).includes('K'+schedule.origin)?'K'+schedule.origin:null;
  let tafCandidates=0,metarCandidates=0,sourceOriginalRows=0;
  const unavailable=[],selection={};
  for(const product of sourceReport.products){
