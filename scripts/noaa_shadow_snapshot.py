@@ -70,6 +70,33 @@ def sha256(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
+def source_row_metadata(product, r, began, stations):
+    station = r.get("icaoId")
+    if station is None:
+        station = r.get("stationId")
+    valid_station = isinstance(station, str) and station in stations
+    issued = iso_utc(r.get("issueTime")) if product == "taf" else None
+    observed = source_clock(r.get("obsTime"), allow_epoch=True) if product == "metar" else None
+    upstream_receipt = iso_utc(r.get("receiptTime")) if product == "metar" else None
+    start = source_clock(r.get("validTimeFrom"), allow_epoch=True) if product == "taf" else None
+    end = source_clock(r.get("validTimeTo"), allow_epoch=True) if product == "taf" else None
+    if product == "taf":
+        chronology = valid_station and ordered(issued, began) and ordered(start, end) and start != end
+        state = "TAF_BOUNDED_PROVIDER_CLOCK_CANDIDATE" if chronology else "TAF_UNQUALIFIED_CLOCK_OR_STATION"
+    else:
+        chronology = valid_station and ordered(observed, upstream_receipt) and ordered(upstream_receipt, began)
+        state = "METAR_OBSERVATION_AND_UPSTREAM_RECEIPT_CANDIDATE" if chronology else "METAR_UNQUALIFIED_CLOCK_OR_STATION"
+    serial = json.dumps(r, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return {"stationIcao": station if valid_station else None,
+            "sourceIssuedUtc": issued, "observedAtUtc": observed,
+            "upstreamReceiptUtc": upstream_receipt,
+            "validFromUtc": start, "validUntilUtc": end,
+            "originalRowSha256": sha256(serial),
+            "clockAssessment": state, "clockCandidate": bool(chronology),
+            "asOfFlightEligible": False, "airlineScheduleAuthenticated": False,
+            "externalPayloadAuthenticationVerified": False, "sourceRightsCommercialVerified": False}
+
+
 def capture_product(product, fetcher=urllib.request.urlopen, clock=clock_utc, *, stations=STATIONS):
     stations = station_scope(stations)
     if product not in PRODUCTS:
@@ -102,39 +129,7 @@ def capture_product(product, fetcher=urllib.request.urlopen, clock=clock_utc, *,
     data = json.loads(raw)
     if not isinstance(data, list) or len(data) > 400 or any(not isinstance(x, dict) for x in data):
         raise ValueError("Invalid NOAA JSON list/limit")
-    rows = []
-    for r in data:
-        station = r.get("icaoId")
-        if station is None:
-            station = r.get("stationId")
-        valid_station = isinstance(station, str) and station in stations
-        # These field names come from NOAA AWC JSON, but their CLOCK SEMANTICS
-        # remain a source-specific contract, not independent UTC authentication.
-        issued = iso_utc(r.get("issueTime")) if product == "taf" else None
-        observed = source_clock(r.get("obsTime"), allow_epoch=True) if product == "metar" else None
-        upstream_receipt = iso_utc(r.get("receiptTime")) if product == "metar" else None
-        start = source_clock(r.get("validTimeFrom"), allow_epoch=True) if product == "taf" else None
-        end = source_clock(r.get("validTimeTo"), allow_epoch=True) if product == "taf" else None
-        if product == "taf":
-            chronology = (valid_station and ordered(issued, began)
-                          and ordered(start, end) and start != end)
-            state = "TAF_BOUNDED_PROVIDER_CLOCK_CANDIDATE" if chronology else "TAF_UNQUALIFIED_CLOCK_OR_STATION"
-        else:
-            chronology = (valid_station and ordered(observed, upstream_receipt)
-                          and ordered(upstream_receipt, began))
-            state = "METAR_OBSERVATION_AND_UPSTREAM_RECEIPT_CANDIDATE" if chronology else "METAR_UNQUALIFIED_CLOCK_OR_STATION"
-        serial = json.dumps(r, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-        rows.append({
-            "stationIcao": station if valid_station else None,
-            "sourceIssuedUtc": issued, "observedAtUtc": observed,
-            "upstreamReceiptUtc": upstream_receipt,
-            "validFromUtc": start, "validUntilUtc": end,
-            "originalRowSha256": sha256(serial),
-            "clockAssessment": state, "clockCandidate": bool(chronology),
-            "asOfFlightEligible": False, "airlineScheduleAuthenticated": False,
-            "externalPayloadAuthenticationVerified": False,
-            "sourceRightsCommercialVerified": False
-        })
+    rows = [source_row_metadata(product, r, began, stations) for r in data]
     return {
         "product": product, "status": "ORIGINAL_FETCHED_RESEARCH_ONLY",
         "httpStatus": status, "fetchedStartedUtc": began,
@@ -260,10 +255,16 @@ def verify_bundle(path, originals):
             raise ValueError("Expanded station scope mismatch")
     elif schema != SCHEMA or "requestedStations" in manifest:
         raise ValueError("Unrecognized original station scope")
-    if manifest.get("customerReady") is not False or \
-       manifest.get("promotionAllowed") is not False or \
-       manifest.get("flightRecordsBound") != 0 or \
-       len(manifest.get("products", [])) != 2:
+    if (manifest.get("status") != "PROSPECTIVE_PUBLIC_SOURCE_CUSTODY_ONLY_NO_MODEL" or
+        manifest.get("provider") != "NOAA_AWC_EXISTING_PUBLIC_SOURCE" or
+        manifest.get("customerReady") is not False or
+        manifest.get("promotionAllowed") is not False or
+        manifest.get("flightRecordsBound") != 0 or
+        manifest.get("qualifiedTMinusPredictions") != 0 or
+        manifest.get("sourceIssueClocksAuthenticatedIndependently") is not False or
+        manifest.get("operatingFlightAssociationVerified") is not False or
+        manifest.get("researchOnly") is not True or
+        sorted(p.get("product") for p in manifest.get("products", []) if isinstance(p, dict)) != list(sorted(PRODUCTS))):
         raise ValueError("Research-only source inventory invalid")
     policy = manifest.get("attemptClockPolicy")
     if "attemptClockPolicy" in manifest and policy != ATTEMPT_CLOCK_POLICY:
@@ -275,6 +276,12 @@ def verify_bundle(path, originals):
             if r["status"] in ("NO_SOURCE_ROWS", "SOURCE_UNAVAILABLE") and r.get("durableReadbackUtc") is not None:
                 raise ValueError("Missing attempt cannot claim durable original")
         if r.get("status") == "ORIGINAL_FETCHED_RESEARCH_ONLY":
+            if (r.get("httpStatus") != 200 or r.get("customerReady") is not False or
+                r.get("sourceIssuedClockAndReceiptIndependentlyVerified") is not False or
+                any(iso_utc(r.get(k)) != r.get(k) for k in
+                    ("fetchedStartedUtc", "fetchedFinishedUtc", "durableReadbackUtc")) or
+                not (r["fetchedStartedUtc"] <= r["fetchedFinishedUtc"] <= r["durableReadbackUtc"])):
+                raise ValueError("Original product clock or research-only flags invalid")
             name = r.get("originalFile")
             if name != r["product"] + ".json" or not SHA.fullmatch(r.get("originalBodySha256", "")) or \
                r.get("originalBytesVerifiedAfterFsync") is not True:
@@ -285,15 +292,19 @@ def verify_bundle(path, originals):
                file.stat().st_size != r["originalBytes"]:
                 raise ValueError("Original readback fingerprint/size mismatch")
             contents = json.loads(file.read_text(encoding="utf-8"))
-            if len(contents) != len(r.get("rows", [])):
+            if (not isinstance(contents, list) or len(contents) > 400 or
+                not all(isinstance(row, dict) for row in contents) or
+                len(contents) != len(r.get("rows", []))):
                 raise ValueError("Original source row denominator mismatch")
             for original, safe in zip(contents, r["rows"]):
-                original_sha = sha256(json.dumps(original, sort_keys=True,
-                    separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
-                if original_sha != safe["originalRowSha256"] or \
-                   safe["asOfFlightEligible"] is not False or \
-                   safe["externalPayloadAuthenticationVerified"] is not False:
-                    raise ValueError("Source row integrity or release flag mismatch")
+                expected = source_row_metadata(r["product"], original,
+                                               r["fetchedStartedUtc"], station_scope(
+                                                   manifest.get("requestedStations", STATIONS)))
+                if not isinstance(safe, dict) or any(safe.get(k) != v for k, v in expected.items()):
+                    raise ValueError("Source row SHA, reconstructed clock or research-only flags invalid")
+            if (r.get("clockCandidateCount") != sum(x["clockCandidate"] for x in r["rows"]) or
+                r.get("observedFieldNames") != sorted({k for item in contents for k in item})):
+                raise ValueError("Original source coverage or field inventory mismatch")
             n += len(contents)
         elif r.get("status") in ("NO_SOURCE_ROWS", "SOURCE_UNAVAILABLE"):
             if r.get("originalFile") is not None or r.get("originalBytesVerifiedAfterFsync") is not False:

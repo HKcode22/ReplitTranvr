@@ -20,13 +20,15 @@ const shadow=()=>({
  customerReady:false}
 });
 const refuse=(p,s)=>assert.throws(()=>makeTravelplexHandoff(p,s),/EVIDENCE_REFUSED/);
-test('genuine historical localhost proof creates labeled synthetic-only Friday receipt',()=>{
+test('historical localhost proof remains internal regression evidence under revised Monday deadline',()=>{
  const x=makeTravelplexHandoff(preview(),shadow(),{sha});
  assert.equal(x.exactPilotGitSha,sha);
  assert.equal(x.customerReady,false);
  assert.equal(x.deliveryStatus,'VERIFIED_SYNTHETIC_DEMO_ONLY');
  assert.equal(x.syntheticEvidence.scheduledLegs,3);
- assert.equal(DEADLINE.utc,'2026-12-26T07:59:00Z');
+ assert.equal(DEADLINE.utc,'2026-12-29T07:59:00Z');
+ assert.match(DEADLINE.local,/Monday December 28/);
+ assert.equal(x.schema,'travnr-travelplex-internal-regression-handoff-v2');
  assert.match(makeReadme(x),/customerReady=false/);
 });
 test('fake model/preview or invented live-provider data cannot enter handoff',()=>{
@@ -71,7 +73,7 @@ test('source SHA must be exact and live customer remains blocked regardless of d
  assert.equal(x.fallback.includes('HOLD'),true);
 });
 
-test('internal regression cannot become the customer deliverable or Friday fallback',()=>{
+test('internal regression cannot become the customer deliverable or Monday fallback',()=>{
  const x=makeTravelplexHandoff(preview(),shadow(),{sha});
  assert.equal(x.customerReleaseStatus,'LIVE_CUSTOMER_HOLD');
  assert.equal(x.customerDeliverable,false);

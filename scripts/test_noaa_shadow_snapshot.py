@@ -201,3 +201,38 @@ class OrderedAttemptTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class IndependentReverifyTamperTests(unittest.TestCase):
+    def test_verify_rebuilds_original_clocks_and_fails_closed_on_forged_rights(self):
+        from noaa_shadow_snapshot import EXPANDED_STATIONS
+        record = {"icaoId":"KSTL","obsTime":1797738840,
+                  "receiptTime":"2026-12-20T03:58:30Z","rawOb":"NOAA fixture"}
+        now = "2026-12-20T04:23:30.000Z"
+        a, raw = capture_product("metar", response([record]), lambda:now, stations=EXPANDED_STATIONS)
+        b = {"product":"taf","status":"SOURCE_UNAVAILABLE","rows":[],
+             "fetchedStartedUtc":now,"fetchedFinishedUtc":now,
+             "originalBodySha256":None,"originalBytes":0}
+        with tempfile.TemporaryDirectory() as d:
+            manifest=Path(d)/"report.json"; originals=Path(d)/"originals"
+            report=write_bundle([a,b],{"metar":raw},manifest,originals,lambda:now,
+                                stations=EXPANDED_STATIONS,ordered_attempts=True)
+            self.assertEqual(verify_bundle(manifest,originals)["sourceRows"],1)
+            for field, bad in [("sourceRightsCommercialVerified",True),
+                               ("airlineScheduleAuthenticated",True),
+                               ("observedAtUtc","2026-12-20T00:00:00.000Z"),
+                               ("clockCandidate",False)]:
+                changed=json.loads(json.dumps(report))
+                changed["products"][0]["rows"][0][field]=bad
+                manifest.write_text(json.dumps(changed))
+                with self.assertRaisesRegex(ValueError,"reconstructed clock or research-only flags"):
+                    verify_bundle(manifest,originals)
+            for field,bad in [("qualifiedTMinusPredictions",1),
+                              ("operatingFlightAssociationVerified",True)]:
+                changed=json.loads(json.dumps(report));changed[field]=bad
+                manifest.write_text(json.dumps(changed))
+                with self.assertRaisesRegex(ValueError,"Research-only source inventory invalid"):
+                    verify_bundle(manifest,originals)
+            changed=json.loads(json.dumps(report));changed["products"].append(changed["products"][0])
+            manifest.write_text(json.dumps(changed))
+            with self.assertRaisesRegex(ValueError,"Research-only source inventory invalid"):
+                verify_bundle(manifest,originals)

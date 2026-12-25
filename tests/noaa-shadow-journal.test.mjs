@@ -304,3 +304,19 @@ test('original verified body with newer unqualified issuance does not revive old
  assert.equal(r.qualifiedDynamicModelFeatures,0);assert.equal(r.customerReady,false);
  assert.equal(reviewVerifiedTafSegment(manual(),f.manifest,f.bodies,now).values,null);
 });
+
+test('future-only manual journal cannot inflate historical schedule key denominator',()=>{
+ const f=fixtures(),future=manual('2026-12-20T00:01:00Z','MANUAL_OPERATOR_ENTRY',
+                                  '2026-12-20T06:15:00Z');
+ const past=manual('2026-12-19T23:59:50Z');
+ const result=auditNoaaManualJournal([past,future],f.manifest,f.bodies,now);
+ assert.equal(result.allJournalLines,2);
+ assert.equal(result.uniqueManualScheduleKeysHistorical,1);
+ assert.equal(result.futureCaptureRowsExcluded,1);
+ assert.equal(result.historicalManualScheduleCountExcludesFutureCaptures,true);
+ assert.equal(result.currentlyDistinctScheduleVersionsReviewed,1);
+ const only=auditNoaaManualJournal([future],f.manifest,f.bodies,now);
+ assert.equal(only.uniqueManualScheduleKeysHistorical,0);
+ assert.equal(only.currentlyDistinctScheduleVersionsReviewed,0);
+ assert.equal(only.customerReady,false);
+});

@@ -131,8 +131,8 @@ export function auditNoaaManualJournal(records,manifest,bodies,now=new Date()){
  const source=verifyNoaaOriginalBodies(manifest,bodies);
  if(!(now instanceof Date)||!Number.isFinite(now.getTime()))
   refuse('System decision clock invalid');
- const audit=auditProspectiveObservations(records);
- if(audit.rejected)refuse('Private schedule journal has invalid evidence rows');
+ const audit=auditProspectiveObservations(records,{asOf:now.getTime()});
+ if(audit.rejected!==audit.futureExcluded)refuse('Private schedule journal has invalid evidence rows');
  // Repeated entries at several candidate horizons do not inflate the
  // current distinct-entered-schedule denominator.
  const last=new Map(),futureCaptureKeys=new Set();
@@ -230,6 +230,7 @@ export function auditNoaaManualJournal(records,manifest,bodies,now=new Date()){
   originalCaptureHorizonEvidence,
   syntheticExcludedFromManualDenominator:syntheticExcluded,
   uniqueManualScheduleKeysHistorical:audit.uniqueManualScheduleKeys,
+  historicalManualScheduleCountExcludesFutureCaptures:true;
   currentlyDistinctScheduleVersionsReviewed:reviewed,
   expiredOrFutureCaptureSkipped:notFuture,
   futureCaptureRowsExcluded,

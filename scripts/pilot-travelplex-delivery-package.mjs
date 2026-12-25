@@ -5,8 +5,8 @@ import {readFileSync,mkdirSync,openSync,writeFileSync,closeSync,fsyncSync} from 
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-export const DEADLINE={local:'Friday December 25 2026, 11:59 PM America/Los_Angeles (PST)',
- utc:'2026-12-26T07:59:00Z'};
+export const DEADLINE={local:'Monday December 28 2026, 11:59 PM America/Los_Angeles (PST)',
+ utc:'2026-12-29T07:59:00Z'};
 const requireEvidence=(yes,why)=>{
  if(!yes)throw Error('TRAVELPLEX_DELIVERY_EVIDENCE_REFUSED: '+why);
 };
@@ -37,7 +37,7 @@ export function makeTravelplexHandoff(preview,proof,{sha=null}={}){
   'Five-case human advisor/rules check or customer authorization boundary');
  // Copy only allowlisted, non-personal fields, never raw email, PNR or model input.
  return {
-  schema:'travnr-friday-travelplex-handoff-v1',
+  schema:'travnr-travelplex-internal-regression-handoff-v2',
   deadline:DEADLINE,exactPilotGitSha:sha,
   deliveryStatus:'VERIFIED_SYNTHETIC_DEMO_ONLY',
   customerReleaseStatus:'LIVE_CUSTOMER_HOLD',
@@ -85,12 +85,12 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   sha:process.env.GITHUB_SHA??null});
  mkdirSync(process.argv[4]);
  for(const [n,c] of [
-  ['TravelPlex-Friday-verified-status.json',JSON.stringify(output,null,2)+'\n'],
-  ['TravelPlex-Friday-handoff.md',makeReadme(output)]
+  ['TravelPlex-2026-12-28-internal-regression-status.json',JSON.stringify(output,null,2)+'\n'],
+  ['TravelPlex-2026-12-28-internal-regression-handoff.md',makeReadme(output)]
  ]){
   const fd=openSync(resolve(process.argv[4],n),'wx',0o600);
   try{writeFileSync(fd,c);fsyncSync(fd)}finally{closeSync(fd);}
  }
- console.log('TRAVELPLEX_FRIDAY_SYNTHETIC_DELIVERY_RECEIPT_VERIFIED',
+ console.log('TRAVELPLEX_INTERNAL_SYNTHETIC_REGRESSION_RECEIPT_VERIFIED',
   output.deliveryStatus,'customerReady='+output.customerReady);
 }
