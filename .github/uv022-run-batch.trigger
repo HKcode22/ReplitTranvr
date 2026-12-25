@@ -1,1 +1,1 @@
-UV022 S214 default-off PRE attestation intent and root isolation; offline only
+UV022 S215 exact recursive runtime inventory and syntax verification; offline only
