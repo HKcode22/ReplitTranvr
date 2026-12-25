@@ -1,5 +1,13 @@
 > **Current progress reporting:** [Timestamped checkpoints-progress folder](../checkpoints-progress/README.md). This file preserves the earlier consolidated evidence history; every substantive engineering commit adds its own dated report. [Actual CI source/run links](ML_CI_EVIDENCE.md).
 
+## December 25 Pacific — actual ordered NOAA capture and native acceptance
+
+[51763678325](https://github.com/HKcode22/ReplitTranvr/actions/runs/51763678325) — `8404667c8978827949279d5b4ffee3229316327b` SUCCESS 826 native tests passed zero failures/skips and 511 reports, two new cutoff tests.
+
+[51763678489](https://github.com/HKcode22/ReplitTranvr/actions/runs/51763678489) — `8404667c8978827949279d5b4ffee3229316327b` SUCCESS Real public NOAA two original bodies 14 rows, 15660 bytes, new attempt clock policy; no flight qualification.
+
+[51763678315](https://github.com/HKcode22/ReplitTranvr/actions/runs/51763678315) — `8404667c8978827949279d5b4ffee3229316327b` SUCCESS Registered historical preview smoke succeeded internal only.
+
 ## December 25 Pacific — source-delay result and owner evidence native acceptance
 
 [51762098865](https://github.com/HKcode22/ReplitTranvr/actions/runs/51762098865) — `18f0b87341db928157ed3fd8120d160853de8ee5` SUCCESS 824 native tests passed zero failures/skips and 510 reports, both owner-report cases passed.

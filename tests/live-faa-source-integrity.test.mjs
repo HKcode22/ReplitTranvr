@@ -45,10 +45,39 @@ test('failed FAA requests mark ALL absent program and plan inputs unknown rather
  assert.ok(built.missing.includes('FAA advisories'));
 });
 test('a detail-page budget truncation does not become a complete FAA feed',async()=>{
- const list='<tr><td><a href="/adv/adv_otherdis?adv_date=12222026&amp;advn=2">2</a></td><td>SEA GROUND STOP</td></tr>';
- const fetch=async url=>({ok:true,text:async()=>url.includes('adv_list')?list:'<html></html>'});
+ const fetch=async url=>({ok:true,text:async()=>url.includes('adv_list')?datedList(new URL(url).searchParams.get('date')):'<html></html>'});
  const r=await fetchAdvisories(T,{fetch,maxPages:0});
  assert.equal(r.truncated,true);
  assert.equal(r.complete,false);
  assert.equal(faaFeatures(r,base).z_o_gs,null);
+});
+
+function datedList(day){
+ const key=day.slice(5,7)+day.slice(8,10)+day.slice(0,4);
+ return '<h1>ATCSCC ADVISORIES FOR '+day+'</h1><tr><td><a href="/adv/adv_otherdis?adv_date='+key+'&amp;advn=2">2</a></td><td>SEA GROUND STOP</td></tr>';
+}
+test('FAA original identity rejects impossible civil clocks, conflicting signatures and wrong signature date',()=>{
+ for(const sig of ['26/02/30 14:00','26/12/22 25:00','26/12/22 14:60','26/12/21 14:00'])
+  assert.equal(parseAdvisory([header,'SIGNATURE:',sig]).events.length,0);
+ assert.equal(parseAdvisory([header,...signature,'SIGNATURE:','26/12/22 14:01']).events.length,0);
+ assert.equal(parseAdvisory([header.replace('12/22/2026','02/30/2026'),...signature]).events.length,0);
+ for(const token of ['22/2500Z','22/1760Z','22/2400Z']){
+  const e=parseAdvisory([header,'GROUND STOP PERIOD: '+token+' - 22/2000Z',...signature]).events[0];
+  assert.equal(e.start,null);assert.equal(faaFeatures({events:[e],plans:[]},base).z_o_gs,null);
+ }
+});
+test('HTTP success wrong-date, incomplete index, wrong advisory number and malformed cached detail are unknown FAA coverage',async()=>{
+ const response=html=>({ok:true,text:async()=>html});
+ const cases=[
+  {fetch:async()=>response('<html>maintenance</html>')},
+  {fetch:async url=>response(url.includes('adv_list')?datedList('2026-12-21'):'<html>error</html>')},
+  {fetch:async url=>response(url.includes('adv_list')?datedList(new URL(url).searchParams.get('date')).replace('>2</a>','>3</a>'):'<html>error</html>')},
+  {fetch:async url=>response(url.includes('adv_list')?datedList(new URL(url).searchParams.get('date')):[header.replace('002','003'),...signature].map(x=>'<p>'+x+'</p>').join(''))},
+  {fetch:async url=>response(datedList(new URL(url).searchParams.get('date'))),cache:{get:async()=>['bad'],set:async()=>{throw Error('must not cache')}}}
+ ];
+ for(const options of cases){
+  const r=await fetchAdvisories(T,{...options,receivedAt:()=>T});
+  assert.equal(r.complete,false);assert.ok(r.failed>0);
+  assert.equal(faaFeatures(r,base).z_o_gs,null);
+ }
 });

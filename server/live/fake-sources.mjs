@@ -91,12 +91,18 @@ export function fakeFetch({ now = FAKE_NOW } = {}) {
       { icaoId: 'KDEN', issueTime: new Date(now - 2 * 3_600_000).toISOString(), fcsts: [
         { timeFrom: t(-120), timeTo: t(900), fcstChange: null, visib: '6+', clouds: [{ cover: 'FEW', base: 12000 }], wspd: 10 }] },
     ]);
-    if (u.includes('adv_list')) return ok('<tr><td><a href="/adv/adv_otherdis?adv_date=12222026&advn=11">11</a></td><td>STL/ZKC GROUND DELAY PROGRAM</td></tr>');
+    if (u.includes('adv_list')) {
+      const day=new URL(u).searchParams.get('date'), today=new Date(now).toISOString().slice(0,10);
+      const key=day.slice(5,7)+day.slice(8,10)+day.slice(0,4);
+      return ok('<h1>ATCSCC ADVISORIES FOR '+day+'</h1><tr><td><a href="/adv/adv_otherdis?adv_date='+key+'&advn=11">11</a></td><td>'+
+        (day===today?'STL/ZKC GROUND DELAY PROGRAM':'REROUTE FYI')+'</td></tr>');
+    }
     if (u.includes('adv_otherdis')) {
       const sig = new Date(now - 90 * 60_000), p = n => String(n).padStart(2, '0');
       const st = new Date(now - 60 * 60_000), en = new Date(now + 5 * 3_600_000);
       const dd = d => `${p(d.getUTCDate())}/${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
-      return ok(['<p>ATCSCC ADVZY 011 STL/ZKC 12/22/2026 CDM GROUND DELAY PROGRAM</p>', `<p>CUMULATIVE PROGRAM PERIOD: ${dd(st)}Z - ${dd(en)}Z</p>`,
+      const day=new Date(now).toISOString().slice(0,10), date=day.slice(5,7)+'/'+day.slice(8,10)+'/'+day.slice(0,4);
+      return ok(['<p>ATCSCC ADVZY 011 STL/ZKC '+date+' CDM GROUND DELAY PROGRAM</p>', `<p>CUMULATIVE PROGRAM PERIOD: ${dd(st)}Z - ${dd(en)}Z</p>`,
         '<p>NEW TOTAL, MAXIMUM, AVERAGE DELAYS: 900 / 140 / 55</p>', '<p>IMPACTING CONDITION: WEATHER / SNOW-ICE</p>', '<p>SIGNATURE:</p>',
         `<p>${String(sig.getUTCFullYear()).slice(2)}/${p(sig.getUTCMonth() + 1)}/${p(sig.getUTCDate())} ${p(sig.getUTCHours())}:${p(sig.getUTCMinutes())}</p>`].join('\n'));
     }

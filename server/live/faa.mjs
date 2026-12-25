@@ -34,9 +34,11 @@ function ddhhmm(tok, ref) {
   const m = /(\d\d)\/(\d\d)(\d\d)/.exec(tok);
   if (!m) return null;
   const [day, hh, mm] = m.slice(1).map(Number);
+  // Reject civil rollover, including ambiguous 2400 (do not invent a date).
+  if(day<1||day>31||hh>23||mm>59||!Number.isFinite(ref))return null;
   const r = new Date(ref);
   for (const off of [0, 1, -1]) {
-    const c = Date.UTC(r.getUTCFullYear(), r.getUTCMonth() + off, day, hh % 24, mm);
+    const c = Date.UTC(r.getUTCFullYear(), r.getUTCMonth() + off, day, hh, mm);
     const cd = new Date(c);
     if (cd.getUTCDate() !== day) continue;
     if (Math.abs(c - ref) < 20 * 86_400_000) return c;
@@ -67,12 +69,9 @@ export function parseAdvisory(rawLines) {
   const h = HDR.exec(L[0]);
   if (!h) return res;
   const elem = h[2], title = h[6].trim();
-  let sig = null;
-  L.forEach((x, i) => {
-    if (x.startsWith('SIGNATURE') && i + 1 < L.length) { const s = SIG.exec(L[i + 1]); if (s) sig = sigTime(s); }
-  });
-  if (sig === null) for (const x of L.slice(-3).reverse()) { const s = new RegExp('^' + SIG.source).exec(x); if (s) { sig = sigTime(s); break; } }
-  if (sig === null) return res;
+  const identity=advisoryIdentity(L);
+  if(!identity)return res;
+  const sig=identity.sig;
   const apt = elem.split('/')[0];
   const T = title.toUpperCase(), txt = L.join(' ').toUpperCase();
   if (T.includes('OPERATIONS PLAN')) {
@@ -122,7 +121,57 @@ export function parseAdvisory(rawLines) {
   res.events.push({ apt, fam, kind, sig, start: a, end: b, avg, staff: txt.includes('STAFFING') ? 1 : 0 });
   return res;
 }
-function sigTime(s) { const [yy, mo, dd, hh, mi] = s.slice(1).map(Number); return Date.UTC(2000 + yy, mo - 1, dd, hh, mi); }
+function civilUtc(year,month,day,hour=0,minute=0){
+ if(year<2000||year>2099||month<1||month>12||day<1||day>31||hour<0||hour>23||minute<0||minute>59)return null;
+ const n=Date.UTC(year,month-1,day,hour,minute),d=new Date(n);
+ return d.getUTCFullYear()===year&&d.getUTCMonth()===month-1&&d.getUTCDate()===day&&
+  d.getUTCHours()===hour&&d.getUTCMinutes()===minute?n:null;
+}
+function sigTime(s) { const [yy, mo, dd, hh, mi] = s.slice(1).map(Number); return civilUtc(2000+yy,mo,dd,hh,mi); }
+// Match identity and actual civil signature clock; explicit conflicting or
+// malformed signatures cannot be rescued by a guessed trailing clock.
+function advisoryIdentity(raw){
+ if(!Array.isArray(raw)||raw.some(x=>typeof x!=='string'))return null;
+ const L=raw.filter(x=>x!=='ATCSCC Advisory'),h=HDR.exec(L[0]??'');
+ if(!h)return null;
+ const mo=Number(h[3]),day=Number(h[4]),year=Number(h[5])+(h[5].length===2?2000:0);
+ const headerClock=civilUtc(year,mo,day);
+ if(headerClock===null)return null;
+ const marks=L.map((x,i)=>x.startsWith('SIGNATURE')?i:-1).filter(i=>i>=0);
+ const candidates=[];
+ if(marks.length){
+  for(const i of marks){
+   const match=SIG.exec(L[i].slice('SIGNATURE'.length))??SIG.exec(L[i+1]??'');
+   if(!match)return null;
+   candidates.push(sigTime(match));
+  }
+ }else{
+  // Existing operations-plan footer convention; no arbitrary date line.
+  for(const x of L.slice(-3)){
+   const m=new RegExp('^'+SIG.source+'\\s+DCCOPS(?:\\s|$)').exec(x);
+   if(m)candidates.push(sigTime(m));
+  }
+ }
+ if(!candidates.length||candidates.some(x=>x===null)||new Set(candidates).size!==1)return null;
+ const sig=candidates[0];
+ if(new Date(sig).toISOString().slice(0,10)!==new Date(headerClock).toISOString().slice(0,10))return null;
+ return {number:Number(h[1]),day:new Date(headerClock).toISOString().slice(0,10),sig};
+}
+function qualifiedList(html,day){
+ const plain=unescape(html.replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ');
+ if(!plain.toUpperCase().includes('ATCSCC ADVISORIES FOR '+day))return null;
+ const expected=day.slice(5,7)+day.slice(8,10)+day.slice(0,4);
+ const links=[...html.matchAll(/\/adv\/adv_otherdis\?adv_date=(\d+)&(?:amp;)?advn=(\d+)/g)];
+ // A legitimate empty or unrecognized list is still unknown, not no programs.
+ if(!links.length||links.some(m=>m[1]!==expected||!/^\d{1,3}$/.test(m[2])))return null;
+ // Every dated link must be represented by a recognized table row, including
+ // explicitly skipped categories; otherwise an omitted program is possible.
+ const rows=[...html.matchAll(/href="(\/adv\/adv_otherdis\?adv_date=\d+&(?:amp;)?advn=\d+)"[^>]*>\s*(\d+)\s*<\/a>([\s\S]*?)<\/tr>/g)];
+ const keys=new Set(rows.map(m=>m[1].replace('&amp;','&')));
+ if(rows.some(m=>Number(m[2])!==Number(m[1].split('advn=')[1]))||
+  links.some(m=>!keys.has('/adv/adv_otherdis?adv_date='+m[1]+'&advn='+m[2])))return null;
+ return parseAdvisoryList(html);
+}
 
 const FAM2 = { ARR: 'DLY', SCH: 'DLY', AFP: 'GDP', CTOP: 'GDP', GS: 'GS', GDP: 'GDP', DLY: 'DLY' };
 
@@ -226,7 +275,9 @@ export async function fetchAdvisories(now, {
     if (remaining() <= 0) { truncated = true; break; }
     const list = await read(`${BASE}/adv/adv_list?whichAdvisories=ATCSCC&advisoryCategory=All&date=${d}`);
     if (list === null) { failed++; continue; }
-    for (const link of parseAdvisoryList(list)) {
+    const selected=qualifiedList(list,d);
+    if(selected===null){failed++;continue;}
+    for (const link of selected) {
       if (remaining() <= 0) { truncated = true; break; }
       if (done.has(link)) continue;
       done.add(link);
@@ -236,8 +287,12 @@ export async function fetchAdvisories(now, {
         const h = await read(BASE + link); pages++;
         if (h === null) { failed++; continue; }
         lines = advisoryLines(h);
+        const id=advisoryIdentity(lines);
+        if(!id||id.day!==d||id.number!==Number(link.split('advn=')[1])){failed++;continue;}
         if (cache) await cache.set(link, lines);
       }
+      const id=advisoryIdentity(lines);
+      if(!id||id.day!==d||id.number!==Number(link.split('advn=')[1])){failed++;continue;}
       const r = parseAdvisory(lines);
       events.push(...r.events); plans.push(...r.plans);
     }
