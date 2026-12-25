@@ -20,9 +20,27 @@ test('refuse mismatched bytes, request, status, receipt identity and invalid clo
   assert.throws(()=>bindOriginalResponse({}, {...receipt,...bad},context),/link mismatch/);
 });
 test('cutoff and endpoint scope cannot be silently changed',()=>{
- const v={};bindOriginalResponse(v,receipt,context);
+ const v=JSON.parse(body);bindOriginalResponse(v,receipt,context);
  assert.throws(()=>sourceReceiptFor(v,'flight',T+2),/scope or clock/);
  assert.throws(()=>sourceReceiptFor(v,'board',T+1),/scope or clock/);
  assert.throws(()=>sourceReceiptFor(v,'board',NaN),/scope or clock/);
+ assert.equal(sourceReceiptFor(v,'board',T+2).receiptId,receipt.receiptId);
+});
+
+test('original hash cannot bind a different object, primitive or invalid UTF-8 payload',()=>{
+ for(const value of [{}, {departures:[{flight:'ZZ999'}],arrivals:[]}, null, 1])
+  assert.throws(()=>bindOriginalResponse(value,receipt,context),/payload mismatch/);
+ for(const bytes of [Buffer.from('{bad'),Buffer.from([0xff])]){
+  const r={...receipt,originalBytes:bytes.length,originalSha256:createHash('sha256').update(bytes).digest('hex')};
+  assert.throws(()=>bindOriginalResponse({},r,{...context,body:bytes}),/payload invalid/);
+ }
+});
+test('nested mutation, duplicate binding and fractional lookup clock cannot preserve original provenance',()=>{
+ const v=JSON.parse(body);bindOriginalResponse(v,receipt,context);
+ assert.throws(()=>bindOriginalResponse(v,{...receipt,receiptId:'receipt-DEF456'},context),/already bound/);
+ assert.throws(()=>sourceReceiptFor(v,'board',T+2.5),/scope or clock/);
+ v.departures.push({flight:'ZZ999'});
+ assert.throws(()=>sourceReceiptFor(v,'board',T+2),/payload changed/);
+ v.departures.pop();
  assert.equal(sourceReceiptFor(v,'board',T+2).receiptId,receipt.receiptId);
 });

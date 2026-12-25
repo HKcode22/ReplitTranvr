@@ -2,9 +2,59 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-25T08:28:01.000Z",
+  "verifiedThroughUtc": "2026-12-25T09:05:08.000Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z. December 24 10:29 UTC addendum: verified recent completed destination/earlier, expanded destination, FAA network, offline and bounded NOAA runs; still-running combined experiment intentionally excluded. 10:33 UTC: preserved both catalog cross-link failures and successful internal team/preview jobs; repair all missing links in both canonical Markdown references.",
   "runs": [
+    {
+      "runId": 51756207334,
+      "sha": "cb49e8836b4bcb5562137d5ab0ff226b42eca197",
+      "conclusion": "success",
+      "stage": "spc_joint_logit_stack_actual_four_full_four_calibrators",
+      "what": "Four full baseline fits and four calibrators independently verified; stack rejected, slope inconclusive, no promotion",
+      "how": "Job 160000457611 and artifact 17837452778 independently verified source and receipts",
+      "why": "Close calibration direction with actual evidence",
+      "report": "docs/PILOT_SPC_LOGIT_STACK_4FIT_RESULTS.md"
+    },
+    {
+      "runId": 51756207371,
+      "sha": "cb49e8836b4bcb5562137d5ab0ff226b42eca197",
+      "conclusion": "success",
+      "stage": "spc_joint_stack_native",
+      "what": "816/816 native tests and 506 canonical reports",
+      "how": "Exact job 160000456918 logs",
+      "why": "Verify exact latest source",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-05-08-000Z-cb49e8836b4b.md"
+    },
+    {
+      "runId": 51755662419,
+      "sha": "340fbb3ce878e16b34c3356e99a8bee2d8de5839",
+      "conclusion": "success",
+      "stage": "prospective_writer_bound_native",
+      "what": "816/816 native, both append custody tests passed and 505 checkpoint reports",
+      "how": "Exact job 159998712153 logs",
+      "why": "Verify local writer capacity protection",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-05-08-000Z-cb49e8836b4b.md"
+    },
+    {
+      "runId": 51755662442,
+      "sha": "340fbb3ce878e16b34c3356e99a8bee2d8de5839",
+      "conclusion": "success",
+      "stage": "prospective_writer_bound_trace",
+      "what": "Exact online trace succeeded",
+      "how": "Job 159998712064 completed success",
+      "why": "Maintain immutable trace",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-05-08-000Z-cb49e8836b4b.md"
+    },
+    {
+      "runId": 51755662475,
+      "sha": "340fbb3ce878e16b34c3356e99a8bee2d8de5839",
+      "conclusion": "success",
+      "stage": "prospective_writer_bound_preview",
+      "what": "Registered preview smoke success internal only",
+      "how": "Job 159998712456 completed success",
+      "why": "Maintain integrated preview",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-05-08-000Z-cb49e8836b4b.md"
+    },
     {
       "runId": 51753433579,
       "sha": "ae7861919a3f9339bac7176c9a10347bbd608bca",

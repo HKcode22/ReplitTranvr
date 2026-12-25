@@ -1,6 +1,7 @@
 // Process-local linkage of a parsed response to its retained original.
 // This is custody metadata, not provider authentication or source qualification.
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 const links = new WeakMap();
 const stamp = s => {
   const n = typeof s === 'string' ? Date.parse(s) : NaN;
@@ -19,17 +20,33 @@ export function bindOriginalResponse(value, receipt, context) {
       !Buffer.isBuffer(body) || receipt.originalBytes !== body.length ||
       receipt.originalSha256 !== createHash('sha256').update(body).digest('hex'))
     throw Error('Original provider response link mismatch');
+  // Parse independently from retained bytes; a caller cannot attach an authentic
+  // body hash to a different object or overwrite a previous receipt binding.
+  let original;
+  try {
+    const decoded = new TextDecoder('utf-8', {fatal:true}).decode(body);
+    original = decoded ? JSON.parse(decoded) : null;
+  } catch {
+    throw Error('Original provider response link payload invalid');
+  }
+  if (!isDeepStrictEqual(value, original))
+    throw Error('Original provider response link payload mismatch');
   if (value !== null && typeof value === 'object') {
-    links.set(value, Object.freeze({ receiptId: receipt.receiptId, kind,
+    if (links.has(value)) throw Error('Original provider response already bound');
+    const link = Object.freeze({ receiptId: receipt.receiptId, kind,
       originalSha256: receipt.originalSha256, receivedAtUtc: receipt.receivedAtUtc,
-      bodyDurableReadbackUtc: receipt.bodyDurableReadbackUtc }));
+      bodyDurableReadbackUtc: receipt.bodyDurableReadbackUtc });
+    links.set(value, { link, original });
   }
   return value;
 }
 export function sourceReceiptFor(value, kind, asOf) {
-  const r = value !== null && typeof value === 'object' ? links.get(value) : undefined;
-  if (!r) return null;
-  if (r.kind !== kind || !Number.isFinite(asOf) || stamp(r.bodyDurableReadbackUtc) > asOf)
+  const entry = value !== null && typeof value === 'object' ? links.get(value) : undefined;
+  if (!entry) return null;
+  const {link, original} = entry;
+  if (link.kind !== kind || !Number.isSafeInteger(asOf) || stamp(link.bodyDurableReadbackUtc) > asOf)
     throw Error('Original provider response link outside source scope or clock');
-  return r;
+  if (!isDeepStrictEqual(value, original))
+    throw Error('Original provider response link payload changed');
+  return link;
 }

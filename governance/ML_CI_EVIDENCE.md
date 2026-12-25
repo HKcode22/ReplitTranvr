@@ -1,5 +1,17 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 25 Pacific — calibration closure and journal acceptance
+
+[51756207334](https://github.com/HKcode22/ReplitTranvr/actions/runs/51756207334) — `cb49e8836b4bcb5562137d5ab0ff226b42eca197` SUCCESS Four full baseline fits and four calibrators independently verified; stack rejected, slope inconclusive, no promotion.
+
+[51756207371](https://github.com/HKcode22/ReplitTranvr/actions/runs/51756207371) — `cb49e8836b4bcb5562137d5ab0ff226b42eca197` SUCCESS 816/816 native tests and 506 canonical reports.
+
+[51755662419](https://github.com/HKcode22/ReplitTranvr/actions/runs/51755662419) — `340fbb3ce878e16b34c3356e99a8bee2d8de5839` SUCCESS 816/816 native, both append custody tests passed and 505 checkpoint reports.
+
+[51755662442](https://github.com/HKcode22/ReplitTranvr/actions/runs/51755662442) — `340fbb3ce878e16b34c3356e99a8bee2d8de5839` SUCCESS Exact online trace succeeded.
+
+[51755662475](https://github.com/HKcode22/ReplitTranvr/actions/runs/51755662475) — `340fbb3ce878e16b34c3356e99a8bee2d8de5839` SUCCESS Registered preview smoke success internal only.
+
 ## December 25 Pacific — SPC context and latest NOAA readback
 
 [51753433579](https://github.com/HKcode22/ReplitTranvr/actions/runs/51753433579) — `ae7861919a3f9339bac7176c9a10347bbd608bca` SUCCESS Eight full fits, peer ensemble deteriorated both targets, destination coverage HOLD, ZIP and original archive hashes independently verified.
