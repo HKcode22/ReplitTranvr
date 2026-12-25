@@ -230,7 +230,7 @@ export function auditNoaaManualJournal(records,manifest,bodies,now=new Date()){
   originalCaptureHorizonEvidence,
   syntheticExcludedFromManualDenominator:syntheticExcluded,
   uniqueManualScheduleKeysHistorical:audit.uniqueManualScheduleKeys,
-  historicalManualScheduleCountExcludesFutureCaptures:true;
+  historicalManualScheduleCountExcludesFutureCaptures:true,
   currentlyDistinctScheduleVersionsReviewed:reviewed,
   expiredOrFutureCaptureSkipped:notFuture,
   futureCaptureRowsExcluded,

@@ -33,6 +33,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Fast NOAA journal syntax preflight
+        run: node --check scripts/review-noaa-shadow-journal.mjs
       - name: Internal source-clock regression tests (not customer evidence)
         run: node --test tests/noaa-shadow-join.test.mjs tests/taf-segment.test.mjs tests/noaa-shadow-journal.test.mjs tests/noaa-horizon-census.test.mjs
       - name: Verify bounded original NOAA receipts and real acquisition clocks

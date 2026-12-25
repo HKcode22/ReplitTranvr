@@ -8,7 +8,7 @@ on:
       - '.github/workflows/pilot-preview-smoke.yml'
       - 'server/demo-server.mjs'
       - 'server/demo/**'
-      # Friday delivery must be exact-HEAD reproducible after model, source,
+      # Internal TravelPlex regression evidence must be exact-HEAD reproducible after model, source,
       # teammate booking and package changes, not only old preview/UI edits.
       - 'server/ml/**'
       - 'server/live/**'
@@ -129,7 +129,7 @@ jobs:
             throw new Error('PILOT_DEMO_EVIDENCE_REFUSED: Real shadow was not synthetic-only');
           console.log('PILOT_EXACT_COMMIT_SAVED_MODEL_SYNTHETIC_TRAVELPLEX_ARTIFACT_ACCEPTED');
           NODE
-      - name: Build Friday hard-deadline handoff from the actual registered local model and synthetic advisor receipts
+      - name: Build current Monday internal regression handoff from the registered model and synthetic advisor receipts
         env:
           GITHUB_SHA: ${{ github.sha }}
         run: |
@@ -137,15 +137,17 @@ jobs:
           node scripts/pilot-travelplex-delivery-package.mjs \
             pilot-demo-evidence/registered-local-preview.json \
             pilot-demo-evidence/travelplex-synthetic-shadow.json \
-            pilot-demo-evidence/friday-delivery
+            pilot-demo-evidence/internal-regression
           node -e "
             const fs=require('fs');
-            const v=JSON.parse(fs.readFileSync('pilot-demo-evidence/friday-delivery/TravelPlex-Friday-verified-status.json','utf8'));
+            const v=JSON.parse(fs.readFileSync('pilot-demo-evidence/internal-regression/TravelPlex-2026-12-28-internal-regression-status.json','utf8'));
             if(v.exactPilotGitSha!==process.env.GITHUB_SHA||v.customerReady!==false||
               v.deliveryStatus!=='VERIFIED_SYNTHETIC_DEMO_ONLY'||
+              v.schema!=='travnr-travelplex-internal-regression-handoff-v2'||
+              v.deadline.utc!=='2026-12-29T07:59:00Z'||
               v.syntheticEvidence.fictionalAdvisorCases!==5||
               v.syntheticEvidence.bookingsOrTicketChanges!==0)process.exit(1);
-            console.log('TRAVELPLEX_FRIDAY_EVIDENCE_BOUND_DEMO_ONLY_HOLD_ACCEPTED');
+            console.log('TRAVELPLEX_INTERNAL_REGRESSION_BOUND_HOLD_ACCEPTED');
           "
       - name: Upload exact CI saved-model preview and fictional advisor workflow evidence only
         if: success()

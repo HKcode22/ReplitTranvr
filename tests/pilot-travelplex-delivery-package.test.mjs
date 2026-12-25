@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {makeTravelplexHandoff,makeReadme,DEADLINE} from '../scripts/pilot-travelplex-delivery-package.mjs';
 const sha='a'.repeat(40);
 const preview=()=>({status:'PILOT_PREVIEW_PASS',modelVerified:true,
@@ -80,4 +81,14 @@ test('internal regression cannot become the customer deliverable or Monday fallb
  assert.equal(x.evidencePurpose,'INTERNAL_REGRESSION_ONLY');
  assert.match(x.fallback,/internal regression evidence is not a customer deliverable/);
  assert.match(makeReadme(x),/not a customer deliverable or acceptance milestone/);
+});
+
+test('preview workflow and handoff producer agree on exact internal-only artifact',()=>{
+ const workflow=readFileSync(new URL('../.github/workflows/pilot-preview-smoke.yml',import.meta.url),'utf8');
+ const producer=readFileSync(new URL('../scripts/pilot-travelplex-delivery-package.mjs',import.meta.url),'utf8');
+ assert.match(workflow,/TravelPlex-2026-12-28-internal-regression-status\.json/);
+ assert.match(producer,/TravelPlex-2026-12-28-internal-regression-status\.json/);
+ assert.match(workflow,/travnr-travelplex-internal-regression-handoff-v2/);
+ assert.match(workflow,/2026-12-29T07:59:00Z/);
+ assert.doesNotMatch(workflow,/friday-delivery|TravelPlex-Friday/);
 });
