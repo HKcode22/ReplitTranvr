@@ -306,3 +306,22 @@ test('prior trip without version metadata and authorized mail without Date fail 
   assert.deepEqual(intakeMessage(undated,other.s,other.io),{status:'held',reason:'missing message version clock'});
   assert.deepEqual(other.schedule(),[]);
 });
+
+test('same flight/date with incompatible complete routes or clocks is held without mutation',()=>{
+ const {run,s,io,schedule}=setup();run('04-smartpoint-terminal.synthetic.eml');
+ const before=schedule(),clock=Object.values(io.state.bookings)[0];
+ const head='Authentication-Results: mx1.hostinger.example; dkim=pass header.d=agency.example\nFrom: agent@agency.example\nSubject: Trip update\nDate: Sat, 19 Dec 2026 16:30:00 +0000\nContent-Type: text/plain; charset=utf-8\n';
+ const row='1. DL 2045 Y 22DEC EWRATL HK2 600A 835A';
+ for(const [i,other] of ['2. DL 2045 Y 22DEC ATLDEN HK2 1000A 1200P','2. DL 2045 Y 22DEC EWRATL HK2 700A 935A'].entries()){
+  const body='RECORD LOCATOR: XYZ789\n'+row+'\n'+other+'\n';
+  const result=intakeMessage(Buffer.from(head+'Message-ID: <ambiguous-'+i+'@agency.example>\n\n'+body),s,io);
+  assert.equal(result.status,'held');assert.match(result.reason,/ambiguous flight segment/);
+  assert.deepEqual(schedule(),before);assert.equal(Object.values(io.state.bookings)[0],clock);
+ }
+ const parsed=parseItinerary('RECORD LOCATOR: XYZ789\n'+row+'\n'+row,'Trip',new Date(NOW));
+ assert.equal(parsed.conflictingSegmentCount,0);assert.equal(parsed.segments.length,1);
+ const ticket=Buffer.from(head.replace('Trip update','E-ticket receipt')+'Message-ID: <ticket-conflict@agency.example>\n\nRECORD LOCATOR: XYZ789\n1. DL 2045 Y 22DEC ATLDEN HK2 1000A 1200P\n');
+ const result=intakeMessage(ticket,s,io);
+ assert.deepEqual(result,{status:'held',reason:'ambiguous ticket segment identity; prior booking retained'});
+ assert.deepEqual(schedule(),before);assert.equal(Object.values(io.state.bookings)[0],clock);
+});

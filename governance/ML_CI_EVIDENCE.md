@@ -1,5 +1,13 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 24 — verified corrected challenger results
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| corrected_combined_57_69_eight_full_fits | [51586621069](https://github.com/HKcode22/ReplitTranvr/actions/runs/51586621069) | `e2ac2cfd84b89e2ff5ceeeacb5b1fccb8625ea90` | SUCCESS: Eight actual full corrected-source fits, original archive and corrected vector fingerprints matched, mixed performance |
+| corrected_combined_source_head_native | [51586620786](https://github.com/HKcode22/ReplitTranvr/actions/runs/51586620786) | `e2ac2cfd84b89e2ff5ceeeacb5b1fccb8625ea90` | SUCCESS: 798/798 native regressions zero failures/skips and checkpoint verification |
+| corrected_combined_source_head_online_trace | [51586620959](https://github.com/HKcode22/ReplitTranvr/actions/runs/51586620959) | `e2ac2cfd84b89e2ff5ceeeacb5b1fccb8625ea90` | SUCCESS: 174 pinned historical conclusions and SHA readbacks verified via GitHub API |
+
 ## December 24 — verified planning-conflict and joint-state fits
 
 | Stage | CI run | Exact SHA | Verified result |

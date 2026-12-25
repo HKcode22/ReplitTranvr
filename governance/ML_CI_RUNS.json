@@ -2,9 +2,39 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-24T12:37:46.836Z",
+  "verifiedThroughUtc": "2026-12-25T01:34:16.773Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z. December 24 10:29 UTC addendum: verified recent completed destination/earlier, expanded destination, FAA network, offline and bounded NOAA runs; still-running combined experiment intentionally excluded. 10:33 UTC: preserved both catalog cross-link failures and successful internal team/preview jobs; repair all missing links in both canonical Markdown references.",
   "runs": [
+    {
+      "runId": 51586621069,
+      "sha": "e2ac2cfd84b89e2ff5ceeeacb5b1fccb8625ea90",
+      "conclusion": "success",
+      "stage": "corrected_combined_57_69_eight_full_fits",
+      "what": "Eight actual full corrected-source fits, original archive and corrected vector fingerprints matched, mixed performance",
+      "how": "Job 159441505042 and original artifact 17772700191 independently SHA verified",
+      "why": "Measure source correction impact on stronger target-specific challengers",
+      "report": "docs/PILOT_CORRECTED_57_69_8FIT_RESULTS.md"
+    },
+    {
+      "runId": 51586620786,
+      "sha": "e2ac2cfd84b89e2ff5ceeeacb5b1fccb8625ea90",
+      "conclusion": "success",
+      "stage": "corrected_combined_source_head_native",
+      "what": "798/798 native regressions zero failures/skips and checkpoint verification",
+      "how": "Exact job 159441504061 logs",
+      "why": "Verify software before new experiment",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T01-34-16-773Z-e2ac2cfd84b8.md"
+    },
+    {
+      "runId": 51586620959,
+      "sha": "e2ac2cfd84b89e2ff5ceeeacb5b1fccb8625ea90",
+      "conclusion": "success",
+      "stage": "corrected_combined_source_head_online_trace",
+      "what": "174 pinned historical conclusions and SHA readbacks verified via GitHub API",
+      "how": "Exact job 159441504742 logs",
+      "why": "Preserve historical failures and successful evidence",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T01-34-16-773Z-e2ac2cfd84b8.md"
+    },
     {
       "runId": 51582294408,
       "sha": "12585251152d3da9b42005791c43172caf0b8123",

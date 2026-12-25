@@ -273,6 +273,8 @@ export function intakeMessage(raw, s, io) {
   if(s.realMailboxAuthorized&&!mail.date)
     return done('held',{reason:'missing message version clock'});
   const itin = parseItinerary(mail.text, mail.subject, mail.date ?? new Date(now));
+  if(itin.conflictingSegmentCount)
+    return done('held',{reason:'ambiguous flight segment route or schedule; prior booking retained'});
   if (!itin.segments.length) {
     // The pilot's own strict formats (explicit FLIGHT: lines, ViewTrip-like text) as a fallback.
     try {
@@ -313,6 +315,9 @@ export function intakeMessage(raw, s, io) {
   const { flights: fresh, dropped } = toPilotFlights(live);
   if(existing&&(!fresh.length||dropped.length))
     return done('held',{reason:'incomplete itinerary update; prior schedule retained'});
+  if(existing&&itin.kind==='ticket'&&fresh.some(n=>existing.flights.some(e=>
+      flightKey(n)===flightKey(e)&&['origin','dest','departureLocal','arrivalLocal'].some(k=>n[k]!==e[k]))))
+    return done('held',{reason:'ambiguous ticket segment identity; prior booking retained'});
   let flights;
   if (!existing) flights = fresh;
   else if (itin.kind === 'ticket') flights = [...existing.flights, ...fresh.filter(f => !existing.flights.some(e => flightKey(e) === flightKey(f)))];

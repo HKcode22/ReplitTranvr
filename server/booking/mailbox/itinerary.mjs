@@ -351,6 +351,19 @@ function completeness(s) {
 }
 /** One segment per flight and date; the fuller copy wins, a cancelled status sticks. */
 function mergeSegments(list) {
+    const conflicts=new Set();
+    const candidates=new Map();
+    const fields=['originIata','destinationIata','departureTime','arrivalTime'];
+    for(const row of list){
+        const key=row.flightNumber+'|'+row.departureDate;
+        const prior=candidates.get(key)??[];
+        for(const other of prior){
+            const routesKnown=row.originIata&&row.destinationIata&&other.originIata&&other.destinationIata;
+            if((routesKnown&&(row.originIata!==other.originIata||row.destinationIata!==other.destinationIata))||
+                (fields.every(k=>row[k]&&other[k])&&fields.some(k=>row[k]!==other[k])))conflicts.add(key);
+        }
+        prior.push(row);candidates.set(key,prior);
+    }
     const byKey = new Map();
     for (const s of list) {
         const key = `${s.flightNumber}|${s.departureDate}`;
@@ -370,7 +383,7 @@ function mergeSegments(list) {
             better.status = prev.status !== "unknown" ? prev.status : s.status;
         byKey.set(key, better);
     }
-    return [...byKey.values()].sort((a, b) => `${a.departureDate} ${a.departureTime ?? ""}`.localeCompare(`${b.departureDate} ${b.departureTime ?? ""}`));
+    return {segments:[...byKey.entries()].filter(([key])=>!conflicts.has(key)).map(([,v])=>v).sort((a,b)=>`${a.departureDate} ${a.departureTime ?? ""}`.localeCompare(`${b.departureDate} ${b.departureTime ?? ""}`)),conflictingSegmentCount:conflicts.size};
 }
 const LOCATOR_LABELS = [
     /\b(?:Agency\s+)?Record\s+Locator\b|\bReservation\s+(?:ID|Code|Number|No\.?|Locator)\b|\bBooking\s+(?:Reference|Ref\.?|Code|Number|Locator|ID)\b|\bTrip\s+(?:Locator|ID)\b|\b(?:Galileo|Apollo|Worldspan|Travelport)\s+(?:Ref(?:erence)?|Record|Locator|PNR)\b|\bPNR\b/gi,
@@ -444,7 +457,8 @@ export function findPassengers(text) {
 export function parseItinerary(text, subject, reference) {
     const notes = [];
     const lines = text.split("\n");
-    const segments = mergeSegments([...gdsSegments(lines, reference), ...proseSegments(text, reference), ...rowSegments(lines, reference)]);
+    const {segments,conflictingSegmentCount} = mergeSegments([...gdsSegments(lines, reference), ...proseSegments(text, reference), ...rowSegments(lines, reference)]);
+    if(conflictingSegmentCount)notes.push('ambiguous flight segment route or schedule');
     const incomplete = segments.filter((s) => !s.originIata || !s.destinationIata);
     if (incomplete.length)
         notes.push(`${incomplete.length} flight(s) without both airports`);
@@ -462,6 +476,7 @@ export function parseItinerary(text, subject, reference) {
     return {
         recordLocator: findRecordLocator(text, subject),
         segments,
+        conflictingSegmentCount,
         passengers: findPassengers(text),
         kind,
         linkOnly,
