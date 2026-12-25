@@ -1,1 +1,1 @@
-S236 cycle-aware original private expiry candidate; offline only
+S237 exact identical role refresh; offline only

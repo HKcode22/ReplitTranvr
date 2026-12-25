@@ -1,3 +1,7 @@
+# S237 — current finite closure handoff (December 25 PST)
+
+G17 exact identical-contract role-plan refresh added to avoid redundant owner review/setup. [Checkpoint](../checkpoints-progress/2026-12-25/2026-12-25_S237_IDENTICAL_ROLE_REFRESH.md). S231 15 actor contracts and 8/8 installed readback are prior accepted baseline, never widen or extend scope. S235 native 4/4; S236 cycle retention candidate pending native commissioning. Authentic G10 route/association still absent, G11 successor authorization, G14/G15 protected preservation, G16 measured capacity/retention and G17 final acceptance open. No new gates. Deadline Dec28 23:59 PST, earlier working target tonight.
+
 # S236 — current finite closure handoff (December 25 PST)
 
 G11/G16 exact V0108 cycle-aware retention candidate implemented, allowing revoked archived C1 scope after C2 authority replacement without deleting foreign-cycle rows or claims. [Checkpoint](../checkpoints-progress/2026-12-25/2026-12-25_S236_CYCLE_AWARE_RETENTION_SQL.md). Native verification pending; no migration installed, no replacement of existing legal retention. S235 exact review verifier regression green at initial check. S231 accepted actor contracts historical; G10 authentic route/association authority absent, G11 independent successor approval and combined migration, G14/G15 protected preservation, G16 capacity/retention commissioning, G17 final acceptance all open. Hard deadline Dec28 23:59 PST, earlier target tonight. No new gates or repeat owner census.

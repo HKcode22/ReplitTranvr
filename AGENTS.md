@@ -778,3 +778,6 @@ Hard target Monday 2026-12-28 23:59 PST; aim earlier tonight, do not freeze defe
 
 ## S236 cycle-aware retention
 The original V0108 SQL accepts only the current singleton. Do not authorize C2 replacement before reviewed cycle-aware retention and namespace installation. The candidate compiler preserves exact original body except the bounded current/archived authority and same-cycle join changes. No production grants or mutation; existing legal retention must remain active until replacement is independently verified.
+
+## S237 exact role-plan refresh
+Use already accepted S231 baseline artifact and exact digest. On final accepted successor release, compare all 15 freshly read actor contracts and source limits to that baseline, allowing only executable SHA change; hold on material difference or expired access. No key rotation, broad grant, scope extension or repeated owner review of identical SQL contracts. Separate paid and scientific authority remains required.
