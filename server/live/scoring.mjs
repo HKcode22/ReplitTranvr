@@ -10,6 +10,16 @@ import { canonical, sha256, HOUR } from './util.mjs';
 import { readJson, writeJson, appendJsonl } from './store.mjs';
 
 export const HORIZONS = [24, 6, 2];
+// This binds the booked leg version, not an airline-issued schedule or rights.
+export function frozenBookingBinding(tripId, flightIndex, flight) {
+  const fields=['carrier','flightNumber','date','origin','dest','departureLocal','arrivalLocal'];
+  if(typeof tripId!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(tripId)||
+     !Number.isSafeInteger(flightIndex)||flightIndex<0||flightIndex>11||
+     !flight||!fields.every(k=>typeof flight[k]==='string'&&flight[k].length>0&&flight[k].length<=32))
+    return null;
+  return sha256(canonical(['travnr-frozen-booked-leg-v1',tripId,flightIndex,...fields.map(k=>flight[k])]));
+}
+const isBookingBinding=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 export const FREEZE_WINDOW_H = 0.25;   // nominal H to H minus 15 minutes; actual lead is recorded
 export const MODEL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'models', 'combined', 'v2');
 
@@ -116,7 +126,10 @@ export async function reconcileFrozenChainHead(store, { includeHorizonIndex = fa
       if (verifiedHorizonIndex && typeof row.tripId === 'string' &&
           row.tripId.length > 0 && Number.isSafeInteger(row.flightIndex) &&
           Number.isFinite(row.departure) && HORIZONS.includes(row.horizon)) {
-        const identity = JSON.stringify([row.tripId, row.flightIndex, row.departure]);
+        // Legacy rows remain hash-valid historical evidence, but cannot prove
+        // which booking version was frozen. Null forces explicit readback HOLD.
+        const binding=isBookingBinding(row.bookingBinding)?row.bookingBinding:null;
+        const identity = JSON.stringify([row.tripId, row.flightIndex, row.departure,binding]);
         if (!verifiedHorizonIndex.has(identity)) verifiedHorizonIndex.set(identity, new Set());
         const horizons = verifiedHorizonIndex.get(identity);
         if (horizons.has(row.horizon))
@@ -143,14 +156,14 @@ export async function reconcileFrozenChainHead(store, { includeHorizonIndex = fa
  * mutable manifest must NEVER cause a second frozen score. Does not alter
  * original score logs or invent a score for a different departure version. */
 export async function restoreFrozenHorizonManifest(store, verifiedHorizonIndex,
-    {tripId, flightIndex, departure, serviceDate}) {
+    {tripId, flightIndex, departure, serviceDate, bookingBinding}) {
   if (!(verifiedHorizonIndex instanceof Map) ||
       typeof tripId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(tripId) ||
       !Number.isSafeInteger(flightIndex) || flightIndex < 0 || flightIndex > 11 ||
-      !Number.isFinite(departure) || typeof serviceDate !== 'string' ||
+      !Number.isFinite(departure) || !isBookingBinding(bookingBinding) || typeof serviceDate !== 'string' ||
       !/^\d{4}-\d{2}-\d{2}$/.test(serviceDate))
     throw Error('PILOT_FROZEN_MANIFEST_IDENTITY_REFUSED');
-  const key = JSON.stringify([tripId,flightIndex,departure]);
+  const key = JSON.stringify([tripId,flightIndex,departure,bookingBinding]);
   // The mutable file path contains service day, not the actual departure
   // version. The SAME booking/id/day can be legitimately rescheduled; an
   // older signed-in-chain score for that trip/index must NEVER suppress a
@@ -161,11 +174,14 @@ export async function restoreFrozenHorizonManifest(store, verifiedHorizonIndex,
     let identity;
     try { identity = JSON.parse(oldIdentity); }
     catch { throw Error('PILOT_FROZEN_VERIFIED_INDEX_INVALID'); }
-    if (!Array.isArray(identity) || identity.length!==3)
+    if (!Array.isArray(identity) || identity.length!==4)
       throw Error('PILOT_FROZEN_VERIFIED_INDEX_INVALID');
-    if (identity[0]===tripId && identity[1]===flightIndex &&
-        identity[2]!==departure)
-      throw Error('PILOT_FROZEN_MANIFEST_SCHEDULE_VERSION_CONFLICT');
+    if (identity[0]===tripId && identity[1]===flightIndex) {
+      if(identity[2]!==departure)
+        throw Error('PILOT_FROZEN_MANIFEST_SCHEDULE_VERSION_CONFLICT');
+      if(identity[3]!==bookingBinding)
+        throw Error('PILOT_FROZEN_MANIFEST_BOOKING_BINDING_CONFLICT');
+    }
   }
   const path = `frozen/${tripId}-${flightIndex}-${serviceDate}.json`;
   const original = await readJson(store,path,{horizons:[]});

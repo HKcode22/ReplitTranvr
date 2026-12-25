@@ -11,8 +11,9 @@ import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
 import { fetchPoint } from './nws.mjs';
 import { buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt, normalizedRegistration, aircraftResponseMatchesRegistration, historyReceiptRows, scheduleBoardCovered } from './inputs.mjs';
-import { loadModel, score, dueHorizon, missedHorizons, freeze, reconcileFrozenChainHead, restoreFrozenHorizonManifest } from './scoring.mjs';
+import { loadModel, score, dueHorizon, missedHorizons, freeze, reconcileFrozenChainHead, restoreFrozenHorizonManifest, frozenBookingBinding } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
+import {matchesAdvisorSchedule} from '../booking/advisor-schedule-binding.mjs';
 import { gradeRows, frozenOutcomeCoverage, conflictingFrozenHashes } from './grading.mjs';
 import { frozenReviewCapacity } from './frozen-review-capacity.mjs';
 import { sourceReceiptFor } from './source-receipt-link.mjs';
@@ -351,14 +352,23 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       // manifest write could fork the chain or double-freeze the same horizon.
       let immutableWriteStarted = false;
       try {
+        const key = `${a.trip.id}:${a.flightIndex}`;
+        // A stale prior advisor card cannot suppress first-sight scoring or
+        // remain active after the booking revision is observed.
+        const previous=alerts[key];
+        if(previous&&!matchesAdvisorSchedule(previous,a.trip)) {
+          delete alerts[key];
+          report.staleBookingAlertsRemoved=(report.staleBookingAlertsRemoved??0)+1;
+        }
+        const bookingBinding=frozenBookingBinding(a.trip.id,a.flightIndex,a.f);
         const recovery = await restoreFrozenHorizonManifest(store,
           chainHead.verifiedHorizonIndex, {tripId:a.trip.id,flightIndex:a.flightIndex,
-            departure:a.dep,serviceDate:a.f.date});
+            departure:a.dep,serviceDate:a.f.date,bookingBinding});
         const frozenRows = recovery.manifest;
         if (recovery.restored) report.recoveredVerifiedFrozenHorizons =
           (report.recoveredVerifiedFrozenHorizons ?? 0) + recovery.restored;
         const due = a.hoursLeft > 0 ? dueHorizon(a.hoursLeft, frozenRows.horizons) : null;
-        const prevAlert = alerts[`${a.trip.id}:${a.flightIndex}`];
+        const prevAlert = alerts[key];
         const rollingDue = a.hoursLeft > 0 && a.hoursLeft <= 12 && (!prevAlert || T - prevAlert.scoredAt >= cfg.rollingRefreshMin * MIN);
         const firstSight = !prevAlert && a.hoursLeft > 0;
         if (!due && !rollingDue && !firstSight) continue;
@@ -479,7 +489,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           if (leg.schedDep === a.dep && completedAt >= T &&
               dueHorizon(actualHoursLeft, frozenRows.horizons) === due) {
             immutableWriteStarted = true;
-            await freeze(store, { flightKey: leg.key, tripId: a.trip.id, flightIndex: a.flightIndex, horizon: due,
+            await freeze(store, { flightKey: leg.key, tripId: a.trip.id, flightIndex: a.flightIndex, horizon: due, bookingBinding,
               scoredAt: completedAt, cycleStartedAt: T, sourceSnapshotAt: capturedAt,
               departure: leg.schedDep,
               // Original received flight-version schedule, inside the
@@ -503,7 +513,6 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         const missed = missedHorizons(leadAtCapture, frozenRows.horizons);
         const alert = buildAlert({ trip: a.trip, flightIndex: a.flightIndex, leg, score: s, input, missing, scoredAt: now(), frozen: frozenRows.horizons });
         alert.missedHorizons = missed;
-        const key = `${a.trip.id}:${a.flightIndex}`;
         const prev = alerts[key];
         const sends = deliveries(prev, alert, { mode: cfg.emailMode, now: T });
         alert.emailedAt = prev?.emailedAt ?? null;
@@ -519,6 +528,11 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       } catch (e) {
         if (immutableWriteStarted)
           throw Error('PILOT_FROZEN_WRITE_UNCERTAIN_ABORT_CYCLE', {cause:e});
+        if(typeof e?.message==='string'&&e.message.startsWith('PILOT_FROZEN_MANIFEST_')) {
+          // Remove only the derived current card, never the original alert log.
+          delete alerts[`${a.trip.id}:${a.flightIndex}`];
+          report.frozenManifestHoldCount=(report.frozenManifestHoldCount??0)+1;
+        }
         report.errors.push(`${a.f.carrier}${a.f.flightNumber} ${a.f.date}: ${e.message}`);
       }
     }

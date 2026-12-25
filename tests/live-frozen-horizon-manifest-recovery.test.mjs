@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {createFeed} from '../server/live/feed.mjs';
 import {fakeAdb,fakeFetch,FAKE_NOW,FAKE_WATCHLIST} from '../server/live/fake-sources.mjs';
 import {memoryStore,readJson,writeJson,readJsonl} from '../server/live/store.mjs';
-import {reconcileFrozenChainHead,restoreFrozenHorizonManifest,verifyChain,dueHorizon} from '../server/live/scoring.mjs';
+import {reconcileFrozenChainHead,restoreFrozenHorizonManifest,verifyChain,dueHorizon,frozenBookingBinding,freeze} from '../server/live/scoring.mjs';
 const trip=FAKE_WATCHLIST.trips[0],flight=trip.flights[0];
 const manifestPath=`frozen/${trip.id}-0-${flight.date}.json`;
 const day='scores/2026-12-22.jsonl';
+const binding=frozenBookingBinding(trip.id,0,flight);
 const feed=(store,adb=fakeAdb().adb)=>createFeed({adb,store,fetch:fakeFetch(),now:()=>FAKE_NOW,readTrips:()=>FAKE_WATCHLIST.trips,env:{}});
 test('after append-head-manifest crash, verified original score repairs pointer and horizon without duplicate',async()=>{
  const store=memoryStore();const first=await feed(store).runCycle();
@@ -35,9 +36,9 @@ test('index never transports a horizon to different departure, flight or booking
  const store=memoryStore();await feed(store).runCycle();
  const x=await reconcileFrozenChainHead(store,{includeHorizonIndex:true});
  const row=(await readJsonl(store,day))[0];
- const cases=[{tripId:'bbbbbbbbbbbbbbbbbbbbbbbb',flightIndex:0,departure:row.departure,serviceDate:flight.date},
- {tripId:trip.id,flightIndex:1,departure:row.departure,serviceDate:flight.date},
- {tripId:trip.id,flightIndex:0,departure:row.departure+60000,serviceDate:flight.date}];
+ const cases=[{tripId:'bbbbbbbbbbbbbbbbbbbbbbbb',flightIndex:0,departure:row.departure,serviceDate:flight.date,bookingBinding:binding},
+ {tripId:trip.id,flightIndex:1,departure:row.departure,serviceDate:flight.date,bookingBinding:binding},
+ {tripId:trip.id,flightIndex:0,departure:row.departure+60000,serviceDate:flight.date,bookingBinding:binding}];
  for(const c of cases.slice(0,2)){
   const r=await restoreFrozenHorizonManifest(store,x.verifiedHorizonIndex,c);
   assert.deepEqual(r.manifest.horizons,[]);assert.equal(r.restored,0);
@@ -57,7 +58,7 @@ test('a missing mutable manifest cannot hide an old version during a same-day re
  const row=(await readJsonl(store,day))[0];
  store.files.delete(manifestPath);
  await assert.rejects(()=>restoreFrozenHorizonManifest(store,x.verifiedHorizonIndex,{
-  tripId:trip.id,flightIndex:0,departure:row.departure+5*60000,serviceDate:flight.date
+  tripId:trip.id,flightIndex:0,departure:row.departure+5*60000,serviceDate:flight.date,bookingBinding:binding
  }),/PILOT_FROZEN_MANIFEST_SCHEDULE_VERSION_CONFLICT/);
  assert.equal(await store.read(manifestPath),null);
  assert.equal(await store.read(day),original);
@@ -70,7 +71,7 @@ test('an extra mutable horizon without an immutable score cannot be trusted',asy
  const stored=await store.read(day);
  await writeJson(store,manifestPath,{horizons:[24,2]});
  await assert.rejects(()=>restoreFrozenHorizonManifest(store,verified.verifiedHorizonIndex,{
-  tripId:trip.id,flightIndex:0,departure:row.departure,serviceDate:flight.date
+  tripId:trip.id,flightIndex:0,departure:row.departure,serviceDate:flight.date,bookingBinding:binding
  }),/PILOT_FROZEN_MANIFEST_UNVERIFIED_HORIZON_REFUSED/);
  // Not silently cleaned or represented as valid; original score immutable.
  assert.deepEqual((await readJson(store,manifestPath)).horizons,[24,2]);
@@ -81,7 +82,7 @@ test('a missing immutable score cannot bless a forged mutable horizon at all',as
  await writeJson(store,manifestPath,{horizons:[2]});
  await assert.rejects(()=>restoreFrozenHorizonManifest(store,new Map(),{
    tripId:trip.id,flightIndex:0,departure:Date.parse('2026-12-22T16:00:00Z'),
-   serviceDate:flight.date
+   serviceDate:flight.date,bookingBinding:binding
  }),/PILOT_FROZEN_MANIFEST_UNVERIFIED_HORIZON_REFUSED/);
 });
 test('tampered original score log cannot be reconciled or used to restore mutable index',async()=>{
@@ -103,4 +104,45 @@ test('an uncertain head write aborts cycle; restart reconciles without duplicate
  assert.equal(later.frozen,0);assert.equal(later.recoveredVerifiedFrozenHorizons,1);
  assert.equal((await readJsonl(store,day)).length,1);
  assert.deepEqual(await verifyChain(store),{ok:true,count:1});
+});
+
+
+test('same departure rebooking cannot inherit a frozen horizon or leave stale advisor card',async()=>{
+ const store=memoryStore();await feed(store).runCycle();
+ const original=await store.read(day),archived=await store.read(manifestPath);
+ const changed={...trip,flights:[{...flight,flightNumber:'9999'}]};
+ const revisedBinding=frozenBookingBinding(changed.id,0,changed.flights[0]);
+ assert.notEqual(revisedBinding,binding);
+ const verified=await reconcileFrozenChainHead(store,{includeHorizonIndex:true});
+ const row=(await readJsonl(store,day))[0];
+ assert.equal(row.bookingBinding,binding);
+ await assert.rejects(()=>restoreFrozenHorizonManifest(store,verified.verifiedHorizonIndex,{
+  tripId:trip.id,flightIndex:0,departure:row.departure,serviceDate:flight.date,bookingBinding:revisedBinding
+ }),/PILOT_FROZEN_MANIFEST_BOOKING_BINDING_CONFLICT/);
+ const r=await createFeed({adb:fakeAdb().adb,store,fetch:fakeFetch(),now:()=>FAKE_NOW,
+  readTrips:()=>[changed],env:{}}).runCycle();
+ assert.equal(r.frozen,0);assert.equal(r.scored,0);assert.equal(r.frozenManifestHoldCount,1);
+ assert.equal(r.staleBookingAlertsRemoved,1);
+ assert.equal(Object.hasOwn(await readJson(store,'alerts/current.json'),trip.id+':0'),false);
+ assert.equal(await store.read(day),original);assert.equal(await store.read(manifestPath),archived);
+ assert.deepEqual(await verifyChain(store),{ok:true,count:1});
+});
+test('legacy verified frozen row has no booking-version authority; preserve history and hold',async()=>{
+ const store=memoryStore();
+ await freeze(store,{tripId:trip.id,flightIndex:0,flightKey:'legacy',horizon:2,
+  departure:FAKE_NOW+6600000,scoredAt:FAKE_NOW,score:{cancel:.1}});
+ const old=await store.read(day);
+ const verified=await reconcileFrozenChainHead(store,{includeHorizonIndex:true});
+ await assert.rejects(()=>restoreFrozenHorizonManifest(store,verified.verifiedHorizonIndex,{
+  tripId:trip.id,flightIndex:0,departure:FAKE_NOW+6600000,serviceDate:flight.date,bookingBinding:binding
+ }),/PILOT_FROZEN_MANIFEST_BOOKING_BINDING_CONFLICT/);
+ assert.equal(await store.read(manifestPath),null);assert.equal(await store.read(day),old);
+ assert.deepEqual(await verifyChain(store),{ok:true,count:1});
+});
+test('selected booked schedule binding changes on number route date or arrival revision',()=>{
+ for(const patch of [{flightNumber:'9999'},{carrier:'UA'},{origin:'ORD'},{dest:'ATL'},
+  {date:'2026-12-23'},{departureLocal:'12:01'},{arrivalLocal:'13:26'}])
+  assert.notEqual(frozenBookingBinding(trip.id,0,{...flight,...patch}),binding);
+ assert.equal(frozenBookingBinding(trip.id,0,flight),binding);
+ assert.equal(frozenBookingBinding(trip.id,0,{...flight,flightNumber:null}),null);
 });
