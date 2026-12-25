@@ -1,3 +1,7 @@
+# S225 — current finite closure handoff (December 25 PST)
+
+S223 owner frame readback 20/20 and 32-order historical budget calculation 41954 units (not actual current authority). S224 nonpaid settlement max 4 pages/32 selected within same receiver, 150s advisory soft budget and 180s existing abort; native regression green, capacity not yet certified. S225 fixes exact two overlay dependencies in hosted and owner staging; [checkpoint](2026-12-25/2026-12-25_S225_OVERLAY_EVIDENCE_PARITY.md). Six full-scope gates still open; G05 historical seven-day owner attestation remains closed. No repeat frame or PITR, no new key generation. Current independent policy/rights and code approval remain required. Deadline Dec25 23:59 PST.
+
 # S223 — current finite closure update (December 25 PST)
 
 S222 exact hosted CI 4/4. Owner current C2 frame readback passes 20/20 paired slots, 1125 eligible, zero hash mismatch. Historical budget sensitivity across all 32 orders added; no seed or paid budget approval inferred. [S223 checkpoint](2026-12-25/2026-12-25_S223_CURRENT_FRAME_BUDGET_SENSITIVITY.md). Remaining G11 actual independent seed, full review package, rights/budget and native rollover; all six full-scope gates remain open. Existing signing keys reused. No repeat frame/PITR unless material drift. Deadline Dec25 23:59 PST.

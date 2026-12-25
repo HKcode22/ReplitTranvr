@@ -760,3 +760,6 @@ Existing Ed25519 keys have no intrinsic expiry. Reuse original reviewed trust an
 
 ## S222 permanent prevention — clock-dependent selection tests
 Fresh-wake rotation can legitimately change which page is first. Native tests must assert coverage and correct keyset wrap independent of authenticated DB clock, not a fixed initial prefix. For the two-page equal-expiry/microsecond fixtures, require one exact valid approval and one independently flagged malformed peer per cycle, exact repeated wrap order, no writes. S219 red run preserved; no skip or weaker production guard.
+
+## S225 overlay dependency prevention
+Any native test that reads a non-test file must check the hosted and owner-local additive overlay exact path allowlists together; include only nonconfidential required files, preserve original blob comparison and staged-tree identity. S223/224 red complete-main history preserved. Do not repeat current paired-frame readback or PITR without actual drift. Four named HUBs and five paired contrasts are the D2 proposed scope; do not invent fifth or assert original five-HUB Gate2.

@@ -1,3 +1,7 @@
+# S225 owner invocation correction (December 25 PST)
+
+The `--settlement-only` mode exists in S218+; running the old workspace script gives USAGE, not a statement that the actual reviewed package is invalid. Use a separate exact canonical checkout, never replace the Replit working tree. The authentic reviewed settlement .env and exact approved executable SHA must exist first. If absent, hold without generating keys or mock policy. Existing secret names are present; do not overwrite signer keys. S223 current paired eligibility evidence already received: no repeat frame scan required. Historical budget report is review-only. Existing user approval does not supply absent independent policy. All older runbook material is historical where superseded.
+
 # S218 correction — read this before historical steps below
 
 Owner 2026-12-25 inventory confirms all existing PRE proof, detached PRE attestation and POST outcome signing secret names are present, including lane public key/fingerprint. **Do not regenerate or replace keys.** Presence is not fingerprint validation. Repo-scope secrets were not in the supplied census; check only missing required names there. Do not duplicate existing bindings.
