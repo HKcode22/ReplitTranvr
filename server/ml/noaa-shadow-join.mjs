@@ -83,6 +83,11 @@ export function latestStationRow(product,station,start){
   return {row:null,status:'UNRESOLVED_STATION_ROW_CLOCK'};
  const available=timed.filter(x=>x.clock<=start);
  if(!available.length)return {row:null,status:'NO_PRE_FETCH_ROW_CLOCK'};
+ // A row issued/observed after the declared fetch-start clock is present in
+ // these same retained original bytes. Its order/eligibility is unqualified;
+ // do not silently backfill an older row as the latest candidate.
+ if(timed.some(x=>x.clock>start))
+  return {row:null,status:'NEWER_ROW_AFTER_FETCH_START_HOLD'};
  const latest=Math.max(...available.map(x=>x.clock));
  const tied=available.filter(x=>x.clock===latest).map(x=>x.row);
  const key=r=>JSON.stringify([r.originalRowSha256,r.clockCandidate,

@@ -289,3 +289,18 @@ test('expanded exact six-hub-plus-BOS receipt scope never retroactively broadens
  f.manifest.requestedStations.push('KJFK');
  assert.throws(()=>verifyNoaaOriginalBodies(f.manifest,f.bodies),/station scope/);
 });
+
+
+test('original verified body with newer unqualified issuance does not revive older TAF',()=>{
+ const f=fixtures(),p=f.manifest.products[0],raw=JSON.parse(f.bodies.taf.toString('utf8'));
+ raw.push({...raw[0],issueTime:'2026-12-19T23:59:59.200Z',rawTAF:'TEST LATER ORIGINAL'});
+ p.rows.push({...p.rows[0],sourceIssuedUtc:'2026-12-19T23:59:59.200Z',clockCandidate:false,
+  clockAssessment:'TAF_UNQUALIFIED_CLOCK_OR_STATION',originalRowSha256:rowSha(raw[1])});
+ f.bodies.taf=Buffer.from(JSON.stringify(raw));
+ p.originalBytes=f.bodies.taf.length;p.originalBodySha256=sha(f.bodies.taf);
+ assert.equal(verifyNoaaOriginalBodies(f.manifest,f.bodies).sourceRows,3);
+ const r=auditNoaaManualJournal([manual()],f.manifest,f.bodies,now);
+ assert.equal(r.tafWholeProductTimeCandidates,0);assert.equal(r.metarObservedTimeCandidates,1);
+ assert.equal(r.qualifiedDynamicModelFeatures,0);assert.equal(r.customerReady,false);
+ assert.equal(reviewVerifiedTafSegment(manual(),f.manifest,f.bodies,now).values,null);
+});

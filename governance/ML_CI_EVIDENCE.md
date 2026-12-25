@@ -1,5 +1,15 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 25 Pacific — verified frozen recovery integration
+
+[51754102488](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754102488) — `ddeb000aecdf061699a478b4a6c37de3065ccdcb` SUCCESS 811/811 native tests zero failures/skips and 503 canonical checkpoints verified.
+
+[51754102445](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754102445) — `ddeb000aecdf061699a478b4a6c37de3065ccdcb` SUCCESS Exact-head online evidence trace completed successfully.
+
+[51754102442](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754102442) — `ddeb000aecdf061699a478b4a6c37de3065ccdcb` SUCCESS Registered historical model and operator preview smoke passed, internal only.
+
+[51754102436](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754102436) — `ddeb000aecdf061699a478b4a6c37de3065ccdcb` SUCCESS Combined Raya and Mahid internal advisor regression passed.
+
 ## December 25 Pacific — SPC context study code verification
 
 [51753433434](https://github.com/HKcode22/ReplitTranvr/actions/runs/51753433434) — `ae7861919a3f9339bac7176c9a10347bbd608bca` SUCCESS Exact-head offline regression and canonical checkpoint step success.

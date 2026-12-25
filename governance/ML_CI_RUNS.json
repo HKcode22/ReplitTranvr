@@ -2,9 +2,49 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-25T08:16:30.118Z",
+  "verifiedThroughUtc": "2026-12-25T08:21:20.210Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z. December 24 10:29 UTC addendum: verified recent completed destination/earlier, expanded destination, FAA network, offline and bounded NOAA runs; still-running combined experiment intentionally excluded. 10:33 UTC: preserved both catalog cross-link failures and successful internal team/preview jobs; repair all missing links in both canonical Markdown references.",
   "runs": [
+    {
+      "runId": 51754102488,
+      "sha": "ddeb000aecdf061699a478b4a6c37de3065ccdcb",
+      "conclusion": "success",
+      "stage": "frozen_recovery_exact_identity_native",
+      "what": "811/811 native tests zero failures/skips and 503 canonical checkpoints verified",
+      "how": "Exact job 159993565783 logs",
+      "why": "Verify current source recovery admission and malformed-clock protection",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-21-20-210Z-ddeb000aecdf.md"
+    },
+    {
+      "runId": 51754102445,
+      "sha": "ddeb000aecdf061699a478b4a6c37de3065ccdcb",
+      "conclusion": "success",
+      "stage": "frozen_recovery_exact_identity_trace",
+      "what": "Exact-head online evidence trace completed successfully",
+      "how": "Job 159993565624 metadata",
+      "why": "Preserve all historical CI receipts",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-21-20-210Z-ddeb000aecdf.md"
+    },
+    {
+      "runId": 51754102442,
+      "sha": "ddeb000aecdf061699a478b4a6c37de3065ccdcb",
+      "conclusion": "success",
+      "stage": "frozen_recovery_registered_preview",
+      "what": "Registered historical model and operator preview smoke passed, internal only",
+      "how": "Job 159993565411 metadata",
+      "why": "Verify integrated preview with no customer delivery claim",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-21-20-210Z-ddeb000aecdf.md"
+    },
+    {
+      "runId": 51754102436,
+      "sha": "ddeb000aecdf061699a478b4a6c37de3065ccdcb",
+      "conclusion": "success",
+      "stage": "frozen_recovery_team_integration",
+      "what": "Combined Raya and Mahid internal advisor regression passed",
+      "how": "Exact GitHub run completed success",
+      "why": "Preserve combined-team integration without customer claim",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-21-20-210Z-ddeb000aecdf.md"
+    },
     {
       "runId": 51753433434,
       "sha": "ae7861919a3f9339bac7176c9a10347bbd608bca",
