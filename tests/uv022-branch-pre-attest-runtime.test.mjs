@@ -68,24 +68,34 @@ test("command line exits non-zero and never reports success", () => {
  assert.equal(run.status,2);
 });
 
-test("workflow job is fail-closed: no schedule, no secret values, no DB or key mapping", (t) => {
- // The complete-main overlay carries the ORIGINAL main workflow file, which
- // has no branch-only job. Enforce this contract on the branch tree only.
+import {generateKeyPairSync,createHash} from "node:crypto";
+import {preAttestExecutionHost,preAttestSignerSeparated,makePreAttestationHandoff,parsePreAttestationHandoff} from "../scripts/uv022-pre-attest-execution.mjs";
+const digest=x=>createHash("sha256").update(x).digest("hex");
+test("S191 real issuer/publisher step isolation; no paid route or private key in publisher",()=>{
+ const e={...base(),V39_PHASE6_PROCESS_ARMED:"0",P5_CD_GH_PRE_APPROVED_CODE_SHA:code,V39_P5_POST_APPROVED_CODE_SHA:code,P5_CD_GH_PRE_STOP:"0",P5_CD_GH_PRE_ARMED:"1",P5_CD_GH_PRE_MODE:"PHASE6_APPROVED",P6_NONPAID_DAILY_POLICY_SHA256:"c".repeat(64),P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-preservation.v1:"+code+":"+"c".repeat(64),V39_PHASE5_FREEZE_SIGNED:"1",V39_PHASE5_SOURCE_RIGHTS_APPROVED:"1",P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",P6_PRIVATE_POST_STORED_REVIEW_APPROVED:"1",P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED:"1",P6_PRIVATE_READER_DATABASE_URL:"fixture",V39_P5_SOURCE_DATABASE_URL:"fixture",P6_PHASE7_POST_SCOPED_DATABASE_URL:"fixture",P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64:"fixture"};
+ assert(preAttestExecutionHost(e,code,"ISSUE"));
+ for(const p of [{P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64:"fixture"},{P6_PRIVATE_PUBLISHER_DATABASE_URL:"fixture"},{P5_CD_GH_PRE_STOP:"1"},{P5_CD_GH_PRE_APPROVED_CODE_SHA:"d".repeat(40)},{V39_PHASE6_PROCESS_ARMED:"1"},{AERODATABOX_API_KEY:"fixture"},{P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64:""}])assert.equal(preAttestExecutionHost({...e,...p},code,"ISSUE"),false);
+ const p={...e,V39_P5_SOURCE_DATABASE_URL:"",P6_PHASE7_POST_SCOPED_DATABASE_URL:"",P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64:"",P6_PRIVATE_PUBLISHER_DATABASE_URL:"fixture"};
+ assert(preAttestExecutionHost(p,code,"PUBLISH"));assert.equal(preAttestExecutionHost({...p,P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64:"fixture"},code,"PUBLISH"),false);
+ const pair=generateKeyPairSync("ed25519"),fp=digest(pair.publicKey.export({format:"der",type:"spki"})),proof="1".repeat(64),lane="2".repeat(64),post="3".repeat(64);
+ const signer={association:{preReviewerFingerprintSha256:fp,postReviewerFingerprintSha256:post},forbidden:[proof,lane],proofFingerprint:proof,laneFingerprint:lane,postFingerprint:post,key:pair.privateKey};
+ assert(preAttestSignerSeparated(signer));assert.equal(preAttestSignerSeparated({...signer,proofFingerprint:fp,forbidden:[fp,lane]}),false);assert.equal(preAttestSignerSeparated({...signer,forbidden:[proof]}),false);
+});
+test("S191 private same-run receipt scope and partial accounting",()=>{
+ const e={...base(),UV022_POST_ASSOCIATION_POLICY_SHA256:"9".repeat(64)},t={manifestSha256:"a".repeat(64),rightsSha256:"b".repeat(64)};
+ const r=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:1,issued:0,alreadyVerified:0,unverified:1,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},"privateWires",{value:[],enumerable:false});
+ const b=makePreAttestationHandoff(e,code,t,r);assert.equal(parsePreAttestationHandoff(b,e,code,t).unverified,1);
+ assert.throws(()=>parsePreAttestationHandoff(b,{...e,GITHUB_RUN_ID:"51600000002"},code,t),/HANDOFF_SCOPE/);
+ assert.throws(()=>parsePreAttestationHandoff(b,{...e,UV022_POST_ASSOCIATION_POLICY_SHA256:"8".repeat(64)},code,t),/HANDOFF_SCOPE/);
+ assert.throws(()=>makePreAttestationHandoff(e,code,t,{...r,selected:0}),/ISSUER_RECEIPT/);
+});
+test("S191 branch workflow has actual separate issuer and publisher, diagnostic is not success",t=>{
  if(import.meta.url.includes("/.uv022-main/"))return t.skip("complete-main overlay: branch workflow not present");
  const wf=readFileSync("./.github/workflows/phase6-private-transport-two-login-readonly-manual.yml","utf8");
- const start=wf.indexOf("\n  "+PRE_ATTEST_JOB+":\n");
- assert.ok(start>0,"job present");
- const rest=wf.slice(start+1);
- const end=rest.search(/\n  [a-z][a-z0-9-]*:\s*\n/);
- const job=end>0?rest.slice(0,end):rest;
- assert.match(job,/environment: phase6-protected-runtime/);
- assert.match(job,/inputs\.confirm == 'UV022_RUN_SIGNED_DETACHED_PRE_ATTESTATION_NO_PROVIDER'/);
- assert.match(job,/node scripts\/uv022-branch-pre-attest-runtime\.mjs --once/);
- // Presence mapping only: `!= ''` expressions, never a bare secret value.
- const mapped=[...job.matchAll(/(\w+): \$\{\{ (?:secrets|vars)\.(\w+) != '' && '1' \|\| '0' \}\}/g)];
- assert.equal(mapped.length,PRE_ATTEST_PRESENCE_FLAGS.length);
- assert.equal(/:\s*\$\{\{\s*(?:secrets|vars)\.\w+\s*\}\}/.test(job),false,"no raw secret or variable mapping");
- const referenced=[...job.matchAll(/\b(?:secrets|vars)\.(\w+)/g)].map(m=>m[1]);
- assert.equal(referenced.some(n=>/PRIVATE_KEY|DATABASE_URL|API_KEY|TOKEN/.test(n)),false,"no DB url, key or token referenced");
- assert.doesNotMatch(job,/\bschedule:/);
+ const j=wf.split("\n  "+PRE_ATTEST_JOB+":\n")[1].split("\n  protected-branch-existing-actors-readonly:")[0],parts=j.split("      - name: Publish exact signed PRE attestations");
+ assert.equal(parts.length,2);assert.match(parts[0],/node scripts\/uv022-pre-attest-execution\.mjs --issue/);assert.match(parts[1],/node scripts\/uv022-pre-attest-execution\.mjs --publish/);
+ assert.match(parts[0],/secrets\.P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64/);assert.doesNotMatch(parts[0],/secrets\.P6_PRIVATE_PUBLISHER_DATABASE_URL/);
+ assert.doesNotMatch(parts[1],/secrets\.(?:V39_P5_SOURCE_DATABASE_URL|P6_PHASE7_POST_SCOPED_DATABASE_URL|\w+PRIVATE_KEY\w*)/);
+ assert.doesNotMatch(j,/secrets\.UV022_POST_REVIEWED_ROUTE_BASE64|secrets\.P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64|schedule:|continue-on-error:/);
+ assert.match(j,/if: always\(\)/);
 });

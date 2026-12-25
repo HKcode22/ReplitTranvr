@@ -1116,39 +1116,26 @@ jobs:
           echo 'UV022_T6_T90_SIGNED_PRE_TICK_RETURNED_NO_PAID_GO_NO_PHASE7_SCIENCE_GO'
 
   protected-branch-detached-pre-attestation:
-    # S176 G14 scheduling seam. Fail-closed HOLD until the detached PRE
-    # attestation sweep is wired. Maps PRESENCE flags only ('1'/'0'), never
-    # secret or variable values, database URLs or private keys. No schedule,
-    # no provider, no database connection, no signature and no publication.
+    # S191 real native detached attestation; no paid route prerequisite.
+    # Independent reviewer and publisher in separate restricted steps.
     if: >-
       ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_RUN_SIGNED_DETACHED_PRE_ATTESTATION_NO_PROVIDER' }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
       UV022_PRE_ATTEST_CONFIRM: ${{ inputs.confirm }}
       ADB_AUTO_COLLECT: '0'
       V39_PHASE6_PROCESS_ARMED: '0'
       DATABASE_URL: ''
       V39_DATABASE_RUNTIME_URL: ''
-      V39_P5_SOURCE_DATABASE_URL: ''
-      P6_PHASE7_POST_SCOPED_DATABASE_URL: ''
       AERODATABOX_API_KEY: ''
-      AERODATABOX_WEBHOOK_SECRET: ''
       RAPIDAPI_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
       GH_TOKEN: ''
       GITHUB_TOKEN: ''
-      PRESENT_P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256 != '' && '1' || '0' }}
-      PRESENT_P6_PHASE7_PRIVATE_REVIEW_PUBLISHER_LOGIN: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_PUBLISHER_LOGIN != '' && '1' || '0' }}
-      PRESENT_V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA != '' && '1' || '0' }}
-      PRESENT_UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 != '' && '1' || '0' }}
-      PRESENT_UV022_POST_REVIEWED_ROUTE_SHA256: ${{ vars.UV022_POST_REVIEWED_ROUTE_SHA256 != '' && '1' || '0' }}
-      PRESENT_UV022_POST_SETTLEMENT_SCOPE_BASE64: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_BASE64 != '' && '1' || '0' }}
-      PRESENT_UV022_POST_SETTLEMENT_SCOPE_SHA256: ${{ vars.UV022_POST_SETTLEMENT_SCOPE_SHA256 != '' && '1' || '0' }}
-      PRESENT_UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256: ${{ vars.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256 != '' && '1' || '0' }}
-      PRESENT_UV022_POST_ASSOCIATION_POLICY_SHA256: ${{ vars.UV022_POST_ASSOCIATION_POLICY_SHA256 != '' && '1' || '0' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -1157,26 +1144,89 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      - name: Verify exact branch, no provider and no schedule
+      - name: Verify branch runtime and original calendar without credentials
         shell: bash
         run: |
           set -Eeuo pipefail
           set +x
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
-          test "$GITHUB_JOB" = 'protected-branch-detached-pre-attestation'
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
-          test "$UV022_PRE_ATTEST_CONFIRM" = 'UV022_RUN_SIGNED_DETACHED_PRE_ATTESTATION_NO_PROVIDER'
-          test "$ADB_AUTO_COLLECT" = '0'
-          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$V39_P5_SOURCE_DATABASE_URL$P6_PHASE7_POST_SCOPED_DATABASE_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
           npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-cycle-plan-audit.mjs
           node --test tests/uv022-branch-pre-attest-runtime.test.mjs
-      - name: Record bounded pre-attestation hold (no sweep executed)
+      - name: Issue detached PRE attestations from actual scoped committed evidence
         shell: bash
-        run: |
-          set -Eeuo pipefail
-          set +x
-          node scripts/uv022-branch-pre-attest-runtime.mjs --once
-          echo 'UV022_PRE_ATTEST_HOLD_NOT_GREEN_NO_SWEEP_NO_PROVIDER_NO_SIGNATURE'
+        env:
+          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          UV022_POST_SETTLEMENT_SCOPE_BASE64: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P5_CD_GH_PRE_ARMED: ${{ secrets.P5_CD_GH_PRE_ARMED }}
+          P5_CD_GH_PRE_STOP: ${{ secrets.P5_CD_GH_PRE_STOP }}
+          P6_NONPAID_DAILY_POLICY_SHA256: ${{ secrets.P6_NONPAID_DAILY_POLICY_SHA256 }}
+          P6_INDEPENDENT_NONPAID_PRE_APPROVAL: ${{ secrets.P6_INDEPENDENT_NONPAID_PRE_APPROVAL }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PHASE7_POST_SCOPED_DATABASE_URL: ${{ secrets.P6_PHASE7_POST_SCOPED_DATABASE_URL }}
+          P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64 }}
+          P6_NONPAID_DAILY_POLICY_BASE64: ${{ secrets.P6_NONPAID_DAILY_POLICY_BASE64 }}
+          P6_PHASE7_PRE_POLICY_BASE64: ${{ secrets.P6_PHASE7_PRE_POLICY_BASE64 }}
+          P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256: ${{ secrets.P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256 }}
+          P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64 }}
+          P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256 }}
+          P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64 }}
+          P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 }}
+          P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256 }}
+          V39_P5_PROVIDER_CONTRACT_SHA256: ${{ secrets.V39_P5_PROVIDER_CONTRACT_SHA256 }}
+          P5_CD_GH_STANDALONE_LATER_APPROVED: ${{ secrets.P5_CD_GH_STANDALONE_LATER_APPROVED }}
+          P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256: ${{ secrets.P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256 }}
+          P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_PRE_CODE_SHA }}
+          P5_CD_GH_PRE_MODE: ${{ vars.P5_CD_GH_PRE_MODE }}
+          UV022_POST_SETTLEMENT_SCOPE_SHA256: ${{ (secrets.UV022_POST_SETTLEMENT_SCOPE_SHA256 || vars.UV022_POST_SETTLEMENT_SCOPE_SHA256) }}
+          UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256: ${{ (secrets.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256 || vars.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256) }}
+          UV022_POST_ASSOCIATION_POLICY_SHA256: ${{ (secrets.UV022_POST_ASSOCIATION_POLICY_SHA256 || vars.UV022_POST_ASSOCIATION_POLICY_SHA256) }}
+          P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256: ${{ vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 }}
+        run: node scripts/uv022-pre-attest-execution.mjs --issue
+      - name: Publish exact signed PRE attestations under independent publisher
+        shell: bash
+        env:
+          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          UV022_POST_SETTLEMENT_SCOPE_BASE64: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P5_CD_GH_PRE_ARMED: ${{ secrets.P5_CD_GH_PRE_ARMED }}
+          P5_CD_GH_PRE_STOP: ${{ secrets.P5_CD_GH_PRE_STOP }}
+          P6_NONPAID_DAILY_POLICY_SHA256: ${{ secrets.P6_NONPAID_DAILY_POLICY_SHA256 }}
+          P6_INDEPENDENT_NONPAID_PRE_APPROVAL: ${{ secrets.P6_INDEPENDENT_NONPAID_PRE_APPROVAL }}
+          P6_PRIVATE_PUBLISHER_DATABASE_URL: ${{ secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL }}
+          P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_PRE_CODE_SHA }}
+          P5_CD_GH_PRE_MODE: ${{ vars.P5_CD_GH_PRE_MODE }}
+          UV022_POST_SETTLEMENT_SCOPE_SHA256: ${{ (secrets.UV022_POST_SETTLEMENT_SCOPE_SHA256 || vars.UV022_POST_SETTLEMENT_SCOPE_SHA256) }}
+          UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256: ${{ (secrets.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256 || vars.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256) }}
+          UV022_POST_ASSOCIATION_POLICY_SHA256: ${{ (secrets.UV022_POST_ASSOCIATION_POLICY_SHA256 || vars.UV022_POST_ASSOCIATION_POLICY_SHA256) }}
+        run: node scripts/uv022-pre-attest-execution.mjs --publish
+      - name: Erase private current-run PRE attestation handoff
+        if: always()
+        shell: bash
+        run: rm -f -- "$RUNNER_TEMP/uv022-pre-attestation-$GITHUB_RUN_ID.json"
 
   protected-branch-existing-actors-readonly:
     # S068: actual existing restricted PostgreSQL session census, not a
