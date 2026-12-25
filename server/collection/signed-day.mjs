@@ -1760,7 +1760,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
   need(isDeepStrictEqual(a,{...b,reviewedCodeSha:a.reviewedCodeSha}),"DETACHED_PRE_ARCHIVE_STUDY_DRIFT");
   return Object.freeze(b);
  }
- export function createStoredProductionDetachedPreAttestationSweep({readerPool,sourcePool,scopedPool,trust,archiveTrust,scope,calendar,prospectiveTiming,archive,sourceReadTrust,packetPolicy,associationTrust,preSigningKey,assertCommissioned,signal,limit,readReviewedSupplemental,reviewedSupplementalSources}){
+ export function createStoredProductionDetachedPreAttestationSweep({readerPool,sourcePool,scopedPool,trust,archiveTrust,scope,calendar,prospectiveTiming,archive,sourceReadTrust,packetPolicy,associationTrust,preSigningKey,assertCommissioned,signal,limit,readReviewedSupplemental,reviewedSupplementalSources,softDeadlineMs=Infinity}){
   need([readerPool,sourcePool,scopedPool].every(x=>typeof x?.connect==="function")&&new Set([readerPool,sourcePool,scopedPool]).size===3&&int(limit,1,96)&&typeof signal?.aborted==="boolean"&&typeof assertCommissioned==="function"&&scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256&&archive?.policySha256===packetPolicy?.reviewSha256&&associationTrust?.forbiddenSignerFingerprints?.includes(archive.proofReviewerFingerprintSha256),"DETACHED_PRE_SWEEP_SCOPE");
   // Reuse the same exact prospective execution-profile pins as PRE.
   // Otherwise a verified T6 committed under the earlier reviewed claim
@@ -1796,6 +1796,8 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
      out.selected+=entries.length;
      let pageIssued=0;
      for(const entry of entries){
+      // Clean stop, not a hold: the wires already issued remain a BATCH_NO_GO batch.
+      if(Date.now()>=softDeadlineMs)return {issued:pageIssued,stop:true,softDeadline:true};
       if(signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";return {issued:pageIssued,stop:true}}
       try{
        if(await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";return {issued:pageIssued,stop:true}}
@@ -1821,7 +1823,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     // attested members consume only the examine budget. See
     // server/collection/detached-pre-walk.mjs for the bounds and their residual.
     let walk;
-    try{walk=await walkLaterPreInputPages({input,signal,issueLimit:limit,examineLimit:DETACHED_PRE_WALK.examineLimit,maxPages:DETACHED_PRE_WALK.pageLimit,processPage})}
+    try{walk=await walkLaterPreInputPages({input,signal,issueLimit:limit,examineLimit:DETACHED_PRE_WALK.examineLimit,maxPages:DETACHED_PRE_WALK.pageLimit,processPage,softDeadlineMs})}
     catch{out.status="DETACHED_PRE_ATTESTATION_SELECTION_UNAVAILABLE";return finish()}
     walkStats=walk;
     return finish();

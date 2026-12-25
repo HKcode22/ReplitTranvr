@@ -18,6 +18,7 @@ export function fakeLaterReader(state) {
     last = {status: "LATER_SELECTION_STOPPED", activeDays: days.length};
     return [];
    }
+   if (state.delayMs) await new Promise((resolve) => setTimeout(resolve, state.delayMs));
    const prior = days.findIndex((x) => x.day === previousDay);
    const dayRow = days[(prior + 1) % days.length];
    const eligible = [...dayRow.shards].sort((a, b) => a.deadline - b.deadline || a.shardIndex - b.shardIndex);
@@ -44,14 +45,14 @@ export function fakeLaterReader(state) {
 // One wake. Verified members are skipped (ALREADY_VERIFIED); unissuable members
 // are tallied as unverified; the rest are issued. Returns what the wake issued
 // and the attested set a successful publish would leave behind.
-export async function runWake(state, {examineLimit = 384, pageLimit = 24, issueLimit = 96} = {}) {
+export async function runWake(state, {examineLimit = 384, pageLimit = 24, issueLimit = 96, softDeadlineMs = Infinity} = {}) {
  const input = fakeLaterReader(state);
  const attested = new Set(state.verified ?? []);
  const unissuable = new Set(state.unissuable ?? []);
  const issuedNow = [];
  const signal = {aborted: false};
  const walk = await walkLaterPreInputPages({
-  input, signal, issueLimit, examineLimit, maxPages: pageLimit,
+  input, signal, issueLimit, examineLimit, maxPages: pageLimit, softDeadlineMs,
   processPage: async (entries) => {
    let issued = 0;
    for (const e of entries) {

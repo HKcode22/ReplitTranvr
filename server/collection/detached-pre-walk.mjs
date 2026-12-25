@@ -18,7 +18,12 @@ export const DETACHED_PRE_WALK = Object.freeze({
  pageLimit: 24,
  // Members examined per wake, attested members included. The reader's
  // per-call ceiling is 384.
- examineLimit: 384
+ examineLimit: 384,
+ // Clean stop before the 180 s in-job timer. The handoff accepts only a
+ // BATCH_NO_GO batch, so a timer abort would drop every wire of the wake.
+ // A soft stop keeps the wires already issued and accounts the rest as
+ // not evaluated; it is not an admission hold.
+ softBudgetMs: 150000
 });
 
 // The evidence reader refuses every horizon except T-6h on this path
@@ -36,12 +41,13 @@ const shardKey = (day, shard) => day + ":" + shard;
 // the reader's rotation is rethrown, so the caller keeps its existing
 // selection-unavailable hold. Any later failure stops the walk and keeps the
 // wires already issued, which remain valid on their own.
-export async function walkLaterPreInputPages({input, signal, issueLimit, examineLimit, maxPages, processPage}) {
+export async function walkLaterPreInputPages({input, signal, issueLimit, examineLimit, maxPages, processPage, softDeadlineMs = Infinity}) {
  need(input && typeof input.readReviewedEntries === "function" && typeof input.selectionSummary === "function", "INPUT");
  need(typeof signal?.aborted === "boolean" && typeof processPage === "function", "SCOPE");
  need(Number.isSafeInteger(issueLimit) && issueLimit >= 1 && issueLimit <= 96, "ISSUE_LIMIT");
  need(Number.isSafeInteger(examineLimit) && examineLimit >= issueLimit && examineLimit <= 384, "EXAMINE_LIMIT");
  need(Number.isSafeInteger(maxPages) && maxPages >= 1 && maxPages <= 64, "PAGE_LIMIT");
+ need(softDeadlineMs === Infinity || Number.isFinite(softDeadlineMs), "SOFT_DEADLINE");
  const visited = new Set(), shardsPerDay = new Map();
  let pages = 0, examined = 0, issued = 0, heldReads = 0, activeDays = null, stopped = null;
  const note = (s) => {
@@ -59,6 +65,7 @@ export async function walkLaterPreInputPages({input, signal, issueLimit, examine
  };
  for (;;) {
   if (signal.aborted) { stopped = "ABORTED"; break; }
+  if (Date.now() >= softDeadlineMs) { stopped = "SOFT_DEADLINE"; break; }
   if (pages >= maxPages) { stopped = "PAGE_BOUND"; break; }
   if (examined >= examineLimit) { stopped = "EXAMINE_BOUND"; break; }
   if (issued >= issueLimit) { stopped = "ISSUE_BOUND"; break; }
@@ -86,6 +93,7 @@ export async function walkLaterPreInputPages({input, signal, issueLimit, examine
   examined += entries.length;
   const page = await processPage(entries);
   issued += page.issued;
+  if (page.softDeadline) { stopped = "SOFT_DEADLINE"; break; }
   if (page.stop) { stopped = "MEMBER_STOP"; break; }
   if (!Number.isSafeInteger(s?.shardIndex)) { stopped = "NO_SHARD"; break; }
   if (coveredAll()) { stopped = "COVERED"; break; }

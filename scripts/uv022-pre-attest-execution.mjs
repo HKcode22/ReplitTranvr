@@ -90,13 +90,13 @@ async function run(mode){
   issueInput={trust,archiveTrust,scope:originalReviewedLaterScope(trust,{independentlyApprovedStandaloneProtocolSha256:nativeStandaloneLaterProtocol(e)}),calendar,archive:{...archive,policy:field.policy,policySha256:field.policySha256,proofReviewerPublicKeyPem:field.reviewerPublicKeyPem,proofReviewerFingerprintSha256:field.reviewerFingerprintSha256},sourceReadTrust,packetPolicy:policy,associationTrust,preSigningKey:key};
  }
  const ports=createProtectedRuntimePorts({plan,actualCodeSha:code,env:Object.fromEntries(Object.values(roles).map(k=>[k,e[k]]))});
- const ctrl=new AbortController(),abort=()=>ctrl.abort(),timer=setTimeout(abort,180000);
+ const ctrl=new AbortController(),abort=()=>ctrl.abort(),timer=setTimeout(abort,180000),softDeadlineMs=Date.now()+DETACHED_PRE_WALK.softBudgetMs;
  process.once("SIGINT",abort);process.once("SIGTERM",abort);
  try{
   const signal=ctrl.signal,admitted=async()=>!signal.aborted&&stable()&&await ports.commission(Object.keys(roles))===true&&!signal.aborted&&stable();
   need(await admitted(),"COMMISSION");
   if(mode==="ISSUE"){
-   const sweep=createStoredProductionDetachedPreAttestationSweep({...issueInput,readerPool:ports.get("DAY_READER"),sourcePool:ports.get("SOURCE_READ"),scopedPool:ports.get("POST_SCOPED"),assertCommissioned:admitted,signal,limit});
+   const sweep=createStoredProductionDetachedPreAttestationSweep({...issueInput,readerPool:ports.get("DAY_READER"),sourcePool:ports.get("SOURCE_READ"),scopedPool:ports.get("POST_SCOPED"),assertCommissioned:admitted,signal,limit,softDeadlineMs});
    const result=await sweep();need(await admitted(),"ISSUE_SCOPE_DRIFT");
    const bytes=makePreAttestationHandoff(e,code,archiveTrust,result),fd=openSync(handoffPath(e),constants.O_CREAT|constants.O_EXCL|constants.O_WRONLY|constants.O_NOFOLLOW,0o600);
    try{writeFileSync(fd,bytes)}finally{closeSync(fd)}

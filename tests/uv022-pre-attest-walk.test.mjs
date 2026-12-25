@@ -123,6 +123,15 @@ test("an abort stops the walk before any read", async () => {
  assert.equal(reads, 0);
 });
 
+test("a soft deadline ends the wake cleanly with the wires already issued, not a hold", async () => {
+ // Each read takes 20 ms and the soft budget ends in 10 ms, so the first page
+ // completes and the walk stops before the second.
+ const out = await runWake(clone({days, verified: [], delayMs: 20}), {softDeadlineMs: Date.now() + 10});
+ assert.equal(out.walk.stopped, "SOFT_DEADLINE");
+ assert.equal(out.walk.pages, 1);
+ assert.deepEqual(out.issued, ["a1", "a2", "a3"]);
+});
+
 test("walk bounds are the reviewed constants", () => {
- assert.deepEqual({...DETACHED_PRE_WALK}, {pageLimit: 24, examineLimit: 384});
+ assert.deepEqual({...DETACHED_PRE_WALK}, {pageLimit: 24, examineLimit: 384, softBudgetMs: 150000});
 });
