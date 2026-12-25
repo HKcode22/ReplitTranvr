@@ -1,5 +1,9 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 24 Pacific — latest verified software
+
+[51742030325](https://github.com/HKcode22/ReplitTranvr/actions/runs/51742030325) — `7a759b3f62433b7eeb0af4adda04b68e80951722` SUCCESS 804/804 native regressions zero failures/skips.
+
 ## December 24 Pacific — verified seven-station NOAA originals
 
 [51741400659](https://github.com/HKcode22/ReplitTranvr/actions/runs/51741400659) — `3eb1c21c2ccc26999378edb874d1f35d60ba7c18` SUCCESS 14 actual original weather rows, 16313 bytes, artifact independently SHA verified, zero flight qualification.

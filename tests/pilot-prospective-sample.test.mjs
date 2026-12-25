@@ -61,7 +61,7 @@ test('quota above available yields census without invented observations or infla
   assert.ok(a.selected.every(x=>x.selectionProbability===1&&x.designWeight===1));
 });
 
-import { auditProspectiveWindowCoverage } from '../scripts/pilot-prospective-sample.mjs';
+import { auditProspectiveWindowCoverage,auditReconstructedProspectiveWindowCoverage } from '../scripts/pilot-prospective-sample.mjs';
 const coverage=(a)=>a.selected.map((w,i)=>({id:w.id,captureStatus:i%3===0?'complete':i%3===1?'partial':'missed',
   eligibleFlights:i%3===0?10:null,matchedFlights:i%3===2?null:8,
   t2FrozenScores:i%3===2?null:6,knownCancellationLabels:i%3===2?null:8,
@@ -87,4 +87,27 @@ test('coverage refuses unseen, omitted, duplicate and invalid complete or partia
     rows.map((x,i)=>i===1?{...x,eligibleFlights:5}:x),
     rows.map((x,i)=>i===2?{...x,t2FrozenScores:0}:x),
   ]) assert.throws(()=>auditProspectiveWindowCoverage(p,changed),/PILOT_WINDOW_FRAME_REFUSED/);
+});
+
+test('precommitted sample must precede earliest T-6 cutoff and stable whole-block tier identity',()=>{
+ const f=frame();f.frozenAtUtc='2026-12-22T18:00:00.000Z';assert.equal(planProspectiveWindows(f).selectedWindows,4);
+ f.frozenAtUtc='2026-12-22T18:01:00.000Z';assert.throws(()=>planProspectiveWindows(f),/earliest T-6/);
+ const g=frame();g.windows[0].startUtc='2026-12-23T00:00:01.000Z';assert.throws(()=>planProspectiveWindows(g),/windows must start/);
+ const h=frame();h.windows[1].tier='MID';assert.throws(()=>planProspectiveWindows(h),/tier changed/);
+});
+test('reconstructed selection audit rejects modified seed, frame, selected weights and reordered selection',()=>{
+ const f=frame(),p=planProspectiveWindows(f),rows=coverage(p);
+ const r=auditReconstructedProspectiveWindowCoverage(f,p,rows);
+ assert.equal(r.selectionReconstructedFromFrame,true);
+ assert.equal(r.independentlyVerifiedFrameFreezeClock,false);assert.equal(r.independentlyVerifiedFlightRoster,false);
+ assert.equal(r.customerReady,false);
+ assert.equal(auditProspectiveWindowCoverage(p,rows).selectionReconstructedFromFrame,false);
+ for(const change of [
+  q=>q.seedSha256='0'.repeat(64),
+  q=>q.frameSha256='0'.repeat(64),
+  q=>q.selected[0].designWeight=999,
+  q=>q.selected.reverse(),
+  q=>q.strata.HUB.eligibleWindows=99
+ ]){const q=structuredClone(p);change(q);assert.throws(()=>auditReconstructedProspectiveWindowCoverage(f,q,rows),/selection differs/)}
+ assert.throws(()=>auditReconstructedProspectiveWindowCoverage({...f,seed:f.seed+'changed'},p,rows),/selection differs/);
 });

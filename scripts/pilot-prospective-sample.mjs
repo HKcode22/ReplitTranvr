@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Deterministic, outcome-blind window-level feasibility frame planner. No API/network calls.
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import {isDeepStrictEqual} from 'node:util';
+import {readBoundedAuditFile,parseAuditJson} from './read-bounded-audit-file.mjs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -37,15 +38,18 @@ export function planProspectiveWindows(request) {
     const q = request.quotas[t];
     if (!Number.isSafeInteger(q) || q < 0) refuse('invalid tier quota: ' + t);
   }
-  const seen = new Set();
+  const seen = new Set(),airportTiers=new Map();
   const windows = request.windows.map(row => {
     exactKeys(row, WINDOW_KEYS, 'window (no outcome/score/booking input)');
     const { airport, tier, startUtc } = row;
     if (typeof airport !== 'string' || !/^[A-Z]{3}$/.test(airport)) refuse('IATA airport code required');
     if (!TIERS.includes(tier)) refuse('invalid predeclared airport tier');
     const time = instant(startUtc, 'window start');
-    if (time <= freeze) refuse('frame must be frozen before every future window');
-    if (new Date(time).getUTCHours() % 4 !== 0 || new Date(time).getUTCMinutes() !== 0)
+    // Earliest departure may be at the window start; preserve T-6 eligibility.
+    if (time-freeze<6*3600000) refuse('frame must be frozen no later than earliest T-6 cutoff');
+    if(airportTiers.has(airport)&&airportTiers.get(airport)!==tier)refuse('airport tier changed inside frame');
+    airportTiers.set(airport,tier);
+    if (new Date(time).getUTCHours() % 4 !== 0 || new Date(time).getUTCMinutes() !== 0 || new Date(time).getUTCSeconds() !== 0)
       refuse('windows must start at 00/04/08/12/16/20 UTC');
     const id = airport + '|' + startUtc;
     if (seen.has(id)) refuse('duplicate airport/UTC window');
@@ -79,7 +83,7 @@ if (invoked) {
     console.error('Usage: node scripts/pilot-prospective-sample.mjs examples/prospective-windows-synthetic.json');
     process.exitCode = 2;
   } else {
-    try { console.log(JSON.stringify(planProspectiveWindows(JSON.parse(readFileSync(process.argv[2], 'utf8'))), null, 2)); }
+    try { console.log(JSON.stringify(planProspectiveWindows(parseAuditJson(readBoundedAuditFile(process.argv[2],4*1024*1024))), null, 2)); }
     catch (e) { console.error(e.message); process.exitCode = 2; }
   }
 }
@@ -143,6 +147,17 @@ export function auditProspectiveWindowCoverage(selection, observations) {
   return {schema:'travnr-pilot-prospective-window-coverage-audit-v1',
     selectionFrameSha256:selection.frameSha256,
     overall:decorate(overall),byTier:Object.fromEntries(TIERS.map(t=>[t,decorate(byTier[t])])),
-    actualProviderSourceVerified:false,statisticallyRepresentativeOfFlights:false,
+    actualProviderSourceVerified:false,statisticallyRepresentativeOfFlights:false,selectionReconstructedFromFrame:false,
     note:'Partial/missed windows are retained in denominators but have no complete flight census. Complete-window yield is descriptive, not an unbiased all-flight accuracy or capture estimate.'};
+}
+
+// Recompute the frozen seeded selection before using aggregate observations.
+// Content consistency is not independent timestamp/issuer custody.
+export function auditReconstructedProspectiveWindowCoverage(frame,selection,observations){
+ const expected=planProspectiveWindows(frame);
+ if(!isDeepStrictEqual(selection,expected))refuse('selection differs from original frame and seed reconstruction');
+ const result=auditProspectiveWindowCoverage(expected,observations);
+ return {...result,selectionReconstructedFromFrame:true,
+  independentlyVerifiedFrameFreezeClock:false,independentlyVerifiedFlightRoster:false,
+  actualProviderSourceVerified:false,customerReady:false};
 }
