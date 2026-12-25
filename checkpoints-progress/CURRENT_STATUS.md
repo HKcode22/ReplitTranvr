@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**December 25 Pacific — distinct day-ahead FAA retained-notice marginal value:** Exact parent a2726fd4d7cc30723dbb20f285155659d584e6ba offline #51842066257 SUCCESS 855/855, zero failures/skips, 527 reports; preview #51842066209 and team #51842066258 SUCCESS. New predeclared T24 FAA vs static experiment with actual positive-notice/variation gate, matched source fingerprints, two concurrent targets and up to eight fits, no SPC inputs. Prior T24 combined artifact digest/aggregate readback wired into CI. Native tests authored, not executed here; no new full fit, no promotion. LIVE_CUSTOMER_HOLD.
+
+Detailed checkpoint: [2026-12-25T23-15-00-000Z-a2726fd4d7cc.md](2026-12-25/2026-12-25T23-15-00-000Z-a2726fd4d7cc.md). No P0 acceptance.
+
 **December 25 Pacific — grading write and direct metric quarantine:** Exact parent 3bf7e2c7f42e7f7b1e1eca3b08e1a4ccac3e1aac offline #51840638377 SUCCESS 853/853, zero failures/skips, 526 checkpoints; team #51840638501 and preview #51840638413 SUCCESS. T24 #51840024204 completed SUCCESS, miniature fits logged but no full-fit receipts observed; archive 17870311135 not independently read, no new fit count. Fixed global frozen hash conflict admission before grade/censor writes and recovery, quarantine historical conflicting grade receipts from direct head metrics while retaining raw counts. Actual pure old/new module diagnostic 3→1 admitted, 2 quarantined; native async regression authored, pending. 146 prior full fits and four calibrators, no promotion. LIVE_CUSTOMER_HOLD.
 
 Detailed checkpoint: [2026-12-25T20-12-08-000Z-3bf7e2c7f42e.md](2026-12-25/2026-12-25T20-12-08-000Z-3bf7e2c7f42e.md). No P0 end-to-end acceptance.
