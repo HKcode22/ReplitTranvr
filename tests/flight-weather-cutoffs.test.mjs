@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {reviewNoaaForSchedule,reviewNoaaAtScheduleClock} from '../server/ml/noaa-shadow-join.mjs';
 import {prospectiveObservation} from '../server/ml/prospective-observation.mjs';
 import {createOriginalReceiptWriter} from '../server/live/source-receipt.mjs';
-import {auditFlightWeatherAtCutoffs,auditFlightScheduleVersions,auditFlightWeatherInventory,selectWeatherInventoryProduct,flightWeatherHorizonPlan} from '../scripts/audit-flight-weather-cutoffs.mjs';
+import {auditFlightWeatherAtCutoffs,auditFlightScheduleVersions,auditFlightWeatherInventory,selectWeatherInventoryProduct,flightWeatherHorizonPlan,selectFlightReceiptAtCutoff} from '../scripts/audit-flight-weather-cutoffs.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const now=new Date('2026-12-20T00:00:00Z');
 const canonicalRow=v=>Array.isArray(v)?
@@ -331,3 +331,30 @@ test('all-horizons inventory admits new original weather at T90 only',()=>local(
  assert.equal(h2.availableOriginals,1);assert.equal(h90.availableOriginals,2);
  assert.equal(a.qualifiedTMinusPredictions,0);assert.equal(a.customerReady,false);
 }));
+
+test('completed overlapping flight requests cannot assert latest schedule; future receipts do not rewrite prior cutoff',()=>local(root=>{
+ const early=save(root),at=Date.parse('2026-12-20T01:00:00Z');
+ const overlap=createOriginalReceiptWriter(root,()=>at)({provider:'apimarket',kind:'flight',path,status:200,
+  requestedAt:T-1,receivedAt:at-1,body:Buffer.from(JSON.stringify([flight]))});
+ const f=fixtures(),run=ids=>auditFlightScheduleVersions(root,ids,args,f.manifest,f.bodies,{at:D,allHorizons:true});
+ const a=run([early.receiptId,overlap.receiptId]);
+ assert.equal(a.horizons[1].status,'UNCHANGED_RETAINED_VERSION_RESEARCH_ONLY');
+ assert.equal(a.horizons[1].originalsAvailable,1);
+ assert.equal(a.horizons[2].status,'OVERLAPPING_FLIGHT_RECEIPT_REQUESTS_HOLD');
+ assert.equal(a.horizons[2].weatherReplay,null);assert.equal(a.horizons[2].originalsAvailable,2);
+ const newer=save(root,Date.parse('2026-12-20T04:15:00Z'));
+ const b=run([early.receiptId,overlap.receiptId,newer.receiptId]);
+ assert.equal(b.horizons[2].status,'OVERLAPPING_FLIGHT_RECEIPT_REQUESTS_HOLD');
+ assert.equal(b.horizons[3].status,'UNCHANGED_RETAINED_VERSION_RESEARCH_ONLY');
+ assert.equal(b.horizons[3].originalsAvailable,3);assert.equal(b.customerReady,false);
+ const inventory=auditFlightWeatherInventory(root,[early.receiptId,overlap.receiptId],args,[f,laterWeather()],{at:D,allHorizons:true});
+ assert.equal(inventory.horizons[2].status,'OVERLAPPING_FLIGHT_RECEIPT_REQUESTS_HOLD');
+ assert.equal(inventory.horizons[2].weatherReplay,null);
+}));
+test('flight receipt selector refuses inverted or missing request clocks',()=>{
+ const r={originalRequestedAtUtc:new Date(T-2).toISOString(),assessedAtOriginalDurableClock:new Date(T).toISOString()};
+ assert.equal(selectFlightReceiptAtCutoff([r],T).selected,r);
+ assert.equal(selectFlightReceiptAtCutoff([r],T-1).selected,null);
+ assert.throws(()=>selectFlightReceiptAtCutoff([{...r,originalRequestedAtUtc:new Date(T+1).toISOString()}],T),/ordering clocks/);
+ assert.throws(()=>selectFlightReceiptAtCutoff([{...r,originalRequestedAtUtc:undefined}],T),/ordering clocks/);
+});

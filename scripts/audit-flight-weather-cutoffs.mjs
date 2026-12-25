@@ -96,6 +96,27 @@ function readFlightVersions(root,receiptIds,flightArgs,at){
     new Set(receiptIds).size!==receiptIds.length)throw Error('Unique bounded original receipt inventory required');
  return receiptIds.map(id=>({id,...auditSingleFlightOriginal(root,id,flightArgs,{at})}));
 }
+// Inputs have passed the byte-level original receipt audit. Completion order
+// alone is not a reliable ordering of source observations if requests overlap.
+// A later durable, non-overlapping request may resolve older ambiguity; an
+// original not yet durable at the cutoff must not rewrite an earlier replay.
+export function selectFlightReceiptAtCutoff(originals,cutoff){
+ const clock=r=>Date.parse(r.assessedAtOriginalDurableClock);
+ const start=r=>Date.parse(r.originalRequestedAtUtc);
+ if(!Number.isSafeInteger(cutoff)||!Array.isArray(originals)||!originals.length||
+    originals.some(r=>!Number.isFinite(clock(r))||!Number.isFinite(start(r))||start(r)>clock(r)))
+  throw Error('Invalid flight receipt ordering clocks');
+ const available=originals.filter(r=>clock(r)<=cutoff);
+ const result={originalsAvailable:available.length,selected:null};
+ if(!available.length)return {...result,status:'NO_ORIGINAL_AVAILABLE_AT_REFERENCE_CUTOFF'};
+ const latest=Math.max(...available.map(clock));
+ const tied=available.filter(r=>clock(r)===latest);
+ if(tied.length!==1)return {...result,status:'AMBIGUOUS_LATEST_RECEIPT_CLOCK'};
+ const selected=tied[0];
+ if(available.some(r=>r!==selected&&clock(r)>start(selected)))
+  return {...result,status:'OVERLAPPING_FLIGHT_RECEIPT_REQUESTS_HOLD'};
+ return {...result,status:'LATEST_NONOVERLAPPING_RECEIPT',selected};
+}
 function reviewFlightVersions(originals,weather,at,allHorizons,replay){
  const reference=originals[0],clock=r=>Date.parse(r.assessedAtOriginalDurableClock);
  if(originals.some(r=>!Number.isFinite(clock(r))||clock(r)<clock(reference)))
@@ -110,13 +131,10 @@ function reviewFlightVersions(originals,weather,at,allHorizons,replay){
  const horizons=flightWeatherHorizonPlan(departure,allHorizons).map(({horizon,cutoff})=>{
   const result={horizon,cutoffUtc:new Date(cutoff).toISOString(),originalsAvailable:0,weatherReplay:null};
   if(cutoff>at)return {...result,status:'CUTOFF_NOT_REACHED'};
-  const available=originals.filter(r=>clock(r)<=cutoff);
-  result.originalsAvailable=available.length;
-  if(!available.length)return {...result,status:'NO_ORIGINAL_AVAILABLE_AT_REFERENCE_CUTOFF'};
-  const latest=Math.max(...available.map(clock));
-  const tied=available.filter(r=>clock(r)===latest);
-  if(tied.length!==1)return {...result,status:'AMBIGUOUS_LATEST_RECEIPT_CLOCK'};
-  const selected=tied[0];
+  const choice=selectFlightReceiptAtCutoff(originals,cutoff);
+  result.originalsAvailable=choice.originalsAvailable;
+  const selected=choice.selected;
+  if(!selected)return {...result,status:choice.status};
   if(selected.status!=='RETAINED_FUTURE_SCHEDULE_CANDIDATE_ONLY')
    return {...result,status:'LATEST_ORIGINAL_SCHEDULE_UNQUALIFIED'};
   if(selected.scheduleDepartureUtc!==reference.scheduleDepartureUtc||

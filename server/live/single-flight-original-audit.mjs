@@ -23,6 +23,7 @@ export function auditSingleFlightOriginal(root,receiptId,args,{at=Date.now()}={}
   status:result.status,matchingRows:result.matchingRows,originalResponse:link,
   scheduleDepartureUtc:result.departureUtc??null,scheduleArrivalUtc:result.arrivalUtc??null,
   originalBytesReverified:true,originalRequestScopeMatched:true,
+  originalRequestedAtUtc:m.requestedAtUtc,
   assessedAtOriginalDurableClock:m.bodyDurableReadbackUtc,
   historicalScheduleCandidateOnly:true,externalProviderAuthenticated:false,
   commercialRightsVerified:false,qualifiedTMinusPredictions:0,customerReady:false,

@@ -22,6 +22,7 @@ test('read exact original with real normalizer at historic durable clock; no liv
  assert.equal(a.status,'RETAINED_FUTURE_SCHEDULE_CANDIDATE_ONLY');
  assert.equal(a.matchingRows,1);assert.equal(a.originalResponse.originalSha256,r.originalSha256);
  assert.equal(a.assessedAtOriginalDurableClock,r.bodyDurableReadbackUtc);
+ assert.equal(a.originalRequestedAtUtc,r.requestedAtUtc);
  assert.equal(a.scheduleDepartureUtc,'2026-12-24T14:00:00.000Z');
  assert.equal(a.providerCallMade,false);assert.equal(a.customerReady,false);
  assert.equal(a.qualifiedTMinusPredictions,0);assert.ok(!JSON.stringify(a).includes('AA123'));
