@@ -1,5 +1,15 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 25 Pacific — NWS SPC exact native acceptance
+
+[51771854466](https://github.com/HKcode22/ReplitTranvr/actions/runs/51771854466) — `e38b8b76dc42816916c30fce2c3d257c50e5cec2` SUCCESS 831 native tests, three new NWS cases, 514 reports, no failures/skips.
+
+[51771854424](https://github.com/HKcode22/ReplitTranvr/actions/runs/51771854424) — `e38b8b76dc42816916c30fce2c3d257c50e5cec2` SUCCESS Combined-team internal integration success.
+
+[51771854396](https://github.com/HKcode22/ReplitTranvr/actions/runs/51771854396) — `e38b8b76dc42816916c30fce2c3d257c50e5cec2` SUCCESS Registered historical product preview success.
+
+[51771854441](https://github.com/HKcode22/ReplitTranvr/actions/runs/51771854441) — `e38b8b76dc42816916c30fce2c3d257c50e5cec2` SUCCESS Immutable evidence trace success.
+
 ## December 25 Pacific — T90 source implementation native acceptance
 
 [51771433631](https://github.com/HKcode22/ReplitTranvr/actions/runs/51771433631) — `bb04c1723385e8caa74bda105ea9e912c81eae83` SUCCESS 828 native tests, 513 canonical reports, no failures or skips.

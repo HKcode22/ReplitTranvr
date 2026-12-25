@@ -99,3 +99,32 @@ test('advisor refuses malformed stored policy handoff and does not infer missing
  }
  assert.throws(()=>researchOnlyAdvisorCard(null),/PILOT_ADVISOR_CARD_INVALID/);
 });
+
+import {advisorScheduleBinding,matchesAdvisorSchedule} from '../server/booking/advisor-schedule-binding.mjs';
+test('advisor alert binds full ordered itinerary and selected index; revised trips and legacy alerts cannot hand off',()=>{
+ const f={carrier:'EX',flightNumber:'123',date:'2026-12-23',origin:'STL',dest:'ATL',
+  departureLocal:'14:00',arrivalLocal:'17:00',arrivalDateKnown:false,
+  scheduleVersion:'EMAIL_AT_IMPORT_NOT_ORIGINAL_T_MINUS',status:'UNVERIFIED',source:'booking-mailbox'};
+ const g={...f,flightNumber:'456',origin:'ATL',dest:'BOS',departureLocal:'19:00',arrivalLocal:'21:00'};
+ const trip={id:'a'.repeat(24),flights:[f,g]};
+ const a=buildAlert({trip,leg,flightIndex:0,input:null,score:base,scoredAt:0});
+ assert.match(a.rulesCheck.scheduleBinding,/^[a-f0-9]{64}$/);
+ assert.equal(matchesAdvisorSchedule(a,trip),true);
+ assert.equal(matchesAdvisorSchedule(researchOnlyAdvisorCard(a),structuredClone(trip)),true);
+ for(const revised of [{...trip,flights:[g,f]},{...trip,flights:[f]},
+  {...trip,flights:[f,{...g,departureLocal:'19:15'}]},{...trip,id:'b'.repeat(24)},
+  {...trip,flights:[{...f,arrivalLocal:'17:05'},g]}]){
+  assert.equal(matchesAdvisorSchedule(a,revised),false);
+ }
+ assert.equal(matchesAdvisorSchedule({...a,flightIndex:1},trip),false);
+ assert.equal(matchesAdvisorSchedule({...a,rulesCheck:{...a.rulesCheck,check:{...a.rulesCheck.check,affectedFlight:1}}},trip),false);
+ const legacy={...a,rulesCheck:{tripId:trip.id,check:a.rulesCheck.check}};
+ assert.equal(matchesAdvisorSchedule(legacy,trip),false);
+ assert.equal(advisorScheduleBinding(trip,2),null);
+ assert.equal(advisorScheduleBinding({...trip,flights:[{...f,date:'2026-02-30'}]},0),null);
+ assert.equal(advisorScheduleBinding({...trip,flights:[{...f,departureLocal:'25:00'}]},0),null);
+ assert.equal(advisorScheduleBinding({...trip,flights:new Array(2)},0),null);
+ assert.equal(advisorScheduleBinding({...trip,ignored:'unrelated',flights:[{...f,extra:'ignored'},g]},0),a.rulesCheck.scheduleBinding);
+ assert.notEqual(advisorScheduleBinding(trip,0),advisorScheduleBinding(trip,1));
+ assert.equal(a.qualifiedLivePrediction,false);
+});

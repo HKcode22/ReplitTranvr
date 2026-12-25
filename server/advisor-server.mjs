@@ -14,6 +14,7 @@ import { verifyChain } from './live/scoring.mjs';
 import { LEVELS, researchOnlyAdvisorCard, advisorReadbackCard } from './live/alerts.mjs';
 import { readTrips } from './booking/store.mjs';
 import {resolveAdvisorTrip} from './booking/advisor-trip-lookup.mjs';
+import {matchesAdvisorSchedule} from './booking/advisor-schedule-binding.mjs';
 import { rulesCheck, ENGINE_VERSION } from './booking/rules-engine.mjs';
 import { publicResult } from './booking/rules-routes.mjs';
 
@@ -79,6 +80,7 @@ const server = createServer(async (req, res) => {
         mailboxPath:process.env.PILOT_ADVISOR_MAILBOX_TRIPS||null
       });
       if (!trip) { json(res, 404, { error: 'Trip is not in the private booking index' }); return; }
+      if (!matchesAdvisorSchedule(alert,trip)) { json(res, 409, { error: 'Itinerary changed or alert lacks exact schedule binding; refresh the watched flight before checking ticket rules' }); return; }
       // Harden the actual private POST boundary as well. A cached alert's
       // prior weather/FAA hint or poisoned confirmed status cannot silently
       // become booking-policy authority, even on a legacy score snapshot.

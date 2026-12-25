@@ -1,3 +1,4 @@
+import {advisorScheduleBinding} from '../booking/advisor-schedule-binding.mjs';
 // What a TravelPlex advisor sees when a watched flight looks risky, and how it hands off to the rules engine.
 // Advisor-only: nothing here contacts a traveler, books, rebooks or changes a ticket. The advisor decides.
 // The cut-offs are starting points for the shadow pilot, not validated alert thresholds (PILOT_CONTRACT.md):
@@ -98,6 +99,7 @@ export function researchOnlyAdvisorCard(alert) {
   const rulesCheck = original && typeof original === 'object' && check && typeof check === 'object'
     ? {
         tripId: original.tripId,
+        ...(typeof original.scheduleBinding==='string'&&/^[a-f0-9]{64}$/.test(original.scheduleBinding)?{scheduleBinding:original.scheduleBinding}:{}),
         check: {
           affectedFlight: check.affectedFlight,
           disruption: {kind:'predicted_disruption',status:'predicted',cause:'unknown'}
@@ -218,6 +220,7 @@ export function buildAlert({ trip, flightIndex, leg, score, input, missing, scor
       // Handed to the private booking review's rules check (server/booking/rules-routes.mjs); the advisor adds the
       // ticket facts and the options they find in the GDS. Nothing is booked or changed.
       tripId: trip.id,
+      scheduleBinding:advisorScheduleBinding(trip,flightIndex),
       check: { affectedFlight: flightIndex, disruption: { kind: 'predicted_disruption', status: 'predicted', cause } },
       causeNote: cause === 'unknown' ? 'No clear cause yet; confirm with the airline.' : `Unverified historical model hint: possible ${cause.replace(/_/g, ' ')}; do not prefill this as an airline-verified cause for ticket or waiver rules.`,
     } : null,
