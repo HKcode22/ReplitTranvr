@@ -1,5 +1,17 @@
 > **Current progress reporting:** [Timestamped checkpoints-progress folder](../checkpoints-progress/README.md). This file preserves the earlier consolidated evidence history; every substantive engineering commit adds its own dated report. [Actual CI source/run links](ML_CI_EVIDENCE.md).
 
+## December 25 Pacific — SPC context and latest NOAA readback
+
+[51753433579](https://github.com/HKcode22/ReplitTranvr/actions/runs/51753433579) — `ae7861919a3f9339bac7176c9a10347bbd608bca` SUCCESS Eight full fits, peer ensemble deteriorated both targets, destination coverage HOLD, ZIP and original archive hashes independently verified.
+
+[51754676996](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754676996) — `c47cac03fb7559c79b0e154f6de908311ecebecc` SUCCESS 814/814 native regressions zero failures/skips, 504 canonical reports verified.
+
+[51754676964](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754676964) — `c47cac03fb7559c79b0e154f6de908311ecebecc` SUCCESS 14 original rows, 15944 bytes, ZIP and two original hashes independently verified, zero flight links.
+
+[51754676936](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754676936) — `c47cac03fb7559c79b0e154f6de908311ecebecc` SUCCESS Exact-head immutable evidence trace passed.
+
+[51754677098](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754677098) — `c47cac03fb7559c79b0e154f6de908311ecebecc` SUCCESS Registered historical operator preview smoke passed, internal only.
+
 ## December 25 Pacific — verified frozen recovery integration
 
 [51754102488](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754102488) — `ddeb000aecdf061699a478b4a6c37de3065ccdcb` SUCCESS 811/811 native tests zero failures/skips and 503 canonical checkpoints verified.

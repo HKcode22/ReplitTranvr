@@ -1,6 +1,7 @@
 // Shared bounded, read-only operator journal custody. No provider or customer action.
 import {constants,openSync,fstatSync,readSync,closeSync} from 'node:fs';
-export const MAX_PRIVATE_JOURNAL_BYTES=2*1024*1024;
+import {MAX_PRIVATE_JOURNAL_BYTES} from '../server/ml/prospective-journal-policy.mjs';
+export {MAX_PRIVATE_JOURNAL_BYTES};
 // Compare both descriptor snapshots, including permissions and the original
 // size; an append/truncate or metadata change during the read is a HOLD.
 export function assertPrivateJournalSnapshot(before,after,used){

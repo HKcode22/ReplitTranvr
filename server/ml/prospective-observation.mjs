@@ -1,9 +1,10 @@
 // Real capture clock for strictly prospective, anonymous schedule-only research.
 // This records what the operator entered NOW; it does not authenticate the schedule,
 // assert airline receipt, capture weather, know tail assignment or produce an alert.
-import {openSync,writeSync,fsyncSync,closeSync,mkdirSync,lstatSync,fstatSync} from 'node:fs';
+import {openSync,writeSync,fsyncSync,closeSync,mkdirSync,lstatSync,fstatSync,unlinkSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
 import {constants} from 'node:fs';
+import {assertPrivateJournalAppendCapacity} from './prospective-journal-policy.mjs';
 const UTC=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const IATA=/^[A-Z]{3}$/;
 const WINDOWS=Object.freeze([{name:'T_MINUS_24',ms:24*3600_000},
@@ -88,27 +89,46 @@ export function validateProspectiveObservation(record){
  return canonical;
 }
 
+// Serialize cooperating local writers before checking capacity. A stale
+// lease is a HOLD, never automatically stolen; this is not a distributed lock.
+function acquireJournalAppendLease(path){
+ const lock=path+'.append.lock';
+ let fd;
+ try{fd=openSync(lock,'wx',0o600)}
+ catch(e){if(e.code==='EEXIST')throw Error('PRIVATE_JOURNAL_APPEND_LEASE_HELD');throw e}
+ const original=fstatSync(fd);
+ return ()=>{
+  try{
+   let current;
+   try{current=lstatSync(lock)}catch(e){if(e.code!=='ENOENT')throw e}
+   if(current&&current.ino===original.ino&&current.dev===original.dev&&!current.isSymbolicLink())
+    unlinkSync(lock);
+  }finally{closeSync(fd)}
+ };
+}
+
 export function appendProspectiveObservation(observation,{file='pilot-private/prospective-observations.jsonl'}={}){
  const verified=validateProspectiveObservation(observation);
- // Store only research schedule metadata in ignored local directory.
- // Caller is responsible for an approved right to use any real agency schedule.
+ const line=JSON.stringify(verified)+'\n';
+ const bytes=Buffer.byteLength(line);
+ if(bytes>2048)throw Error('Snapshot envelope too large');
  const path=resolve(file);
  const dir=dirname(path);
  mkdirSync(dir,{recursive:true,mode:0o700});
- try{if(lstatSync(path).isSymbolicLink())throw Error('Refusing symlink snapshot log')}catch(e){if(e.code!=='ENOENT')throw e}
- const fd=openSync(path,constants.O_WRONLY|constants.O_APPEND|constants.O_CREAT|constants.O_NOFOLLOW|constants.O_NONBLOCK,0o600);
+ const release=acquireJournalAppendLease(path);
  try{
-  // O_CREAT sets mode only on first creation. An existing permissive file must
-  // not receive additional even schedule-only sensitive local information.
-  const stats=fstatSync(fd);
-  if(!stats.isFile()||(stats.mode&0o077)!==0)
-   throw Error('Refusing non-private or non-regular snapshot log');
-  const line=JSON.stringify(verified)+'\n';
-  if(Buffer.byteLength(line)>2048)throw Error('Snapshot envelope too large');
-  const written=writeSync(fd,line);
-  if(written!==Buffer.byteLength(line))throw Error('Incomplete snapshot write');
-  fsyncSync(fd);
- }finally{closeSync(fd)}
+  try{if(lstatSync(path).isSymbolicLink())throw Error('Refusing symlink snapshot log')}catch(e){if(e.code!=='ENOENT')throw e}
+  const fd=openSync(path,constants.O_WRONLY|constants.O_APPEND|constants.O_CREAT|constants.O_NOFOLLOW|constants.O_NONBLOCK,0o600);
+  try{
+   const stats=fstatSync(fd);
+   if(!stats.isFile()||(stats.mode&0o077)!==0||stats.nlink!==1)
+    throw Error('Refusing non-private or non-regular snapshot log (including multiple links)');
+   assertPrivateJournalAppendCapacity(stats.size,bytes);
+   const written=writeSync(fd,line);
+   if(written!==bytes)throw Error('Incomplete snapshot write');
+   fsyncSync(fd);
+  }finally{closeSync(fd)}
+ }finally{release()}
  return {status:'LOCAL_PROSPECTIVE_SNAPSHOT_APPENDED',path,observedAtUtc:verified.observedAtUtc,
    horizonWindowCandidates:verified.horizonWindowCandidates,qualifiedTMinusForecast:false};
 }

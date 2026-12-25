@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,mkdtempSync,lstatSync,rmSync,symlinkSync,writeFileSync,chmodSync} from 'node:fs';
+import {readFileSync,mkdtempSync,lstatSync,rmSync,symlinkSync,writeFileSync,chmodSync,unlinkSync,linkSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {prospectiveObservation,appendProspectiveObservation} from '../server/ml/prospective-observation.mjs';
@@ -116,4 +116,43 @@ test('manual schedule identity requires scalar strings, not coerced arrays or nu
   {origin:['STL']},{dest:['BOS']},{flightNumber:'0000'}])
   assert.throws(()=>prospectiveObservation({...input(),flight:{...input().flight,...extra}},clock),/Invalid anonymous/);
  assert.equal(prospectiveObservation({...input(),flight:{...input().flight,flightNumber:'0123'}},clock).flight.flightNumber,'0123');
+});
+
+import {MAX_PRIVATE_JOURNAL_BYTES,assertPrivateJournalAppendCapacity} from '../server/ml/prospective-journal-policy.mjs';
+test('local journal append shares exact reader capacity and preserves old bytes on refusal',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'pilot-journal-limit-')),file=join(dir,'log.jsonl');
+ try{
+  const r=prospectiveObservation(input(),new Date('2026-12-20T00:00:00Z'));
+  const line=JSON.stringify(r)+'\n',bytes=Buffer.byteLength(line),limit=MAX_PRIVATE_JOURNAL_BYTES;
+  const room=limit-bytes;
+  const rows=line.repeat(Math.floor(room/bytes));
+  const old=rows.slice(0,-1)+' '.repeat(room-Buffer.byteLength(rows))+'\n';
+  assert.equal(Buffer.byteLength(old),room);
+  writeFileSync(file,old,{mode:0o600});
+  appendProspectiveObservation(r,{file});
+  const full=readFileSync(file);
+  assert.equal(full.length,limit);
+  assert.throws(()=>appendProspectiveObservation(r,{file}),/PRIVATE_JOURNAL_CAPACITY_HOLD/);
+  assert.deepEqual(readFileSync(file),full);
+  assert.throws(()=>lstatSync(file+'.append.lock'),{code:'ENOENT'});
+  for(const pair of [[-1,1],[0,0],[NaN,1],[limit+1,1],[0,Infinity],[limit,1]])
+   assert.throws(()=>assertPrivateJournalAppendCapacity(...pair),/PRIVATE_JOURNAL_CAPACITY_HOLD/);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});
+test('cooperating append lease is never stolen and multiply linked journal is refused',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'pilot-journal-lease-')),file=join(dir,'log.jsonl');
+ try{
+  const r=prospectiveObservation(input(),new Date('2026-12-20T00:00:00Z'));
+  writeFileSync(file+'.append.lock','held',{mode:0o600});
+  assert.throws(()=>appendProspectiveObservation(r,{file}),/PRIVATE_JOURNAL_APPEND_LEASE_HELD/);
+  assert.equal(readFileSync(file+'.append.lock','utf8'),'held');
+  assert.throws(()=>lstatSync(file),{code:'ENOENT'});
+  unlinkSync(file+'.append.lock');
+  appendProspectiveObservation(r,{file});
+  const before=readFileSync(file);
+  const other=join(dir,'alias.jsonl');linkSync(file,other);
+  assert.throws(()=>appendProspectiveObservation(r,{file}),/multiple links/);
+  assert.deepEqual(readFileSync(other),before);
+  assert.throws(()=>lstatSync(file+'.append.lock'),{code:'ENOENT'});
+ }finally{rmSync(dir,{recursive:true,force:true})}
 });
