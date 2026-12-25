@@ -52,3 +52,25 @@ export function matchesAdvisorReview(alert,body){
   body?.alertId===alert.id&&body?.expectedScheduleBinding===binding&&
   body?.expectedScoredAt===alert.scoredAt;
 }
+
+ // An ambiguous alert ID must never resolve to the first record.
+export function uniqueAdvisorAlert(alerts,id){
+ if(!Array.isArray(alerts)||typeof id!=='string'||id.length===0||id.length>256)return null;
+ let match=null;
+ for(const alert of alerts){
+  if(alert?.id!==id)continue;
+  if(match!==null)return null;
+  match=alert;
+ }
+ return match;
+}
+const REVIEW_FIELDS=new Set(['alertId','expectedScheduleBinding','expectedScoredAt','ticket','client','agency','options']);
+export function parseAdvisorReviewBody(bytes){
+ try{
+  const body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+  if(!body||typeof body!=='object'||Array.isArray(body)||
+   Object.keys(body).some(k=>!REVIEW_FIELDS.has(k))||
+   typeof body.alertId!=='string'||body.alertId.length===0||body.alertId.length>256)return null;
+  return body;
+ }catch{return null;}
+}

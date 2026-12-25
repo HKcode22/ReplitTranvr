@@ -9,6 +9,10 @@ const OPTIONS=[{id:'OPTION-1',priceUsd:0,segments:[{carrier:'',flightNumber:'',d
 
 const reviewable=a=>Boolean(a?.rulesCheck&&['act','watch'].includes(a.level)&&
   typeof a.rulesCheck.scheduleBinding==='string'&&/^[a-f0-9]{64}$/.test(a.rulesCheck.scheduleBinding)&&Number.isSafeInteger(a.scoredAt));
+const uniqueAlert=id=>{
+  const matches=alerts.filter(a=>a?.id===id);
+  return matches.length===1?matches[0]:null;
+};
 const sameReview=(a,b)=>reviewable(a)&&reviewable(b)&&a.id===b.id&&a.scoredAt===b.scoredAt&&
   a.rulesCheck.scheduleBinding===b.rulesCheck.scheduleBinding;
 function clearReview(){
@@ -20,7 +24,7 @@ async function load(){
   const r=await fetch('/api/alerts');if(!r.ok)throw Error('Unable to refresh alerts');
   const j=await r.json();if(epoch!==loadEpoch)return;
   alerts=Array.isArray(j.alerts)?j.alerts:[];
-  if(current&&!sameReview(current,alerts.find(a=>a.id===current.id))){
+  if(current&&!sameReview(current,uniqueAlert(current.id))){
     clearReview();$('review-notice').textContent='Alert changed or expired. Reopen the current flight and verify ticket details again.';
   }
   const box=$('alerts');
@@ -34,7 +38,7 @@ async function load(){
     ${a.reasons.length?`<ul>${a.reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
     <ol>${a.actions.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>
     <p class="muted">Scored ${esc(when(a.scoredAt))} with the ${esc(a.horizonHours)} h model. Saved before departure: ${a.frozenHorizons.length?a.frozenHorizons.map(h=>h+' h').join(', '):'none yet'}.</p>
-    ${reviewable(a)?`<button type="button" data-check="${esc(a.id)}">Open rules check</button>`:''}
+    ${reviewable(a)&&uniqueAlert(a.id)===a?`<button type="button" data-check="${esc(a.id)}">Open rules check</button>`:''}
   </article>`).join('');
   for(const b of box.querySelectorAll('[data-check]'))b.addEventListener('click',()=>openCheck(b.dataset.check));
   const s=await (await fetch('/api/status')).json();if(epoch!==loadEpoch)return;
@@ -42,7 +46,7 @@ async function load(){
   $('status').textContent=`Last update ${s.lastCycle?when(s.lastCycle.at):'never'}. AeroDataBox units today: ${s.unitsToday}. Saved scores intact: ${s.chain.ok?'yes':'NO'} (${s.chain.count}). Graded flights: ${s.grades?.gradedFlights??0}${g?.note?'. '+g.note:''}`;
 }
 function openCheck(id){
-  const selected=alerts.find(a=>a.id===id);
+  const selected=uniqueAlert(id);
   clearReview();$('review-notice').textContent='';
   if(!reviewable(selected))return;
   current=selected;$('check').hidden=false;

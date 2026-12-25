@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {matchesAdvisorReview} from '../server/booking/advisor-schedule-binding.mjs';
+import {matchesAdvisorReview,uniqueAdvisorAlert,parseAdvisorReviewBody} from '../server/booking/advisor-schedule-binding.mjs';
 const card=(id='a',scoredAt=100,binding='a'.repeat(64))=>({id,scoredAt,level:'act',flight:'EX123',origin:'STL',dest:'ATL',
  schedDep:1000,headline:'Research only',reasons:[],actions:[],frozenHorizons:[],
  rulesCheck:{scheduleBinding:binding,causeNote:'Unknown'}});
@@ -42,4 +42,27 @@ test('advisor browser clears prior booking draft, submits viewed snapshot and ig
  assert.match(b.get('review-notice').textContent,/changed or expired/);
  b.api.openCheck('b');const fresh=b.api.run();b.pending[1].resolve({ok:false,status:409,json:async()=>({error:'changed'})});
  await fresh;assert.equal(b.get('check').hidden,true);assert.equal(b.get('options').value,'');
+});
+
+test('advisor envelope rejects unknown fields and malformed UTF-8',()=>{
+ const good={alertId:'a',expectedScoredAt:100,expectedScheduleBinding:'a'.repeat(64),ticket:{},options:[]};
+ assert.deepEqual(parseAdvisorReviewBody(Buffer.from(JSON.stringify(good))),good);
+ for(const v of [null,[],{}, {alertId:''},{alertId:42},{...good,privateField:'private-input'}])
+  assert.equal(parseAdvisorReviewBody(Buffer.from(JSON.stringify(v))),null);
+ assert.equal(parseAdvisorReviewBody(Buffer.from('{"alertId":"private-input')),null);
+ assert.equal(parseAdvisorReviewBody(Buffer.from([0xc3,0x28])),null);
+});
+test('duplicate alert identities cannot open or preserve a rules review',async()=>{
+ const a=card(),b=card('a',101);
+ assert.equal(uniqueAdvisorAlert([a],a.id),a);
+ assert.equal(uniqueAdvisorAlert([a,b],a.id),null);
+ assert.equal(uniqueAdvisorAlert([a,a],a.id),null);
+ assert.equal(uniqueAdvisorAlert([a], 'missing'),null);
+ const view=browser();await view.api.load();view.api.openCheck('a');
+ view.get('ticket').value='{"private":"draft"}';
+ view.setRoster([a,b]);await view.api.load();
+ assert.equal(view.get('check').hidden,true);
+ assert.equal(view.get('ticket').value,'');
+ assert.doesNotMatch(view.get('alerts').innerHTML,/data-check=/);
+ view.api.openCheck('a');assert.equal(view.get('check').hidden,true);
 });

@@ -14,7 +14,7 @@ import { verifyChain } from './live/scoring.mjs';
 import { LEVELS, researchOnlyAdvisorCard, advisorReadbackCard } from './live/alerts.mjs';
 import { readTrips } from './booking/store.mjs';
 import {resolveAdvisorTrip} from './booking/advisor-trip-lookup.mjs';
-import {matchesAdvisorSchedule,matchesAdvisorReview} from './booking/advisor-schedule-binding.mjs';
+import {matchesAdvisorSchedule,matchesAdvisorReview,uniqueAdvisorAlert,parseAdvisorReviewBody} from './booking/advisor-schedule-binding.mjs';
 import { rulesCheck, ENGINE_VERSION } from './booking/rules-engine.mjs';
 import { publicResult } from './booking/rules-routes.mjs';
 
@@ -67,11 +67,12 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (req.method === 'POST' && url === '/api/rules-check') {
-      if (req.headers['x-travnr-local'] !== '1' || !String(req.headers['content-type'] || '').startsWith('application/json')) { json(res, 403, { error: 'Same-page JSON request required' }); return; }
+      if (req.headers['x-travnr-local'] !== '1' || String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase()!=='application/json') { json(res, 403, { error: 'Same-page JSON request required' }); return; }
       let size = 0; const chunks = [];
       for await (const c of req) { size += c.length; if (size > 65536) throw Error('Request exceeds 64 KiB'); chunks.push(c); }
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      const alert = (await alertList()).find(a => a.id === body.alertId);
+      const body = parseAdvisorReviewBody(Buffer.concat(chunks));
+      if (!body) { json(res, 400, { error: 'Invalid rules-check request envelope' }); return; }
+      const alert = uniqueAdvisorAlert(await alertList(),body.alertId);
       if (!alert?.rulesCheck) { json(res, 404, { error: 'No rules check for this alert' }); return; }
       if (!matchesAdvisorReview(alert,body)) { json(res, 409, { error: 'Alert changed or review snapshot missing; refresh and reopen the rules check' }); return; }
       // Dormant by default. Only operator-provided 0600 local mailbox schedule
@@ -88,11 +89,11 @@ const server = createServer(async (req, res) => {
       const checkedAlert = researchOnlyAdvisorCard(alert);
       const check = { ...checkedAlert.rulesCheck.check, ticket: body.ticket, client: body.client || null, agency: body.agency || 'travelplex', options: body.options };
       const out = rulesCheck(trip, check);
-      if (!out.ok) { json(res, 422, { error: 'Check refused', details: out.errors.slice(0, 20) }); return; }
+      if (!out.ok) { json(res, 422, { error: 'Check refused', details: ['Verify the permitted ticket, option and client fields. Do not enter traveler identifiers.'] }); return; }
       json(res, 200, { status: out.status, engineVersion: ENGINE_VERSION, result: publicResult(out.result) });
       return;
     }
     json(res, 404, { error: 'Not found' });
-  } catch (e) { json(res, 422, { error: String(e.message).slice(0, 160) }); }
+  } catch { json(res, 422, { error: 'Request could not be processed; verify the current flight and permitted inputs' }); }
 });
 server.listen(port, host, () => console.log(`Travnr advisor alerts on http://${host}:${port} (token required; advisor-only)`));
