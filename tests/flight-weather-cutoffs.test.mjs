@@ -263,3 +263,26 @@ test('fixed original schedule revision still blocks T2 weather inventory',()=>lo
  assert.equal(a.horizons[1].status,'SCHEDULE_REVISION_HOLD_AT_FIXED_REFERENCE_CUTOFF');
  assert.equal(a.horizons[1].weatherReplay,null);
 }));
+
+test('ordered later NOAA failure cannot erase earlier original; later cutoff holds without fallback',()=>local(root=>{
+ const e=fixtures(),l=laterWeather({missingTaf:true});
+ l.manifest.attemptClockPolicy='LOCAL_ATTEMPT_CLOCKS_V1';
+ const p=l.manifest.products[0];p.originalBodySha256=null;p.originalBytes=0;
+ const r=auditFlightWeatherInventory(root,[save(root).receiptId],args,[e,l],{at:D});
+ assert.equal(r.horizons[0].weatherReplay.products.taf.originTimeCandidates,1);
+ assert.equal(r.horizons[1].weatherReplay.products.taf.status,'LATEST_OBSERVED_MISSING_PRODUCT_ATTEMPT_HOLD');
+ assert.equal(r.horizons[1].weatherReplay.products.taf.availableOriginals,1);
+ assert.equal(r.horizons[1].weatherReplay.products.metar.originTimeCandidates,1);
+ assert.equal(r.customerReady,false);
+ p.fetchedFinishedUtc='2026-12-20T03:54:00.000Z';
+ assert.throws(()=>auditFlightWeatherInventory(root,[save(root).receiptId],args,[e,l],{at:D}),/attempt clock/);
+}));
+test('ordered missing attempt crossing cutoff holds; later non-overlapping original supersedes it',()=>{
+ const original=fixtures(),failed=laterWeather({missingTaf:true}),next=laterWeather();
+ failed.manifest.attemptClockPolicy='LOCAL_ATTEMPT_CLOCKS_V1';
+ const p=failed.manifest.products[0];
+ p.fetchedStartedUtc='2026-12-20T03:50:00.000Z';p.fetchedFinishedUtc='2026-12-20T03:52:00.000Z';
+ const entries=[original,failed,next];
+ assert.equal(selectWeatherInventoryProduct(entries,'taf',Date.parse('2026-12-20T03:51:00Z')).status,'LATEST_OBSERVED_MISSING_PRODUCT_ATTEMPT_HOLD');
+ assert.equal(selectWeatherInventoryProduct(entries,'taf',Date.parse('2026-12-20T04:00:00Z')).index,2);
+});

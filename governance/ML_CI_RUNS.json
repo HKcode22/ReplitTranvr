@@ -2,9 +2,39 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-25T09:19:09.000Z",
+  "verifiedThroughUtc": "2026-12-25T09:30:33.000Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z. December 24 10:29 UTC addendum: verified recent completed destination/earlier, expanded destination, FAA network, offline and bounded NOAA runs; still-running combined experiment intentionally excluded. 10:33 UTC: preserved both catalog cross-link failures and successful internal team/preview jobs; repair all missing links in both canonical Markdown references.",
   "runs": [
+    {
+      "runId": 51762098865,
+      "sha": "18f0b87341db928157ed3fd8120d160853de8ee5",
+      "conclusion": "success",
+      "stage": "owner_actual_local_evidence_native",
+      "what": "824 native tests passed zero failures/skips and 510 reports, both owner-report cases passed",
+      "how": "Exact job 160019471472 logs",
+      "why": "Verify actual customer-readiness reporting boundaries",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-30-33-000Z-18f0b87341db.md"
+    },
+    {
+      "runId": 51762099003,
+      "sha": "18f0b87341db928157ed3fd8120d160853de8ee5",
+      "conclusion": "success",
+      "stage": "owner_actual_local_evidence_trace",
+      "what": "Immutable evidence and documentation trace passed",
+      "how": "Exact completed run metadata",
+      "why": "Preserve trace verification",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-30-33-000Z-18f0b87341db.md"
+    },
+    {
+      "runId": 51760803320,
+      "sha": "2a1e0c5179313b1a0b39fefae4d04b77c2b4d270",
+      "conclusion": "success",
+      "stage": "spc_issue_delay_eight_full_fits_actual",
+      "what": "Eight full matched fits, strict issue buffer mixed/negative, exact comparator reproduced",
+      "how": "Job 160015314651, independent artifact 17839995877 and prior source hashes",
+      "why": "Preserve completed robustness result without promotion",
+      "report": "docs/PILOT_SPC_ISSUE_DELAY_8FIT_RESULTS.md"
+    },
     {
       "runId": 51761616245,
       "sha": "03168aa35b61df6e6ab0d367fcc040fcbbaefd05",

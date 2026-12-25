@@ -1,5 +1,13 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+## December 25 Pacific — source-delay result and owner evidence native acceptance
+
+[51762098865](https://github.com/HKcode22/ReplitTranvr/actions/runs/51762098865) — `18f0b87341db928157ed3fd8120d160853de8ee5` SUCCESS 824 native tests passed zero failures/skips and 510 reports, both owner-report cases passed.
+
+[51762099003](https://github.com/HKcode22/ReplitTranvr/actions/runs/51762099003) — `18f0b87341db928157ed3fd8120d160853de8ee5` SUCCESS Immutable evidence and documentation trace passed.
+
+[51760803320](https://github.com/HKcode22/ReplitTranvr/actions/runs/51760803320) — `2a1e0c5179313b1a0b39fefae4d04b77c2b4d270` SUCCESS Eight full matched fits, strict issue buffer mixed/negative, exact comparator reproduced.
+
 ## December 25 Pacific — multi-capture source replay native acceptance
 
 [51761616245](https://github.com/HKcode22/ReplitTranvr/actions/runs/51761616245) — `03168aa35b61df6e6ab0d367fcc040fcbbaefd05` SUCCESS 822 native tests passed zero failures/skips and 509 canonical checkpoints, four new integration cases.

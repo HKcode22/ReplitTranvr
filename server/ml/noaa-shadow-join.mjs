@@ -39,13 +39,23 @@ export function validateNoaaSourceReport(r){
     !Array.isArray(r.products)||r.products.length!==2||
     r.products.map(x=>x?.product).sort().join(',')!=='metar,taf')
   refuse('Unknown/forged source report or missing research-only limits');
+ const ordered=r.attemptClockPolicy==='LOCAL_ATTEMPT_CLOCKS_V1';
+ if(Object.hasOwn(r,'attemptClockPolicy')&&!ordered)refuse('Unknown attempt clock policy');
  for(const product of r.products){
+  if(ordered&&(instant(product.fetchedStartedUtc)===null||instant(product.fetchedFinishedUtc)===null||
+    new Date(instant(product.fetchedStartedUtc)).toISOString()!==product.fetchedStartedUtc||
+    new Date(instant(product.fetchedFinishedUtc)).toISOString()!==product.fetchedFinishedUtc||
+    instant(product.fetchedStartedUtc)>instant(product.fetchedFinishedUtc)))
+   refuse('Invalid observed attempt clock');
   if(!Array.isArray(product.rows)||product.rows.length>400)
    refuse('Unbounded or missing product rows');
   if(product.status==='SOURCE_UNAVAILABLE'||product.status==='NO_SOURCE_ROWS'){
    if(product.rows.length!==0||product.originalFile!==null||
       product.originalBytesVerifiedAfterFsync!==false)
     refuse('Missing product has invented original data');
+   if(ordered&&(product.durableReadbackUtc!==null||product.originalBodySha256!==null||product.originalBytes!==0||
+      (product.status==='NO_SOURCE_ROWS'&&product.httpStatus!==204)))
+    refuse('Missing attempt falsely claims original custody');
    continue;
   }
   if(product.status!=='ORIGINAL_FETCHED_RESEARCH_ONLY'||

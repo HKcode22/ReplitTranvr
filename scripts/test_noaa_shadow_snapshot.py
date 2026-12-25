@@ -6,7 +6,8 @@ import tempfile
 import unittest
 
 from noaa_shadow_snapshot import (SCHEMA, capture_product, clock_utc,
-                                  iso_utc, source_clock, verify_bundle, write_bundle)
+                                  iso_utc, source_clock, verify_bundle, write_bundle,
+                                  capture_attempt, ATTEMPT_CLOCK_POLICY)
 
 
 class Http(io.BytesIO):
@@ -155,6 +156,48 @@ class ExpandedScopeTests(unittest.TestCase):
             report["requestedStations"].append("KJFK")
             path.write_text(json.dumps(report))
             with self.assertRaises(ValueError):verify_bundle(path,originals)
+
+class OrderedAttemptTests(unittest.TestCase):
+    def test_failed_attempt_preserves_observed_bounds_without_original(self):
+        times = iter(["2026-12-19T12:00:00.000Z", "2026-12-19T12:00:00.001Z",
+                      "2026-12-19T12:00:01.000Z"])
+        def fail(req, timeout):
+            raise TimeoutError("test fixture")
+        record, raw = capture_attempt("taf", fail, lambda: next(times))
+        self.assertIsNone(raw)
+        self.assertEqual(record["status"], "SOURCE_UNAVAILABLE")
+        self.assertEqual(record["fetchedStartedUtc"], "2026-12-19T12:00:00.000Z")
+        self.assertEqual(record["fetchedFinishedUtc"], "2026-12-19T12:00:01.000Z")
+        self.assertEqual(record["originalBytes"], 0)
+        with tempfile.TemporaryDirectory() as d:
+            manifest = Path(d) / "report.json"
+            metar = dict(record, product="metar")
+            report = write_bundle([record, metar], {}, manifest, Path(d)/"raw", ordered_attempts=True)
+            self.assertEqual(report["attemptClockPolicy"], ATTEMPT_CLOCK_POLICY)
+            self.assertIsNone(report["products"][0]["durableReadbackUtc"])
+            self.assertEqual(verify_bundle(manifest, Path(d)/"raw")["sourceRows"], 0)
+            report["products"][0]["fetchedFinishedUtc"] = "2026-12-19T11:00:00.000Z"
+            manifest.write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, "Attempt clock"):
+                verify_bundle(manifest, Path(d)/"raw")
+
+    def test_ordered_policy_requires_actual_clock_and_no_fake_empty_body(self):
+        a = {"product":"taf", "status":"SOURCE_UNAVAILABLE", "rows":[]}
+        b = dict(a, product="metar")
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaisesRegex(ValueError, "Attempt clock"):
+                write_bundle([a,b], {}, Path(d)/"report", Path(d)/"raw", ordered_attempts=True)
+        class Empty(Http):
+            status=204
+        clock=lambda:"2026-12-19T12:00:00.000Z"
+        e,raw=capture_attempt("taf",lambda req,timeout:Empty(b""),clock)
+        self.assertEqual(e["httpStatus"],204)
+        self.assertEqual(e["status"],"NO_SOURCE_ROWS")
+        self.assertIsNone(raw)
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaisesRegex(ValueError, "HTTP 204"):
+                write_bundle([dict(e,httpStatus=200),dict(e,product="metar")],{},
+                    Path(d)/"report",Path(d)/"raw",ordered_attempts=True)
 
 if __name__ == "__main__":
     unittest.main()

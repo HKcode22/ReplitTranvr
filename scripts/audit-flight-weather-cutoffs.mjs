@@ -127,27 +127,33 @@ function reviewFlightVersions(originals,weather,at,replay){
   referenceOriginalSha256:reference.originalResponse.originalSha256,horizons};
 }
 // Select separately per product; only actually available original bodies can
-// establish a positive candidate. An unavailable or empty response has no
-// original durable timestamp in the legacy manifest and cannot be ordered;
-// hold that product, not the other product or the schedule denominator.
+// establish a positive candidate. Legacy missing attempts lack trusted local
+// ordering metadata and hold all cutoffs. New observed attempt clocks can
+// exclude failures that started strictly after a historical cutoff.
 export function selectWeatherInventoryProduct(entries,product,cutoff){
  if(!['taf','metar'].includes(product)||!Number.isSafeInteger(cutoff))
   throw Error('Invalid weather inventory selection scope');
  const items=entries.map((entry,index)=>{
   const p=entry.manifest.products.find(x=>x.product===product);
   return {index,p,start:Date.parse(p.fetchedStartedUtc),end:Date.parse(p.fetchedFinishedUtc),
-   durable:Date.parse(p.durableReadbackUtc)};
+   durable:Date.parse(p.durableReadbackUtc),ordered:entry.manifest.attemptClockPolicy==='LOCAL_ATTEMPT_CLOCKS_V1'};
  });
- if(items.some(x=>x.p.status!=='ORIGINAL_FETCHED_RESEARCH_ONLY'||
-    ![x.start,x.end,x.durable].every(Number.isFinite)))
+ const missing=x=>x.p.status!=='ORIGINAL_FETCHED_RESEARCH_ONLY';
+ if(items.some(x=>missing(x)&&(!x.ordered||![x.start,x.end].every(Number.isFinite)||x.start>x.end)))
   return {status:'UNORDERED_MISSING_PRODUCT_ATTEMPT_HOLD',index:null,availableOriginals:0};
- const eligible=items.filter(x=>x.durable<=cutoff);
+ const originals=items.filter(x=>!missing(x)&&x.durable<=cutoff);
+ // A locally observed missing attempt starting by the cutoff is a HOLD
+ // unless a non-overlapping successful request superseded it by cutoff.
+ // Its completion after cutoff does not become an invented durable receipt.
+ const eligible=items.filter(x=>missing(x)?x.start<=cutoff:x.durable<=cutoff);
+ const count=originals.length;
  if(!eligible.length)return {status:'NO_ORIGINAL_PRODUCT_AVAILABLE_AT_CUTOFF',index:null,availableOriginals:0};
  const latest=Math.max(...eligible.map(x=>x.start));
  const tied=eligible.filter(x=>x.start===latest);
  if(tied.length!==1||eligible.some(x=>x!==tied[0]&&x.end>latest))
-  return {status:'AMBIGUOUS_LATEST_PRODUCT_REQUEST_HOLD',index:null,availableOriginals:eligible.length};
- return {status:'LATEST_AVAILABLE_ORIGINAL_PRODUCT',index:tied[0].index,availableOriginals:eligible.length};
+  return {status:'AMBIGUOUS_LATEST_PRODUCT_REQUEST_HOLD',index:null,availableOriginals:count};
+ if(missing(tied[0]))return {status:'LATEST_OBSERVED_MISSING_PRODUCT_ATTEMPT_HOLD',index:null,availableOriginals:count};
+ return {status:'LATEST_AVAILABLE_ORIGINAL_PRODUCT',index:tied[0].index,availableOriginals:count};
 }
 // Every supplied bundle is independently reverified before selection.
 // No merged/fabricated provider manifest is produced. Weather receipts remain

@@ -147,6 +147,38 @@ def capture_product(product, fetcher=urllib.request.urlopen, clock=clock_utc, *,
     }, raw
 
 
+ATTEMPT_CLOCK_POLICY = "LOCAL_ATTEMPT_CLOCKS_V1"
+
+
+def capture_attempt(product, fetcher=urllib.request.urlopen, clock=clock_utc, *, stations=STATIONS):
+    # Observe failed attempt boundaries locally. These are NOT provider issue
+    # clocks or an original HTTP payload. Never reconstruct them after the fact.
+    began = clock()
+    if iso_utc(began) != began:
+        raise ValueError("Invalid attempt start")
+    try:
+        return capture_product(product, fetcher, clock, stations=stations)
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as err:
+        finished = clock()
+        if iso_utc(finished) != finished or finished < began:
+            raise ValueError("Invalid failure attempt chronology") from err
+        return {"product": product, "status": "SOURCE_UNAVAILABLE",
+                "errorType": type(err).__name__, "rows": [], "originalFile": None,
+                "fetchedStartedUtc": began, "fetchedFinishedUtc": finished,
+                "originalBodySha256": None, "originalBytes": 0}, None
+
+
+def validate_attempt_clock(record):
+    start, end = record.get("fetchedStartedUtc"), record.get("fetchedFinishedUtc")
+    if not start or not end or iso_utc(start) != start or iso_utc(end) != end or start > end:
+        raise ValueError("Attempt clock invalid")
+    if record.get("status") in ("SOURCE_UNAVAILABLE", "NO_SOURCE_ROWS"):
+        if record.get("originalBodySha256") is not None or record.get("originalBytes") != 0:
+            raise ValueError("Missing attempt cannot claim source bytes")
+        if record["status"] == "NO_SOURCE_ROWS" and record.get("httpStatus") != 204:
+            raise ValueError("Empty response must be HTTP 204")
+
+
 def _private_original(path, body):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if path.exists() or path.is_symlink():
@@ -163,13 +195,16 @@ def _private_original(path, body):
         raise ValueError("Original weather bytes failed immutable readback")
 
 
-def write_bundle(results, original_bodies, out, originals, clock=clock_utc, *, stations=STATIONS):
+def write_bundle(results, original_bodies, out, originals, clock=clock_utc, *, stations=STATIONS, ordered_attempts=False):
     stations = station_scope(stations)
     out, originals = Path(out), Path(originals)
     if len(results) != len(PRODUCTS) or len(set(p["product"] for p in results)) != len(PRODUCTS):
         raise ValueError("Two distinct original source products required")
     if out.exists() or out.is_symlink():
         raise ValueError("Manifest must be created once, not overwritten")
+    if ordered_attempts:
+        for r in results:
+            validate_attempt_clock(r)
     receipts = []
     for r in results:
         e = dict(r)
@@ -205,6 +240,8 @@ def write_bundle(results, original_bodies, out, originals, clock=clock_utc, *, s
     }
     if stations == EXPANDED_STATIONS:
         report["requestedStations"] = list(stations)
+    if ordered_attempts:
+        report["attemptClockPolicy"] = ATTEMPT_CLOCK_POLICY
     out.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with out.open("x", encoding="utf-8") as fp:
         json.dump(report, fp, sort_keys=True, indent=2)
@@ -228,8 +265,15 @@ def verify_bundle(path, originals):
        manifest.get("flightRecordsBound") != 0 or \
        len(manifest.get("products", [])) != 2:
         raise ValueError("Research-only source inventory invalid")
+    policy = manifest.get("attemptClockPolicy")
+    if "attemptClockPolicy" in manifest and policy != ATTEMPT_CLOCK_POLICY:
+        raise ValueError("Unknown attempt clock policy")
     n = 0
     for r in manifest["products"]:
+        if policy == ATTEMPT_CLOCK_POLICY:
+            validate_attempt_clock(r)
+            if r["status"] in ("NO_SOURCE_ROWS", "SOURCE_UNAVAILABLE") and r.get("durableReadbackUtc") is not None:
+                raise ValueError("Missing attempt cannot claim durable original")
         if r.get("status") == "ORIGINAL_FETCHED_RESEARCH_ONLY":
             name = r.get("originalFile")
             if name != r["product"] + ".json" or not SHA.fullmatch(r.get("originalBodySha256", "")) or \
@@ -274,18 +318,12 @@ def main():
         return
     results, originals = [], {}
     for product in PRODUCTS:
-        try:
-            record, raw = capture_product(product, stations=stations)
-            results.append(record)
-            if raw is not None:
-                originals[product] = raw
-        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError,
-                ValueError, OSError, json.JSONDecodeError) as err:
-            # Fail closed per product. No simulated observations if public
-            # source is unavailable; the other product remains independently useful.
-            results.append({"product": product, "status": "SOURCE_UNAVAILABLE",
-                "errorType": type(err).__name__, "rows": [], "originalFile": None})
-    report = write_bundle(results, originals, args.out, args.originals_dir, stations=stations)
+        record, raw = capture_attempt(product, stations=stations)
+        results.append(record)
+        if raw is not None:
+            originals[product] = raw
+    report = write_bundle(results, originals, args.out, args.originals_dir,
+                          stations=stations, ordered_attempts=True)
     print(json.dumps({"status": report["status"],
         "perProduct": [{
             "product": r["product"], "status": r["status"],
