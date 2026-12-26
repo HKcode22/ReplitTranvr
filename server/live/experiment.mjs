@@ -13,6 +13,9 @@ export function experimentSettings(env = process.env) {
   const num = (k, d) => { const v = env[k]; if (v === undefined || v === '') return d; const n = Number(v); if (!Number.isFinite(n) || n < 0) throw Error(`${k} must be a non-negative number`); return n; };
   const airports = (env.LIVE_EXPERIMENT_AIRPORTS ? env.LIVE_EXPERIMENT_AIRPORTS.split(',') : EXPERIMENT_DEFAULTS.airports).map(s => s.trim().toUpperCase()).filter(Boolean);
   if (!airports.every(a => /^[A-Z]{3}$/.test(a))) throw Error('LIVE_EXPERIMENT_AIRPORTS must be 3-letter airport codes');
+  const retentionDays=num('LIVE_RETENTION_DAYS', EXPERIMENT_DEFAULTS.retentionDays);
+  if(!Number.isSafeInteger(retentionDays)||retentionDays<1||retentionDays>6)
+    throw Error('LIVE_RETENTION_DAYS must be an integer in 1..6');
   return {
     days: num('LIVE_EXPERIMENT_DAYS', EXPERIMENT_DEFAULTS.days),
     tickMinutes: num('LIVE_EXPERIMENT_TICK_MINUTES', EXPERIMENT_DEFAULTS.tickMinutes),
@@ -20,7 +23,7 @@ export function experimentSettings(env = process.env) {
     experimentUnitCap: num('AERODATABOX_EXPERIMENT_UNIT_CAP', EXPERIMENT_DEFAULTS.experimentUnitCap),
     dailyUnitCap: num('AERODATABOX_DAILY_UNIT_CAP', 1200),
     maxHardFailures: num('LIVE_MAX_HARD_FAILED_CYCLES', EXPERIMENT_DEFAULTS.maxHardFailures),
-    retentionDays: num('LIVE_RETENTION_DAYS', EXPERIMENT_DEFAULTS.retentionDays),
+    retentionDays,
     backup: env.LIVE_BACKUP === 'replit' ? 'replit' : 'none',
     clearDeadLease: env.LIVE_CLEAR_DEAD_PID_LEASE === 'YES',
     dataDir: resolve(env.LIVE_DATA_DIR || 'pilot-private/live'),
@@ -47,7 +50,14 @@ export function unitsSpent(dataDir, sinceDay = '0000-00-00') {
   for (const f of readdirSync(dir)) {
     const m = /^units-(\d{4}-\d{2}-\d{2})\.json$/.exec(f);
     if (!m || m[1] < sinceDay) continue;
-    try { byDay[m[1]] = Number(JSON.parse(readFileSync(join(dir, f), 'utf8')).units) || 0; } catch { byDay[m[1]] = 0; }
+    // Corrupt or non-integer cost evidence is UNKNOWN, not zero spending.
+    // Refuse further supervised paid cycles until ledger readback is repaired.
+    let rec;
+    try { rec=JSON.parse(readFileSync(join(dir,f),'utf8')); }
+    catch { throw Error('LIVE_EXPERIMENT_LEDGER_REFUSED: invalid JSON '+f); }
+    if(!rec||!Number.isSafeInteger(rec.units)||rec.units<0)
+      throw Error('LIVE_EXPERIMENT_LEDGER_REFUSED: invalid unit count '+f);
+    byDay[m[1]]=rec.units;
   }
   return { total: Object.values(byDay).reduce((s, x) => s + x, 0), byDay };
 }

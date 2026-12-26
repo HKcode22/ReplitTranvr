@@ -1,5 +1,7 @@
 # Eight-day live shadow experiment: runbook and switch-on checklist
 
+**Dec 26 operational integrity update:** never interpret a malformed/missing/negative/fractional ledger unit amount as zero spend. The supervisor must refuse continuation until repaired and independently accounted. `LIVE_RETENTION_DAYS` is restricted to whole 1–6; a provider-original receipt with missing, malformed or future receive timestamp cannot use filesystem mtime as its legal age, and is scheduled for immediate purge. These are software safeguards, not activation/rights grants. Paid experiment remains unrun and owner/partner permissions remain open.
+
 Status: **research only, not customer ready.** This adds a supervisor around the existing paid feed
 (`scripts/live-feed.mjs`). It changes no feed, model, lock or grading code. Every paid lock stays with
 Karim and Hamza.

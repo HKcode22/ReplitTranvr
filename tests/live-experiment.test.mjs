@@ -135,3 +135,42 @@ test('accuracy readout: calibration bands, alert levels and false warnings', () 
   assert.equal(c.levels.act.flights, 10); assert.equal(c.levels.act.falseWarnings, 2);
   assert.match(c.note, /first look/);
 });
+
+test('malformed experiment unit ledgers fail closed rather than silently resetting paid spend to zero',()=>{
+ const root=tmp(),file='ledger/units-2026-12-26.json';
+ for(const bad of ['{','{}','{"units":"120"}','{"units":-2}','{"units":2.5}','{"units":1e100}']){
+  put(root,file,bad);assert.throws(()=>unitsSpent(root),/LIVE_EXPERIMENT_LEDGER_REFUSED/);
+ }
+ put(root,file,'{"units":0}');assert.equal(unitsSpent(root).total,0);
+ put(root,file,'{"units":120}');assert.equal(unitsSpent(root).total,120);
+});
+test('unqualified original receipt clocks cannot indefinitely bypass retention by directory mtime',()=>{
+ const root=tmp(),now=Date.parse('2026-12-26T12:00:00Z');
+ for(const [id,receipt] of [
+  ['missing',null],['malformed','{'],['future',JSON.stringify({receivedAtUtc:'2099-01-01T00:00:00Z'})]
+ ]){
+  put(root,'provider-originals/'+id+'/body.bin','synthetic-only');
+  if(receipt!==null)put(root,'provider-originals/'+id+'/receipt.json',receipt);
+ }
+ put(root,'provider-originals/fresh/receipt.json',JSON.stringify({receivedAtUtc:new Date(now-1000).toISOString()}));
+ const plan=planRetention(root,{now,days:6});
+ assert.deepEqual(plan.map(x=>x.path).sort(),[
+  'provider-originals/future','provider-originals/malformed','provider-originals/missing'
+ ]);
+ assert.ok(plan.every(x=>x.kind==='provider-original-untrusted-clock'));
+ const result=applyRetention(root,{now,days:6});
+ assert.equal(result.deleted,3);
+ assert.equal(existsSync(join(root,'provider-originals/fresh')),true);
+ for(const id of ['future','malformed','missing'])
+  assert.equal(existsSync(join(root,'provider-originals',id)),false);
+});
+test('retention cannot be extended beyond six whole days by settings or direct helper calls',()=>{
+ const root=tmp();
+ assert.equal(experimentSettings({LIVE_RETENTION_DAYS:'6'}).retentionDays,6);
+ for(const v of ['0','7','30','1.5','Infinity'])
+  assert.throws(()=>experimentSettings({LIVE_RETENTION_DAYS:v}),/LIVE_RETENTION_DAYS/);
+ for(const days of [0,7,100,1.5]){
+  assert.throws(()=>planRetention(root,{days}),/LIVE_RETENTION_WINDOW_REFUSED/);
+  assert.throws(()=>applyRetention(root,{days}),/LIVE_RETENTION_WINDOW_REFUSED/);
+ }
+});

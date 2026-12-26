@@ -13,6 +13,10 @@ import { join, resolve, relative, sep } from 'node:path';
 export const DEFAULT_RETENTION_DAYS = 6;
 const DAY = 86_400_000;
 const DATE_DIR = /^\d{4}-\d{2}-\d{2}$/;
+const validateWindow=(now,days)=>{
+ if(!Number.isFinite(now)||!Number.isSafeInteger(days)||days<1||days>6)
+  throw Error('LIVE_RETENTION_WINDOW_REFUSED: days must be 1..6 whole days');
+};
 
 const inside = (root, p) => { const r = relative(root, p); return r && !r.startsWith('..') && !r.split(sep).includes('..'); };
 const ls = d => { try { return readdirSync(d, { withFileTypes: true }); } catch (e) { if (e.code === 'ENOENT') return []; throw e; } };
@@ -23,6 +27,7 @@ const jsonOr = (p, fb) => { try { return JSON.parse(readFileSync(p, 'utf8')); } 
  * Returns [{path, kind, ageDays}] with paths relative to the live data folder.
  */
 export function planRetention(rootDir, { now = Date.now(), days = DEFAULT_RETENTION_DAYS } = {}) {
+  validateWindow(now,days);
   const root = resolve(rootDir);
   const cutoff = now - days * DAY;
   const out = [];
@@ -41,7 +46,11 @@ export function planRetention(rootDir, { now = Date.now(), days = DEFAULT_RETENT
     if (!e.isDirectory()) continue;
     const dir = join(root, 'provider-originals', e.name);
     const m = jsonOr(join(dir, 'receipt.json'), null);
-    add(dir, 'provider-original', m ? Date.parse(m.receivedAtUtc) : lstatSync(dir).mtimeMs);
+    const at = typeof m?.receivedAtUtc==='string' ? Date.parse(m.receivedAtUtc) : NaN;
+    // A malformed/missing/future receive clock cannot establish original age;
+    // never treat a freshly copied directory's mtime as fresh provider custody.
+    const trusted=Number.isFinite(at)&&at>0&&at<=now;
+    add(dir, trusted?'provider-original':'provider-original-untrusted-clock', trusted?at:0);
   }
   // flight-number history, aircraft and airport answers
   for (const [top, field] of [['history', 'pulledAt'], ['cache/aircraft', 'at'], ['cache/airports', null]]) {
@@ -64,6 +73,7 @@ export function redactGradeRow(row, cutoff) {
 
 /** Deletes what planRetention lists and redacts old grade rows. Logs file names (never contents). */
 export function applyRetention(rootDir, { now = Date.now(), days = DEFAULT_RETENTION_DAYS } = {}) {
+  validateWindow(now,days);
   const root = resolve(rootDir);
   const plan = planRetention(root, { now, days });
   for (const item of plan) {
