@@ -1,9 +1,9 @@
 // The 8-day shadow experiment around the live feed: one supervisor that picks the flights, runs one feed cycle at a
 // time (scripts/live-feed.mjs, unchanged, with all of its locks), keeps AeroDataBox data inside the 7-day caching
 // terms, backs up what may be kept to Replit Object Storage, and stops on a budget or time limit.
-import { readdirSync, readFileSync, existsSync, openSync, writeSync, closeSync, unlinkSync, mkdirSync, lstatSync, statfsSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync, openSync, writeSync, closeSync, unlinkSync, mkdirSync, lstatSync, statfsSync, writeFileSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { BudgetExceeded } from './aerodatabox.mjs';
 
 export const EXPERIMENT_DEFAULTS = {
@@ -268,21 +268,49 @@ function walk(dir, base = dir, out = []) {
   return out;
 }
 
-/** Uploads changed backup files. manifest: {relPath: lengthAndMtime}, kept in experiment/backup-manifest.json. */
+/** SHA-256 manifest for locally changed derived-record backup candidates.
+ * Historical "size:mtime" manifest entries are re-uploaded once, never
+ * trusted as proof of byte identity. Each new upload requires byte-for-byte
+ * remote readback BEFORE it can be recorded as backed up.
+ * This guarantees only the checked object, not global snapshot atomicity,
+ * full durability after VM loss, source rights, or customer readiness.
+ */
 export async function backupOnce(dataDir, client) {
   const manPath = join(dataDir, 'experiment', 'backup-manifest.json');
-  let man = {}; try { man = JSON.parse(readFileSync(manPath, 'utf8')); } catch { /* first run */ }
+  let man = Object.create(null);
+  if (existsSync(manPath)) {
+    let prior;
+    try { prior = JSON.parse(readFileSync(manPath, 'utf8')); }
+    catch { throw Error('EXPERIMENT_BACKUP_MANIFEST_REFUSED: unreadable manifest'); }
+    if (!prior || typeof prior !== 'object' || Array.isArray(prior) ||
+        Object.values(prior).some(v => typeof v !== 'string'))
+      throw Error('EXPERIMENT_BACKUP_MANIFEST_REFUSED: invalid manifest values');
+    man = Object.assign(Object.create(null), prior);
+  }
   let uploaded = 0;
   for (const d of BACKUP_DIRS) for (const rel of walk(join(dataDir, d))) {
-    const key = `${d}/${rel}`, st = lstatSync(join(dataDir, key)), sig = `${st.size}:${Math.floor(st.mtimeMs)}`;
-    if (key === 'experiment/backup-manifest.json' || man[key] === sig) continue;
-    await client.put(key, readFileSync(join(dataDir, key), 'utf8'));
-    man[key] = sig; uploaded++;
+    const key = `${d}/${rel}`;
+    if (key === 'experiment/backup-manifest.json') continue;
+    const bytes = readFileSync(join(dataDir, key));
+    const body = bytes.toString('utf8');
+    if (!Buffer.from(body, 'utf8').equals(bytes))
+      throw Error('EXPERIMENT_BACKUP_VERIFY_REFUSED: non-UTF8 record');
+    const digest = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+    if (man[key] === digest) continue;
+    await client.put(key, body);
+    let saved;
+    try { saved = await client.get(key); }
+    catch { throw Error('EXPERIMENT_BACKUP_VERIFY_REFUSED: remote readback unavailable'); }
+    if (typeof saved !== 'string' ||
+        'sha256:' + createHash('sha256').update(saved, 'utf8').digest('hex') !== digest)
+      throw Error('EXPERIMENT_BACKUP_VERIFY_REFUSED: remote byte mismatch');
+    man[key] = digest;
+    uploaded++;
   }
   mkdirSync(join(dataDir, 'experiment'), { recursive: true, mode: 0o700 });
-  const { writeFileSync } = await import('node:fs');
-  writeFileSync(manPath, JSON.stringify(man) + '\n', { mode: 0o600 });
-  return { uploaded, files: Object.keys(man).length };
+  writeFileSync(manPath + '.part', JSON.stringify(man) + '\n', { mode: 0o600 });
+  renameSync(manPath + '.part', manPath);
+  return { uploaded, files: Object.keys(man).length, verifiedUploads: uploaded };
 }
 
 /** Restore for inspection only. A periodic snapshot cannot prove all

@@ -2,7 +2,7 @@
 // Offline and SYNTHETIC: no AeroDataBox key, no network, no Object Storage.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, chmodSync, unlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, chmodSync, unlinkSync, utimesSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { planRetention, applyRetention, redactGradeRow } from '../server/live/retention.mjs';
@@ -346,3 +346,47 @@ test('supervisor: child success without a fresh verified persisted cycle is an i
   assert.equal(run(after,{before:{at:1500}}).ok,false,'unchanged prior receipt refuses');
 });
 
+test('backup uses SHA-256, not same-size same-mtime, and verifies new remote bytes',async()=>{
+  const root=tmp(),file=join(root,'scores','a.jsonl');
+  put(root,'scores/a.jsonl','AAAA');
+  const bucket=new Map(),client={
+    put:async(k,v)=>{bucket.set(k,v);},
+    get:async k=>bucket.get(k)??null,
+    list:async()=>[...bucket.keys()]
+  };
+  assert.equal((await backupOnce(root,client)).verifiedUploads,1);
+  const original=statSync(file);
+  put(root,'scores/a.jsonl','BBBB');  // equal length, restore original modified time
+  utimesSync(file,original.atime,original.mtime);
+  const next=await backupOnce(root,client);
+  assert.equal(next.uploaded,1,'changed content reuploads even with identical size and mtime');
+  assert.equal(bucket.get('scores/a.jsonl'),'BBBB');
+  assert.equal((await backupOnce(root,client)).uploaded,0);
+  const manifest=JSON.parse(readFileSync(join(root,'experiment','backup-manifest.json'),'utf8'));
+  assert.match(manifest['scores/a.jsonl'],/^sha256:[a-f0-9]{64}$/);
+});
+
+test('backup refuses corrupted remote readback and does not certify its upload',async()=>{
+  const root=tmp();
+  put(root,'ledger/units-2026-12-26.json','{"units":5}');
+  const client={
+    put:async()=>{},get:async()=> '{"units":6}',list:async()=>['ledger/units-2026-12-26.json']
+  };
+  await assert.rejects(backupOnce(root,client),/EXPERIMENT_BACKUP_VERIFY_REFUSED/);
+  assert.ok(!existsSync(join(root,'experiment','backup-manifest.json')),
+    'failed readback cannot advance a success manifest');
+  const missing={...client,get:async()=>null};
+  await assert.rejects(backupOnce(root,missing),/EXPERIMENT_BACKUP_VERIFY_REFUSED/);
+});
+
+test('backup refuses corrupted manifest and migrates old size-time entries by verified reupload',async()=>{
+  const root=tmp();
+  put(root,'scores/a.jsonl','{"x":1}\n');
+  put(root,'experiment/backup-manifest.json','{');
+  const bucket=new Map(),client={put:async(k,v)=>bucket.set(k,v),
+    get:async k=>bucket.get(k)??null,list:async()=>[...bucket.keys()]};
+  await assert.rejects(backupOnce(root,client),/EXPERIMENT_BACKUP_MANIFEST_REFUSED/);
+  put(root,'experiment/backup-manifest.json',JSON.stringify({'scores/a.jsonl':'8:1000'}));
+  assert.equal((await backupOnce(root,client)).uploaded,1);
+  assert.equal(bucket.get('scores/a.jsonl'),'{"x":1}\n');
+});
