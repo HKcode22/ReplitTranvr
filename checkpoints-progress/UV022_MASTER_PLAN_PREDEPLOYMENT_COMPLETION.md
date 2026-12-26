@@ -162,7 +162,7 @@ signature covers the final bytes, and the successor stays disabled.
 | G11-4 | `currentQuotaVerified` verifier and real 58,115-unit read (S265/S266) | ME+OWNER | DONE (re-read at G11-6) |
 | G11-5 | Build `predecessorAuthorityTailVerified`: design the verified fact (Cycle 1 service ended and no due Cycle 1 work remains, from existing read-only readers and the clock), implement with negative tests, wire as an optional parameter like the others. Code and tests DONE (S271); value needs the reading after T1 | ME | DONE (code); value TIME |
 | G11-6 | Final assembly after T1: re-read quota (OWNER shell), verify tail, build package with ALL attestations, compute final manifest digest, owner signs calendar LAST (OWNER, command in section 9), record final package digest | ME+OWNER+TIME | BLOCKED(T1) |
-| G11-7 | Audit every Cycle 2 consumer for cycle-awareness (writers, readers, retention, census); fix gaps with native tests; confirm successor admission stays disabled | ME | TODO (Phase A) |
+| G11-7 | Audit every Cycle 2 consumer for cycle-awareness (writers, readers, retention, census); fix gaps with native tests; confirm successor admission stays disabled | ME | DONE (S278): runtime consumers key on cycle_namespace + manifest_sha256; no baked-in Cycle 1 dates in server/; only owner scripts are cycle-specific by design |
 
 ### G14 PRE scientific preservation (amended)
 
