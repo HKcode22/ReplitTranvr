@@ -1524,6 +1524,13 @@ jobs:
             const t=readBranchPinnedSignedSourceTrust(process.env,process.env.GITHUB_SHA);
             if(t?.independentStudyTrustPinsApproved!==true)throw Error("UNVERIFIED");
             console.log("UV022_ORIGINAL_SIGNED_STUDY_PINS_VERIFIED_NO_NEW_RELEASE_REAPPROVAL");
+            // Owner-directed G15 association-policy exclusion list build:
+            // these two fields are SHA-256 fingerprints of already-public
+            // Ed25519 PUBLIC keys, never the private key or any other
+            // trust field. Printing a public-key fingerprint is not a
+            // credential disclosure.
+            console.log("UV022_SOURCE_DAY_REVIEWER_FINGERPRINT_SHA256 "+t.dayReviewerFingerprintSha256);
+            console.log("UV022_SOURCE_QUERY_REVIEWER_FINGERPRINT_SHA256 "+t.queryReviewerFingerprintSha256);
           }catch{
             console.log("UV022_ORIGINAL_SIGNED_STUDY_PINS_HOLD_NO_PAID");
           }
