@@ -326,6 +326,7 @@ Decisions made: randomness = drand default chain (hash 8990e7a9...b2ce, 30 s rou
 | AUTO-1d | Scheduled protected job: read facts (clock, quota via free metadata call, predecessor row), evaluate, rollover in one transaction as non-superuser owner | TODO |
 | AUTO-1e | Replace hard-coded `sourceEndUtc` / rights end with values read from the active authorization | TODO |
 | AUTO-1g | Generalize authority namespace beyond {1,2} (CHECK `cycle_namespace IN (1,2)` and pins in `uv022-cycle-authority-history.mjs` are two-cycle only); required before any Cycle 3 rollover; owner-role migration, rehearse on PG16 | TODO (found by G11-7) |
+| AUTO-1g-scope | Two-namespace artifacts to generalize together (not piecemeal; each pins hashes and is PG16-rehearsed): `uv022-cycle-authority-history.mjs`, `uv022-cycle-authority-rollover.mjs`, `uv022-cycle-calendar-draw-namespace.mjs`, `uv022-cycle-epoch-namespace.mjs` (plus retention candidate). Proposed shape: insert-only pin table per namespace written by the owner-role rollover job in the same transaction, replacing fixed CHECK pins. Do NOT retrofit the Cycle 2 migrations now: they are reviewed, rehearsed and pinned; change only after Cycle 2 is admitted or as a separate additive migration | TODO |
 | AUTO-1f | PG16 rehearsal of the whole path in CI, then one owner signature | TODO |
 
 Cycle 2 stays on the manual path. Target: AUTO-1c..f complete and rehearsed before Cycle 2 ends (2027-02-14), so Cycle 3 needs only the one-time owner signature.
