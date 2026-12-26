@@ -1,5 +1,13 @@
 > **Current progress reporting:** [Timestamped checkpoints-progress folder](../checkpoints-progress/README.md). This file preserves the earlier consolidated evidence history; every substantive engineering commit adds its own dated report. [Actual CI source/run links](ML_CI_EVIDENCE.md).
 
+## December 26 UTC — FAA source receipt and T24 coverage readback
+
+[51872525110](https://github.com/HKcode22/ReplitTranvr/actions/runs/51872525110) — `0bf5606b03ddb33e31ac3e87c9010aa696481a58` SUCCESS as a bounded source job. Artifact 17882357841 independently SHA-256 verified; six HTTP 200 attempts failed before body retention, zero originals/rows, parser incomplete.
+
+[51840024204](https://github.com/HKcode22/ReplitTranvr/actions/runs/51840024204) — `cc202bd50186d9fa804797efd45cb9c70a9c8c71` SUCCESS; actual T24 study artifact 17870311135 ZIP SHA matched GitHub digest. Coverage HOLD, zero full fits; T1440 calibration support 14 against fixed floor 100.
+
+Detailed source and readiness record: [December 26 FAA receipt and T24 hold](../docs/PILOT_CURRENT_FAA_SOURCE_AND_T24_HOLD_2026_12_26.md).
+
 ## December 25 Pacific — exact itinerary acceptance and T90 measured results
 
 [51772420419](https://github.com/HKcode22/ReplitTranvr/actions/runs/51772420419) — `4f018d560dd351def46d8e52950479a6b18bb44c` SUCCESS 832 native tests, new ordered itinerary binding regression, 515 reports.

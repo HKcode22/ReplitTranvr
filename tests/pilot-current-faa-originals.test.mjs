@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {captureCurrentFaa,verifyCurrentFaa} from '../scripts/capture-current-faa-originals.mjs';
@@ -26,5 +26,40 @@ test('oversized or inaccessible sources stay unavailable, never complete zero-pr
     return {complete:false,pagesFetched:0,failed:1,truncated:false,events:[],plans:[]}}});
   assert.equal(report.retainedOriginals,0);assert.equal(report.parser.complete,false);
   assert.equal(report.attempts[0].bodySha256,null);
+  assert.equal(report.attempts[0].failurePhase,'BODY_STREAM');
+  assert.deepEqual(report.failureCounts,{BODY_LIMIT:1});
+  assert.deepEqual(verifyCurrentFaa(join(root,'source')).failureCounts,{BODY_LIMIT:1});
+ }finally{rmSync(root,{recursive:true,force:true})}
+});
+test('readback rejects changed failure accounting and a forged complete source claim',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'pilot-faa-'));
+ try{
+  const dir=join(root,'source');
+  await captureCurrentFaa(dir,{clock,transport:async()=>new Response('unavailable',{status:503}),
+   collect:async(_,{fetch})=>{await assert.rejects(()=>fetch(url));
+    return {complete:false,pagesFetched:0,failed:1,truncated:false,events:[],plans:[]}}});
+  const path=join(dir,'manifest.json'),original=JSON.parse(readFileSync(path,'utf8'));
+  assert.deepEqual(original.failureCounts,{HTTP_OR_BODY_UNAVAILABLE:1});
+  assert.equal(original.attempts[0].httpStatus,503);
+  assert.equal(original.attempts[0].failurePhase,'HTTP_RESPONSE');
+  writeFileSync(path,JSON.stringify({...original,failureCounts:{}}));
+  assert.throws(()=>verifyCurrentFaa(dir),/FAA_AGGREGATE_REFUSED/);
+  writeFileSync(path,JSON.stringify({...original,parser:{...original.parser,complete:true}}));
+  assert.throws(()=>verifyCurrentFaa(dir),/FAA_AGGREGATE_REFUSED/);
+ }finally{rmSync(root,{recursive:true,force:true})}
+});
+test('HTTP 200 body stream failure is preserved as an incomplete receipt',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'pilot-faa-'));
+ try{
+  const dir=join(root,'source');
+  const report=await captureCurrentFaa(dir,{clock,
+   transport:async()=>({ok:true,status:200,body:{getReader:()=>({read:async()=>{throw new TypeError('stream terminated')},
+    releaseLock(){},cancel:async()=>{}})}}),
+   collect:async(_,{fetch})=>{await assert.rejects(()=>fetch(url),/stream terminated/);
+    return {complete:false,pagesFetched:0,failed:1,truncated:false,events:[],plans:[]}}});
+  assert.equal(report.attempts[0].httpStatus,200);
+  assert.equal(report.attempts[0].errorCode,'BODY_STREAM');
+  assert.equal(report.attempts[0].failurePhase,'BODY_STREAM');
+  assert.deepEqual(verifyCurrentFaa(dir).failureCounts,{BODY_STREAM:1});
  }finally{rmSync(root,{recursive:true,force:true})}
 });

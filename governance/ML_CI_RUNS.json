@@ -2,9 +2,29 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-25T10:51:31.000Z",
+  "verifiedThroughUtc": "2026-12-26T01:06:03.000Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z. December 24 10:29 UTC addendum: verified recent completed destination/earlier, expanded destination, FAA network, offline and bounded NOAA runs; still-running combined experiment intentionally excluded. 10:33 UTC: preserved both catalog cross-link failures and successful internal team/preview jobs; repair all missing links in both canonical Markdown references.",
   "runs": [
+    {
+      "runId": 51872525110,
+      "sha": "0bf5606b03ddb33e31ac3e87c9010aa696481a58",
+      "stage": "current_public_faa_original_receipt_failure_readback",
+      "conclusion": "success",
+      "what": "Bounded current FAA source workflow completed; verified artifact 17882357841 ZIP SHA 055be0b2af9889df0800d77aff2b1bf34e18b23c240c457330581892f78162cb. Six HTTP 200 attempts, zero original bodies retained, all failed with TypeError in the old receipt, zero rows, parser incomplete; source gap, no flight join or inference.",
+      "how": "Exact workflow metadata and downloaded original artifact independently SHA256 checked against GitHub API artifact digest; inspected the actual manifest and request outcomes.",
+      "why": "Keep a successful bounded acquisition workflow distinct from successful source-body custody or a zero-advisory result.",
+      "report": "docs/PILOT_CURRENT_FAA_SOURCE_AND_T24_HOLD_2026_12_26.md"
+    },
+    {
+      "runId": 51840024204,
+      "sha": "cc202bd50186d9fa804797efd45cb9c70a9c8c71",
+      "stage": "t24_day_ahead_spc_source_coverage_hold",
+      "conclusion": "success",
+      "what": "Eight-fit T120/T1440 study completed with SOURCE_COVERAGE_OR_VARIATION_HOLD_NO_FIT and zero full fits. T1440 positive source rows were train 355, calibration 14, development 132; fixed minimum 100 per role failed in calibration. T120 rows 9120/327/3111. No Q2 outcomes or new SPC requests.",
+      "how": "Downloaded artifact 17870311135; local ZIP SHA256 matched GitHub artifact digest 3bf93f44cb98df97f38c7b2007895227abb9510ad79127a836aac9a73b3df650; inspected source audit and report.",
+      "why": "Close the pending readback with the actual zero-fit result and preserve the fixed coverage floor.",
+      "report": "docs/PILOT_CURRENT_FAA_SOURCE_AND_T24_HOLD_2026_12_26.md"
+    },
     {
       "runId": 51772420419,
       "sha": "4f018d560dd351def46d8e52950479a6b18bb44c",

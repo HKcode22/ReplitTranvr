@@ -1,5 +1,9 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**December 26 UTC — FAA body handling and T24 coverage evidence:** Verified FAA artifact #17882357841 from run #51872525110: all six HTTP 200 attempts ended in TypeError before body retention, 0 bytes and 0 source rows; the feed was incomplete. The new collector repair records failure phase/code and verifies the manifest. Verified T24 artifact #17870311135 from #51840024204: `SOURCE_COVERAGE_OR_VARIATION_HOLD_NO_FIT`, zero fits; T1440 had positive rows 355/14/132 across train/calibration/development, so its 14 calibration rows failed the fixed 100-row minimum. T120 rows 9,120/327/3,111 passed. This batch adds no fits or promotion; historical tally remains 162 fits plus four separate calibrators. Focused tests pass 4/4 and the current local suite passes 882/882. Post-push workflows are pending. `LIVE_CUSTOMER_HOLD`.
+
+[Detailed source evidence and ZIP hashes](../docs/PILOT_CURRENT_FAA_SOURCE_AND_T24_HOLD_2026_12_26.md).
+
 **December 25 Pacific — fresh FAA public originals pathway:** Parent 1659eed583c9de5d68514d52932945e2668e5b68 offline #51872155898 SUCCESS 878/878 zero fail/skip, 537 reports, team/preview success. New bounded current public FAA originals and source-gap receipt workflow, native synthetic custody regressions, no paid calls or actual flight inference. Actual acquisition/CI pending. 162 historical fits unchanged. LIVE_CUSTOMER_HOLD.
 
 [Checkpoint](2026-12-26/2026-12-26T00-41-13-000Z-1659eed583c9.md). No new P0 closure.

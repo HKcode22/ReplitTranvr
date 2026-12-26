@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**December 26 UTC — current FAA source failure and T24 study readback:** FAA run #51872525110's verified artifact contains six HTTP 200 attempts, each ending in TypeError before any body was retained; zero bytes, detail pages or rows, parser incomplete. The source is unavailable for this capture, not an observed zero advisory feed. T24 run #51840024204's downloaded artifact confirms zero fits: T1440 positive rows by train/calibration/development are 355/14/132, below the predeclared 100-row calibration floor; T120 is 9,120/327/3,111. No repeated run or weakened floor. Collector repair records bounded failure phase/code and validates manifest totals; focused tests passed 4/4 and the current local suite passed 882/882. Exact-head CI is pending. Model total remains 162 historical full fits plus four separate calibrators, no promotion. Nine P0 workstreams still lack end-to-end customer acceptance; `LIVE_CUSTOMER_HOLD`.
+
+[Detailed evidence and artifact hashes](../docs/PILOT_CURRENT_FAA_SOURCE_AND_T24_HOLD_2026_12_26.md). Science freeze is Dec 27 6:00 PM PST; code/evidence freeze Dec 28 8:00 PM PST; hard readiness delivery target Dec 28 11:59 PM PST.
+
 **December 25 Pacific — fresh FAA public originals pathway:** Parent 1659eed583c9de5d68514d52932945e2668e5b68 offline #51872155898 SUCCESS 878/878 zero fail/skip, 537 reports, team/preview success. New bounded current public FAA originals and source-gap receipt workflow, native synthetic custody regressions, no paid calls or actual flight inference. Actual acquisition/CI pending. 162 historical fits unchanged. LIVE_CUSTOMER_HOLD.
 
 [Checkpoint](2026-12-26/2026-12-26T00-41-13-000Z-1659eed583c9.md). No new P0 closure.
