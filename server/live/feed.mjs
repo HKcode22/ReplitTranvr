@@ -5,7 +5,7 @@ import {readBoundedAuditFile,parseAuditJson} from '../../scripts/read-bounded-au
 import {validateMailboxTripIndex} from '../booking/mailbox/intake.mjs';
 import { resolve } from 'node:path';
 import { localDate, localMinutes, addDays, zonedToUtc, MIN, HOUR, DAY } from './util.mjs';
-import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationDays, isDomestic, boardResponseScopeQualified, mergeVisibleLegs, legSeenBy } from './normalize.mjs';
+import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationDays, isDomestic, boardResponseScopeQualified, mergeVisibleLegs, legSeenBy, normalizeRotationResponse, liveRotationTargetCompatible } from './normalize.mjs';
 import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
 import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
@@ -488,8 +488,13 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         // errors. A registration-query row can refer to another plane or stale
         // flight version; never pass those rows as known predecessor features.
         // Preserve the other independent feature families and research-only mode.
-        const {today: matchedToday, yesterday: matchedYesterday, crossDayConflict} =
+        const {today: qualifiedToday, yesterday: qualifiedYesterday, crossDayConflict} =
           consistentRotationDays(planeLegs, planeLegsYesterday, leg, capturedAt, oDate, addDays(oDate,-1));
+        const targetRotationCompatible=liveRotationTargetCompatible(qualifiedToday,leg,capturedAt);
+        const matchedToday=targetRotationCompatible?qualifiedToday:null;
+        const matchedYesterday=targetRotationCompatible?qualifiedYesterday:null;
+        if(qualifiedToday&&!targetRotationCompatible)
+          report.rotationTargetStateOrClockHolds=(report.rotationTargetStateOrClockHolds??0)+1;
         if (crossDayConflict)
           report.crossDayRotationConflicts = (report.crossDayRotationConflicts ?? 0) + 1;
         if (planeLegs && !matchedToday)
@@ -593,16 +598,27 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const p = `planes/${date}/${reg}.json`;
     const old = await readJson(store, p);
     if (old && Number.isFinite(old.pulledAt) && old.pulledAt > now()) return null;
-    if (old && Number.isFinite(old.pulledAt) && T - old.pulledAt < maxAgeMin * MIN) return old.legs;
+    if (old && Number.isFinite(old.pulledAt) && T - old.pulledAt < maxAgeMin * MIN) {
+      // Old caches never established complete row normalization; do not
+      // retroactively qualify them. Hold until the usual refresh is due.
+      if(old.responseRowsQualified!==true||old.registration!==reg||old.date!==date||
+         !Array.isArray(old.legs)||!old.legs.length||old.legs.length>400||
+         old.legs.some(l=>!l||l.seenAt!==old.pulledAt||l.reg!==reg||!isDomestic(l)||
+           !Number.isSafeInteger(l.schedDep)||!Number.isSafeInteger(l.schedArr)||l.schedArr<=l.schedDep||
+           !l.originTz||!l.destTz||['actDep','actArr'].some(k=>l[k]!=null&&(!Number.isFinite(l[k])||l[k]>l.seenAt))))return null;
+      return old.legs;
+    }
     const startedAt = now();
     if (!Number.isFinite(startedAt) || startedAt<T) throw Error('Rotation request clock reversed or invalid');
     const r = await adb.flightsByReg(reg, date);
     const receivedAt = now();
     if (!Number.isFinite(receivedAt) || receivedAt < startedAt) throw Error('Rotation source clock reversed or invalid');
-    const legs = (Array.isArray(r) ? r : r ? [r] : []).map(x => legFromAdb(x, { seenAt: receivedAt, known })).filter(Boolean);
+    const legs = normalizeRotationResponse(r,{seenAt:receivedAt,known});
+    const qualified=Array.isArray(legs)&&legs.every(l=>l.reg===reg);
     const original = sourceReceiptFor(r,'reg',receivedAt);
-    await writeJson(store, p, { pulledAt: receivedAt, legs, ...(original ? { latestOriginalResponse: original } : {}) });
-    return legs;
+    await writeJson(store, p, { pulledAt: receivedAt, registration:reg,date,responseRowsQualified:qualified,legs:qualified?legs:null, ...(original ? { latestOriginalResponse: original } : {}) });
+    if(!qualified)report.rotationPayloadHolds=(report.rotationPayloadHolds??0)+1;
+    return qualified?legs:null;
   }
   async function aircraftInfo(reg) {
     const p = `cache/aircraft/${reg}.json`;

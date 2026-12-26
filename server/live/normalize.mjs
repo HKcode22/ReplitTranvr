@@ -328,6 +328,42 @@ export function consistentRotationRows(rows, target, cutoff, { requireTarget = t
   return rows;
 }
 
+// The live registration endpoint must not silently drop malformed rows.
+// A partial rotation can conceal an overlapping assignment or the true predecessor.
+export function normalizeRotationResponse(raw, {seenAt, known = {}} = {}) {
+  if(!Number.isSafeInteger(seenAt))return null;
+  const list=Array.isArray(raw)?raw:[raw];
+  if(!list.length||list.length>400)return null;
+  const rows=[];
+  for(const item of list){
+    if(!item||typeof item!=='object'||Array.isArray(item))return null;
+    let row;
+    try{row=legFromAdb(item,{seenAt,known});}catch{return null;}
+    if(!row||row.identityConflict||!isDomestic(row)||
+       !Number.isSafeInteger(row.schedDep)||!Number.isSafeInteger(row.schedArr)||
+       row.schedArr<=row.schedDep||!row.originTz||!row.destTz||
+       ['actDep','actArr'].some(k=>row[k]!=null&&(!Number.isFinite(row[k])||row[k]>seenAt)))
+      return null;
+    rows.push(row);
+  }
+  return rows;
+}
+
+// Live feature admission, separate from the detailed original-audit statuses.
+// Matching flight keys alone do not prove a still-operating assigned target.
+export function liveRotationTargetCompatible(rows,target,cutoff){
+  if(!Array.isArray(rows)||!target||!legSeenBy(target,cutoff))return false;
+  const matches=rows.filter(r=>r.key===target.key);
+  if(matches.length!==1)return false;
+  const row=matches[0],open=['Scheduled','Delayed','Boarding','CheckIn','Expected'];
+  return legSeenBy(row,cutoff)&&row.seenAt>=target.seenAt&&
+    row.reg===target.reg&&row.originTz===target.originTz&&row.destTz===target.destTz&&
+    Number.isSafeInteger(target.schedArr)&&target.schedArr>target.schedDep&&
+    row.schedDep===target.schedDep&&row.schedArr===target.schedArr&&
+    open.includes(row.status)&&row.cancelled!==true&&row.cancelUncertain!==true&&
+    row.actDep==null&&row.actArr==null;
+}
+
 /** Qualify the two registration-query days independently, then reject
  * contradictions across their service-day boundary. Missing yesterday
  * alone must not erase an otherwise qualified current rotation. */

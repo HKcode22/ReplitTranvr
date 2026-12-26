@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {consistentRotationDays} from '../server/live/normalize.mjs';
+import {consistentRotationDays,normalizeRotationResponse,liveRotationTargetCompatible} from '../server/live/normalize.mjs';
 import {inboundState,buildInput} from '../server/live/inputs.mjs';
 
 const M=60_000,T=Date.parse('2026-12-22T07:00:00Z');
@@ -71,4 +71,28 @@ test('nearest valid same-day inbound takes precedence over earlier overnight rot
  assert.equal(x.inboundBucket,'left_0');
  assert.equal(x.inboundDelayMin,0);
  assert.equal(x.legsToday,2);
+});
+
+test('live rotation original-shaped payload refuses partial normalization and future actuals',()=>{
+ const airport=(iata,timeZone)=>({iata,timeZone,countryCode:'US'});
+ const raw={number:'WN900',airline:{iata:'WN',icao:'SWA'},aircraft:{reg:'N8765'},status:'Scheduled',
+  departure:{airport:airport('STL','America/Chicago'),scheduledTime:{utc:'2026-12-22 08:00Z'}},
+  arrival:{airport:airport('DEN','America/Denver'),scheduledTime:{utc:'2026-12-22 10:00Z'}}};
+ const good=normalizeRotationResponse([raw],{seenAt:T});assert.equal(good.length,1);
+ for(const rows of [[raw,null],[raw,{}],[raw,{...raw,arrival:{airport:raw.arrival.airport}}],
+   [raw,{...raw,status:'Departed',departure:{...raw.departure,runwayTime:{utc:'2026-12-22 08:05Z'}}}]])
+   assert.equal(normalizeRotationResponse(rows,{seenAt:T}),null);
+ assert.equal(normalizeRotationResponse(Array(401).fill(raw),{seenAt:T}),null);
+});
+
+test('live rotation target must preserve exact schedule, timezone and still-open state at latest target receipt',()=>{
+ assert.equal(liveRotationTargetCompatible([target],target,T),true);
+ for(const changed of [
+  {...target,seenAt:T-1},{...target,seenAt:T+1},{...target,schedArr:null},
+  {...target,schedArr:target.schedArr+M},{...target,destTz:'UTC'},
+  {...target,status:'Canceled',cancelled:true},{...target,status:'CanceledUncertain',cancelUncertain:true},
+  {...target,status:'Unknown'},{...target,status:'Arrived'},
+  {...target,actDep:T-1},{...target,actArr:T-1}
+ ])assert.equal(liveRotationTargetCompatible([changed],target,T),false);
+ assert.equal(liveRotationTargetCompatible([target,target],target,T),false);
 });
