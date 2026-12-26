@@ -19,12 +19,19 @@ const limits=Object.freeze({
 const fields=["config_hash","code_sha","schema_version","phase6_start_date","predecessor_evidence_ids",...Object.keys(limits)];
 export {limits as successorLimits, fields as successorFields};
 const need=(x,c)=>{if(!x)throw Error("UV022_ROLLOVER_"+c)};
-export function buildCycleAuthorityRolloverCandidate(c1,c2,{successorAuthorizationId,revokedAtUtc,authorizedAtUtc,predecessor,successor}={}){
+export function buildCycleAuthorityRolloverCandidate(c1,c2,{successorAuthorizationId,revokedAtUtc,authorizedAtUtc,predecessor,successor,predecessorServiceEndUtc,ownerAbandonmentDeclaredAtUtc}={}){
  need(scope(c1)&&scope(c2)&&c1.manifestSha256!==c2.manifestSha256&&c1.calendarSha256!==c2.calendarSha256,"DISTINCT_SCOPE");
  need(authId(successorAuthorizationId),"SUCCESSOR_AUTHORIZATION_ID");
  need(iso(revokedAtUtc)&&iso(authorizedAtUtc)&&Date.parse(authorizedAtUtc)>=Date.parse(revokedAtUtc),"TIMESTAMP_ORDER");
  need(exact(predecessor,["authorizationId","configSha256","codeSha40"])&&authId(predecessor.authorizationId)&&predecessor.authorizationId!==successorAuthorizationId&&sha(predecessor.configSha256)&&code(predecessor.codeSha40),"PREDECESSOR_IDENTITY");
  need(exact(successor,fields)&&sha(successor.config_hash)&&code(successor.code_sha)&&successor.schema_version==="v39"&&day(successor.phase6_start_date)&&Date.parse(successor.phase6_start_date+"T00:00:00.000Z")>Date.parse(authorizedAtUtc)&&Array.isArray(successor.predecessor_evidence_ids)&&successor.predecessor_evidence_ids.length>=1&&successor.predecessor_evidence_ids.length<=128&&successor.predecessor_evidence_ids.every(x=>typeof x==="string"&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(x))&&new Set(successor.predecessor_evidence_ids).size===successor.predecessor_evidence_ids.length&&Object.entries(limits).every(([k,[lo,hi]])=>between(successor[k],lo,hi))&&successor.daily_soft_stop_margin_credits>=successor.unsettled_burst_margin_credits&&successor.settlement_timeout_seconds>=successor.settlement_initial_wait_seconds+successor.settlement_poll_interval_seconds*(successor.settlement_stable_read_count-1),"EXACT_SUCCESSOR_FIELDS");
+ // S282: the predecessor-ended rule is enforced HERE, at the transition, not on the signed package.
+ // The successor may never start before the predecessor's last service end; switching earlier than that
+ // end needs the owner's explicit dated abandonment. The database clock decides, not the caller.
+ need(iso(predecessorServiceEndUtc)&&Date.parse(successor.phase6_start_date+"T00:00:00.000Z")>=Date.parse(predecessorServiceEndUtc),"SUCCESSOR_OVERLAPS_PREDECESSOR");
+ const abandoned=ownerAbandonmentDeclaredAtUtc!==undefined;
+ need(!abandoned||(iso(ownerAbandonmentDeclaredAtUtc)&&Date.parse(ownerAbandonmentDeclaredAtUtc)<=Date.parse(revokedAtUtc)),"ABANDONMENT_DECLARATION");
+ const tailGuard=abandoned?[]:["DO $tail$ BEGIN IF clock_timestamp()<'"+predecessorServiceEndUtc+"'::timestamptz THEN RAISE EXCEPTION 'UV022_ROLLOVER_PREDECESSOR_SERVICE_NOT_ENDED'; END IF; END $tail$"];
  const a="clean.adb_phase6_authorization",m1=c1.manifestSha256,k1=c1.calendarSha256,m2=c2.manifestSha256,k2=c2.calendarSha256;
  const prior="singleton_key AND cycle_namespace=1 AND manifest_sha256='"+m1+"' AND calendar_hash='"+k1+"' AND authorization_id='"+predecessor.authorizationId+"' AND config_hash='"+predecessor.configSha256+"' AND code_sha='"+predecessor.codeSha40+"'";
  const val=(k,v)=>k==="predecessor_evidence_ids"?"'"+JSON.stringify(v)+"'::jsonb":typeof v==="number"?String(v):"'"+v+"'";
@@ -35,6 +42,7 @@ export function buildCycleAuthorityRolloverCandidate(c1,c2,{successorAuthorizati
   // or role impersonation. Must run inside a caller-owned transaction.
   "DO $owner$ BEGIN IF current_user<>session_user OR current_database()<>'neondb' OR pg_is_in_recovery() OR current_setting('transaction_read_only')<>'off' OR NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_roles r ON r.oid=c.relowner WHERE c.oid='clean.adb_phase6_authorization'::regclass AND r.rolname=current_user AND NOT r.rolsuper) THEN RAISE EXCEPTION 'UV022_ROLLOVER_EXISTING_NON_SUPERUSER_OWNER_REQUIRED'; END IF; END $owner$",
   "LOCK TABLE "+a+" IN ACCESS EXCLUSIVE MODE NOWAIT",
+  ...tailGuard,
   "UPDATE "+a+" SET enabled=false, revoked_at_utc='"+revokedAtUtc+"' WHERE "+prior+" AND enabled AND revoked_at_utc IS NULL AND authorized_at_utc<='"+revokedAtUtc+"' AND '"+revokedAtUtc+"'::timestamptz<=clock_timestamp()",
   "DO $check1$ BEGIN IF (SELECT count(*) FROM "+a+" WHERE "+prior+" AND enabled=false AND revoked_at_utc='"+revokedAtUtc+"' AND authorized_at_utc<=revoked_at_utc AND revoked_at_utc<=clock_timestamp())<>1 THEN RAISE EXCEPTION 'UV022_ROLLOVER_PREDECESSOR_NOT_DISABLED'; END IF; END $check1$",
   "UPDATE "+a+" SET cycle_namespace=2, manifest_sha256='"+m2+"', calendar_hash='"+k2+"', authorization_id='"+successorAuthorizationId+"', authorized_at_utc='"+authorizedAtUtc+"', revoked_at_utc=NULL, enabled=false, "+assignments+" WHERE "+prior+" AND enabled=false AND revoked_at_utc='"+revokedAtUtc+"'",

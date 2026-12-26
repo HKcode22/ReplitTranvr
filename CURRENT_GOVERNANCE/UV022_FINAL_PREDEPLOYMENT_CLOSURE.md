@@ -1,3 +1,12 @@
+## S282 - Owner retires the G-gate system (December 26 PST)
+
+**Owner direction (chat, Hamza Ahmed Khan):** "modify the G plans so we can finish up the pre deployments, close them once and for all, we dont need them." Controlling over every earlier G0-G17 gate, finite-closure and blocker-status wording in this and all other documents.
+
+1. **All G gates are retired as of S282.** They no longer block, open or need closing, and no new gate may be added. Retired is not the same as verified: nothing below is claimed done because a gate was retired.
+2. **What governs now** is one list, "Before Cycle 2 collects", in section 19 of `checkpoints-progress/UV022_MASTER_PLAN_PREDEPLOYMENT_COMPLETION.md`. An item is on it only if skipping it loses data or breaks an existing safety control.
+3. **Unchanged:** paid GO, provider rights and retention, STOP, restricted roles, one-use reservation, no replay, no invented review content, and owner consent for production database writes.
+4. **Predecessor rule.** It moved from the signed package to the cycle switch: the database refuses the switch before the predecessor's service end unless the owner has declared it abandoned, and a successor may never start before that end. The signed package 271b98b9 therefore stands as it is, with its tail flag honestly false. No new signature is needed.
+
 ## S275 — Cycle 1 abandoned by owner; Cycle 2 rights window; tail rule amended (December 26 PST)
 
 **Owner direction (chat, Dec 26 PST, Hamza Ahmed Khan, owner):** Cycle 1 failed and its scientific preservation is already lost; do not wait for its clock; override and simplify. Controlling over earlier wording.

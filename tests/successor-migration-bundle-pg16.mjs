@@ -29,7 +29,7 @@ export async function probeSuccessorMigrationBundle({client,assert,compile,c1,c2
   const successor={config_hash:hash("fixture bundle successor config"),code_sha:"9".repeat(40),schema_version:"v39",phase6_start_date:new Date(Date.parse(now)+86400000*14).toISOString().slice(0,10),predecessor_evidence_ids:["fixture-only"],alert_cap_per_parent_day:1900,unsettled_burst_margin_credits:11,protected_alert_floor:1100,start_admission_tolerance_seconds:60,phase6_alert_spend_ceiling:50000,daily_soft_stop_margin_credits:30,production_reconcile_tolerance_credits:0,safety_watchdog_poll_ms:1000,settlement_initial_wait_seconds:1,settlement_poll_interval_seconds:2,settlement_stable_read_count:3,settlement_timeout_seconds:10};
   const predecessor={manifestSha256:c1.manifestSha256,calendarSha256:c1.calendarSha256};
   const succ={manifestSha256:c2.manifestSha256,calendarSha256:c2.calendarSha256};
-  const rollover={successorAuthorizationId:"UV022-C2-BUNDLE-FIXTURE",revokedAtUtc:now,authorizedAtUtc:now,predecessor:{authorizationId:old.authorization_id,configSha256:old.config_hash,codeSha40:old.code_sha},successor};
+  const rollover={predecessorServiceEndUtc:"2026-01-01T00:00:00.000Z",successorAuthorizationId:"UV022-C2-BUNDLE-FIXTURE",revokedAtUtc:now,authorizedAtUtc:now,predecessor:{authorizationId:old.authorization_id,configSha256:old.config_hash,codeSha40:old.code_sha},successor};
   const candidate=compile({predecessor,successor:succ,rollover});
   assert.equal(candidate.status,"DISABLED_SUCCESSOR_MIGRATION_CANDIDATE_NOT_AUTHORIZED");
   assert.equal(candidate.groups.length,5);

@@ -46,7 +46,7 @@ async function main(){
   await db.query("GRANT USAGE ON SCHEMA clean TO "+roleName);
   await db.query("GRANT SELECT, UPDATE ON clean.adb_phase6_authorization TO "+roleName);
 
-  const rolloverSql=join(buildCycleAuthorityRolloverCandidate(c1,c2,{successorAuthorizationId:"succ-auth-0002",revokedAtUtc:"2026-01-02T00:00:00.000Z",authorizedAtUtc:"2026-01-03T00:00:00.000Z"}));
+  const rolloverSql=join(buildCycleAuthorityRolloverCandidate(c1,c2,{predecessorServiceEndUtc:"2026-01-01T00:00:00.000Z",successorAuthorizationId:"succ-auth-0002",revokedAtUtc:"2026-01-02T00:00:00.000Z",authorizedAtUtc:"2026-01-03T00:00:00.000Z"}));
   const restricted=new pg.Pool({...config,database:dbName,user:roleName,password:"uv022_f018_fixture_only",max:2});
   try{
    // This is the regression: without the grant candidate, this throws

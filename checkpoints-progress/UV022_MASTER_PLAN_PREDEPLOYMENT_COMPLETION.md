@@ -372,8 +372,24 @@ Findings and decisions:
 
 Not claimed: formal proof of absence of defects. 1,442 offline tests and CI PG16 contracts are the evidence base.
 
+## 19. Before Cycle 2 collects (S282; replaces every G gate)
+
+Built and verified offline: collection code and tests, PG16 contracts, role census, relay clock and lease renewal, the signed Cycle 2 package (manifest 271b98b9..., calendar 18651d86...), cycle-switch SQL builders.
+
+Not done, and each one loses data or blocks collection if skipped:
+
+| # | Item | Why it matters | Who |
+|---|---|---|---|
+| 1 | POST side installed: 4 database URLs and the route, settlement scope, association and recovery values (12 names absent from `phase6-protected-runtime`) | Without it flights get features and never a delay label | built by Claude; owner approves content once and runs one command |
+| 2 | PRE attestation signer live at capture time | A fragment with no on-time attestation can never be labelled | same command |
+| 3 | Cycle switch applied to production | Cycle 2 cannot run without it | owner runs one command, after 1 and 2 are proven |
+| 4 | Freshness alert wired (D-7) and stall alert armed | A silent stop is otherwise unnoticed | Claude; reviewed read-only access |
+
+Everything else (live timing proof, Phase 7 readiness, standing authorization for Cycle 3 onward) happens during or after collection.
+
 ## 11. Changelog
 
+- 2026-12-26 S282: G gates retired by owner; section 19 governs.
 - 2026-12-26 S281: G18 server audit; freshness evaluator built; PG16-pin rule.
 - 2026-12-26 S280: autonomy/chain audit; relay review window + stall alert live.
 - 2026-12-26 S278: G11-7 cycle-awareness audit DONE; AUTO-1g found.
