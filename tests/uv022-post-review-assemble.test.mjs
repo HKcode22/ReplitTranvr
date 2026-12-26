@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {mkdtempSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {generateKeyPairSync} from "node:crypto";
+import {generateKeyPairSync,createHash,createPublicKey} from "node:crypto";
 import {assembleDetachedPostReview} from "../scripts/uv022-owner-post-review-assemble.mjs";
 
 function fixtureDocs(){
@@ -18,9 +18,10 @@ function fixtureDocs(){
 }
 function baseParams(){
  const {privateKey}=generateKeyPairSync("ed25519");
+ const expectedReviewerFingerprintSha256=createHash("sha256").update(createPublicKey(privateKey).export({type:"spki",format:"der"})).digest("hex");
  const now=Date.now();
  return {
-  reviewerKeyPem:privateKey.export({type:"pkcs8",format:"pem"}),
+  reviewerKeyPem:privateKey.export({type:"pkcs8",format:"pem"}),expectedReviewerFingerprintSha256,
   manifestSha256:"a".repeat(64),reviewedCodeSha:"b".repeat(40),conditionalPolicySha256:"c".repeat(64),
   ...fixtureDocs(),
   priceSha256:"d".repeat(64),providerContractSha256:"e".repeat(64),
@@ -59,4 +60,15 @@ test("refuses a dispatch window that is not in the future",()=>{
 test("refuses a non-ed25519 or malformed reviewer key",()=>{
  const p=baseParams();p.reviewerKeyPem="not a key";
  assert.throws(()=>assembleDetachedPostReview(p));
+});
+
+test("refuses a missing independent reviewer fingerprint before signing",()=>{
+ const p=baseParams();delete p.expectedReviewerFingerprintSha256;
+ assert.throws(()=>assembleDetachedPostReview(p),/UV022_POST_ASSEMBLE_REVIEWER_TRUST_FINGERPRINT_REQUIRED/);
+});
+
+test("refuses a different Ed25519 signing key from the approved reviewer fingerprint",()=>{
+ const p=baseParams();
+ p.reviewerKeyPem=generateKeyPairSync("ed25519").privateKey.export({type:"pkcs8",format:"pem"});
+ assert.throws(()=>assembleDetachedPostReview(p),/UV022_POST_ASSEMBLE_REVIEWER_KEY_TRUST_MISMATCH/);
 });

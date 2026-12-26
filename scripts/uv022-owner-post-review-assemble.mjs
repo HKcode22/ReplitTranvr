@@ -27,10 +27,11 @@ function localMinute(ms,zone){
 }
 
 export function assembleDetachedPostReview(params){
- const {reviewerKeyPem,manifestSha256,reviewedCodeSha,conditionalPolicySha256,
+ const {reviewerKeyPem,expectedReviewerFingerprintSha256,manifestSha256,reviewedCodeSha,conditionalPolicySha256,
   rightsReviewPath,geometryReviewPath,budgetReviewPath,eligibilityReviewPath,
   priceSha256,providerContractSha256,route:routeIn,limits,observedAtUtc,githubRunId}=params;
  need(typeof reviewerKeyPem==="string"&&reviewerKeyPem.includes("PRIVATE KEY"),"KEY_REQUIRED");
+ need(sha(expectedReviewerFingerprintSha256),"REVIEWER_TRUST_FINGERPRINT_REQUIRED");
  need(sha(manifestSha256)&&/^[a-f0-9]{40}$/.test(reviewedCodeSha??"")&&sha(conditionalPolicySha256),"IDENTITY_SCOPE");
  need(typeof rightsReviewPath==="string"&&typeof geometryReviewPath==="string"&&
   typeof budgetReviewPath==="string"&&typeof eligibilityReviewPath==="string","DOCUMENT_PATHS_REQUIRED");
@@ -53,6 +54,7 @@ export function assembleDetachedPostReview(params){
  need(key.asymmetricKeyType==="ed25519","REVIEWER_KEY_MUST_BE_ED25519");
  const pub=createPublicKey(key);
  const reviewerFingerprintSha256=digest(pub.export({type:"spki",format:"der"}));
+ need(reviewerFingerprintSha256===expectedReviewerFingerprintSha256,"REVIEWER_KEY_TRUST_MISMATCH");
 
  const rightsSha=fileSha256(rightsReviewPath),geometrySha=fileSha256(geometryReviewPath),
   budgetSha=fileSha256(budgetReviewPath),eligibilitySha=fileSha256(eligibilityReviewPath);
@@ -88,7 +90,7 @@ export function assembleDetachedPostReview(params){
    expectedReviewedCodeSha:reviewedCodeSha,expectedConditionalPolicySha256:conditionalPolicySha256,
    expectedSourceRightsSha256:rightsSha,expectedProviderPriceSha256:priceSha256,
    expectedCategoryBudgetSha256:budgetSha,expectedDetachedGeometryRightsReviewSha256:geometrySha,
-   expectedIndependentEligibilityReviewSha256:eligibilitySha,expectedReviewerFingerprintSha256:reviewerFingerprintSha256,
+   expectedIndependentEligibilityReviewSha256:eligibilitySha,expectedReviewerFingerprintSha256,
    expectedSourceAccessNotAfterUtc:sourceAccessNotAfterUtc,policyValidFromUtc,policyValidUntilUtc,
    maximumRouteRetentionNotAfterUtc},
   limits:{...lim,rightsNotAfterUtc},providerContractSha256,reviewerPublicKeyPem:pub.export({type:"spki",format:"pem"})};
