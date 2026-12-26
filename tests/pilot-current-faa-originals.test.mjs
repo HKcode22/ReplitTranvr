@@ -101,8 +101,9 @@ test('legacy non-UTF8 FAA HTML is retained byte-exactly with explicit non-author
 });
 
 test('detail classification distinguishes valid identity, header gap and wrong advisory identity',()=>{
- const html='<pre>ADVZY 1 KATL 12/25/2026 GROUND STOP\nSIGNATURE:\n25/12/25 23:00</pre>';
+ const html='<pre>ADVZY 1 KATL 12/25/2026 GROUND STOP\nSIGNATURE:\n26/12/25 23:00</pre>';
  assert.equal(inspectAdvisoryDetailOriginal(html,'2026-12-25',1),'IDENTITY_MATCH');
+ assert.equal(inspectAdvisoryDetailOriginal(html.replace('26/12/25','25/12/25'),'2026-12-25',1),'SIGNATURE_OR_DATE_UNQUALIFIED');
  assert.equal(inspectAdvisoryDetailOriginal(html,'2026-12-24',1),'DAY_MISMATCH');
  assert.equal(inspectAdvisoryDetailOriginal(html,'2026-12-25',2),'NUMBER_MISMATCH');
  assert.equal(inspectAdvisoryDetailOriginal('<html>No advisory</html>','2026-12-25',1),'HEADER_UNQUALIFIED');
