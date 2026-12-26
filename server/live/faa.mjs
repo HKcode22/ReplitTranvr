@@ -2,7 +2,7 @@
 // Same source and the same parsing rules as the training data (research/model-showdown/scripts/round2/
 // faa_adv_scrape.py, faa_adv_parse.py, build_extra_live.py): an advisory counts only from its send (signature) time.
 const BASE = 'https://www.fly.faa.gov';
-const SKIP = /VOLCANIC|OCEANIC|NATOTS|HOTLINE|TCA\/|SWAP|CDRS|ROUTE RQD|FCA RQD|REROUTE|EXTENDED FLIGHT PLAN|NRP|OUTLOOK|ROUTE CLOSURE|ROUTE RQD|ROUTE FYI|CTP|SPACE|LAUNCH|RVSM|TEST/;
+const SKIP = /VOLCANIC|OCEANIC|NATOTS|HOTLINE|TCA\/|SWAP|CDRS|ROUTE RQD|FCA RQD|REROUTE|EXTENDED FLIGHT PLAN|NRP|OUTLOOK|ROUTE CLOSURE|ROUTE RQD|ROUTE FYI|ROUTE RMD|CTP|SPACE|LAUNCH|RVSM|TEST/;
 const HDR = /ADVZY\s+(\d+)\s+(\S+)\s+(\d\d)\/(\d\d)\/(\d{2,4})\s+(.*)/;
 const SIG = /(\d\d)\/(\d\d)\/(\d\d)\s+(\d\d):(\d\d)/;
 const HR = 3_600_000;
@@ -148,7 +148,7 @@ function advisoryIdentity(raw){
  }else{
   // Existing operations-plan footer convention; no arbitrary date line.
   for(const x of L.slice(-3)){
-   const m=new RegExp('^'+SIG.source+'\\s+DCCOPS(?:\\s|$)').exec(x);
+   const m=new RegExp('^'+SIG.source+'\\s+DCCOPS(?:\\.[A-Za-z0-9_-]{1,32})?\\s*$').exec(x);
    if(m)candidates.push(sigTime(m));
   }
  }

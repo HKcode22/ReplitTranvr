@@ -150,3 +150,38 @@ test('real FAA MMDDYYYY URL maps to a verified detail identity, not a fabricated
   assert.deepEqual(verifyCurrentFaa(dir).parser.detailIdentityCounts,{IDENTITY_MATCH:1});
  }finally{rmSync(root,{recursive:true,force:true})}
 });
+
+test('bounded two-day FAA collection admits signed operations plan but never fetches routing-only RMD',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'pilot-faa-e2e-'));
+ try{
+  const at=()=>Date.parse('2026-12-26T06:00:00Z'),origin='https://www.fly.faa.gov';
+  const href=(d,n)=>'/adv/adv_otherdis?adv_date='+d+'&advn='+n;
+  const row=(d,n,title)=>'<tr><td><a href="'+href(d,n).replace('&','&amp;')+'">'+n+'</a></td><td>'+title+'</td></tr>';
+  const list=(day,rows)=>'<h1>ATCSCC ADVISORIES FOR '+day+'</h1><table>'+rows+'</table>';
+  const blobs=new Map([
+   [origin+'/adv/adv_list?whichAdvisories=ATCSCC&advisoryCategory=All&date=2026-12-26',
+    list('2026-12-26',row('12262026',6,'ROUTE RMD /FL')+row('12262026',25,'OPERATIONS PLAN'))],
+   [origin+'/adv/adv_list?whichAdvisories=ATCSCC&advisoryCategory=All&date=2026-12-25',
+    list('2026-12-25',row('12252026',2,'MCO GROUND STOP'))],
+   [origin+href('12262026',25),
+    '<pre>ATCSCC ADVZY 025 DCC 12/26/2026 OPERATIONS PLAN\nTERMINAL PLANNED:\nAFTER 1500 -ASE/EGE GROUND STOP/DELAY PROGRAM POSSIBLE\nEN ROUTE CONSTRAINTS:\n26/12/26 01:13  DCCOPS.lxstn35</pre>'],
+   [origin+href('12252026',2),
+    '<pre>ATCSCC ADVZY 002 MCO/ZJX 12/25/2026 CDM GROUND STOP\nGROUND STOP PERIOD: 25/1600Z - 25/1700Z\nSIGNATURE:\n26/12/25 14:01</pre>']
+  ]);
+  const requested=[];
+  const result=await captureCurrentFaa(join(root,'source'),{clock:at,transport:async url=>{
+   requested.push(url);
+   if(!blobs.has(url))throw Error('UNEXPECTED_PUBLIC_SOURCE_TEST_REQUEST');
+   return new Response(blobs.get(url));
+  }});
+  assert.equal(requested.length,4);
+  assert.equal(requested.some(url=>url.includes('adv_date=12262026&advn=6')),false);
+  assert.equal(result.parser.complete,true);
+  assert.equal(result.parser.failed,0);
+  assert.equal(result.parser.planRows,2);
+  assert.equal(result.parser.eventRows,1);
+  assert.equal(result.parser.pagesFetched,2);
+  assert.deepEqual(result.parser.detailIdentityCounts,{IDENTITY_MATCH:2});
+  assert.equal(verifyCurrentFaa(join(root,'source')).parser.complete,true);
+ }finally{rmSync(root,{recursive:true,force:true})}
+});

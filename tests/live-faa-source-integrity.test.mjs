@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseAdvisory,faaFeatures,fetchAdvisories} from '../server/live/faa.mjs';
+import {parseAdvisory,parseAdvisoryList,advisoryLines,inspectAdvisoryDetailOriginal,faaFeatures,fetchAdvisories} from '../server/live/faa.mjs';
 import {buildInput} from '../server/live/inputs.mjs';
 const H=3_600_000,T=Date.parse('2026-12-22T16:00:00Z'),dep=T+2*H;
 const base={origin:'SEA',dest:'SFO',T,dep,arr:dep+H};
@@ -80,4 +80,29 @@ test('HTTP success wrong-date, incomplete index, wrong advisory number and malfo
   assert.equal(r.complete,false);assert.ok(r.failed>0);
   assert.equal(faaFeatures(r,base).z_o_gs,null);
  }
+});
+
+test('FAA original-shaped operations footer with safe signer suffix and accurate time produces plans',()=>{
+ const html='<pre>ATCSCC ADVZY 027 DCC 12/25/2026 OPERATIONS PLAN\nTERMINAL PLANNED:\nAFTER 1500 -ASE/EGE GROUND STOP/DELAY PROGRAM POSSIBLE\nEN ROUTE CONSTRAINTS:\n26/12/25 09:37  DCCOPS.lxstn35</pre>';
+ const r=parseAdvisory(advisoryLines(html));
+ assert.equal(inspectAdvisoryDetailOriginal(html,'2026-12-25',27),'IDENTITY_MATCH');
+ assert.equal(r.events.length,0);
+ assert.deepEqual(r.plans.map(x=>x.apt).sort(),['ASE','EGE']);
+ assert.ok(r.plans.every(x=>x.sig===Date.parse('2026-12-25T09:37:00Z')));
+ for(const bad of ['DCCOPS.lxstn35/other','DCCOPS.lxstn35 trailing text','DCCOPS.','OTHEROPS.lxstn35']){
+  const malformed=html.replace('DCCOPS.lxstn35',bad);
+  assert.equal(inspectAdvisoryDetailOriginal(malformed,'2026-12-25',27),'SIGNATURE_OR_DATE_UNQUALIFIED');
+  assert.equal(parseAdvisory(advisoryLines(malformed)).plans.length,0);
+ }
+ assert.equal(inspectAdvisoryDetailOriginal(html.replace('26/12/25 09:37','26/12/24 09:37'),'2026-12-25',27),'SIGNATURE_OR_DATE_UNQUALIFIED');
+});
+test('routing-only ROUTE RMD is excluded but operation plans and genuine ground delay programs remain selected',()=>{
+ const row=(n,title)=>'<tr><td><a href="/adv/adv_otherdis?adv_date=12262026&amp;advn='+n+'">'+n+'</a></td><td>'+title+'</td></tr>';
+ const html='<h1>ATCSCC ADVISORIES FOR 2026-12-26</h1>'+
+ row(6,'ROUTE RMD /FL CONSTRAINED AREA ZNY/ZDC')+
+ row(25,'OPERATIONS PLAN')+row(14,'CDM GROUND DELAY PROGRAM');
+ assert.deepEqual(parseAdvisoryList(html),[
+  '/adv/adv_otherdis?adv_date=12262026&advn=14',
+  '/adv/adv_otherdis?adv_date=12262026&advn=25'
+ ]);
 });
