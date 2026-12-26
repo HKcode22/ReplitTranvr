@@ -323,6 +323,52 @@ export async function backupOnce(dataDir, client) {
   return { uploaded, files: Object.keys(man).length, verifiedUploads: uploaded };
 }
 
+/** Startup/readiness audit of persisted SHA-256 backup objects.
+ * Read-only point-in-time check, not atomic snapshot or source-rights proof.
+ */
+export async function auditBackupSnapshot(dataDir, client) {
+ const file=join(dataDir,'experiment','backup-manifest.json');
+ const exists=existsSync(file);
+ let manifest={};
+ if(exists){
+  try{manifest=JSON.parse(readFileSync(file,'utf8'));}
+  catch{throw Error('EXPERIMENT_BACKUP_AUDIT_REFUSED: invalid manifest JSON');}
+ }
+ if(!manifest||typeof manifest!=='object'||Array.isArray(manifest))
+  throw Error('EXPERIMENT_BACKUP_AUDIT_REFUSED: invalid manifest');
+ const entries=Object.entries(manifest);
+ const valid=k=>typeof k==='string'&&BACKUP_DIRS.some(d=>k.startsWith(d+'/'))&&
+  !k.includes('\\')&&k.split('/').every(x=>x&&x!=='.'&&x!=='..')&&
+  k!=='experiment/backup-manifest.json'&&!k.endsWith('.part');
+ if(entries.length>20000||entries.some(([k,v])=>!valid(k)||!/^sha256:[a-f0-9]{64}$/.test(v)))
+  throw Error('EXPERIMENT_BACKUP_AUDIT_REFUSED: invalid key or legacy fingerprint');
+ const local=[];
+ for(const d of BACKUP_DIRS)for(const rel of walk(join(dataDir,d))){
+  const key=d+'/'+rel;
+  if(key==='experiment/backup-manifest.json')continue;
+  if(!valid(key))throw Error('EXPERIMENT_BACKUP_AUDIT_REFUSED: invalid local path');
+  local.push(key);
+ }
+ const wanted=new Set(entries.map(([k])=>k));
+ if(local.length!==wanted.size||local.some(k=>!wanted.has(k)))
+  throw Error('EXPERIMENT_BACKUP_AUDIT_REFUSED: unbacked local or missing manifest file');
+ let remote;
+ try{remote=await client.list();}
+ catch{throw Error('EXPERIMENT_BACKUP_AUDIT_REFUSED: listing unavailable');}
+ if(!Array.isArray(remote)||remote.length!==wanted.size||
+    new Set(remote).size!==remote.length||remote.some(k=>!valid(k)||!wanted.has(k)))
+  throw Error('EXPERIMENT_BACKUP_AUDIT_REFUSED: remote inventory mismatch');
+ for(const [key,digest] of entries){
+  if('sha256:'+createHash('sha256').update(readFileSync(join(dataDir,key))).digest('hex')!==digest)
+   throw Error('EXPERIMENT_BACKUP_AUDIT_REFUSED: local hash mismatch');
+  let body;
+  try{body=await client.get(key);}catch{throw Error('EXPERIMENT_BACKUP_AUDIT_REFUSED: readback unavailable');}
+  if(typeof body!=='string'||'sha256:'+createHash('sha256').update(body,'utf8').digest('hex')!==digest)
+   throw Error('EXPERIMENT_BACKUP_AUDIT_REFUSED: remote hash mismatch');
+ }
+ return {status:exists?'verified':'empty',checked:entries.length,remoteObjects:remote.length};
+}
+
 /** Restore for inspection only. A periodic snapshot cannot prove all
  * reservations survived a lost VM. The durable review marker is written
  * before retrieval; paid startup remains refused even after partial restore.

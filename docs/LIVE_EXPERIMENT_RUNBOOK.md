@@ -105,7 +105,7 @@ an Ultra plan the purge above deletes them at 6 days. Keep them longer only on a
 - New: the supervisor works on the VM disk and, with `LIVE_BACKUP=replit`, copies kept records to Replit
   Object Storage after every cycle (prefix `travnr-live-experiment/`): `scores`, `frozen`, `grades`,
   `grading`, `alerts`, `ledger`, `status`, `retention`, `experiment`, `outbox`. Raw AeroDataBox data
-  is never copied. Changed local files are detected with SHA-256, not file size or mtime. Each changed object must be read back byte-for-byte after upload before the local manifest is updated (`experiment/backup-manifest.json`). An interrupted/corrupt manifest refuses backup; old size/mtime entries are re-uploaded once. This does not certify entire-bucket recovery, provider source rights, or snapshot atomicity.
+  is never copied. Changed local files are detected with SHA-256, not file size or mtime. Each changed object must be read back byte-for-byte after upload before the local manifest is updated (`experiment/backup-manifest.json`). An interrupted/corrupt manifest refuses backup; old size/mtime entries are re-uploaded once. With `LIVE_BACKUP=replit`, `--check` and pre-paid startup now READ every backed-up local and remote object, comparing the manifest SHA-256 and both inventories. An orphaned, missing or altered object refuses paid startup. This adds Object Storage read cost and does not certify transactional snapshot recovery or source rights.
 - On start, if `scores/` and `ledger/` are both missing on disk, it restores them from the bucket first,
   so a redeploy resumes the same experiment and the same unit totals.
 - `--check` reports whether the bucket answers.

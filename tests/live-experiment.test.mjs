@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { planRetention, applyRetention, redactGradeRow } from '../server/live/retention.mjs';
 import { pickDepartures, watchlistTrip, mergeWatchlist } from '../server/live/sample.mjs';
-import { classifyCycle, deadLease, clearDeadLease, unitsSpent, estimateUnits, capacityPreflight, experimentSettings, verifyCycleReceipt, backupOnce, restoreIfEmpty, acquireSupervisorLock } from '../server/live/experiment.mjs';
+import { classifyCycle, deadLease, clearDeadLease, unitsSpent, estimateUnits, capacityPreflight, experimentSettings, verifyCycleReceipt, backupOnce, auditBackupSnapshot, restoreIfEmpty, acquireSupervisorLock } from '../server/live/experiment.mjs';
 import { calibrationReport } from '../server/live/experiment-report.mjs';
 import { loadWatchlist } from '../server/live/feed.mjs';
 import { legsFromBoard } from '../server/live/normalize.mjs';
@@ -422,4 +422,30 @@ test('partial retained source/score history with no or zero unit ledger refuses 
   put(ledgerOnly,'ledger/units-2026-12-26.json','{"units":3}');
   assert.equal(readExperimentState(ledgerCfg,{now}).cycles,0,
     'spent reservation with no frozen score is a valid incomplete cycle');
+});
+
+
+test('read-only startup audit rejects corrupt, missing and orphaned remote backups',async()=>{
+ const root=tmp(),remote=new Map();
+ put(root,'scores/a.jsonl','{"hash":"a"}\n');
+ const client={put:async(k,v)=>remote.set(k,v),get:async k=>remote.get(k)??null,
+  list:async()=>[...remote.keys()]};
+ await assert.rejects(auditBackupSnapshot(root,client),/EXPERIMENT_BACKUP_AUDIT_REFUSED/);
+ await backupOnce(root,client);
+ assert.deepEqual(await auditBackupSnapshot(root,client),{status:'verified',checked:1,remoteObjects:1});
+ remote.set('scores/a.jsonl','tampered');
+ await assert.rejects(auditBackupSnapshot(root,client),/remote hash mismatch/);
+ remote.delete('scores/a.jsonl');
+ await assert.rejects(auditBackupSnapshot(root,client),/remote inventory mismatch/);
+ remote.set('scores/a.jsonl','{"hash":"a"}\n');
+ remote.set('scores/orphan.jsonl','leftover');
+ await assert.rejects(auditBackupSnapshot(root,client),/remote inventory mismatch/);
+ remote.delete('scores/orphan.jsonl');
+ put(root,'scores/a.jsonl','{"hash":"b"}\n');
+ await assert.rejects(auditBackupSnapshot(root,client),/local hash mismatch/);
+ const newRoot=tmp(),emptyClient={list:async()=>[],get:async()=>null};
+ assert.deepEqual(await auditBackupSnapshot(newRoot,emptyClient),
+  {status:'empty',checked:0,remoteObjects:0});
+ put(newRoot,'experiment/backup-manifest.json',JSON.stringify({'scores/a.jsonl':'6:123'}));
+ await assert.rejects(auditBackupSnapshot(newRoot,emptyClient),/legacy fingerprint/);
 });

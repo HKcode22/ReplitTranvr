@@ -10,7 +10,7 @@ import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, readdir
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { experimentSettings, estimateUnits, unitsSpent, classifyCycle, clearDeadLease, deadLease, acquireSupervisorLock,
-  storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, objectStorageClient, backupOnce, restoreIfEmpty } from '../server/live/experiment.mjs';
+  storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, objectStorageClient, backupOnce, auditBackupSnapshot, restoreIfEmpty } from '../server/live/experiment.mjs';
 import { planRetention, applyRetention } from '../server/live/retention.mjs';
 import { pickDepartures, watchlistTrip, mergeWatchlist } from '../server/live/sample.mjs';
 import { conflictingFrozenHashes } from '../server/live/grading.mjs';
@@ -46,7 +46,7 @@ if (mode === '--check') {
   const inDeployment = Boolean(env.REPLIT_DEPLOYMENT);
   let backup = { mode: cfg.backup };
   if (cfg.backup === 'replit') {
-    try { const c = await objectStorageClient(); const keys = await c.list(); backup = { mode: 'replit', reachable: true, filesBackedUp: keys.length }; }
+    try { const c = await objectStorageClient(); const audit = await auditBackupSnapshot(cfg.dataDir,c); backup = { mode: 'replit', reachable: true, filesBackedUp: audit.remoteObjects, audit }; }
     catch (e) { backup = { mode: 'replit', reachable: false, error: e.message }; }
   }
   let commit = null; try { commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }
@@ -100,6 +100,8 @@ if (cfg.backup === 'replit') {
   const r = await restoreIfEmpty(cfg.dataDir, backup);
   say('backup restore:', JSON.stringify(r));
   if (r.reviewRequired) { console.error('EXPERIMENT_RESTORE_REVIEW_REQUIRED: reconcile provider spend, snapshot and retention before paid resume'); process.exit(2); }
+  try{say('backup integrity:',JSON.stringify(await auditBackupSnapshot(cfg.dataDir,backup)));}
+  catch(e){console.error('EXPERIMENT_BACKUP_AUDIT_REFUSED:',e.message);process.exit(2);}
 }
 // Enforce provider-content retention before the first paid sample/score,
 // rather than discovering an overdue/invalid original after acquiring data.
