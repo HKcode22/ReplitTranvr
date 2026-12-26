@@ -308,14 +308,30 @@ Daily operation is autonomous once enabled: the clock relay ticks about every 10
 
 ## 15. Cycle 1 reality, Cron fix, and AUTO-1 standing authorization (S276)
 
-**Cycle 1 is not empty.** Owner-run read-only row counts (Dec 26, 13:5x UTC): 61,782 population rows, 316 PRE fragments, 276 T24 post-commit witnesses, 938 bound originals, 1,338 physical FIDS attempts, 955 FIDS responses, 352 flight snapshots, 31 calendar days. Cycle 1's authorization is still `enabled = true` and runs to 2027-12-27T04:00Z (correction: 2026-12-27T04:00Z). Whether this is usable for Phase 7B is a separate question (POST and Packet B were never enabled, so no association); it is NOT "no data". Do not revoke Cycle 1 early: it keeps preserving, and Cycle 2's first run is 2027-01-02, so waiting for the natural end costs no Cycle 2 day.
+**Cycle 1 is not empty.** Owner-run read-only row counts (Dec 26, 13:5x UTC): 61,782 population rows, 316 PRE fragments, 276 T24 post-commit witnesses, 938 bound originals, 1,338 physical FIDS attempts, 955 FIDS responses, 352 flight snapshots, 31 calendar days. Cycle 1's authorization is still `enabled = true` and runs to 2026-12-27T04:00Z. Whether this is usable for Phase 7B is a separate question (POST and Packet B were never enabled, so no association); it is NOT "no data". Do not revoke Cycle 1 early: it keeps preserving, and Cycle 2's first run is 2027-01-02, so waiting for the natural end costs no Cycle 2 day.
 
 **CRON-1 DONE (relay main `a5febdc`, tests 342/342).** The managed Cron leases are deliberately capped to 32 days and the old renewal was a one-shot hard-coded Dec 12-19 window, so the clock would have stopped 2026-12-30T08:00Z, before Cycle 2 starts. New daily `cron-lease-rolling` workflow reads each job's live expiry, renews by 14 days only within 7 days of lapsing using the exact-readback primitive, never past `TRAVNR_CRON_LEASE_CEILING_UTC` (set to 2027-02-21T08:00Z: the owner's one-time standing authorization; raise it to extend). Armed. Live read-only dry run on main proved access (both jobs planned to 2027-01-13). First real renewal runs 2026-12-27 09:23Z. `P6_RELAY_APPROVED_EXECUTABLE_SHA` was moved to the new main; any future relay main change must move it in the same step.
 
 **AUTO-1 (owner directive: one-time standing authorization, no per-cycle owner work).** Design: the owner signs ONCE a standing authorization binding: provider rights review digest and expiry, per-cycle unit cap and quota floor, the deterministic calendar generator (code SHA lineage), maximum cycle count / end date, STOP rules. Each successor cycle is then produced and admitted by a scheduled protected job with no human step: (1) seed from a public verifiable randomness beacon fixed to a round after geometry freeze (replaces the per-cycle independent-witness signature); (2) calendar compiled deterministically by the pinned compiler (replaces the per-cycle calendar signature); (3) quota read by the free account-metadata call at admission (replaces the owner shell step); (4) predecessor tail checked by clock plus authority-row read; (5) rollover applied by the non-superuser owner role in one transaction with the existing constraints. The hard-coded `sourceEndUtc` and rights end are replaced by values read from the active authorization row. Cycle 2 stays manual (one last time); AUTO-1 is built during Cycle 2 (Jan 2 - Feb 14) and in place before Cycle 3. Open design decision for the owner: randomness beacon choice, and the cap on how many cycles one signature covers.
 
+## 16. AUTO-1 build status (owner delegated all decisions, 2026-12-26)
+
+Decisions made: randomness = drand default chain (hash 8990e7a9...b2ce, 30 s rounds), round fixed as first round at/after geometry freeze + 600 s, accepted only if two independent relays (api.drand.sh, drand.cloudflare.com) return identical round, signature and randomness and randomness = sha256(signature); one signature covers at most 3 cycles (3..5) and at most 365 days; per-cycle unit cap 45,000 (project ceiling 50,000); quota floor 5,000 units after the plan; max gap between cycles 72 h; any change to the generator files invalidates the authorization until re-signed.
+
+| ID | Task | State |
+|---|---|---|
+| AUTO-1a | `server/collection/cycle-seed-beacon.mjs`: round rule, cross-relay agreement, seed derivation (4 tests, real relay fixture) | DONE (S277) |
+| AUTO-1b | `server/collection/standing-authorization.mjs` + owner signer + generator digest: pure admission policy with named refusal reasons (4 tests) | DONE (S277) |
+| AUTO-1c | Successor package assembler: beacon seed in place of witness signature, compiler output, flags mapped from policy | TODO |
+| AUTO-1d | Scheduled protected job: read facts (clock, quota via free metadata call, predecessor row), evaluate, rollover in one transaction as non-superuser owner | TODO |
+| AUTO-1e | Replace hard-coded `sourceEndUtc` / rights end with values read from the active authorization | TODO |
+| AUTO-1f | PG16 rehearsal of the whole path in CI, then one owner signature | TODO |
+
+Cycle 2 stays on the manual path. Target: AUTO-1c..f complete and rehearsed before Cycle 2 ends (2027-02-14), so Cycle 3 needs only the one-time owner signature.
+
 ## 11. Changelog
 
+- 2026-12-26 S277: AUTO-1a beacon seed and AUTO-1b standing authorization built and tested.
 - 2026-12-26 S276: Cycle 1 data reality, rolling Cron lease (CRON-1 done), AUTO-1 design.
 - 2026-12-26 S275: Cycle 1 abandoned, tail rule amended, rights window moved to Cycle 2, autonomy audit.
 - 2026-12-26 S274: go-live rule recorded, G11-6 one-command assembler built.
