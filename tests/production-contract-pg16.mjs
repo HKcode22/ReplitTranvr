@@ -307,6 +307,19 @@ try{
   assert.equal(result.pages,1);assert.equal(result.examined,1);assert.equal(result.issued,1);
   assert.equal(issuedPackets.length,1);assert.equal(issuedPackets[0].packetSha256,laterEntries[0].packetSha256);
   console.log("UV022_G14_DETACHED_PRE_WALK_REAL_PG16_SWEEP_PASS");}
+ // G14/S255: the S200 residual "per-member cost is not measured on PG16" has
+ // never had any real number attached. This is a single real examine-call
+ // sample against authentic PG16, not a load test -- it does not establish
+ // a 384-member budget's real wall-clock cost, only the floor one member
+ // actually costs on this CI runner's network path. Printed for visibility,
+ // not asserted against a threshold, since CI runner variance would make any
+ // fixed bound flaky rather than meaningful.
+ {const timedInput=createStoredProductionLaterPreInput(laterConfig);
+  const startedAtMs=Date.now();
+  const timedEntries=await timedInput.readReviewedEntries({limit:96,signal:new AbortController().signal});
+  const examineMs=Date.now()-startedAtMs;
+  assert.equal(timedEntries.length,1);
+  console.log("UV022_G14_PER_MEMBER_EXAMINE_SAMPLE_MS",examineMs);}
  const current=await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:1});assert.equal(current.revision,2);
   const dbNow=Date.parse((await row("SELECT clock_timestamp() AS now")).now);
   const epochEntry=(runDayIndex,stamp)=>({...route,runDayIndex,filePath:`data-collection/phase5/frozen/uv022_epoch_${runDayIndex}_${stamp}.json`,fileSha256:hash(String(runDayIndex)),publishedAtUtc:iso(dbNow-2000),notBeforeUtc:iso(dbNow+1000),hardLatestUtc:iso(dbNow+60000)});
