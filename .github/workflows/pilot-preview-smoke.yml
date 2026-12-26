@@ -46,8 +46,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - name: Verify Replit root config and simulated preview
@@ -151,7 +151,7 @@ jobs:
           "
       - name: Upload exact CI saved-model preview and fictional advisor workflow evidence only
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: travnr-pilot-registered-model-and-travelplex-synthetic-proof
           path: pilot-demo-evidence/

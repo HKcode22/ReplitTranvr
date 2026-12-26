@@ -24,8 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - name: Compile-check both real teammates' source and synthetic bridge
@@ -111,7 +111,7 @@ jobs:
            sha:out.githubSha,status:out.status,customerReady:false}));
           NODE
       - name: Store inspection-ready privacy-safe teammate test evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: pilot-team-real-source-fictional-traveler-advisor-integration
           path: |
