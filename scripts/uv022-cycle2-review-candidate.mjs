@@ -6,6 +6,7 @@ import {resolve,dirname,join,isAbsolute} from "node:path";
 import {pathToFileURL} from "node:url";
 import {buildCycleTwoTreatmentEnvelopeCandidate,previewCycleTwoBudgetOrders} from "./uv022-cycle2-native-plan-compiler.mjs";
 import {verifyIndependentSeedWitness} from "../server/collection/cycle2-seed-witness.mjs";
+import {verifyCalendarSignature} from "../server/collection/cycle2-calendar-signature.mjs";
 import {compileP6UnsignedFutureSourceDayPlans} from "./uv022-cycle-planning/phase6UnsignedFutureSourceDayPlanCompiler_v39.ts";
 import {buildP5PrelaunchSlotBudgetEnvelope} from "./uv022-cycle-planning/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
 const hash=b=>createHash("sha256").update(b).digest("hex"),digest=x=>hash(JSON.stringify(x));
@@ -13,7 +14,7 @@ const need=(x,c)=>{if(!x)throw Error("UV022_C2_REVIEW_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const other=["FIDS_RETRY_UNIT_BUDGET","VALIDATION_UNIT_BUDGET","OUTCOME_REST_UNIT_BUDGET","HISTORY_BOOTSTRAP_UNIT_BUDGET","DIAGNOSTIC_UNIT_BUDGET"];
 const read=(root,p)=>JSON.parse(readFileSync(join(root,p),"utf8"));
-export function buildActualCycleTwoReviewCandidate(root=process.cwd(),witnessAttestation=undefined,rightsReviewSha256=undefined){
+export function buildActualCycleTwoReviewCandidate(root=process.cwd(),witnessAttestation=undefined,rightsReviewSha256=undefined,calendarSignature=undefined){
  const geometry=read(root,"config/phase6b/cycle-02/unsigned-date-geometry.json"),frame=read(root,"checkpoints-progress/2026-12-25/S223_CYCLE2_OWNER_FRAME_READBACK.json"),seed=read(root,"config/phase6b/cycle-02/prospective-seed-REVIEW_ONLY.json");
  const originalBytes=readFileSync(join(root,"config/phase6b/cycle-01/phase6-source-day-01.json"));
  const originalBlob=createHash("sha1").update(Buffer.from("blob "+originalBytes.length+"\0")).update(originalBytes).digest("hex");
@@ -48,6 +49,13 @@ export function buildActualCycleTwoReviewCandidate(root=process.cwd(),witnessAtt
  const calendarDraft={schema:"travnr.phase6b.cycle2.unsigned-calendar-draft.v1",status:"REVIEW_ONLY",seed,calendarDays};
  const configDraft={schema:"travnr.phase6b.cycle2.historical-config-draft.v1",status:"REVIEW_ONLY",timingBasis,costAssumptions:sensitivity.assumptions,providerRangeEvidenceSha256:original.reviewedSegmentedSource.reviewedProviderRangeEvidenceSha256,frameSha256:frame.frameSha256};
  const manifestDraft={schema:"travnr.phase6b.cycle2.unsigned-study-manifest-draft.v1",status:"REVIEW_ONLY",calendarDraftSha256:digest(calendarDraft),configDraftSha256:digest(configDraft),frameSha256:frame.frameSha256,geometrySha256:seed.frozenGeometrySha256,rightsApproved,quotaVerified:false,predecessorAuthorityTailVerified:false,independentSeedWitnessVerified,witnessFingerprintSha256,paidGo:false};
+ // calendarSigned reflects a real signature over the exact calendar draft
+ // and manifest digests, never a decision about who may sign it.
+ let calendarSigned=false,calendarSignerFingerprintSha256=null;
+ if(calendarSignature!==undefined){
+  const c=verifyCalendarSignature({calendarDraftSha256:digest(calendarDraft),manifestSha256:digest(manifestDraft),signerPublicKeyPem:calendarSignature.signerPublicKeyPem,signatureBase64:calendarSignature.signatureBase64,excludedSignerFingerprints:calendarSignature.excludedSignerFingerprints});
+  calendarSigned=c.status==="CALENDAR_SIGNATURE_VERIFIED_NO_GO";calendarSignerFingerprintSha256=c.signerFingerprintSha256;
+ }
  const restOtherByUtcDate=selected.privateDailyRows.map(({chargeDayUtc,categories})=>({chargeDayUtc,dailyRestCeilingUnits:1900,categories:Object.fromEntries(other.map(k=>[k,categories[k]]))}));
  const explicitOtherOnlyChargeDates=selected.privateDailyRows.filter(r=>r.categories.FIDS_BASE_UNITS+r.categories.FIDS_SPLIT_UNITS===0).map(r=>r.chargeDayUtc);
  const slotBudgetInput={schema:"v39.phase5.prelaunch-slot-budget-input.v1",manifestSha256:digest(manifestDraft),calendarSha256:digest(calendarDraft),configSha256:digest(configDraft),frameSha256:frame.frameSha256,providerRangeEvidenceSha256:configDraft.providerRangeEvidenceSha256,timingEvidenceSha256:timing.timingEvidenceSha256,providerMaxRangeMinutes:240,refreshEveryMinutes:15,physicalGetsPerRefreshUpperBound:1,getLeadSeconds:900,apiUnitsPerPhysicalGet:2,cycleRestCeilingUnits:49468,protectedRestFloorUnits:1000,asOfUtc:seed.asOfUtc,calendarDays,restOtherByUtcDate,explicitOtherOnlyChargeDates};
@@ -66,7 +74,7 @@ export function buildActualCycleTwoReviewCandidate(root=process.cwd(),witnessAtt
   }
  }
  need(result.files.length===31&&result.totalPlannedQueries===6144&&Object.values(horizonCounts).every(n=>n===2048)&&result.costEnvelopeSha256===budget.prelaunchEnvelopeSha256&&result.phase6PaidGo===false&&result.ordinaryAirportSelectionsCreated===0,"NATIVE_PLAN_COUNTS");
- const receipt={status:"ACTUAL_CYCLE2_UNSIGNED_NATIVE_REVIEW_CANDIDATE_NO_GO",parentDays:31,splits:{train:20,validation:5,test:6},templates:6144,horizonCounts,selectedOrderMask:mask,firstRequestUtc:new Date(earliest).toISOString(),historicalBudgetUnits:selected.totalUnits,peakDayUnits:selected.peakDayUnits,chargeDates:selected.chargeDates,ordinaryAirportSelectionsCreated:0,independentSeedWitnessVerified,witnessFingerprintSha256,predecessorAuthorityTailVerified:false,providerRightsVerified:rightsApproved,currentQuotaVerified:false,calendarSigned:false,paidGo:false,providerCalls:0,databaseWrites:0};
+ const receipt={status:"ACTUAL_CYCLE2_UNSIGNED_NATIVE_REVIEW_CANDIDATE_NO_GO",parentDays:31,splits:{train:20,validation:5,test:6},templates:6144,horizonCounts,selectedOrderMask:mask,firstRequestUtc:new Date(earliest).toISOString(),historicalBudgetUnits:selected.totalUnits,peakDayUnits:selected.peakDayUnits,chargeDates:selected.chargeDates,ordinaryAirportSelectionsCreated:0,independentSeedWitnessVerified,witnessFingerprintSha256,predecessorAuthorityTailVerified:false,providerRightsVerified:rightsApproved,currentQuotaVerified:false,calendarSigned,calendarSignerFingerprintSha256,paidGo:false,providerCalls:0,databaseWrites:0};
  return {receipt,manifestDraft,calendarDraft,configDraft,stage,envelope,timing,budget,files:result.files};
 }
 const manifestName="UNSIGNED_REVIEW_MANIFEST.json";
