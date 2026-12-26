@@ -14,6 +14,12 @@ test('server review snapshot requires exact schedule and score version',()=>{
  for(const bad of [{}, {...body,expectedScoredAt:'100'}, {...body,expectedScheduleBinding:undefined}])
   assert.equal(matchesAdvisorReview(a,bad),false);
 });
+test('server refuses a previously displayed alert when its level is no longer reviewable',()=>{
+ const a=card(),body={alertId:a.id,expectedScheduleBinding:a.rulesCheck.scheduleBinding,expectedScoredAt:a.scoredAt};
+ assert.equal(matchesAdvisorReview({...a,level:'watch'},body),true);
+ for(const level of ['normal','unscored',null,undefined,'ACT'])
+  assert.equal(matchesAdvisorReview({...a,level},body),false);
+});
 function browser(){
  let roster=[card(),card('b',200,'b'.repeat(64))],pending=[];
  const elements=new Map();

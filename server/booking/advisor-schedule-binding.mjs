@@ -46,7 +46,8 @@ export function matchesAdvisorSchedule(alert,trip){
 // submit the exact alert snapshot displayed when opening the form.
 export function matchesAdvisorReview(alert,body){
  const binding=alert?.rulesCheck?.scheduleBinding;
- return typeof binding==='string'&&/^[a-f0-9]{64}$/.test(binding)&&
+ return ['act','watch'].includes(alert?.level)&&
+  typeof binding==='string'&&/^[a-f0-9]{64}$/.test(binding)&&
   typeof alert.id==='string'&&alert.id.length>0&&
   Number.isSafeInteger(alert.scoredAt)&&
   body?.alertId===alert.id&&body?.expectedScheduleBinding===binding&&

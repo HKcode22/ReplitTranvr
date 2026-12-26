@@ -1,5 +1,8 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**December 26 UTC — advisor review-level guard:** Exact parent `d91dbd88b51e97364f24161d7092feb8ecb3f77e` [offline #51959390593](https://github.com/HKcode22/ReplitTranvr/actions/runs/51959390593), [source preflight #51959390658](https://github.com/HKcode22/ReplitTranvr/actions/runs/51959390658), [CatBoost contracts #51959390585](https://github.com/HKcode22/ReplitTranvr/actions/runs/51959390585) SUCCESS; full historical fit job skipped. Server review snapshot now requires current act/watch, matching UI; prior helper accepted unscored. Synthetic local HTTP returned 409 for normal/unscored and reached absent-trip 404 for act/watch. Focused 24/24 and local full 914/914 passed; new exact-head CI pending. No real customer, paid call, model promotion or new historical fit; `LIVE_CUSTOMER_HOLD`. [Report](../reports/PILOT_ADVISOR_REVIEW_LEVEL_GUARD_2026_12_26.md); [checkpoint](2026-12-26/2026-12-26T14-16-18-257Z-d91dbd88b51e.md).
+
+
 **December 26 UTC — paired-day input integrity:** Exact parent `8f12282f5cb9f1f6bcb2036de3e8b26603a3c14c` [offline #51958867823](https://github.com/HKcode22/ReplitTranvr/actions/runs/51958867823) SUCCESS. Previous shared paired-day helper accepted impossible `2024-02-30` as a separate day; now requires canonical real civil dates. Seven Python tests passed; four plus eight actual small synthetic model fits passed integration contracts (not historical fits). Local Node suite 913/913. New exact-head CI pending; no real new fits, source or promotion. Historical tally remains 170 plus four calibrators; `LIVE_CUSTOMER_HOLD`. [Detailed report](../reports/PILOT_PAIRED_DAY_VALIDATION_2026_12_26.md); [checkpoint](2026-12-26/2026-12-26T14-11-33-414Z-8f12282f5cb9.md).
 
 
