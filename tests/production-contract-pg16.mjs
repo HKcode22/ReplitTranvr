@@ -9,7 +9,8 @@ import {Readable} from "node:stream";
 import {readFileSync,readdirSync,appendFileSync} from "node:fs";
 import {formatCommittedPreTiming} from "./stage14-queue-density-report.mjs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreLaneBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader,p6AdvanceEpochInventorySha256,p6AdvanceEpochRetirementPreimage,readProductionP6AdvanceEpochRetirementMetadata,reviewProductionP6AdvanceEpochRetirement,applyProductionP6AdvanceEpochRetirement} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreLaneBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader,createProductionDetachedPostSupplyPublisher,createProductionDetachedPostSupplyReader,compileDetachedPostSupply,p6AdvanceEpochInventorySha256,p6AdvanceEpochRetirementPreimage,readProductionP6AdvanceEpochRetirementMetadata,reviewProductionP6AdvanceEpochRetirement,applyProductionP6AdvanceEpochRetirement} from "../server/collection/signed-day.mjs";
+import {issueApprovedDetachedPostInventory} from "../scripts/uv022-post-draft-issuer.mjs";
 import {createProductionPreQueue,reapProductionPreLeasesOnce} from "../server/collection/pre-queue.mjs";
 import {runProtectedStoredSourceChild,bindProtectedPreReviewRole,bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
 import {runLaneLoop} from "../server/collection/worker.mjs";
@@ -631,6 +632,44 @@ try{
  const routeRef={runDayIndex:postRouteDay,requestSha256:postRoute.requestSha256,githubRunId:run,trust:postTrust};
  const routeArchive={trust:{...stable,expectedPublisherSessionLogin:privateReader.publisherLogin},references:[routeRef]};
  const routeSignal=new AbortController().signal;
+ // T467 / S244: exercise the new prospective V0106 supply publisher and
+ // independent reader with exact synthetic approved bytes and the existing
+ // restricted PG16 DAY_READER / REVIEW_PUBLISHER actors. No production
+ // migration, role or provider call is involved.
+ {
+  const supplyNow=Date.parse((await row("SELECT clock_timestamp() AS now")).now);
+  const supplyDispatchStart=supplyNow+5*60000,supplyDispatchEnd=supplyNow+15*60000;
+  const supplyWindowStart=supplyNow+60*60000,supplyWindowEnd=supplyWindowStart+60*60000;
+  const supplyBinding={...pp,plannedSourceFromUtc:iso(supplyWindowStart),plannedSourceToUtc:iso(supplyWindowEnd),fromLocal:local(supplyWindowStart),toLocal:local(supplyWindowEnd),dispatchStartUtc:iso(supplyDispatchStart),dispatchEndUtc:iso(supplyDispatchEnd)};
+  supplyBinding.physicalRequestSha256=existingPostRequestSha(supplyBinding);
+  const supplyRoute={schema:"v39.phase6.conditional-physical-post-route-projection.v1",manifestSha256:manifest,reviewedProviderContractSha256:provider,requestSha256:supplyBinding.physicalRequestSha256,airportIcao:supplyBinding.airportIcao,plannedSourceFromUtc:supplyBinding.plannedSourceFromUtc,plannedSourceToUtc:supplyBinding.plannedSourceToUtc,fromLocal:supplyBinding.fromLocal,toLocal:supplyBinding.toLocal,airportIanaTimezone:supplyBinding.airportIanaTimezone,postDispatchEarliestUtc:supplyBinding.dispatchStartUtc,postDispatchHardLatestUtc:supplyBinding.dispatchEndUtc};
+  const supplyReviewedAt=iso(supplyNow-1000),supplySourceEnd=iso(supplyNow+3*3600000),supplyValid=iso(supplyNow+4*3600000),supplyRetention=iso(supplyNow+5*3600000),supplyPolicyStart=iso(supplyNow-60000),supplyPolicyEnd=iso(supplyNow+6*3600000),supplyRightsEnd=iso(supplyNow+48*3600000);
+  const supplyReview={...postReview,requestSha256:supplyRoute.requestSha256,reviewedAtUtc:supplyReviewedAt,sourceAccessNotAfterUtc:supplySourceEnd,validUntilUtc:supplyValid,routeRetentionNotAfterUtc:supplyRetention};
+  const supplyRouteTrust={pins:{independentDetachedGeometryReviewApproved:true,expectedManifestSha256:manifest,expectedReviewedCodeSha:stable.reviewedCodeSha,expectedConditionalPolicySha256:postPolicy,expectedSourceRightsSha256:rights,expectedProviderPriceSha256:price,expectedCategoryBudgetSha256:category,expectedDetachedGeometryRightsReviewSha256:geometryReview,expectedIndependentEligibilityReviewSha256:eligibilityReview,expectedReviewerFingerprintSha256:fingerprint(postKeys),expectedSourceAccessNotAfterUtc:supplySourceEnd,policyValidFromUtc:supplyPolicyStart,policyValidUntilUtc:supplyPolicyEnd,maximumRouteRetentionNotAfterUtc:supplyRetention},reviewerPublicKeyPem:pem(postKeys),providerContractSha256:provider,limits:{timeoutMs:5000,maxBodyBytes:100000,maxRows:100,maxRangeMinutes:240,rightsNotAfterUtc:supplyRightsEnd}};
+  const draftItem={schema:"v39.uv022.detached-post-current-run-review.v1",reviewedCodeSha:stable.reviewedCodeSha,manifestSha256:manifest,rightsSha256:rights,runDayIndex:31,route:supplyRoute,wire:{review:supplyReview},routeTrust:supplyRouteTrust,expectedPublisherSessionLogin:privateReader.publisherLogin};
+  const draftBytes=Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-draft-inventory.v1",entries:[draftItem]}));
+  const postReviewerTrust={independentPostReviewerPinsApproved:true,postReviewerFingerprintSha256:fingerprint(postKeys),postReviewerPublicKeyPem:pem(postKeys)};
+  const issued=issueApprovedDetachedPostInventory({draftBytes,expectedDraftSha256:hash(draftBytes),sourceTrust:stable,postReviewerTrust,postReviewerKey:postKeys.privateKey,reviewedCodeSha:stable.reviewedCodeSha,githubRunId:run,observedAtUtc:new Date(supplyNow).toISOString()});
+  assert.equal(issued.status,"APPROVED_DRAFT_SIGNED_INVENTORY_VERIFIED_NO_GO");
+  assert.equal(issued.providerCalls,0);assert.equal(issued.databaseWrites,0);assert.equal(issued.paidGo,false);
+  const supplyWire=JSON.parse(issued.privateInventoryBytes.toString("utf8")).entries[0];
+  const supplyTrust={...stable,expectedPublisherSessionLogin:privateReader.publisherLogin};
+  const supplyConfig={draftBytes,expectedDraftSha256:hash(draftBytes),trust:supplyTrust,postReviewerTrust,githubRunId:run,readerPool:privateReader.pool,writerPool:privateReader.publisherPool,signal:routeSignal};
+  const supplyCompiled=compileDetachedPostSupply({...supplyConfig,prospectiveOnly:true});
+  const supplyRef=supplyCompiled.entries[0],supplyKind="DETACHED_POST_PROSPECTIVE_SUPPLY",supplyPath=supplyCompiled.logicalPath(supplyTrust,supplyKind,supplyRef);
+  const supplyCount=()=>n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[supplyPath]);
+  const deniedSupply=await createProductionDetachedPostSupplyPublisher({...supplyConfig,assertCommissioned:async()=>false})(supplyWire);
+  assert.equal(deniedSupply.status,"POST_SUPPLY_PUBLISH_HOLD");assert.equal(deniedSupply.providerCalls,0);assert.equal(await supplyCount(),0);
+  const publishSupply=createProductionDetachedPostSupplyPublisher({...supplyConfig,assertCommissioned:async()=>true});
+  const firstSupply=await publishSupply(supplyWire);
+  assert.equal(firstSupply.status,"POST_SUPPLY_COMMITTED_VERIFIED");assert.equal(firstSupply.verified,true);assert.equal(firstSupply.providerCalls,0);assert.equal(await supplyCount(),1);
+  const repeatedSupply=await publishSupply(supplyWire);
+  assert.equal(repeatedSupply.status,"POST_SUPPLY_ALREADY_VERIFIED");assert.equal(repeatedSupply.verified,true);assert.equal(repeatedSupply.insertAttempted,false);assert.equal(await supplyCount(),1);
+  const supplyRead=await createProductionDetachedPostSupplyReader({...supplyConfig,pool:privateReader.pool,signal:routeSignal})();
+  assert.equal(supplyRead.status,"POST_SUPPLY_READBACK_VERIFIED_NO_GO");assert.deepEqual([supplyRead.selected,supplyRead.verified,supplyRead.unverified,supplyRead.providerCalls,supplyRead.databaseWrites,supplyRead.paidGo],[1,1,0,0,0,false]);
+  assert.deepEqual(JSON.parse(supplyRead.privateInventoryBytes.toString("utf8")).entries,[supplyWire]);
+  console.log("UV022_AUTHENTIC_PG16_S244_PROSPECTIVE_SUPPLY_DENY_COMMIT_REPEAT_AND_INDEPENDENT_READBACK_PASS");
+ }
  const routePublisherRoles=[],routePublisherGets=[];
  const routePublisher=bindProtectedConditionalBundleRole({
   get:name=>{routePublisherGets.push(name);if(name==="DAY_READER")return privateReader.pool;if(name==="REVIEW_PUBLISHER")return privateReader.publisherPool;throw Error("forbidden detached route role")},
