@@ -60,7 +60,7 @@ export function capacityPreflight(cfg,{inDeployment=false}={}){
  }
  if(est.perDay>cfg.dailyUnitCap)problems.push('Expected '+est.perDay+' units/day exceeds daily cap '+cfg.dailyUnitCap);
  if(est.total>cfg.experimentUnitCap)problems.push('Expected '+est.total+' experiment units exceeds cap '+cfg.experimentUnitCap);
- if(inDeployment&&cfg.backup!=='replit')problems.push('Replit deployment requires reachable configured Object Storage backup');
+ if(cfg.backup!=='replit')problems.push('8-day paid experiment requires configured Object Storage backup, including workspace shell');
  return problems;
 }
 

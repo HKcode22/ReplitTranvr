@@ -177,7 +177,7 @@ test('retention cannot be extended beyond six whole days by settings or direct h
 
 test('supervised paid --run preflight uses same budget and deployment limits as --check',()=>{
  const cfg=experimentSettings({});
- assert.deepEqual(capacityPreflight(cfg),[]);
+ assert.ok(capacityPreflight(cfg).some(x=>x.includes('Object Storage backup')));
  assert.ok(capacityPreflight({...cfg,dailyUnitCap:10}).some(x=>x.includes('daily cap')));
  assert.ok(capacityPreflight({...cfg,experimentUnitCap:100}).some(x=>x.includes('experiment units')));
  assert.ok(capacityPreflight(cfg,{inDeployment:true}).some(x=>x.includes('Object Storage')));
@@ -448,4 +448,14 @@ test('read-only startup audit rejects corrupt, missing and orphaned remote backu
   {status:'empty',checked:0,remoteObjects:0});
  put(newRoot,'experiment/backup-manifest.json',JSON.stringify({'scores/a.jsonl':'6:123'}));
  await assert.rejects(auditBackupSnapshot(newRoot,emptyClient),/legacy fingerprint/);
+});
+
+
+test('eight-day supervised paid experiment always requires backup, not only deployment',()=>{
+ const cfg=experimentSettings({});
+ for(const deployed of [true,false]){
+  assert.ok(capacityPreflight(cfg,{inDeployment:deployed}).some(e=>e.includes('Object Storage backup')));
+  assert.deepEqual(capacityPreflight({...cfg,backup:'replit'},{inDeployment:deployed}),[]);
+ }
+ assert.ok(capacityPreflight(experimentSettings({LIVE_BACKUP:'invalid'})).some(e=>e.includes('Object Storage backup')));
 });
