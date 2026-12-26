@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {inventoryHostApproved,projectIndexInventory} from '../scripts/uv022-signed-index-inventory.mjs';
+import {inventoryHostApproved,projectIndexInventory,projectCycleIndexInventory,readIndexInventorySnapshot} from '../scripts/uv022-signed-index-inventory.mjs';
 
 const head='a'.repeat(40);
 const host={GITHUB_ACTIONS:'true',GITHUB_REPOSITORY:'HKcode22/ReplitTranvr',
@@ -27,4 +27,23 @@ test('presence census distinguishes published, claimed and absent days without r
   [{run_day_index:32,revisions:1}],[{run_day_index:1,revisions:'1'}]])
   assert.throws(()=>projectIndexInventory(bad,[]),/HOLD_NO_GO/);
  assert.throws(()=>projectIndexInventory([], [{run_day_index:0}]),/HOLD_NO_GO/);
+});
+
+test('G11/G14/G16 overlapping ordinals stay cycle-scoped, mixed schema fails closed',async()=>{
+ const meta=n=>[{relname:'signed_run_day_index_revision_v39',namespaced:n,present:n},{relname:'signed_run_day_epoch_claim_v39',namespaced:n,present:n}];
+ const indices=[{cycle_namespace:1,run_day_index:1,revisions:2},{cycle_namespace:2,run_day_index:1,revisions:1}];
+ const claims=[{cycle_namespace:1,run_day_index:1},{cycle_namespace:2,run_day_index:2}];
+ const queries=[];
+ const c={query:async q=>{queries.push(q);return queries.length===1?{rowCount:2,rows:meta(true)}:queries.length===2?{rows:indices}:{rows:claims}}};
+ const result=await readIndexInventorySnapshot(c);
+ assert.equal(result.cycles.length,2);assert.deepEqual(result.cycles[0].publishedDays,['D01']);assert.deepEqual(result.cycles[1].publishedDays,['D01']);
+ assert.deepEqual(result.cycles[0].claimedDays,['D01']);assert.deepEqual(result.cycles[1].claimedDays,['D02']);
+ assert.equal(result.independentReviewVerified,false);assert.equal(result.paidGo,false);
+ assert(queries.slice(1).every(q=>q.includes('GROUP BY cycle_namespace,run_day_index')));
+ const legacy=projectCycleIndexInventory([{run_day_index:1,revisions:1}],[],false);
+ assert.equal(legacy.cycleNamespace,1);assert.equal(legacy.namespaceInstalled,false);
+ assert.throws(()=>projectCycleIndexInventory(indices,claims,false),/HOLD/);
+ assert.throws(()=>projectCycleIndexInventory([{cycle_namespace:3,run_day_index:1,revisions:1}],[],true),/HOLD/);
+ assert.throws(()=>projectCycleIndexInventory([indices[0],indices[0]],claims,true),/HOLD/);
+ let n=0;await assert.rejects(readIndexInventorySnapshot({query:async()=>{n++;return {rowCount:2,rows:[meta(true)[0],meta(false)[1]]}}}),/HOLD/);assert.equal(n,1);
 });

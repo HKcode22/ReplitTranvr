@@ -37,6 +37,32 @@ export function projectIndexInventory(indexRows,claimRows){
   missingDays:Array.from({length:31},(_,i)=>i+1).filter(d=>!indices.has(d)).map(d=>'D'+String(d).padStart(2,'0')),
   providerCalls:0,databaseWrites:0,paidGo:false,independentReviewVerified:false});
 }
+// The original installed schema has no cycle column; after atomic namespace
+// migration BOTH tables must expose it. Never group successor ordinals into
+// predecessor ordinals, or infer a cycle from an empty or missing table.
+export function projectCycleIndexInventory(indexRows,claimRows,namespaceInstalled){
+ if(typeof namespaceInstalled!=='boolean'||!Array.isArray(indexRows)||!Array.isArray(claimRows))fail();
+ if(!namespaceInstalled){
+  if([...indexRows,...claimRows].some(r=>Object.hasOwn(r,'cycle_namespace')))fail();
+  return Object.freeze({...projectIndexInventory(indexRows,claimRows),cycleNamespace:1,namespaceInstalled:false});
+ }
+ const valid=r=>r&&Number.isInteger(r.cycle_namespace)&&[1,2].includes(r.cycle_namespace);
+ if(![...indexRows,...claimRows].every(valid))fail();
+ const cycles=[1,2].map(n=>Object.freeze({cycleNamespace:n,...projectIndexInventory(indexRows.filter(r=>r.cycle_namespace===n),claimRows.filter(r=>r.cycle_namespace===n))}));
+ return Object.freeze({status:'CYCLE_SCOPED_SIGNED_INDEX_PRESENCE_NOT_ADMISSION',namespaceInstalled:true,cycles:Object.freeze(cycles),providerCalls:0,databaseWrites:0,paidGo:false,independentReviewVerified:false});
+}
+export async function readIndexInventorySnapshot(c){
+ if(typeof c?.query!=='function')fail();
+ // Catalog visibility, not table contents; no broad actor and no DDL.
+ const meta=await c.query("SELECT c.relname, EXISTS(SELECT 1 FROM pg_catalog.pg_attribute a WHERE a.attrelid=c.oid AND a.attname='cycle_namespace' AND NOT a.attisdropped AND a.atttypid='pg_catalog.int2'::regtype AND a.attnotnull) AS namespaced, EXISTS(SELECT 1 FROM pg_catalog.pg_attribute a WHERE a.attrelid=c.oid AND a.attname='cycle_namespace' AND NOT a.attisdropped) AS present FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='phase6_private' AND c.relname IN ('signed_run_day_index_revision_v39','signed_run_day_epoch_claim_v39')");
+ const rows=meta?.rows;
+ if(meta?.rowCount!==2||!Array.isArray(rows)||rows.length!==2||new Set(rows.map(r=>r.relname)).size!==2||!rows.every(r=>['signed_run_day_index_revision_v39','signed_run_day_epoch_claim_v39'].includes(r.relname)&&typeof r.namespaced==='boolean'&&typeof r.present==='boolean'&&r.namespaced===r.present)||rows[0].namespaced!==rows[1].namespaced)fail();
+ const namespaceInstalled=rows[0].namespaced;
+ const cols=namespaceInstalled?'cycle_namespace,run_day_index':'run_day_index';
+ const a=await c.query('SELECT '+cols+',count(*)::int AS revisions FROM phase6_private.signed_run_day_index_revision_v39 GROUP BY '+cols+' ORDER BY '+cols);
+ const b=await c.query('SELECT '+cols+' FROM phase6_private.signed_run_day_epoch_claim_v39 GROUP BY '+cols+' ORDER BY '+cols);
+ return projectCycleIndexInventory(a.rows,b.rows,namespaceInstalled);
+}
 export async function readIndexInventory(e=process.env,{createPool=createRestrictedRolePool}={}){
  const head=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8',stdio:['ignore','pipe','ignore'],timeout:5000}).trim();
  if(!inventoryHostApproved(e,head)||!e.P6_PRIVATE_READER_DATABASE_URL)fail();
@@ -52,9 +78,7 @@ export async function readIndexInventory(e=process.env,{createPool=createRestric
    await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');began=true;
    await c.query("SET LOCAL statement_timeout='12000ms'");
    await c.query("SET LOCAL lock_timeout='1500ms'");
-   const a=await c.query('SELECT run_day_index,count(*)::int AS revisions FROM phase6_private.signed_run_day_index_revision_v39 GROUP BY run_day_index ORDER BY run_day_index');
-   const b=await c.query('SELECT run_day_index FROM phase6_private.signed_run_day_epoch_claim_v39 GROUP BY run_day_index ORDER BY run_day_index');
-   const result=projectIndexInventory(a.rows,b.rows);
+   const result=await readIndexInventorySnapshot(c);
    await c.query('ROLLBACK');began=false;
    if(!inventoryHostApproved(e,head))fail();
    return result;
