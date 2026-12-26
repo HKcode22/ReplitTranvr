@@ -248,6 +248,31 @@ test("F026/S014: actual independent proof issuer preserves reviewed derived wind
  const rejected=f.verify({permit:f.permit,wire:issue({permit:f.permit,material:changed,authorityWire:f.wire(receipt)}),policy:f.compiled});
  assert.deepEqual(rejected.reviewedSupplementalFields,[]);
 });
+test("S201: optional source outage refuses the member with no proof; genuine absence proceeds",async()=>{
+ const f=fixture(),at=Date.parse(f.scope.issuedAtUtc);
+ const wind={featureName:"origin_metar_wind_kt",value:12,source:"NOAA_METAR",sourceVersion:"verified-weather-original",informationAvailableAt:new Date(at-30000)};
+ const receipt={...f.receipt,fields:[...f.receipt.fields,{field:wind.featureName,disposition:"REVIEWED_DERIVED_BUCKET",purpose:"independent_research",fieldReviewSha256:f.config.policy.dispositions.find(x=>x.field===wind.featureName).reviewSha256,selectedFeatureSha256:selectedPreFeatureDigest(wind),durableEvidenceSha256:h("independent NOAA custody"),durableReadAtUtc:iso(at-20000)}]};
+ const authorityWire=f.wire(receipt);
+ const partial=[];Object.defineProperty(partial,"unavailableSources",{value:1,enumerable:false});
+ const reviewWith=(extra,connect)=>createProductionPreReviewer({...f.config,...extra,sourcePool:{connect},sourceReadTrust:{manifestSha256:f.permit.manifestSha256,rightsSha256:f.permit.expectedReviewedSourceRightsSha256},signal:new AbortController().signal,assertCommissioned:async()=>true,readExactSignedLaneReceipt:async()=>authorityWire});
+ const outages=[
+  ["reader throws",{readReviewedSupplemental:async()=>{throw Error("peer down")}}],
+  ["no reader configured",{}],
+  ["partial source outage",{readReviewedSupplemental:async()=>partial}],
+  ["malformed reader result",{readReviewedSupplemental:async()=>"not rows"}]
+ ];
+ for(const [name,extra] of outages){
+  let reads=0;
+  const out=await reviewWith(extra,async()=>{reads++;throw Error("forbidden")})(f.permit);
+  assert.equal(out.status,"PRE_REVIEW_SUPPLEMENTAL_UNAVAILABLE",name);assert.equal(out.issued,0,name);assert.equal(reads,0,name);
+ }
+ // A reader that answers with no row is genuine absence: it passes the outage
+ // gate and reaches the material read, which refuses this fixture's historical
+ // scope before any source access. The outage gate never returns a status here.
+ const absentOut=await reviewWith({readReviewedSupplemental:async()=>[]},async()=>{throw Error("forbidden")})(f.permit).catch(e=>({threw:String(e?.message??e)}));
+ assert.notEqual(absentOut.status,"PRE_REVIEW_SUPPLEMENTAL_UNAVAILABLE","genuine absence is not an outage");
+ assert.equal(absentOut.threw,"UV022_PRODUCTION_PRE_HISTORICAL_READ_SCOPE","genuine absence reaches the material read");
+});
 test("F026/F042: standalone conditional exact packet remains base-bound until supplemental attestation is connected",()=>{
  const f=fixture({conditional:true}),at=Date.parse(f.scope.issuedAtUtc),wind={featureName:"origin_metar_wind_kt",value:12,source:"NOAA_METAR",sourceVersion:"verified-weather-original",informationAvailableAt:new Date(at-30000)};
  const receipt={...f.receipt,fields:[...f.receipt.fields,{field:wind.featureName,disposition:"REVIEWED_DERIVED_BUCKET",purpose:"independent_research",fieldReviewSha256:f.config.policy.dispositions.find(x=>x.field===wind.featureName).reviewSha256,selectedFeatureSha256:selectedPreFeatureDigest(wind),durableEvidenceSha256:h("independent NOAA custody"),durableReadAtUtc:iso(at-20000)}]};

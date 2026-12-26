@@ -129,7 +129,7 @@ test("I430/T427: workflow advertises mutually exclusive paid candidate honestly,
  assert.match(s,/The two diagnostics are nonpaid\/read-only/);
  assert.match(s,/THIRD mutually exclusive/);
  assert.match(s,/NO global paid GO/);
- assert.match(s,/Nonpaid diagnostics, signed SOURCE\/PREPARE\/PRE, or independent prior POST custody recovery/);
+ assert.match(s,/Nonpaid diagnostics, signed SOURCE\/PREPARE\/PRE, POST readiness, acquisition, or custody recovery/);
  const parts=s.split("\n  protected-branch-signed-source-one-get:");
  assert.equal(parts.length,2);
  assert.match(parts[1],/environment: phase6-protected-runtime/);

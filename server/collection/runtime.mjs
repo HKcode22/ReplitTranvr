@@ -5,10 +5,10 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {createProductionSourceLane,createProductionPreLanes,createProductionDetachedPostRouteReader} from "./signed-day.mjs";
 import {createProductionRetentionTick,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink} from "./production.mjs";
 import {runCollectorLanes} from "./worker.mjs";
-import {snapshotReportTelemetry} from "./receipt.mjs";
+import {snapshotReportTelemetry,validatedRosterReconciliationCodes} from "./receipt.mjs";
 import {PRE_SOURCE_SLOT_COUNTS} from "./pre.mjs";
 import {sanitizeReviewStageCounts} from "./review-wake.mjs";
-import {runP7ExpiryOnce} from "./research-expiry.mjs";
+import {runP7ExpiryOnce,P7_EXPIRY_SOFT_BUDGET_MS} from "./research-expiry.mjs";
 import {createProductionConditionalSettlementLane} from "./packet.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_RUNTIME_"+c)};
 const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
@@ -127,9 +127,20 @@ export function summarizeRuntimeResult(lane,result){
  need(runtimeLaneNames.includes(lane),"REPORT_LANE");
  result=snapshotReportTelemetry(result);
  const safe={lane,status:statusSafe(result?.status)?result.status:"UNVERIFIED_RESULT"};
- for(const k of ["selected","processed","verified","issued","published","insertAttempts","verifiedInserts","alreadyVerified","notDue","removed","batches","dueCount","hardOverdue","initialHardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","pacingDeferred","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unstartedClaims","unresolvedSelections","unstartedPublications","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterElapsedOrExpired","rosterDeferredShards","rosterDeferredMembers","rosterUnavailableDays","rosterDeferredDays","rosterSelectedDays","rosterSelectedShards","deletedLinks","deletedBundles","deletedFragments","memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan","unacknowledgedOutcomes","rejected","deferred","pendingExactReadback","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","pendingReadback","nextWakeMs","http200Observed","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck","optionalSupplementalReaderUnavailable","optionalSupplementalSourceFailures","pagesScanned","evidenceReady","eligible","excluded","elapsed","missing"]){
+ for(const k of ["selected","processed","verified","issued","published","insertAttempts","verifiedInserts","alreadyVerified","notDue","removed","batches","dueCount","hardOverdue","initialHardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","pacingDeferred","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unstartedClaims","unresolvedSelections","unstartedPublications","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterElapsedOrExpired","rosterDeferredShards","rosterDeferredMembers","rosterUnavailableDays","rosterDeferredDays","rosterSelectedDays","rosterSelectedShards","deletedLinks","deletedBundles","deletedFragments","memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan","unacknowledgedOutcomes","rejected","deferred","pendingExactReadback","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","pendingReadback","nextWakeMs","http200Observed","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck","optionalSupplementalReaderUnavailable","optionalSupplementalSourceFailures","pagesScanned","evidenceReady","eligible","excluded","elapsed","missing","elapsedMs"]){
   if(Number.isSafeInteger(result?.[k])&&result[k]>=0)safe[k]=result[k];
  }
+ // The actual PRE/PREPARE hold categories survive hosted numeric masking.
+ if(["PRE","PREPARE"].includes(lane)){
+  const codes=validatedRosterReconciliationCodes(result?.rosterReconciliationCodes);
+  if(codes)safe.rosterReconciliationCodes=codes;
+ }
+ // Advisory research-expiry telemetry is not admission or deadline proof.
+ // Preserve the measured flag only when consistent with the producer's
+ // shared threshold; reject malformed values and unrelated lane claims.
+ if(lane==="RESEARCH_RETENTION"&&Number.isSafeInteger(safe.elapsedMs)&&
+  typeof result.softBudgetExceeded==="boolean"&&result.softBudgetExceeded===(safe.elapsedMs>P7_EXPIRY_SOFT_BUDGET_MS))
+  safe.softBudgetExceeded=result.softBudgetExceeded;
  // Emit complete and consistent redacted operational slot coverage only.
  const coverageKeys=["snapshotVectorVerifiedRows","snapshotObservedFeatureSlots","snapshotMissingFeatureSlots","snapshotVectorUnreportedRows"];
  if(Number.isSafeInteger(result?.verified)&&result.verified>=0&&result.verified<=288&&coverageKeys.every(k=>Number.isSafeInteger(result[k])&&result[k]>=0)&&

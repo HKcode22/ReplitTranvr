@@ -64,6 +64,14 @@ export const additionalScopeSpecs=freeze({
  POST_CENSUS:freeze({actor:"SOURCE",url:SRC,functions:[readerPins.POST_CENSUS.signature.split("(")[0]],exactSignatures:[readerPins.POST_CENSUS.signature],bodyPins:{[readerPins.POST_CENSUS.signature]:readerPins.POST_CENSUS.bodySha256},tables:[reviewedCall,reservation],tableAcl:{[reviewedCall]:acl(false,false),[reservation]:acl(false,false)}}),
  POST_SCOPED:freeze({actor:"POST_SCOPED",url:"P6_PHASE7_POST_SCOPED_DATABASE_URL",functions:[readerPins.POST_SCOPED.signature.split("(")[0]],exactSignatures:[readerPins.POST_SCOPED.signature],bodyPins:{[readerPins.POST_SCOPED.signature]:readerPins.POST_SCOPED.bodySha256},tables:scopedTables,tableAcl:scopedNegatives})
 });
+
+// Optional T24 actor, not part of the six original base or eight previously
+// reviewed scopes. A current catalog candidate never grants this authority.
+export const witnessScopeSpec=freeze({actor:"WITNESS",url:"P5_V39_T24_WITNESS_DATABASE_URL",
+ functions:["clean.phase5_cd_t24_witness_profile_v39"],exactSignatures:["clean.phase5_cd_t24_witness_profile_v39(bigint,text)"],expectedOwner:"phase5_cd_queue_function_owner_v39",
+ tables:["clean.flight_snapshots","clean.phase5_t24_postcommit_witness_v39","clean.fids_query_response","clean.phase5_fids_original_binding_v39"],
+ tableAcl:{"clean.flight_snapshots":acl(true,false),"clean.phase5_t24_postcommit_witness_v39":acl(true,true),"clean.fids_query_response":acl(true,false),"clean.phase5_fids_original_binding_v39":acl(true,false)}});
+
 function host(e){
  const ref="refs/heads/phase6b/uv022-clean-restart",job="protected-branch-existing-actors-readonly";
  const workflow="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+ref;
@@ -178,7 +186,7 @@ export async function makeCandidate(env=process.env){
  const aliases={},review={};
  // One optional/blocked actor must never destroy verified original SOURCE
  // evidence. Keep each lane fail-closed and preserve precise HOLD labels.
- for(const [alias,spec] of Object.entries({...scopeSpecs,...additionalScopeSpecs})){
+ for(const [alias,spec] of Object.entries({...scopeSpecs,...additionalScopeSpecs,WITNESS:witnessScopeSpec})){
   try{
    const raw=env[spec.url];
    if(typeof raw!=="string"||raw.length<30)fail("MISSING_EXISTING_ACTOR_"+alias);
@@ -214,7 +222,7 @@ export async function makeCandidate(env=process.env){
   ownerApprovalGranted:false,independentCatalogReviewerApproval:false,
   sourceAccessNotAfter:sourceEndUtc,
   sourceRightsIndependentExpiryNotEstablishedHere:true,
-  additionalScopeReadiness:Object.fromEntries(Object.keys(additionalScopeSpecs).map(alias=>[alias,review[alias]?.reviewCandidateUsable===true])),
+  additionalScopeReadiness:Object.fromEntries([...Object.keys(additionalScopeSpecs),"WITNESS"].map(alias=>[alias,review[alias]?.reviewCandidateUsable===true])),
   actorEvidence:review,providerCalls:0,databaseWrites:0,
   secretsReadOnlyInProcess:true,secretValuesPrinted:false}};
 }

@@ -51,6 +51,10 @@ try{
  const v=await runP7ExpiryOnce(reader,undefined,"VERIFY_ONLY");
  assert.equal(v.after.dueBundles,2);assert.equal(v.after.dueLinks,expectedDueLinks.length);assert.equal(v.after.liveLinks,expectedLiveLinks.length);
  assert.equal(v.deletedBundles,0);assert.equal(v.deletedLinks,0);assert.equal(v.initialHardOverdue,2+expectedDueLinks.length);assert.equal(v.deadlineEvidenceHold,true);
+ // G16: real elapsed wall-clock time against authentic PG16, not a mock
+ // clock. A single-status read must stay far inside the 150s soft mark.
+ assert.ok(Number.isSafeInteger(v.elapsedMs)&&v.elapsedMs>=0&&v.elapsedMs<150000,`expected real sub-soft-budget elapsedMs, got ${v.elapsedMs}`);
+ assert.equal(v.softBudgetExceeded,false);
  // With limit=2, each restricted transaction may remove at most one
  // due link plus one research output; independent readback is required
  // before another sweep. This used to overrun the combined budget.
@@ -58,6 +62,9 @@ try{
  assert.equal(r.status,"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK");assert.equal(r.deletedLinks,expectedDueLinks.length);assert.equal(r.deletedBundles,2);
  assert.equal(r.after.dueBundles,0);assert.equal(r.after.dueFragments,0);assert.equal(r.after.dueLinks,0);assert.equal(r.after.liveLinks,expectedLiveLinks.length);
  assert.equal(r.initialHardOverdue,2+expectedDueLinks.length);assert.equal(r.hardOverdue,0);assert.equal(r.deadlineEvidenceHold,true);
+ // G16: a real multi-batch sweep on authentic PG16, measured end to end.
+ assert.ok(Number.isSafeInteger(r.elapsedMs)&&r.elapsedMs>=0&&r.elapsedMs<150000,`expected real sub-soft-budget elapsedMs, got ${r.elapsedMs}`);
+ assert.equal(r.softBudgetExceeded,false);
  assert.deepEqual(await readLinks(),expectedLiveLinks,"all exact unexpired source links must survive; only the seeded due link may disappear");
  assert.deepEqual(await readFragments(),priorFragments,"all exact unexpired derived PRE fragments must survive");
  assert.ok((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39 WHERE research_expiry_utc>clock_timestamp()")).rows[0].n>0);

@@ -4,7 +4,7 @@ import {createProtectedSignedReviewTick,completeProtectedSignedArchivePublicatio
 import {assembleProductionRuntime} from "../server/collection/runtime.mjs";
 import {runOneWakeLanes} from "../server/collection/one-wake.mjs";
 const sig=()=>new AbortController().signal;
-const opaque=(kind,rows)=>Object.defineProperty({status:kind==="PRE_ATTESTATION"?"DETACHED_PRE_ATTESTATION_BATCH_NO_GO":"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:rows.length,issued:rows.length,unverified:0,providerCalls:0,databaseWrites:0},"privateWires",{value:rows,enumerable:false});
+const opaque=(kind,rows)=>Object.defineProperty({status:kind==="PRE_ATTESTATION"?"DETACHED_PRE_ATTESTATION_BATCH_NO_GO":"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:rows.length,issued:rows.length,unverified:0,providerCalls:0,databaseWrites:0,...(kind==="PRE_ATTESTATION"?{coverageComplete:true,heldShards:0}:{})},"privateWires",{value:rows,enumerable:false});
 const ref=n=>({runDayIndex:14,reference:{id:"ref-"+n}});
 const wire=n=>({payloadBase64:"signed"+n,signatureBase64:"proof"+n});
 test("F026: PRE association publishes verified signed proof without leaking member",async()=>{

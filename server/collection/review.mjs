@@ -153,14 +153,25 @@ export function createProductionPreReviewer({sourcePool,sourceReadTrust,signal,a
    authorityWire,authorityKey,allowPreparedSupplemental});
   const {readProductionPreReviewMaterial}=await import("./production.mjs");
   let supplemental=[];
-  if(supplementalReader&&wanted.length){
+  if(wanted.length){
+   // S201: an outage is not absence. A signed reviewed field can be read only
+   // through the configured reader. A missing reader, a thrown read, or a
+   // partial or malformed source result refuses this member with no proof, so
+   // no proof certifies an outage as absence. Other members are unaffected.
+   // A reader that answers with no row for the field is genuine absence.
+   const refused=Object.freeze({status:"PRE_REVIEW_SUPPLEMENTAL_UNAVAILABLE",issued:0});
+   if(!supplementalReader)return refused;
    try{
     const claim=Object.freeze({flightInstanceId:p.flightInstanceId,selectedNativeTUtc:p.selectedTNativeUtc,
      manifestSha256:p.manifestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,horizon:p.horizon,
      cutoffUtc:new Date(clock(p.selectedTNativeUtc)-offsets[p.horizon]).toISOString()});
     const values=await supplementalReader({claim,permit:structuredClone(p),fieldNames:wanted,signal});
-    supplemental=captureReviewedPreSupplementalRows(values,wanted).receipts;
-   }catch{/* A read-only optional outage does not suppress base review. */}
+    const captured=captureReviewedPreSupplementalRows(values,wanted);
+    if(captured.unavailable!==0)return refused;
+    supplemental=captured.receipts;
+   }catch{
+    return signal.aborted?Object.freeze({status:"PRE_REVIEW_STOPPED",issued:0}):refused;
+   }
   }
   if(signal.aborted)return Object.freeze({status:"PRE_REVIEW_STOPPED",issued:0});
   if(await assertCommissioned()!==true||signal.aborted)return Object.freeze({status:"PRE_REVIEW_HOLD",issued:0});

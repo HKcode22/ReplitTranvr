@@ -15,6 +15,7 @@ test "$(git -C .uv022-contracts rev-parse HEAD)" = 7c17d960b1188ae5ef48dc0cb3021
 base=.uv022-contracts/migrations/baseline/B0062__v39_schema_baseline_20261001.sql
 test "$(sha256sum "$base" | cut -d' ' -f1)" = d23d08926c9622276d9421b41362635a6a0b03d97f5b87e481f73f488185c314
 "${D[@]}" -d neondb -f "$base" >/dev/null
+node tests/authority-ddl-parity-pg16.mjs
 for v in V0078 V0079 V0080 V0082 V0083 V0103 V0104 V0107 V0129; do
   files=(.uv022-contracts/migrations/staged/"${v}"__*.sql)
   test "${#files[@]}" = 1

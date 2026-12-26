@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
+import {issueApprovedDetachedPostInventory} from "../scripts/uv022-post-draft-issuer.mjs";
 import {readCurrentRunSignedPostReview,inspectCurrentRunSignedPostLifecycle,readCurrentRunSignedPostRecoveryReference} from "../scripts/uv022-branch-post-current-run-review.mjs";
 import {protectedPostRoutePublisherHost,postRoutePublisherExitCode}
  from "../scripts/uv022-branch-post-route-publish-runtime.mjs";
@@ -23,8 +24,8 @@ const host=()=>({
  P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",P6_PRIVATE_POST_STORED_REVIEW_APPROVED:"1",
  P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED:"1",ADB_AUTO_COLLECT:"0"
 });
-function fixture({airportIcao="KSFO",hardLatest="2026-12-22T15:35:00.000Z"}={}){
- const {privateKey,publicKey}=generateKeyPairSync("ed25519");
+function fixture({airportIcao="KSFO",hardLatest="2026-12-22T15:35:00.000Z",keyPair}={}){
+ const {privateKey,publicKey}=keyPair??generateKeyPairSync("ed25519");
  const pem=publicKey.export({format:"pem",type:"spki"});
  const fingerprint=digest(publicKey.export({format:"der",type:"spki"}));
  const contract=h("5"),route={
@@ -132,6 +133,7 @@ test("S080 publisher has no paid/source/signer rights, and only exact independen
  assert.equal(protectedPostRoutePublisherHost(host(),sha),true);
  for(const [k,v] of [["AERODATABOX_API_KEY","paid"],["DATABASE_URL","admin"],
  ["V39_P5_SOURCE_DATABASE_URL","source"],["P5_V39_OTHER_REST_RESERVE_DATABASE_URL","reserve"],
+ ["UV022_POST_READINESS_PREFLIGHT_ONLY","1"],
  ["P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64","signer"],
  ["UV022_BRANCH_POST_ACQUIRE_CONFIRM","UV022_RECOVER_SIGNED_DETACHED_POST_NO_PROVIDER"],
  ["GITHUB_RUN_ATTEMPT","2"],["V39_P5_POST_APPROVED_CODE_SHA","a".repeat(40)],
@@ -285,4 +287,107 @@ test("S164 auto handoff binds original inventory, actual run and exact due membe
   assert.throws(()=>readSelectedPostReview(e,sha,trust,"2026-12-22T15:36:00.000Z"),/NO_LONGER_DUE/);
   assert.throws(()=>readSelectedPostReview({...e,GITHUB_RUN_ID:"50983200001"},sha,trust,clock));
  }finally{rmSync(dir,{recursive:true,force:true})}
+});
+
+test("G10 approved draft issuer reuses pinned independent key and existing consumer wire",()=>{
+ const keyPair=generateKeyPairSync("ed25519"),item=fixture({keyPair});
+ delete item.wire.signatureBase64;
+ const raw=Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-draft-inventory.v1",entries:[item]}));
+ const postReviewerTrust={independentPostReviewerPinsApproved:true,postReviewerFingerprintSha256:item.routeTrust.pins.expectedReviewerFingerprintSha256,postReviewerPublicKeyPem:item.routeTrust.reviewerPublicKeyPem};
+ const args={draftBytes:raw,expectedDraftSha256:digest(raw),sourceTrust:{...trust,independentStudyTrustPinsApproved:true,reviewedCodeSha:sha},postReviewerTrust,postReviewerKey:keyPair.privateKey,reviewedCodeSha:sha,githubRunId:host().GITHUB_RUN_ID,observedAtUtc:"2026-12-22T15:25:00.000Z"};
+ const out=issueApprovedDetachedPostInventory(args);
+ assert.equal(out.issued,1);assert.equal(out.paidGo,false);assert.equal(out.commissioned,false);
+ assert.equal(Object.getOwnPropertyDescriptor(out,"privateInventoryBytes").enumerable,false);
+ assert.equal(digest(out.privateInventoryBytes),out.inventorySha256);
+ const signed=JSON.parse(out.privateInventoryBytes.toString()).entries[0];
+ assert.deepEqual(signed.route,item.route);assert.deepEqual(signed.wire.review,item.wire.review);
+ assert.equal(readCurrentRunSignedPostReview(attach(signed),sha,trust,clock).reference.requestSha256,item.route.requestSha256);
+ assert.ok(!out.privateInventoryBytes.toString().includes(host().GITHUB_RUN_ID));
+ for(const bad of [{expectedDraftSha256:h("f")},{postReviewerKey:generateKeyPairSync("ed25519").privateKey},{observedAtUtc:clock},{reviewedCodeSha:"b".repeat(40)},{postReviewerTrust:{...postReviewerTrust,independentPostReviewerPinsApproved:false}},{sourceTrust:{...args.sourceTrust,dayReviewerFingerprintSha256:postReviewerTrust.postReviewerFingerprintSha256}}])
+  assert.throws(()=>issueApprovedDetachedPostInventory({...args,...bad}));
+ const duplicate=Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-draft-inventory.v1",entries:[item,item]}));
+ assert.throws(()=>issueApprovedDetachedPostInventory({...args,draftBytes:duplicate,expectedDraftSha256:digest(duplicate)}),/DUPLICATE/);
+});
+
+test("G10 prospective supply custody is run-independent and preserves exact approved bytes",async()=>{
+ const {compileDetachedPostSupply}=await import("../server/collection/signed-day.mjs");
+ const {protectedPostSupplyHost}=await import("../scripts/uv022-post-supply-protected-runtime.mjs");
+ const day=generateKeyPairSync("ed25519").publicKey,query=generateKeyPairSync("ed25519").publicKey;
+ const t={...trust,independentStudyTrustPinsApproved:true,reviewedCodeSha:sha,calendarSha256:h("5"),releaseSha256:h("6"),dayReviewerPublicKeyPem:day.export({format:"pem",type:"spki"}),dayReviewerFingerprintSha256:digest(day.export({format:"der",type:"spki"})),queryReviewerFingerprintSha256:digest(query.export({format:"der",type:"spki"})),expectedPublisherSessionLogin:"phase6_private_publisher_login_reviewed11"};
+ const keyPair=generateKeyPairSync("ed25519"),item=fixture({keyPair});
+ delete item.wire.signatureBase64;
+ const draftBytes=Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-draft-inventory.v1",entries:[item]}));
+ const postReviewerTrust={independentPostReviewerPinsApproved:true,postReviewerFingerprintSha256:item.routeTrust.pins.expectedReviewerFingerprintSha256,postReviewerPublicKeyPem:item.routeTrust.reviewerPublicKeyPem};
+ const cfg={draftBytes,expectedDraftSha256:digest(draftBytes),trust:t,postReviewerTrust,githubRunId:host().GITHUB_RUN_ID};
+ const issued=issueApprovedDetachedPostInventory({...cfg,sourceTrust:t,postReviewerKey:keyPair.privateKey,reviewedCodeSha:sha,observedAtUtc:"2026-12-22T15:25:00.000Z"});
+ const signed=JSON.parse(issued.privateInventoryBytes.toString()).entries[0];
+ const first=compileDetachedPostSupply(cfg),later=compileDetachedPostSupply({...cfg,githubRunId:"50983296672"});
+ const ref=first.entries[0],kind="DETACHED_POST_PROSPECTIVE_SUPPLY";
+ assert.equal(first.logicalPath(t,kind,ref),later.logicalPath(t,kind,ref));
+ assert.equal(later.authenticate(kind,ref,signed,Date.parse(clock)).checked.withinSignedDispatchWindow,true);
+ assert.throws(()=>compileDetachedPostSupply({...cfg,prospectiveOnly:true}).authenticate(kind,ref,signed,Date.parse(clock)),/CLOCK/);
+ assert.throws(()=>later.authenticate(kind,ref,{...signed,routeTrust:{...signed.routeTrust,limits:{...signed.routeTrust.limits,maxRows:101}}},Date.parse(clock)),/APPROVED_BYTES/);
+ assert.throws(()=>compileDetachedPostSupply({...cfg,expectedDraftSha256:h("f")}),/DRAFT/);
+ assert.throws(()=>later.authenticate(kind,ref,signed,Date.parse("2026-12-22T16:00:00.000Z")));
+ const e={...host(),GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart",GITHUB_JOB:"protected-branch-post-supply",UV022_POST_SUPPLY_CONFIRM:"UV022_VERIFY_POST_REVIEWER_NO_PROVIDER",V39_PHASE6_PROCESS_ARMED:"0",P6_PRIVATE_POST_REVIEWER_KEY_BASE64:"test-only"};
+ assert.equal(protectedPostSupplyHost(e,sha,"--audit"),true);
+ assert.equal(protectedPostSupplyHost({...e,AERODATABOX_API_KEY:"forbidden"},sha,"--audit"),false);
+ assert.equal(protectedPostSupplyHost({...e,P6_PRIVATE_PUBLISHER_DATABASE_URL:"forbidden"},sha,"--audit"),false);
+ assert.equal(protectedPostSupplyHost(e,sha,"--issue"),false);
+});
+
+test("G10 durable supply consumption authenticates each returned member and preserves held slots",async()=>{
+ const {resolveReviewedPostInventory}=await import("../scripts/uv022-post-supply-consumer.mjs");
+ const {inspectReviewedPostRouteInventory}=await import("../scripts/uv022-branch-post-current-run-review.mjs");
+ const day=generateKeyPairSync("ed25519").publicKey,query=generateKeyPairSync("ed25519").publicKey,keyPair=generateKeyPairSync("ed25519");
+ const t={...trust,independentStudyTrustPinsApproved:true,reviewedCodeSha:sha,calendarSha256:h("5"),releaseSha256:h("6"),dayReviewerPublicKeyPem:day.export({format:"pem",type:"spki"}),dayReviewerFingerprintSha256:digest(day.export({format:"der",type:"spki"})),queryReviewerFingerprintSha256:digest(query.export({format:"der",type:"spki"}))};
+ const a=fixture({keyPair,airportIcao:"KSEA"}),b=fixture({keyPair});
+ delete a.wire.signatureBase64;delete b.wire.signatureBase64;
+ const draft={schema:"v39.uv022.detached-post-route-draft-inventory.v1",entries:[a,b]},raw=Buffer.from(JSON.stringify(draft)),z={independentPostReviewerPinsApproved:true,postReviewerFingerprintSha256:a.routeTrust.pins.expectedReviewerFingerprintSha256,postReviewerPublicKeyPem:a.routeTrust.reviewerPublicKeyPem};
+ const issued=issueApprovedDetachedPostInventory({draftBytes:raw,expectedDraftSha256:digest(raw),sourceTrust:t,postReviewerTrust:z,postReviewerKey:keyPair.privateKey,reviewedCodeSha:sha,githubRunId:host().GITHUB_RUN_ID,observedAtUtc:"2026-12-22T15:25:00.000Z"});
+ const [sa,sb]=JSON.parse(issued.privateInventoryBytes.toString()).entries;
+ const e={...attach(draft),P6_PRIVATE_POST_REVIEWER_TRUST_BASE64:Buffer.from(JSON.stringify(z)).toString("base64")};
+ const readSupply=members=>()=>async()=>{
+  const receipt={status:members.length===2?"POST_SUPPLY_READBACK_VERIFIED_NO_GO":"POST_SUPPLY_READBACK_PARTIAL_HOLD",selected:2,verified:members.length,unverified:2-members.length,providerCalls:0,databaseWrites:0,paidGo:false};
+  return Object.freeze(Object.defineProperty(receipt,"privateInventoryBytes",{value:Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-inventory.v1",entries:members})),enumerable:false}));
+ };
+ const args={env:e,code:sha,trust:t,signal:new AbortController().signal,assertCommissioned:async()=>true,observedAtUtc:clock};
+ const resolved=await resolveReviewedPostInventory({...args,readSupply:readSupply([sb])});
+ const summary=inspectReviewedPostRouteInventory(resolved,sha,t,clock);
+ assert.equal(summary.selected,2);assert.equal(summary.unverified,1);assert.equal(summary.due,1);assert.equal(summary.privateDue[0].index,1);
+ const full=await resolveReviewedPostInventory({...args,readSupply:readSupply([sb,sa])});
+ assert.equal(inspectReviewedPostRouteInventory(full,sha,t,clock).due,2);
+ const held=await resolveReviewedPostInventory({...args,readSupply:readSupply([])});
+ assert.equal(inspectReviewedPostRouteInventory(held,sha,t,clock).unverified,2);
+ await assert.rejects(resolveReviewedPostInventory({...args,readSupply:readSupply([sa,sa])}),/IDENTITY/);
+ await assert.rejects(resolveReviewedPostInventory({...args,readSupply:readSupply([{...sb,routeTrust:{...sb.routeTrust,limits:{...sb.routeTrust.limits,maxRows:101}}}])}),/APPROVED_BYTES/);
+ await assert.rejects(resolveReviewedPostInventory({...args,assertCommissioned:async()=>false,readSupply:readSupply([sa,sb])}),/ROLE_HOLD/);
+ await assert.rejects(resolveReviewedPostInventory({...args,env:{...e,UV022_POST_REVIEWED_ROUTE_SHA256:h("0")},readSupply:readSupply([sa,sb])}),/PIN/);
+ const legacy=attach({schema:"v39.uv022.detached-post-route-inventory.v1",entries:[sa,sb]});
+ assert.equal(await resolveReviewedPostInventory({...args,env:legacy}),legacy);
+});
+
+test("G10 recurring issuer never signs elapsed drafts",()=>{
+ const keyPair=generateKeyPairSync("ed25519"),a=fixture({keyPair,airportIcao:"KSEA"}),b=fixture({keyPair});
+ delete a.wire.signatureBase64;delete b.wire.signatureBase64;
+ const raw=Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-draft-inventory.v1",entries:[a,b]}));
+ const z={independentPostReviewerPinsApproved:true,postReviewerFingerprintSha256:a.routeTrust.pins.expectedReviewerFingerprintSha256,postReviewerPublicKeyPem:a.routeTrust.reviewerPublicKeyPem};
+ const args={draftBytes:raw,expectedDraftSha256:digest(raw),sourceTrust:{...trust,independentStudyTrustPinsApproved:true,reviewedCodeSha:sha},postReviewerTrust:z,postReviewerKey:keyPair.privateKey,reviewedCodeSha:sha,githubRunId:host().GITHUB_RUN_ID};
+ const all=issueApprovedDetachedPostInventory({...args,observedAtUtc:"2026-12-22T15:25:00.000Z",skipElapsed:true});
+ assert.equal(all.issued,2);assert.equal(all.elapsed,0);
+ const elapsed=issueApprovedDetachedPostInventory({...args,observedAtUtc:clock,skipElapsed:true});
+ assert.equal(elapsed.issued,0);assert.equal(elapsed.elapsed,2);assert.equal(elapsed.status,"NO_NEW_PROSPECTIVE_DRAFTS_NO_GO");assert.equal(elapsed.paidGo,false);
+ assert.throws(()=>issueApprovedDetachedPostInventory({...args,observedAtUtc:clock}),/PROSPECTIVE_ONLY/);
+});
+test("G10 registered automatic POST wake includes independent protected producer, not a new clock",()=>{
+ const y=readFileSync(".github/workflows/phase6-private-transport-two-login-readonly-manual.yml","utf8");
+ if(!y.includes("name: UV022 branch-only manual execution (STOP DEFAULT)"))return;
+ const job=y.split("\n  protected-branch-post-supply:")[1].split("\n  protected-signed-index-inventory-readonly:")[0];
+ assert.match(job,/inputs\.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO'/);
+ assert.match(job,/cancel-in-progress: false/);
+ const issue=job.split("Issue approved prospective drafts")[1].split("Publish independently signed supply")[0];
+ const publish=job.split("Publish independently signed supply")[1];
+ assert.doesNotMatch(issue,/P6_PRIVATE_PUBLISHER_DATABASE_URL|AERODATABOX_API_KEY/);
+ assert.doesNotMatch(publish,/P6_PRIVATE_POST_REVIEWER_KEY_BASE64|AERODATABOX_API_KEY/);
+ assert.doesNotMatch(job,/^\s*needs:/m);
 });

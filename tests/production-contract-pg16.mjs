@@ -9,8 +9,10 @@ import {Readable} from "node:stream";
 import {readFileSync,readdirSync,appendFileSync} from "node:fs";
 import {formatCommittedPreTiming} from "./stage14-queue-density-report.mjs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreLaneBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader,p6AdvanceEpochInventorySha256,p6AdvanceEpochRetirementPreimage,readProductionP6AdvanceEpochRetirementMetadata,reviewProductionP6AdvanceEpochRetirement,applyProductionP6AdvanceEpochRetirement} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreLaneBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader,createProductionDetachedPostSupplyPublisher,createProductionDetachedPostSupplyReader,compileDetachedPostSupply,p6AdvanceEpochInventorySha256,p6AdvanceEpochRetirementPreimage,readProductionP6AdvanceEpochRetirementMetadata,reviewProductionP6AdvanceEpochRetirement,applyProductionP6AdvanceEpochRetirement} from "../server/collection/signed-day.mjs";
+import {issueApprovedDetachedPostInventory} from "../scripts/uv022-post-draft-issuer.mjs";
 import {createProductionPreQueue,reapProductionPreLeasesOnce} from "../server/collection/pre-queue.mjs";
+import {walkLaterPreInputPages} from "../server/collection/detached-pre-walk.mjs";
 import {runProtectedStoredSourceChild,bindProtectedPreReviewRole,bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
 import {runLaneLoop} from "../server/collection/worker.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
@@ -20,7 +22,7 @@ import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,r
 import {cfg as fixturePolicy,scope as packetScope,evidence as packetEvidence} from "./packet-fixture.mjs";
 import {createDetachedSettlementAuthority,detachedPreMemberDigest} from "../server/collection/association.mjs";
 import {createProductionDetachedPreEvidenceReader} from "../server/collection/pre-attestation.mjs";
-import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector,createProductionDetachedPreAttestationPublisher,createProductionDetachedPreAttestationPresenceReader,createStoredProductionDetachedSettlementSweep} from "../server/collection/signed-day.mjs";
+import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector,createProductionDetachedPreAttestationPublisher,createProductionDetachedPreAttestationPresenceReader,createProductionDetachedPreAttestationPresenceBatchReader,createStoredProductionDetachedSettlementSweep} from "../server/collection/signed-day.mjs";
 import {createProtectedSignedReviewTick} from "../server/collection/review-wake.mjs";
 import {executeUv022ScientificRoleStep} from "../scripts/uv022-scientific-role-runtime.mjs";
 import {bindRestrictedRoleClientRelease,inspectRestrictedContracts} from "../server/collection/roles.mjs";
@@ -291,6 +293,33 @@ try{
  assert.equal(laterParsed.args[3],"T-6h");
  assert.equal(await laterInput.authenticatePacket({...laterEntries[0],scope:{...laterScope,independentlyApprovedStandaloneProtocolSha256:H("0")}}),false);
  console.log("UV022_AUTHENTIC_V0094_V0097_LATER_ROSTER_TRANSPORT_ONLY_NO_PROVIDER");
+ // G14/S199: walkLaterPreInputPages has only ever been exercised against a
+ // synthetic in-memory reader. This runs the real multi-page sweep against
+ // the actual PG16-backed createStoredProductionLaterPreInput reader used in
+ // production, in manual (non-calendar) mode, so the sweep's own page/issue
+ // bookkeeping is proven against a real signed roster, not a fixture double.
+ {const sweepInput=createStoredProductionLaterPreInput(laterConfig);
+  const issuedPackets=[];
+  const result=await walkLaterPreInputPages({input:sweepInput,signal:new AbortController().signal,
+   issueLimit:1,examineLimit:96,maxPages:1,
+   processPage:async entries=>{issuedPackets.push(...entries);return {issued:entries.length}}});
+  assert.equal(result.stopped,"PAGE_BOUND");
+  assert.equal(result.pages,1);assert.equal(result.examined,1);assert.equal(result.issued,1);
+  assert.equal(issuedPackets.length,1);assert.equal(issuedPackets[0].packetSha256,laterEntries[0].packetSha256);
+  console.log("UV022_G14_DETACHED_PRE_WALK_REAL_PG16_SWEEP_PASS");}
+ // G14/S255: the S200 residual "per-member cost is not measured on PG16" has
+ // never had any real number attached. This is a single real examine-call
+ // sample against authentic PG16, not a load test -- it does not establish
+ // a 384-member budget's real wall-clock cost, only the floor one member
+ // actually costs on this CI runner's network path. Printed for visibility,
+ // not asserted against a threshold, since CI runner variance would make any
+ // fixed bound flaky rather than meaningful.
+ {const timedInput=createStoredProductionLaterPreInput(laterConfig);
+  const startedAtMs=Date.now();
+  const timedEntries=await timedInput.readReviewedEntries({limit:96,signal:new AbortController().signal});
+  const examineMs=Date.now()-startedAtMs;
+  assert.equal(timedEntries.length,1);
+  console.log("UV022_G14_PER_MEMBER_EXAMINE_SAMPLE_MS",examineMs);}
  const current=await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:1});assert.equal(current.revision,2);
   const dbNow=Date.parse((await row("SELECT clock_timestamp() AS now")).now);
   const epochEntry=(runDayIndex,stamp)=>({...route,runDayIndex,filePath:`data-collection/phase5/frozen/uv022_epoch_${runDayIndex}_${stamp}.json`,fileSha256:hash(String(runDayIndex)),publishedAtUtc:iso(dbNow-2000),notBeforeUtc:iso(dbNow+1000),hardLatestUtc:iso(dbNow+60000)});
@@ -631,6 +660,44 @@ try{
  const routeRef={runDayIndex:postRouteDay,requestSha256:postRoute.requestSha256,githubRunId:run,trust:postTrust};
  const routeArchive={trust:{...stable,expectedPublisherSessionLogin:privateReader.publisherLogin},references:[routeRef]};
  const routeSignal=new AbortController().signal;
+ // T467 / S244: exercise the new prospective V0106 supply publisher and
+ // independent reader with exact synthetic approved bytes and the existing
+ // restricted PG16 DAY_READER / REVIEW_PUBLISHER actors. No production
+ // migration, role or provider call is involved.
+ {
+  const supplyNow=Date.parse((await row("SELECT clock_timestamp() AS now")).now);
+  const supplyDispatchStart=supplyNow+5*60000,supplyDispatchEnd=supplyNow+15*60000;
+  const supplyWindowStart=supplyNow+60*60000,supplyWindowEnd=supplyWindowStart+60*60000;
+  const supplyBinding={...pp,plannedSourceFromUtc:iso(supplyWindowStart),plannedSourceToUtc:iso(supplyWindowEnd),fromLocal:local(supplyWindowStart),toLocal:local(supplyWindowEnd),dispatchStartUtc:iso(supplyDispatchStart),dispatchEndUtc:iso(supplyDispatchEnd)};
+  supplyBinding.physicalRequestSha256=existingPostRequestSha(supplyBinding);
+  const supplyRoute={schema:"v39.phase6.conditional-physical-post-route-projection.v1",manifestSha256:manifest,reviewedProviderContractSha256:provider,requestSha256:supplyBinding.physicalRequestSha256,airportIcao:supplyBinding.airportIcao,plannedSourceFromUtc:supplyBinding.plannedSourceFromUtc,plannedSourceToUtc:supplyBinding.plannedSourceToUtc,fromLocal:supplyBinding.fromLocal,toLocal:supplyBinding.toLocal,airportIanaTimezone:supplyBinding.airportIanaTimezone,postDispatchEarliestUtc:supplyBinding.dispatchStartUtc,postDispatchHardLatestUtc:supplyBinding.dispatchEndUtc};
+  const supplyReviewedAt=iso(supplyNow-1000),supplySourceEnd=iso(supplyNow+3*3600000),supplyValid=iso(supplyNow+4*3600000),supplyRetention=iso(supplyNow+5*3600000),supplyPolicyStart=iso(supplyNow-60000),supplyPolicyEnd=iso(supplyNow+6*3600000),supplyRightsEnd=iso(supplyNow+48*3600000);
+  const supplyReview={...postReview,requestSha256:supplyRoute.requestSha256,reviewedAtUtc:supplyReviewedAt,sourceAccessNotAfterUtc:supplySourceEnd,validUntilUtc:supplyValid,routeRetentionNotAfterUtc:supplyRetention};
+  const supplyRouteTrust={pins:{independentDetachedGeometryReviewApproved:true,expectedManifestSha256:manifest,expectedReviewedCodeSha:stable.reviewedCodeSha,expectedConditionalPolicySha256:postPolicy,expectedSourceRightsSha256:rights,expectedProviderPriceSha256:price,expectedCategoryBudgetSha256:category,expectedDetachedGeometryRightsReviewSha256:geometryReview,expectedIndependentEligibilityReviewSha256:eligibilityReview,expectedReviewerFingerprintSha256:fingerprint(postKeys),expectedSourceAccessNotAfterUtc:supplySourceEnd,policyValidFromUtc:supplyPolicyStart,policyValidUntilUtc:supplyPolicyEnd,maximumRouteRetentionNotAfterUtc:supplyRetention},reviewerPublicKeyPem:pem(postKeys),providerContractSha256:provider,limits:{timeoutMs:5000,maxBodyBytes:100000,maxRows:100,maxRangeMinutes:240,rightsNotAfterUtc:supplyRightsEnd}};
+  const draftItem={schema:"v39.uv022.detached-post-current-run-review.v1",reviewedCodeSha:stable.reviewedCodeSha,manifestSha256:manifest,rightsSha256:rights,runDayIndex:31,route:supplyRoute,wire:{review:supplyReview},routeTrust:supplyRouteTrust,expectedPublisherSessionLogin:privateReader.publisherLogin};
+  const draftBytes=Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-draft-inventory.v1",entries:[draftItem]}));
+  const postReviewerTrust={independentPostReviewerPinsApproved:true,postReviewerFingerprintSha256:fingerprint(postKeys),postReviewerPublicKeyPem:pem(postKeys)};
+  const issued=issueApprovedDetachedPostInventory({draftBytes,expectedDraftSha256:hash(draftBytes),sourceTrust:stable,postReviewerTrust,postReviewerKey:postKeys.privateKey,reviewedCodeSha:stable.reviewedCodeSha,githubRunId:run,observedAtUtc:new Date(supplyNow).toISOString()});
+  assert.equal(issued.status,"APPROVED_DRAFT_SIGNED_INVENTORY_VERIFIED_NO_GO");
+  assert.equal(issued.providerCalls,0);assert.equal(issued.databaseWrites,0);assert.equal(issued.paidGo,false);
+  const supplyWire=JSON.parse(issued.privateInventoryBytes.toString("utf8")).entries[0];
+  const supplyTrust={...stable,expectedPublisherSessionLogin:privateReader.publisherLogin};
+  const supplyConfig={draftBytes,expectedDraftSha256:hash(draftBytes),trust:supplyTrust,postReviewerTrust,githubRunId:run,readerPool:privateReader.pool,writerPool:privateReader.publisherPool,signal:routeSignal};
+  const supplyCompiled=compileDetachedPostSupply({...supplyConfig,prospectiveOnly:true});
+  const supplyRef=supplyCompiled.entries[0],supplyKind="DETACHED_POST_PROSPECTIVE_SUPPLY",supplyPath=supplyCompiled.logicalPath(supplyTrust,supplyKind,supplyRef);
+  const supplyCount=()=>n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[supplyPath]);
+  const deniedSupply=await createProductionDetachedPostSupplyPublisher({...supplyConfig,assertCommissioned:async()=>false})(supplyWire);
+  assert.equal(deniedSupply.status,"POST_SUPPLY_PUBLISH_HOLD");assert.equal(deniedSupply.providerCalls,0);assert.equal(await supplyCount(),0);
+  const publishSupply=createProductionDetachedPostSupplyPublisher({...supplyConfig,assertCommissioned:async()=>true});
+  const firstSupply=await publishSupply(supplyWire);
+  assert.equal(firstSupply.status,"POST_SUPPLY_COMMITTED_VERIFIED");assert.equal(firstSupply.verified,true);assert.equal(firstSupply.providerCalls,0);assert.equal(await supplyCount(),1);
+  const repeatedSupply=await publishSupply(supplyWire);
+  assert.equal(repeatedSupply.status,"POST_SUPPLY_ALREADY_VERIFIED");assert.equal(repeatedSupply.verified,true);assert.equal(repeatedSupply.insertAttempted,false);assert.equal(await supplyCount(),1);
+  const supplyRead=await createProductionDetachedPostSupplyReader({...supplyConfig,pool:privateReader.pool,signal:routeSignal})();
+  assert.equal(supplyRead.status,"POST_SUPPLY_READBACK_VERIFIED_NO_GO");assert.deepEqual([supplyRead.selected,supplyRead.verified,supplyRead.unverified,supplyRead.providerCalls,supplyRead.databaseWrites,supplyRead.paidGo],[1,1,0,0,0,false]);
+  assert.deepEqual(JSON.parse(supplyRead.privateInventoryBytes.toString("utf8")).entries,[supplyWire]);
+  console.log("UV022_AUTHENTIC_PG16_S244_PROSPECTIVE_SUPPLY_DENY_COMMIT_REPEAT_AND_INDEPENDENT_READBACK_PASS");
+ }
  const routePublisherRoles=[],routePublisherGets=[];
  const routePublisher=bindProtectedConditionalBundleRole({
   get:name=>{routePublisherGets.push(name);if(name==="DAY_READER")return privateReader.pool;if(name==="REVIEW_PUBLISHER")return privateReader.publisherPool;throw Error("forbidden detached route role")},
@@ -1146,7 +1213,8 @@ try{
  const publishPre=createProductionDetachedPreAttestationPublisher({...archiveCfg,writerPool:privateReader.publisherPool,readerPool:privateReader.pool});
  const privatePre={reference:approvalRef,member:preProjection,wire:preWire};
  await assert.rejects(()=>publishPre({...privatePre,member:{...preProjection,flightNumber:"SQ998"}}),/PRE_BINDING/);
- const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:1,issued:1,unverified:0,providerCalls:0,databaseWrites:0},
+ // S201: a PRE receipt states its coverage. This one is a complete single-member scope.
+const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:1,issued:1,unverified:0,providerCalls:0,databaseWrites:0,coverageComplete:true,heldShards:0},
   "privateWires",{value:Object.freeze([privatePre]),enumerable:false});
  let prePublisherClosed=0;
  const publishedPre=await executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_PRE_ATTESTATION",
@@ -1167,7 +1235,17 @@ try{
  let cancelledPresenceReads=0;
  const stoppedPresence=createProductionDetachedPreAttestationPresenceReader({...archiveCfg,signal:cancelledPresence.signal,pool:{connect:async()=>{cancelledPresenceReads++;throw Error("must not open")}}});
  assert.equal(await stoppedPresence(approvalRef,presenceAt),"UNVERIFIED");assert.equal(cancelledPresenceReads,0);
+ let presenceCheckouts=0;
+ const batchPresence=createProductionDetachedPreAttestationPresenceBatchReader({...archiveCfg,pool:{connect:async()=>{presenceCheckouts++;return privateReader.pool.connect()}}});
+ const absentRef={...approvalRef,reference:{...approvalRef.reference,groupId:"12345678-1234-4234-9234-123456789012"}},foreignRef={...approvalRef,reference:{...approvalRef.reference,packetSha256:hash("foreign PRE packet")}};
+ const digestRef=researchDigest;
+ let present=await batchPresence([approvalRef,absentRef].map(ref=>({ref,scopedAt:presenceAt})));
+ assert.equal(present.get(digestRef(approvalRef)),"VERIFIED");assert.equal(present.get(digestRef(absentRef)),"ABSENT");assert.equal(presenceCheckouts,1);
+ present=await batchPresence([approvalRef,foreignRef,absentRef].map(ref=>({ref,scopedAt:presenceAt})));
+ assert.equal(present.get(digestRef(approvalRef)),"UNVERIFIED");assert.equal(present.get(digestRef(foreignRef)),"UNVERIFIED");assert.equal(present.get(digestRef(absentRef)),"ABSENT");assert.equal(presenceCheckouts,2);
+ await assert.rejects(()=>batchPresence(Array.from({length:5},()=>({ref:approvalRef,scopedAt:presenceAt}))),/DETACHED_PRE_PRESENCE_BATCH_SCOPE/);
  console.log("UV022_AUTHENTIC_PRE_ATTESTATION_PRESENCE_VERIFIED_CONFLICT_ABSENT_PASS");
+ console.log("UV022_AUTHENTIC_PRE_ATTESTATION_BATCH_PRESENCE_ONE_CHECKOUT_PEER_ISOLATION_PASS");
  const sweepCfg={...archiveCfg,readerPool:privateReader.pool,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,routeReferences:[...routeArchive.references,{...routeArchive.references[0],runDayIndex:2,requestSha256:hash("unavailable other-day route")}],postSigningKey:postKey.privateKey,limit:8};
  // Read-only commissioning and archive failures cannot kill the same
  // independent protected reviewer. Retry its next ordinary wake, not a
@@ -1285,9 +1363,28 @@ try{
  await q("INSERT INTO phase6_private.frozen_native_packet_v39 (logical_path,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) SELECT $1,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$2",[firstBadPath,existingSettlementRow.logical_path]);
  const rotating=createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY"});
  const smallPage={...args,limit:1};
- const badFirst=await rotating(smallPage);assert.equal(badFirst.length,0);assert.equal(badFirst.unverified,1);
- const goodNext=await rotating(smallPage);assert.equal(goodNext.length,1);assert.equal(goodNext[0].approvalSha256,actualApproval.approvalSha256);
- const badAgain=await rotating(smallPage);assert.equal(badAgain.length,0);assert.equal(badAgain.unverified,1);
+ // S216 intentionally allows a fresh process to seed either tied page.
+ // Assert the actual safety/progress invariant independent of DB clock:
+ // every consecutive two-page cycle contains one valid and one malformed
+ // peer, and the second cycle repeats exact order with no write marker.
+ const assertTwoPageCycle=async scan=>{
+  const tags=[];
+  for(let i=0;i<4;i++){
+   const page=await scan(smallPage);
+   if(page.length===1){assert.equal(page[0].approvalSha256,actualApproval.approvalSha256);assert.equal(page.unverified,0);tags.push("VALID")}
+   else{assert.equal(page.length,0);assert.equal(page.unverified,1);tags.push("MALFORMED")}
+  }
+  assert.deepEqual([...tags.slice(0,2)].sort(),["MALFORMED","VALID"]);
+  assert.deepEqual(tags.slice(2),tags.slice(0,2),"keyset wraps without skipping or replaying a peer within its cycle");
+ };
+ await assertTwoPageCycle(rotating);
+ // The real protected selector reserves its first page for the exact
+ // earliest tuple, even if that peer is malformed. It still advances.
+ for(let i=0;i<2;i++){
+  const prioritized=createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY",deadlineHeadroomMs:150000});
+  const bad=await prioritized(smallPage);assert.equal(bad.length,0);assert.equal(bad.unverified,1);
+  const good=await prioritized(smallPage);assert.equal(good.length,1);assert.equal(good[0].approvalSha256,actualApproval.approvalSha256);
+ }
  await q("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[firstBadPath]);
  console.log("UV022_AUTHENTIC_INVALID_SETTLEMENT_PAGE_ROTATION_NO_WRITE_PASS");
  // PostgreSQL preserves microseconds that the pg Date parser truncates.
@@ -1296,10 +1393,12 @@ try{
  assert.notEqual(microPath,existingSettlementRow.logical_path);
  await q("INSERT INTO phase6_private.frozen_native_packet_v39 (logical_path,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) SELECT $1,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc+interval '1 microsecond',payload_bytes,review_wire_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$2",[microPath,existingSettlementRow.logical_path]);
  const microScan=createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY"});
- const microGood=await microScan(smallPage);assert.equal(microGood[0]?.approvalSha256,actualApproval.approvalSha256);
- const microBad=await microScan(smallPage);assert.equal(microBad.length,0);assert.equal(microBad.unverified,1);
- const microAgain=await microScan(smallPage);assert.equal(microAgain[0]?.approvalSha256,actualApproval.approvalSha256);
- const microRevisit=await microScan(smallPage);assert.equal(microRevisit.length,0);assert.equal(microRevisit.unverified,1);
+ // Both timestamps may share a JS millisecond and either can be the
+ // fresh seed start; PostgreSQL's exact microsecond key must still advance.
+ await assertTwoPageCycle(microScan);
+ const deadlineFirst=createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY",deadlineHeadroomMs:150000});
+ const deadlineGood=await deadlineFirst(smallPage);assert.equal(deadlineGood.length,1);assert.equal(deadlineGood[0].approvalSha256,actualApproval.approvalSha256);
+ const deadlineBad=await deadlineFirst(smallPage);assert.equal(deadlineBad.length,0);assert.equal(deadlineBad.unverified,1);
  await q("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[microPath]);
  console.log("UV022_AUTHENTIC_SETTLEMENT_MICROSECOND_CURSOR_ROTATION_PASS");
  assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles);
@@ -1382,8 +1481,10 @@ try{
  console.log("UV022_AUTHENTIC_PRE_MARKER_AUTHORIZATION_OUTAGE_RECOVERS_SAME_LANE_PASS");
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),1);
  const actualBundle=await row("SELECT bundle_sha256,approval_sha256,payload_bytes FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[ref.groupId]);assert.equal(actualBundle.approval_sha256,actualApproval.approvalSha256);assert.equal(actualBundle.bundle_sha256,hash(actualBundle.payload_bytes));assert.equal(JSON.parse(actualBundle.payload_bytes.toString()).conditional.rows[0].value,1);
- const restarted=makeSelector(),restartLane=createProductionConditionalSettlementLane({mode:"SETTLE",reader:br,writer:{connect:async()=>{throw Error("restart must not write")}},policy,readReviewedBundles:restarted,claimSelectedBundle:restarted.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
- const recoveredSettlement=await restartLane.tick();assert.equal(recoveredSettlement.verified,1);assert.equal(recoveredSettlement.reconciled,1);assert.equal(recoveredSettlement.databaseWrites,0);
+ let restartReaderConnections=0;
+ const restartReadPort={connect:async()=>{restartReaderConnections++;return br.connect()}};
+ const restarted=makeSelector(),restartLane=createProductionConditionalSettlementLane({mode:"SETTLE",batchDurableReadback:true,reader:restartReadPort,writer:{connect:async()=>{throw Error("restart must not write")}},policy,readReviewedBundles:restarted,claimSelectedBundle:restarted.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
+ const recoveredSettlement=await restartLane.tick();assert.equal(recoveredSettlement.verified,1);assert.equal(recoveredSettlement.reconciled,1);assert.equal(recoveredSettlement.databaseWrites,0);assert.equal(restartReaderConnections,1);
  const readOnly=await createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY"})(args);
  assert.equal(readOnly.length,1);assert.equal(readOnly[0].mode,"RECONCILE_ONLY");assert.equal(readOnly[0].bundle.conditional.physicalGateOutCertified,false);
  assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles+1);
@@ -1892,8 +1993,12 @@ try{
  const pendingBytes=Buffer.from(JSON.stringify(pending));
  let pendingPresenceReads=0;
  const changingPending={bytes:Buffer.from(pendingBytes),packetSha256:hash(pendingBytes)};
- const readPending=createProductionDetachedPreEvidenceReader({sourcePool:{connect:async()=>{throw Error("PENDING_MUST_NOT_OPEN_RAW")}},scopedPool:scoped,scope:{...trust,independentlyApprovedStandaloneProtocolSha256:standaloneProtocol},sourceReadTrust,packetPolicy:policy,fieldProofTrust,authenticatePacket:async()=>{changingPending.bytes.fill(0);return {authenticated:true,validUntilMs:Date.parse(v.selectedTNativeUtc)-21600000}},readArchivePresence:async()=>{pendingPresenceReads++;throw Error("PENDING_MUST_NOT_READ_ARCHIVE")},readFieldProofBatch:async()=>{throw Error("PENDING_MUST_NOT_READ_PROOF")},readReviewedSupplemental:async()=>{throw Error("PENDING_MUST_NOT_READ_SUPPLEMENTAL")},assertCommissioned:async()=>true,signal:routeSignal});
- assert.equal(await readPending(changingPending),null);
+ const readPending=createProductionDetachedPreEvidenceReader({sourcePool:{connect:async()=>{throw Error("PENDING_MUST_NOT_OPEN_RAW")}},scopedPool:scoped,scope:{...trust,independentlyApprovedStandaloneProtocolSha256:standaloneProtocol},sourceReadTrust,packetPolicy:policy,fieldProofTrust,authenticatePacket:async()=>{changingPending.bytes.fill(0);return {authenticated:true,validUntilMs:Date.parse(v.selectedTNativeUtc)-21600000}},readArchivePresence:async()=>{pendingPresenceReads++;throw Error("PENDING_MUST_NOT_READ_ARCHIVE")},readArchivePresenceBatch:async()=>{pendingPresenceReads++;throw Error("PENDING_MUST_NOT_READ_ARCHIVE_BATCH")},readFieldProofBatch:async()=>{throw Error("PENDING_MUST_NOT_READ_PROOF")},readReviewedSupplemental:async()=>{throw Error("PENDING_MUST_NOT_READ_SUPPLEMENTAL")},assertCommissioned:async()=>true,signal:routeSignal});
+ const pendingOutcome=await readPending(changingPending);
+ assert.equal(pendingOutcome?.status,"DETACHED_PRE_ATTESTATION_NOT_ISSUED",JSON.stringify(pendingOutcome));
+ assert.ok(["DEADLINE_PRESSURE_BEFORE_SCOPED_READ","NO_COMMITTED_SCOPED_ROW"].includes(pendingOutcome.reason),JSON.stringify(pendingOutcome));
+ const pendingReaders=await readPending.prepareBatch([1,2].map(()=>({bytes:Buffer.from(pendingBytes),packetSha256:hash(pendingBytes)})));
+ for(const reader of pendingReaders){const r=await reader();assert.equal(r.status,"DETACHED_PRE_ATTESTATION_NOT_ISSUED");assert.ok(["DEADLINE_PRESSURE_BEFORE_SCOPED_READ","NO_COMMITTED_SCOPED_ROW"].includes(r.reason))}
  assert.equal(pendingPresenceReads,0);
  console.log("UV022_AUTHENTIC_V0131_SCOPED_READ_INSTALLED_NATIVE_T24_AND_UNVERIFIED_CONDITIONAL_REFUSED_PASS");
  console.log("UV022_AUTHENTIC_PENDING_T6_NO_RAW_OR_PROOF_READ_PASS");
@@ -2026,5 +2131,39 @@ try{
  {const {buildCycleAuthorityHistoryCandidate}=await import("../scripts/uv022-cycle-authority-history.mjs");
   const {probeCycleAuthorityHistory}=await import("./cycle-authority-history-pg16.mjs");
   const client=await admin.connect();try{await probeCycleAuthorityHistory({client,assert,build:buildCycleAuthorityHistoryCandidate,c1:{manifestSha256:manifest,calendarSha256:cal},c2:{manifestSha256:hash("fixture successor authority"),calendarSha256:hash("fixture successor authority calendar")}})}finally{client.release(true)}}
+ // S236: original private expiry must remain callable for exact archived C1 after C2 rollover.
+ {const {buildCycleEpochNamespaceCandidate}=await import("../scripts/uv022-cycle-epoch-namespace.mjs");
+  const {buildCycleAuthorityHistoryCandidate}=await import("../scripts/uv022-cycle-authority-history.mjs");
+  const {buildCycleRetentionCandidate}=await import("../scripts/uv022-cycle-retention-candidate.mjs");
+  const {probeCycleRetention}=await import("./cycle-retention-pg16.mjs");
+  const client=await admin.connect();try{await probeCycleRetention({client,assert,build:buildCycleRetentionCandidate,buildNamespace:buildCycleEpochNamespaceCandidate,buildHistory:buildCycleAuthorityHistoryCandidate,c1:{manifestSha256:manifest,calendarSha256:cal},c2:{manifestSha256:hash("fixture retention successor"),calendarSha256:hash("fixture retention successor calendar")},hash})}finally{client.release(true)}}
+ // S190 authentic owner-only rollover; no application actor gets a grant.
+ {const {buildCycleAuthorityHistoryCandidate}=await import("../scripts/uv022-cycle-authority-history.mjs");
+  const {buildCycleAuthorityRolloverCandidate}=await import("../scripts/uv022-cycle-authority-rollover.mjs");
+  const {probeOwnerRollover}=await import("./cycle-authority-owner-pg16.mjs");
+  // Fixture-only ownership transfer; original owner restored after rollback.
+  await q("GRANT CREATE ON SCHEMA clean TO neondb_owner");
+  await q("ALTER TABLE clean.adb_phase6_authorization OWNER TO neondb_owner");
+  const c=new pg.Client({...config,user:"neondb_owner",password});
+  try{await c.connect();await probeOwnerRollover({client:c,assert,buildHistory:buildCycleAuthorityHistoryCandidate,buildRollover:buildCycleAuthorityRolloverCandidate,c1:{manifestSha256:manifest,calendarSha256:cal},c2:{manifestSha256:hash("fixture owner successor manifest"),calendarSha256:hash("fixture owner successor calendar")},hash})}
+  finally{await c.end();await q("ALTER TABLE clean.adb_phase6_authorization OWNER TO postgres");await q("REVOKE CREATE ON SCHEMA clean FROM neondb_owner")}
+  for(const role of [roleSource,rolePost,writerRole,readerRole])assert.equal(await n("SELECT (has_table_privilege($1,'clean.adb_phase6_authorization','UPDATE') OR has_table_privilege($1,'clean.adb_phase6_authorization','INSERT') OR has_table_privilege($1,'clean.adb_phase6_authorization','DELETE'))::int",[role]),0);
+ }
+ // S248: combined successor migration bundle, first real execution of all
+ // five G11/G14/G16 candidate builders together, in one transaction. A
+ // read-only production ownership check (owner psql, 2026-12-25) confirmed
+ // neondb_owner already owns every table the bundle touches in real
+ // production, so this fixture transfers ownership of all five (not just
+ // adb_phase6_authorization, as the narrower single-builder probe above
+ // does) to match production exactly. Rollback-only; no production install.
+ {const {compileDisabledSuccessorMigration}=await import("../scripts/uv022-successor-migration-bundle.mjs");
+  const {probeSuccessorMigrationBundle}=await import("./successor-migration-bundle-pg16.mjs");
+  const bundleTables=["clean.adb_phase6_authorization","clean.adb_phase6_calendar_day","clean.adb_sampling_draw","phase6_private.signed_run_day_epoch_claim_v39","phase6_private.signed_run_day_index_revision_v39"];
+  await q("GRANT CREATE ON SCHEMA clean TO neondb_owner");
+  for(const t of bundleTables)await q("ALTER TABLE "+t+" OWNER TO neondb_owner");
+  const c=new pg.Client({...config,user:"neondb_owner",password});
+  try{await c.connect();await probeSuccessorMigrationBundle({client:c,assert,compile:compileDisabledSuccessorMigration,c1:{manifestSha256:manifest,calendarSha256:cal},c2:{manifestSha256:hash("fixture bundle successor manifest"),calendarSha256:hash("fixture bundle successor calendar")},hash})}
+  finally{await c.end();for(const t of bundleTables)await q("ALTER TABLE "+t+" OWNER TO postgres");await q("REVOKE CREATE ON SCHEMA clean FROM neondb_owner")}
+ }
  console.log("UV022_AUTHENTIC_B0062_V0078_V0079_V0080_V0082_V0083_V0103_V0104_V0107_V0129_PG16_55_OVERDUE_RECOVERY_ONE_SOURCE_ONE_POST_EXACT_ORIGINAL_AND_MEMBERS_NO_PROVIDER");
 }finally{await Promise.all(pools.map(p=>p.end()));await admin.end();}

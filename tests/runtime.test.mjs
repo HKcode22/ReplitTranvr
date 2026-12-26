@@ -472,6 +472,9 @@ test("S040: commissioned P7 research expiry runs verified census then due-only S
  assert.ok(readerOpens>=3&&writerOpens>=2&&readbacks>=3);
  const receipt=summarizeRuntimeResult("RESEARCH_RETENTION",removed);
  assert.equal(receipt.deletedBundles,2);assert.equal(receipt.initialHardOverdue,2);assert.equal(receipt.hardOverdue,0);assert.equal(receipt.deadlineEvidenceHold,true);
+ assert.ok(Number.isSafeInteger(receipt.elapsedMs)&&receipt.elapsedMs>=0);
+ assert.equal(receipt.softBudgetExceeded,removed.softBudgetExceeded);
+ assert.equal(typeof receipt.softBudgetExceeded,"boolean");
  const postReviewSummary=summarizeRuntimeResult("POST_REVIEW",{status:"SIGNED_REVIEW_ISSUER_PARTIAL",unverified:2,unverifiedStages:{routeSetIncomplete:1,routeCustodyUnverified:1,badKey:-2,"1bad":3}});
  assert.deepEqual(postReviewSummary.unverifiedStages,{routeSetIncomplete:1,routeCustodyUnverified:1});
 });
@@ -678,4 +681,21 @@ test("I401/T398: continuous optional runtime refusal is lane-local beside a clea
  });
  assert.equal(isolated.status,"RUNTIME_LANE_RECONCILIATION_REQUIRED");
  assert.equal(isolated.lanes.WEATHER.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+});
+
+test("G16: advisory research expiry timing survives redacted operator reporting only when consistent",()=>{
+ const status="P7_EXPIRY_VERIFY_ONLY_NO_GO";
+ for(const [lane,elapsedMs,softBudgetExceeded,expected] of [
+  ["RESEARCH_RETENTION",150001,true,true],["RESEARCH_RETENTION",150000,false,false],
+  ["RESEARCH_RETENTION",0,false,false],["RESEARCH_RETENTION",150001,false,undefined],
+  ["RESEARCH_RETENTION",150000,true,undefined],["RESEARCH_RETENTION",150001,"true",undefined],
+  ["RESEARCH_RETENTION",-1,true,undefined],["RESEARCH_RETENTION",undefined,true,undefined],
+  ["PRE",150001,true,undefined]
+ ]){
+  const report=summarizeRuntimeResult(lane,{status,elapsedMs,softBudgetExceeded,privateOriginal:"never emit"});
+  assert.equal(report.softBudgetExceeded,expected);
+  assert.equal(JSON.parse(JSON.stringify(report)).softBudgetExceeded,expected);
+  assert.equal(Object.hasOwn(report,"privateOriginal"),false);
+  assert.equal(report.status,status);
+ }
 });

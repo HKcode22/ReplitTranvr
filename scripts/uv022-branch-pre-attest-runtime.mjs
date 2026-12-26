@@ -1,10 +1,12 @@
+// Historical S176 credential-free diagnostic, NOT the S191 executing job.
 // G14 scheduling seam (S176): dedicated protected job for the detached
 // T-6h/T-90m PRE attestation. This module is FAIL-CLOSED. It never opens a
 // database, never reads secret values or private keys, never calls a
 // provider and never signs or publishes anything. It only proves the exact
 // host identity and reports PRESENCE of configured authority names.
 // The attestation sweep (ISSUE_DETACHED_PRE_ATTESTATION + publish) is NOT
-// wired here yet; every run returns PRE_ATTEST_HOLD and exits non-zero.
+// wired in this diagnostic; S191 execution lives in uv022-pre-attest-execution.
+// Every diagnostic run returns PRE_ATTEST_HOLD and exits non-zero.
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
 import {UV022_MANUAL_WORKFLOW_REF,UV022_RELEASE_BRANCH} from "./uv022-branch-workflow-identity.mjs";

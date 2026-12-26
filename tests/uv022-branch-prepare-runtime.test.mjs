@@ -204,3 +204,19 @@ test("S173 branch-owned actual original 31 day bytes retain independent SHA256 p
  }
  assert.throws(()=>loadUv022EnrollmentCalendar(env,plans.slice().reverse()),/CALENDAR_DAY_PIN/);
 });
+
+test("G14 protected PREPARE reuses original signed daily T24 public key and existing approvals, no new key",async()=>{
+ const {createHash,generateKeyPairSync}=await import("node:crypto");
+ const {selectBranchT24Enrollment}=await import("../scripts/uv022-prepare-runtime.mjs");
+ const hash=x=>createHash("sha256").update(x).digest("hex"),k=generateKeyPairSync("ed25519").publicKey;
+ const trust={reviewedCodeSha:"a".repeat(40),manifestSha256:hash("manifest"),calendarSha256:hash("calendar"),releaseSha256:hash("release"),rightsSha256:hash("rights"),dayReviewerFingerprintSha256:hash("day"),queryReviewerFingerprintSha256:hash("query")};
+ const p={approvedCodeSha:trust.reviewedCodeSha,...Object.fromEntries(["manifestSha256","calendarSha256","releaseSha256","rightsSha256"].map(k=>[k,trust[k]])),nativeLaterReview:{nativeT24ReviewApproved:true,independentT24WitnessProtocolReviewed:true,reviewedWitnessOnlyRole:"phase5_fids_t24_witness_prod_20261107",laterReviewerFingerprintSha256:hash(k.export({type:"spki",format:"der"})),laterReviewerPublicKeyPem:k.export({type:"spki",format:"pem"}).toString()}};
+ const check=(policy=p,over={},trusted=trust)=>{const policyBytes=Buffer.from(JSON.stringify(policy)),policySha256=hash(policyBytes);return selectBranchT24Enrollment({GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",P6_PRIVATE_T24_ENROLL_ENABLED:"1",P5_CD_GH_T24_PREPARE_APPROVED:"1",P5_CD_GH_T24_WITNESS_APPROVED:"1",P6_NONPAID_DAILY_POLICY_SHA256:policySha256,...over},{policyBytes,policySha256},trusted)};
+ assert.equal(check().status,"T24_ENROLLMENT_REVIEW_CONFIGURED");assert.equal(check().t24ReviewerPublicKeyPem,p.nativeLaterReview.laterReviewerPublicKeyPem);
+ assert.equal(check(p,{P6_PRIVATE_T24_ENROLL_ENABLED:"0"}).status,"T24_ENROLLMENT_DISABLED");
+ assert.equal(check(p,{GITHUB_REF:"refs/heads/main"}).status,"T24_ENROLLMENT_DISABLED");
+ for(const over of [{P5_CD_GH_T24_PREPARE_APPROVED:"0"},{P5_CD_GH_T24_WITNESS_APPROVED:"0"},{P6_NONPAID_DAILY_POLICY_SHA256:hash("bad")}])assert.equal(check(p,over).status,"T24_ENROLLMENT_CONFIGURATION_HELD");
+ assert.equal(check({...p,rightsSha256:hash("wrong")}).status,"T24_ENROLLMENT_CONFIGURATION_HELD");
+ assert.equal(check({...p,nativeLaterReview:{...p.nativeLaterReview,laterReviewerFingerprintSha256:hash("bad")}}).status,"T24_ENROLLMENT_CONFIGURATION_HELD");
+ assert.equal(check(p,{}, {...trust,dayReviewerFingerprintSha256:p.nativeLaterReview.laterReviewerFingerprintSha256}).status,"T24_ENROLLMENT_CONFIGURATION_HELD");
+});

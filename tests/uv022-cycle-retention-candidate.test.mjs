@@ -1,0 +1,20 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {buildCycleRetentionCandidate,originalRetentionPath} from "../scripts/uv022-cycle-retention-candidate.mjs";
+const c1={manifestSha256:"a".repeat(64),calendarSha256:"b".repeat(64)},c2={manifestSha256:"c".repeat(64),calendarSha256:"d".repeat(64)};
+test("G11/G16 cycle retention preserves original due-only sweep and exact archived authority",()=>{
+ const [status,sweep]=buildCycleRetentionCandidate(c1,c2);
+ assert.match(status,/clean\.uv022_cycle_authority_history_v39/);
+ assert.match(status,/authority_snapshot->>'enabled'='false'/);
+ assert.match(sweep,/FOR SHARE NOWAIT/);
+ assert.match(sweep,/USING\(cycle_namespace,run_day_index\)/);
+ assert.match(sweep,/x\.cycle_namespace=q\.cycle_namespace/);
+ assert.match(sweep,/WHERE q\.manifest_sha256=p_manifest AND h\.retention_not_after_utc/);
+ assert.match(sweep,/WHERE run_day_index=v_day AND manifest_sha256=p_manifest;/);
+ assert.match(sweep,/p\.manifest_sha256=p_manifest\s+AND p\.retention_not_after_utc<=v_at/);
+ assert.match(sweep,/pg_try_advisory_xact_lock_shared\(390015,104\)/);
+ assert.doesNotMatch(status+sweep,/GRANT |CREATE ROLE|COMMIT;|DELETE FROM phase6_private\.signed_run_day_epoch_claim/);
+ assert.throws(()=>buildCycleRetentionCandidate(c1,c1),/DISTINCT_SCOPE/);
+ assert.throws(()=>buildCycleRetentionCandidate(c1,c2,Buffer.concat([readFileSync(originalRetentionPath),Buffer.from(" ")])),/ORIGINAL_BLOB/);
+});

@@ -1168,7 +1168,15 @@ function detachedBinding(input,trust,now,readbackOnly=false){
  const matches={manifestSha256:"expectedManifestSha256",reviewedCodeSha:"expectedReviewedCodeSha",conditionalPolicySha256:"expectedConditionalPolicySha256",reviewedSourceRightsSha256:"expectedSourceRightsSha256",reviewedProviderPriceSha256:"expectedProviderPriceSha256",reviewedCategoryBudgetSha256:"expectedCategoryBudgetSha256",detachedGeometryRightsReviewSha256:"expectedDetachedGeometryRightsReviewSha256",independentEligibilityReviewSha256:"expectedIndependentEligibilityReviewSha256",reviewerFingerprintSha256:"expectedReviewerFingerprintSha256",sourceAccessNotAfterUtc:"expectedSourceAccessNotAfterUtc"};
  if(!Object.entries(matches).every(([k,v])=>r[k]===pins[v])||!Object.keys(matches).filter(k=>!["reviewedCodeSha","sourceAccessNotAfterUtc"].includes(k)).every(k=>sha(r[k]))||!/^[a-f0-9]{40}$/.test(r.reviewedCodeSha??"")||route.manifestSha256!==r.manifestSha256||!sha(route.requestSha256)||route.requestSha256!==r.requestSha256)fail("DETACHED_REVIEW_PIN");
  const start=utc(route.postDispatchEarliestUtc),end=utc(route.postDispatchHardLatestUtc),reviewed=utc(r.reviewedAtUtc),sourceEnd=utc(r.sourceAccessNotAfterUtc),valid=utc(r.validUntilUtc),retention=utc(r.routeRetentionNotAfterUtc),effective=utc(pins.policyValidFromUtc),policyEnd=utc(pins.policyValidUntilUtc),maximum=utc(pins.maximumRouteRetentionNotAfterUtc);
- if(effective>=policyEnd||reviewed<effective||reviewed>now||reviewed>=sourceEnd||reviewed>=start||(!readbackOnly&&now>=end)||now>=valid||end>=valid||valid>policyEnd||valid>retention||retention>maximum)fail("DETACHED_REVIEW_CLOCK");
+ // G10/AeroDataBox Terms Article 5.5: ordinary source Contents may be
+ // cached/retained only for the active Permitted Purpose, capped at the
+ // greatest of seven days or a qualifying Article 5.8 exception (reviewed
+ // 2026-11-19, CURRENT_GOVERNANCE/REFERENCE/PROVIDER_RIGHTS_REVIEW.md).
+ // This retained material is the project's own signed review record, not
+ // raw provider Contents, but the ceiling is enforced here too rather than
+ // relying on policy discretion alone: a code-level cap can only reject a
+ // previously-accepted-but-too-loose policy, never accept a looser one.
+ if(effective>=policyEnd||reviewed<effective||reviewed>now||reviewed>=sourceEnd||reviewed>=start||(!readbackOnly&&now>=end)||now>=valid||end>=valid||valid>policyEnd||valid>retention||retention>maximum||maximum>reviewed+604800000)fail("DETACHED_REVIEW_CLOCK");
  const pem=trust.reviewerPublicKeyPem;
  if(typeof pem!=="string"||pem.length>4096||!pem.startsWith("-----BEGIN PUBLIC KEY-----")||typeof wire.signatureBase64!=="string"||!/^[A-Za-z0-9+/]{86}==$/.test(wire.signatureBase64))fail("DETACHED_REVIEW_SIGNATURE");
  const key=createPublicKey(pem),sig=Buffer.from(wire.signatureBase64,"base64"),preimage=detachedPostReviewPreimage(r);

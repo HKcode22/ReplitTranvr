@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {performance} from "node:perf_hooks";
 import {runP7ExpiryOnce} from "../server/collection/research-expiry.mjs";
 const readerRole="phase7_expiry_reader_prod20261120",writerRole="phase7_expiry_writer_prod20261120";
 const fixture=({backlog=3,links=0,unknown=false,rollbackUnknown=false,publicGrant=false,clockRegression=false,abortOnCommit=false,zeroLinkSweepOnce=false,overclaimResearchDeletion=false,noProgressResearch=false}={})=>{
@@ -109,4 +110,28 @@ test("F015/S040/W067: two unchanged zero-delete censuses hold backlog without ei
  assert.equal(result.initialHardOverdue,3);
  assert.equal(result.deadlineEvidenceHold,true);
  assert.deepEqual(f.counts(),{commits:2,sweeps:0,reads:3,writerOpens:3});
+});
+
+test("G16: real elapsedMs and softBudgetExceeded are reported, not enforced, on both branches",async()=>{
+ const f=fixture({backlog:0});
+ const v=await runP7ExpiryOnce(f.reader,undefined,"VERIFY_ONLY");
+ assert.ok(Number.isSafeInteger(v.elapsedMs)&&v.elapsedMs>=0);
+ assert.equal(v.softBudgetExceeded,false);
+ const f2=fixture({backlog:2});
+ const r=await runP7ExpiryOnce(f2.reader,f2.writer,"APPLY_DUE_ONLY",{limit:2,maxBatches:4});
+ assert.ok(Number.isSafeInteger(r.elapsedMs)&&r.elapsedMs>=0);
+ assert.equal(r.softBudgetExceeded,false);
+});
+
+test("G16: softBudgetExceeded flips true past the 150s mark without changing the 180s hard stop",async()=>{
+ const real=performance.now;let calls=0;
+ // started reads call 1 (t=0); the VERIFY_ONLY elapsed read is call 2
+ // (t=151000ms later). Every other caller in this run keeps the real clock.
+ performance.now=()=>{calls++;return calls===1?0:calls===2?151000:real.call(performance)};
+ try{
+  const f=fixture({backlog:0});
+  const v=await runP7ExpiryOnce(f.reader,undefined,"VERIFY_ONLY");
+  assert.equal(v.softBudgetExceeded,true);
+  assert.ok(v.elapsedMs>150000&&v.elapsedMs<180000,"soft mark is advisory only; it must not itself stop work");
+ }finally{performance.now=real;}
 });

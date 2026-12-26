@@ -189,6 +189,14 @@ test("W068 S039: detached POST review is exact, independently signed and bounded
  assert.throws(()=>inspectDetachedPostReview({...input,wire:{...input.wire,signatureBase64:Buffer.alloc(64).toString("base64")}},trust,at),/DETACHED_REVIEW_SIGNATURE/);
  assert.throws(()=>inspectDetachedPostReview({...input,wire:wireFor({...review,reviewedAtUtc:review.sourceAccessNotAfterUtc})},trust,at),/DETACHED_REVIEW_CLOCK/);
  assert.throws(()=>inspectDetachedPostReview({...input,wire:wireFor({...review,routeRetentionNotAfterUtc:iso(T+3600001)})},trust,at),/DETACHED_REVIEW_CLOCK/);
+ // G10: a policy whose own maximum retention pin exceeds seven days past
+ // review (AeroDataBox Terms Article 5.5 ordinary ceiling) is refused, even
+ // though it would otherwise satisfy every other existing clock relation.
+ const overLongMaximum=iso(review.reviewedAtUtc?Date.parse(review.reviewedAtUtc)+604800001:0);
+ assert.throws(()=>inspectDetachedPostReview(input,{...trust,pins:{...trust.pins,maximumRouteRetentionNotAfterUtc:overLongMaximum}},at),/DETACHED_REVIEW_CLOCK/);
+ // Exactly at the seven-day mark (reviewed + 604800000ms) remains accepted.
+ const atSevenDays=iso(Date.parse(review.reviewedAtUtc)+604800000);
+ assert.doesNotThrow(()=>inspectDetachedPostReview(input,{...trust,pins:{...trust.pins,maximumRouteRetentionNotAfterUtc:atSevenDays}},at));
  assert.throws(()=>inspectDetachedPostReview(input,{...trust,pins:{...trust.pins,expectedIndependentEligibilityReviewSha256:H("7")}},at),/DETACHED_REVIEW_PIN/);
  assert.throws(()=>inspectDetachedPostReview(input,{...trust,limits:{...trust.limits,rightsNotAfterUtc:iso(T+23*3600000)}},at),/DETACHED_NEW_ORIGINAL_RIGHTS/);
  assert.throws(()=>inspectDetachedPostReview(input,{...trust,pins:{...trust.pins,independentDetachedGeometryReviewApproved:false}},at),/DETACHED_REVIEW_SCOPE/);

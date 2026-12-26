@@ -1,0 +1,25 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {spawnSync} from "node:child_process";
+import {compareRoleRefresh} from "../scripts/uv022-owner-identical-role-refresh.mjs";
+const code="a".repeat(40),next="b".repeat(40),now=Date.parse("2026-12-25T00:00:00Z");
+const mk=()=>{
+ const roles=Object.fromEntries(["WITNESS",...Array.from({length:14},(_,i)=>"ROLE"+i)].map(name=>[name,{actor:name,functions:[{bodySha256:"d".repeat(64)}]}]));
+ const old={schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles,sourceLimits:{rightsNotAfterUtc:"2026-12-27T04:00:00.000Z"}};
+ const fresh={...structuredClone(old),reviewedCodeSha:next},raw=Buffer.from(JSON.stringify(old)),accepted={code,planSha256:createHash("sha256").update(raw).digest("hex")};
+ const e={schema:"uv022.role-plan-candidate-review-evidence.v1",releaseSha:next,reviewCandidateUsable:true,lanes:{all:true},providerCalls:0,databaseWrites:0,ownerApprovalGranted:false,independentCatalogReviewerApproval:false,secretValuesPrinted:false,sourceAccessNotAfter:old.sourceLimits.rightsNotAfterUtc,actorEvidence:Object.fromEntries(Object.keys(roles).map(k=>[k,{reviewCandidateUsable:true}]))};
+ return {fresh,raw,accepted,e};
+};
+test("G17 only exact identical prior contracts can refresh code pin",()=>{
+ const x=mk(),verify=(f=x.fresh,e=x.e,at=now)=>compareRoleRefresh(x.raw,Buffer.from(JSON.stringify(f)),e,next,x.accepted,at);
+ assert.equal(verify().roles,15);assert.equal(verify().paidGo,false);
+ const changed=structuredClone(x.fresh);changed.roles.WITNESS.functions[0].bodySha256="e".repeat(64);
+ assert.throws(()=>verify(changed),/MATERIAL_CONTRACT_DRIFT/);
+ assert.throws(()=>verify({...x.fresh,sourceLimits:{...x.fresh.sourceLimits,rightsNotAfterUtc:"2027-01-01T00:00:00.000Z"}}),/MATERIAL_CONTRACT_DRIFT/);
+ assert.throws(()=>verify(x.fresh,{...x.e,providerCalls:1}),/EVIDENCE_SCOPE/);
+ assert.throws(()=>verify(x.fresh,{...x.e,actorEvidence:{...x.e.actorEvidence,WITNESS:{reviewCandidateUsable:false}}}),/ACTOR_EVIDENCE/);
+ assert.throws(()=>verify(x.fresh,x.e,Date.parse("2026-12-27T04:00:00Z")),/EXPIRED_EXISTING_SCOPE/);
+ assert.throws(()=>compareRoleRefresh(x.raw,Buffer.from(JSON.stringify(x.fresh)),x.e,next,{...x.accepted,planSha256:"0".repeat(64)},now),/BASELINE_PIN/);
+});
+test("G17 owner identical refresh shell syntax",()=>assert.equal(spawnSync("bash",["-n","scripts/uv022-owner-identical-role-refresh.sh"]).status,0));
