@@ -1,3 +1,7 @@
+**December 25 Pacific — fresh FAA public originals pathway:** Parent 1659eed583c9de5d68514d52932945e2668e5b68 offline #51872155898 SUCCESS 878/878 zero fail/skip, 537 reports, team/preview success. New bounded current public FAA originals and source-gap receipt workflow, native synthetic custody regressions, no paid calls or actual flight inference. Actual acquisition/CI pending. 162 historical fits unchanged. LIVE_CUSTOMER_HOLD.
+
+[Checkpoint](checkpoints-progress/2026-12-26/2026-12-26T00-41-13-000Z-1659eed583c9.md); [FAA source guide](docs/PILOT_CURRENT_FAA_ORIGINALS.md).
+
 **December 25 Pacific — grade receipt restart recovery:** Parent 2cc5abad55fcdcdcd350261a6ee249c903dc1091 offline #51871849365 SUCCESS 876/876 zero fail/skip, 536 reports, preview/team SUCCESS. New append-before-done pointer recovery checks retained exact grade identity and clocks, conflicting/missing receipts held, no duplicate append or fabricated independent truth. 162 historical fits, four calibrators unchanged; native successor pending. LIVE_CUSTOMER_HOLD.
 
 [Checkpoint](checkpoints-progress/2026-12-26/2026-12-26T00-38-20-000Z-2cc5abad55fc.md). No paid activation or routine owner shell.

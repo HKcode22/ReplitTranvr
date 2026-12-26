@@ -1,0 +1,31 @@
+name: Pilot — bounded current FAA public originals
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-current-faa-originals.yml'
+      - 'scripts/capture-current-faa-originals.mjs'
+      - 'tests/pilot-current-faa-originals.test.mjs'
+permissions:
+  contents: read
+jobs:
+  original-faa:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Bounded source custody regression (synthetic only)
+        run: node --test tests/pilot-current-faa-originals.test.mjs
+      - name: Acquire real current public FAA originals
+        run: node scripts/capture-current-faa-originals.mjs faa-current-originals
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-current-faa-originals-research-only
+          path: faa-current-originals/
+          if-no-files-found: error
+          retention-days: 14

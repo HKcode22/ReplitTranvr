@@ -1,0 +1,104 @@
+#!/usr/bin/env node
+// Public-source diagnostic only. No flight identity, paid source or model inference.
+import {mkdirSync,writeFileSync,readFileSync,lstatSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createHash} from 'node:crypto';
+import {fetchAdvisories} from '../server/live/faa.mjs';
+const sha=b=>createHash('sha256').update(b).digest('hex');
+const MAX_BYTES=512*1024,MAX_REQUESTS=32;
+const utc=t=>new Date(t).toISOString();
+function scoped(url){
+ const u=new URL(url);
+ if(u.origin!=='https://www.fly.faa.gov'||u.username||u.password||u.hash)throw Error('FAA_SOURCE_SCOPE_REFUSED');
+ const q=u.searchParams;
+ if(u.pathname==='/adv/adv_list'&&[...q.keys()].join(',')==='whichAdvisories,advisoryCategory,date'&&
+  q.get('whichAdvisories')==='ATCSCC'&&q.get('advisoryCategory')==='All'&&/^\d{4}-\d{2}-\d{2}$/.test(q.get('date')))return u;
+ if(u.pathname==='/adv/adv_otherdis'&&[...q.keys()].join(',')==='adv_date,advn'&&
+  /^\d{8}$/.test(q.get('adv_date'))&&/^\d{1,3}$/.test(q.get('advn')))return u;
+ throw Error('FAA_SOURCE_SCOPE_REFUSED');
+}
+export async function captureCurrentFaa(dir,{transport=globalThis.fetch,clock=Date.now,collect=fetchAdvisories}={}){
+ const root=resolve(dir);mkdirSync(root,{mode:0o700});
+ const started=clock(),attempts=[];
+ let requests=0;
+ const fetch=async(url,options={})=>{
+  const u=scoped(url);
+  if(requests>=MAX_REQUESTS)throw Error('FAA_REQUEST_CAP');
+  const n=++requests,begin=clock();
+  const entry={request:n,url:u.href,startedUtc:utc(begin),status:'SOURCE_UNAVAILABLE',httpStatus:null,bodyFile:null,bodySha256:null,originalBytes:0};
+  attempts.push(entry);
+  try{
+   const response=await transport(u.href,{...options,redirect:'error'});
+   entry.httpStatus=response.status;
+   if(!response.ok||response.status!==200||!response.body)throw Error('FAA_HTTP_OR_BODY_UNAVAILABLE');
+   const reader=response.body.getReader(),chunks=[];let total=0;
+   try{for(;;){
+    const {done,value}=await reader.read();
+    if(options.signal?.aborted)throw Error('FAA_ABORTED');
+    if(done)break;
+    if(!(value instanceof Uint8Array))throw Error('FAA_INVALID_CHUNK');
+    total+=value.byteLength;if(total>MAX_BYTES)throw Error('FAA_BODY_LIMIT');
+    chunks.push(Buffer.from(value));
+   }}finally{if(options.signal?.aborted||total>MAX_BYTES)void reader.cancel().catch(()=>{});reader.releaseLock();}
+   const body=Buffer.concat(chunks,total),ended=clock();
+   if(ended<begin||options.signal?.aborted||!body.length)throw Error('FAA_CLOCK_OR_EMPTY_BODY');
+   const content=new TextDecoder('utf-8',{fatal:true}).decode(body);
+   const filename='response-'+String(n).padStart(3,'0')+'.html';
+   writeFileSync(join(root,filename),body,{flag:'wx',mode:0o600});
+   const check=readFileSync(join(root,filename));
+   if(!check.equals(body))throw Error('FAA_ORIGINAL_READBACK_MISMATCH');
+   Object.assign(entry,{status:'ORIGINAL_RETAINED',bodyFile:filename,bodySha256:sha(body),originalBytes:total,finishedUtc:utc(ended)});
+   return {ok:true,status:200,text:async()=>content};
+  }catch(e){
+   entry.finishedUtc=utc(clock());entry.errorType=e instanceof Error?e.name:'Error';
+   throw e;
+  }
+ };
+ const parsed=await collect(started,{fetch,maxPages:24,collectionDeadlineMs:45000,requestDeadlineMs:6000,receivedAt:clock});
+ const finished=clock();if(finished<started)throw Error('FAA_COLLECTION_CLOCK_REVERSED');
+ // A timeout may leave a transport promise in flight. Snapshot completed
+ // attempts only; mark unfinished requests explicitly, never certify coverage.
+ const stable=attempts.map(a=>({...a,finishedUtc:a.finishedUtc??null}));
+ const incomplete=stable.some(a=>a.status!=='ORIGINAL_RETAINED');
+ const report={schema:'travnr-pilot-current-faa-originals-v1',startedUtc:utc(started),finishedUtc:utc(finished),
+  requests,requestCap:MAX_REQUESTS,detailPageCap:24,attempts:stable,
+  retainedOriginals:stable.filter(a=>a.status==='ORIGINAL_RETAINED').length,
+  originalBytes:stable.reduce((s,a)=>s+a.originalBytes,0),
+  parser:{complete:parsed.complete&&!incomplete,pagesFetched:parsed.pagesFetched,failed:parsed.failed,truncated:parsed.truncated,
+   eventRows:parsed.events.length,planRows:parsed.plans.length,
+   futureSignatureRows:[...parsed.events,...parsed.plans].filter(x=>!Number.isFinite(x.sig)||x.sig>finished).length},
+  actualFlights:0,modelInferencePerformed:false,paidProviderCalls:0,customerReady:false,
+  sourceRightsCommercialVerified:false,independentlyAuthenticatedProvider:false,
+  note:'Source diagnostic only. Incomplete source cannot be interpreted as zero disruptions. No flight join or historical backfill.'};
+ writeFileSync(join(root,'manifest.json'),JSON.stringify(report,null,2)+'\n',{flag:'wx',mode:0o600});
+ verifyCurrentFaa(root);return report;
+}
+export function verifyCurrentFaa(dir){
+ const root=resolve(dir),m=JSON.parse(readFileSync(join(root,'manifest.json'),'utf8'));
+ if(m.schema!=='travnr-pilot-current-faa-originals-v1'||!Array.isArray(m.attempts)||m.attempts.length!==m.requests||m.requests>MAX_REQUESTS||
+    m.actualFlights!==0||m.modelInferencePerformed!==false||m.paidProviderCalls!==0||m.customerReady!==false||
+    m.sourceRightsCommercialVerified!==false||m.independentlyAuthenticatedProvider!==false)throw Error('FAA_MANIFEST_REFUSED');
+ let count=0,bytes=0;
+ for(const [i,a] of m.attempts.entries()){
+  scoped(a.url);
+  if(a.request!==i+1||!Number.isFinite(Date.parse(a.startedUtc))||a.startedUtc<m.startedUtc||
+     (a.finishedUtc!==null&&(!Number.isFinite(Date.parse(a.finishedUtc))||a.finishedUtc<a.startedUtc||a.finishedUtc>m.finishedUtc)))throw Error('FAA_ATTEMPT_CLOCK_REFUSED');
+  if(a.status==='ORIGINAL_RETAINED'){
+   const expected='response-'+String(i+1).padStart(3,'0')+'.html';
+   if(a.bodyFile!==expected||a.httpStatus!==200||a.finishedUtc===null)throw Error('FAA_RECEIPT_REFUSED');
+   const p=join(root,expected),st=lstatSync(p);
+   if(!st.isFile()||st.isSymbolicLink()||st.size>MAX_BYTES||st.size!==a.originalBytes)throw Error('FAA_ORIGINAL_FILE_REFUSED');
+   const b=readFileSync(p);if(sha(b)!==a.bodySha256)throw Error('FAA_ORIGINAL_SHA_REFUSED');
+   count++;bytes+=b.length;
+  }else if(a.status!=='SOURCE_UNAVAILABLE'||a.bodyFile!==null||a.bodySha256!==null||a.originalBytes!==0)throw Error('FAA_MISSING_SOURCE_REFUSED');
+ }
+ if(count!==m.retainedOriginals||bytes!==m.originalBytes||(m.parser.complete&&count!==m.requests))throw Error('FAA_AGGREGATE_REFUSED');
+ return m;
+}
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ if(process.argv.length!==3)throw Error('Usage: node scripts/capture-current-faa-originals.mjs NEW_OUTPUT_DIR');
+ const m=await captureCurrentFaa(process.argv[2]);
+ console.log('REAL_FAA_CURRENT_ORIGINAL_RECEIPT',JSON.stringify({startedUtc:m.startedUtc,finishedUtc:m.finishedUtc,requests:m.requests,
+  retainedOriginals:m.retainedOriginals,originalBytes:m.originalBytes,parser:m.parser,actualFlights:0,paidProviderCalls:0,customerReady:false}));
+}
