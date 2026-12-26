@@ -106,3 +106,16 @@ test('routing-only ROUTE RMD is excluded but operation plans and genuine ground 
   '/adv/adv_otherdis?adv_date=12262026&advn=25'
  ]);
 });
+
+test('same-signature FAA severity or staffing disagreements cannot choose first or last model values',()=>{
+ const e=parseAdvisory([header,'GROUND STOP PERIOD: 22/1700Z - 22/2000Z',...signature]).events[0];
+ const a={...e,avg:20,staff:0};
+ for(const b of [{...a,avg:60},{...a,staff:1}]){
+  for(const events of [[a,b],[b,a]]){
+   const z=faaFeatures({events,plans:[]},base);
+   assert.equal(z.z_o_gs,null);assert.equal(z.z_o_gs_avg,null);assert.equal(z.z_o_gs_staff,null);
+  }
+ }
+ const same=faaFeatures({events:[a,{...a}],plans:[]},base);
+ assert.equal(same.z_o_gs,1);assert.equal(same.z_o_gs_avg,20);assert.equal(same.z_o_gs_staff,0);
+});

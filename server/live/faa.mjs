@@ -234,7 +234,8 @@ export function faaFeatures(source, { origin, dest, T, dep, arr }) {
       if (e) {
         const sameIssued = list.filter(item=>item.sig===e.sig);
         const conflicting = new Set(sameIssued.map(item=>
-          JSON.stringify([item.kind,item.start,item.end]))).size>1;
+          JSON.stringify([item.kind,item.start,item.end,
+            Number.isFinite(item.avg)?item.avg:null,item.staff??null]))).size>1;
         const validInterval = Number.isFinite(e.start) && Number.isFinite(e.end) &&
           e.end>e.start;
         // An explicit issued cancellation is distinct from an unverifiable

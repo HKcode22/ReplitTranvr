@@ -6,14 +6,31 @@ const RE_FZ = /\bFZ\b|FZRA|FZDZ|FZFG|\bSN\b|\bPL\b/;
 const BASE = 'https://aviationweather.gov/api/data';
 
 export function parseVisibility(v) {
-  if (v === null || v === undefined || v === '') return null;
-  if (typeof v === 'number') return v;
-  const s = String(v).trim().replace('+', '').replace('SM', '');
-  if (/^\d+\s+\d+\/\d+$/.test(s)) { const [w, f] = s.split(/\s+/); const [a, b] = f.split('/').map(Number); return Number(w) + a / b; }
-  if (/^\d+\/\d+$/.test(s)) { const [a, b] = s.split('/').map(Number); return a / b; }
-  const n = Number(s);
-  return Number.isFinite(n) ? n : null;
+  if (typeof v === 'number') return Number.isFinite(v)&&v>=0?v:null;
+  if (typeof v !== 'string') return null;
+  const s=v.trim().replace(/SM$/,'').replace(/\+$/,'').trim();
+  const fraction=f=>{const [a,b]=f.split('/').map(Number);return b>0?a/b:null;};
+  let n;
+  if (/^\d+\s+\d+\/\d+$/.test(s)) {
+    const [whole,f]=s.split(/\s+/),part=fraction(f);
+    n=part===null?null:Number(whole)+part;
+  } else if (/^\d+\/\d+$/.test(s)) n=fraction(s);
+  else if (/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(s)) n=Number(s);
+  else return null;
+  return Number.isFinite(n)&&n>=0?n:null;
 }
+
+// Malformed explicitly supplied model fields are not clear-weather evidence.
+// Null/omitted fields remain permissible for legitimate partial reports.
+const groupShapeQualified=g=>Boolean(g&&typeof g==='object'&&!Array.isArray(g)&&
+  (g.visib==null||parseVisibility(g.visib)!==null)&&
+  (g.clouds==null||(Array.isArray(g.clouds)&&g.clouds.every(c=>
+    c&&typeof c==='object'&&!Array.isArray(c)&&typeof c.cover==='string'&&
+    (c.base==null||(Number.isFinite(c.base)&&c.base>=0)))))&&
+  (g.wxString==null||typeof g.wxString==='string')&&
+  ['wspd','wgst'].every(k=>g[k]==null||
+    ((typeof g[k]==='number'||(typeof g[k]==='string'&&/^\d+(?:\.\d+)?$/.test(g[k])))&&
+     Number.isFinite(Number(g[k]))&&Number(g[k])>=0)));
 
 /** Flight category, thunder, freezing and wind flags from one report or forecast group. */
 export function scoreGroup({ visib, clouds, wxString, wspd, wgst }) {
@@ -50,12 +67,14 @@ export function metarAt(metars, T) {
   let latest = -Infinity, reports = [];
   for (const m of Array.isArray(metars) ? metars : []) {
     if (!receivedBy(m,T)) continue;
-    const t = m?.obsTime * 1000;
+    const t = typeof m?.obsTime==='number'&&Number.isFinite(m.obsTime)?m.obsTime*1000:NaN;
     if (!Number.isFinite(t) || t > T || T - t > 3 * 3_600_000) continue;
     if (t > latest) { latest = t; reports = [m]; }
     else if (t === latest) reports.push(m);
   }
   if (!reports.length) return { ...UNKNOWN_NOW, known: false };
+  if(reports.some(m=>!groupShapeQualified(m)))
+    return {...UNKNOWN_NOW,known:false,obsTime:latest,malformedWeatherGroup:true};
   const scored = reports.map(scoreGroup);
   // Compare only the model-relevant decoded fields. Repeated identical
   // METARs are valid, but any same-time category/hazard disagreement is not.
@@ -87,7 +106,10 @@ export function tafAt(tafs, T, X) {
   if(new Set(newest.map(x=>JSON.stringify(x.t.fcsts??null))).size>1)
     return {...unseen,sourceConflict:true};
   const issue=newest[0];
-  const groups=(issue.t.fcsts??[]).map(g=>({...g,
+  if(!Array.isArray(issue.t.fcsts)||!issue.t.fcsts.length||issue.t.fcsts.length>400||
+     issue.t.fcsts.some(g=>!g||typeof g!=='object'||Array.isArray(g)||!Number.isFinite(g.timeFrom)))
+    return {...unseen,issueTime:issue.it,malformedForecastInventory:true};
+  const groups=issue.t.fcsts.map(g=>({...g,
     from:Number.isFinite(g.timeFrom)?g.timeFrom*1000:null,
     to:Number.isFinite(g.timeTo)?g.timeTo*1000:null}));
   const isBase=g=>g.fcstChange===null||g.fcstChange===undefined||g.fcstChange==='FM';
@@ -103,6 +125,8 @@ export function tafAt(tafs, T, X) {
   // overlay and a VFR/IFR BASE carried on as if the transition did not
   // exist. A forecast can be timely and correctly bounded yet semantically
   // unsupported. Refuse it instead of inventing a stable prevailing state.
+  if(atX.some(g=>!groupShapeQualified(g)))
+    return {...unseen,issueTime:issue.it,malformedWeatherGroup:true};
   const isSupportedOverlay=g=>['TEMPO','PROB','PROB30','PROB40'].includes(g.fcstChange);
   if (atX.some(g=>!isBase(g)&&!isSupportedOverlay(g)))
     return {...unseen,issueTime:issue.it,unsupportedTransition:true};
