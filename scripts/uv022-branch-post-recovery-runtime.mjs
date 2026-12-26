@@ -1,3 +1,4 @@
+import {resolveReviewedPostInventory} from "./uv022-post-supply-consumer.mjs";
 import {scientificReaderPlanMatches} from "./uv022-scientific-reader-contracts.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Protected, nonpaid, read-only recovery of EXISTING signed detached POST.
@@ -38,7 +39,7 @@ export const protectedPostRecoveryHost=(e,code)=>!!e&&sha40(code)&&
  "AERODATABOX_WEBHOOK_SECRET","RAPIDAPI_KEY","GH_TOKEN","GITHUB_TOKEN",
  "P5_V39_OTHER_REST_REVIEW_DATABASE_URL",
  "P5_V39_OTHER_REST_RESERVE_DATABASE_URL","P6_PRIVATE_PUBLISHER_DATABASE_URL",
- "P5_V39_PRE_DATABASE_URL","P5_V39_PREPARE_DATABASE_URL"].some(k=>e[k]);
+ "P5_V39_PRE_DATABASE_URL","P5_V39_PREPARE_DATABASE_URL","P6_PRIVATE_POST_REVIEWER_KEY_BASE64"].some(k=>e[k]);
 // The input is ONLY a list of locators. Their source rights, external
 // Ed25519 signed review, original retention and DB bytes must separately
 // pass the existing native route reader. No locally minted "approval".
@@ -92,7 +93,7 @@ export async function runProtectedBranchPostRecovery(e=process.env){
   "P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64","V39_P5_MANIFEST_SHA256",
   "V39_P5_RELEASE_SHA256","V39_P5_RIGHTS_SHA256",
   "UV022_POST_RECOVERY_REFERENCES_BASE64","UV022_POST_RECOVERY_REFERENCES_SHA256",
-  "UV022_POST_REVIEWED_ROUTE_BASE64","UV022_POST_REVIEWED_ROUTE_SHA256",
+  "UV022_POST_REVIEWED_ROUTE_BASE64","UV022_POST_REVIEWED_ROUTE_SHA256","P6_PRIVATE_POST_REVIEWER_TRUST_BASE64",
   "UV022_PROTECTED_ROLE_PLAN_BASE64","UV022_PROTECTED_ROLE_PLAN_SHA256",
   "P6_PRIVATE_READER_DATABASE_URL","V39_P5_SOURCE_DATABASE_URL"];
  const pins=keys.map(k=>e[k]),stable=()=>protectedPostRecoveryHost(e,code)&&
@@ -123,7 +124,8 @@ export async function runProtectedBranchPostRecovery(e=process.env){
   need(await admitted(),"ROLE_COMMISSION");
   let census=null;
   if(!legacy){
-   census=await discoverReviewedPostRecoveryReferences({env:e,code,trust,observedAtUtc:new Date().toISOString(),assertCommissioned:admitted,signal:controller.signal,
+   const resolved=await resolveReviewedPostInventory({env:e,code,trust,pool:ports.get("DAY_READER"),signal:controller.signal,assertCommissioned:admitted});
+   census=await discoverReviewedPostRecoveryReferences({env:resolved,code,trust,observedAtUtc:new Date().toISOString(),assertCommissioned:admitted,signal:controller.signal,
     readCensus:({input,trust})=>readProductionDetachedPostCustodyCensus({input,trust,sourcePool:ports.get("POST_CENSUS"),assertCommissioned:admitted,signal:controller.signal})});
    references=census.privateReferences;
    need(await admitted(),"CENSUS_SCOPE_DRIFT");

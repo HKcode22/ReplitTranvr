@@ -1,1 +1,1 @@
-S244 prospective POST supply transport; exact offline only
+S245 durable POST supply consumer integration; native offline only

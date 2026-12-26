@@ -335,3 +335,34 @@ test("G10 prospective supply custody is run-independent and preserves exact appr
  assert.equal(protectedPostSupplyHost({...e,P6_PRIVATE_PUBLISHER_DATABASE_URL:"forbidden"},sha,"--audit"),false);
  assert.equal(protectedPostSupplyHost(e,sha,"--issue"),false);
 });
+
+test("G10 durable supply consumption authenticates each returned member and preserves held slots",async()=>{
+ const {resolveReviewedPostInventory}=await import("../scripts/uv022-post-supply-consumer.mjs");
+ const {inspectReviewedPostRouteInventory}=await import("../scripts/uv022-branch-post-current-run-review.mjs");
+ const day=generateKeyPairSync("ed25519").publicKey,query=generateKeyPairSync("ed25519").publicKey,keyPair=generateKeyPairSync("ed25519");
+ const t={...trust,independentStudyTrustPinsApproved:true,reviewedCodeSha:sha,calendarSha256:h("5"),releaseSha256:h("6"),dayReviewerPublicKeyPem:day.export({format:"pem",type:"spki"}),dayReviewerFingerprintSha256:digest(day.export({format:"der",type:"spki"})),queryReviewerFingerprintSha256:digest(query.export({format:"der",type:"spki"}))};
+ const a=fixture({keyPair,airportIcao:"KSEA"}),b=fixture({keyPair});
+ delete a.wire.signatureBase64;delete b.wire.signatureBase64;
+ const draft={schema:"v39.uv022.detached-post-route-draft-inventory.v1",entries:[a,b]},raw=Buffer.from(JSON.stringify(draft)),z={independentPostReviewerPinsApproved:true,postReviewerFingerprintSha256:a.routeTrust.pins.expectedReviewerFingerprintSha256,postReviewerPublicKeyPem:a.routeTrust.reviewerPublicKeyPem};
+ const issued=issueApprovedDetachedPostInventory({draftBytes:raw,expectedDraftSha256:digest(raw),sourceTrust:t,postReviewerTrust:z,postReviewerKey:keyPair.privateKey,reviewedCodeSha:sha,githubRunId:host().GITHUB_RUN_ID,observedAtUtc:"2026-12-22T15:25:00.000Z"});
+ const [sa,sb]=JSON.parse(issued.privateInventoryBytes.toString()).entries;
+ const e={...attach(draft),P6_PRIVATE_POST_REVIEWER_TRUST_BASE64:Buffer.from(JSON.stringify(z)).toString("base64")};
+ const readSupply=members=>()=>async()=>{
+  const receipt={status:members.length===2?"POST_SUPPLY_READBACK_VERIFIED_NO_GO":"POST_SUPPLY_READBACK_PARTIAL_HOLD",selected:2,verified:members.length,unverified:2-members.length,providerCalls:0,databaseWrites:0,paidGo:false};
+  return Object.freeze(Object.defineProperty(receipt,"privateInventoryBytes",{value:Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-inventory.v1",entries:members})),enumerable:false}));
+ };
+ const args={env:e,code:sha,trust:t,signal:new AbortController().signal,assertCommissioned:async()=>true,observedAtUtc:clock};
+ const resolved=await resolveReviewedPostInventory({...args,readSupply:readSupply([sb])});
+ const summary=inspectReviewedPostRouteInventory(resolved,sha,t,clock);
+ assert.equal(summary.selected,2);assert.equal(summary.unverified,1);assert.equal(summary.due,1);assert.equal(summary.privateDue[0].index,1);
+ const full=await resolveReviewedPostInventory({...args,readSupply:readSupply([sb,sa])});
+ assert.equal(inspectReviewedPostRouteInventory(full,sha,t,clock).due,2);
+ const held=await resolveReviewedPostInventory({...args,readSupply:readSupply([])});
+ assert.equal(inspectReviewedPostRouteInventory(held,sha,t,clock).unverified,2);
+ await assert.rejects(resolveReviewedPostInventory({...args,readSupply:readSupply([sa,sa])}),/IDENTITY/);
+ await assert.rejects(resolveReviewedPostInventory({...args,readSupply:readSupply([{...sb,routeTrust:{...sb.routeTrust,limits:{...sb.routeTrust.limits,maxRows:101}}}])}),/APPROVED_BYTES/);
+ await assert.rejects(resolveReviewedPostInventory({...args,assertCommissioned:async()=>false,readSupply:readSupply([sa,sb])}),/ROLE_HOLD/);
+ await assert.rejects(resolveReviewedPostInventory({...args,env:{...e,UV022_POST_REVIEWED_ROUTE_SHA256:h("0")},readSupply:readSupply([sa,sb])}),/PIN/);
+ const legacy=attach({schema:"v39.uv022.detached-post-route-inventory.v1",entries:[sa,sb]});
+ assert.equal(await resolveReviewedPostInventory({...args,env:legacy}),legacy);
+});

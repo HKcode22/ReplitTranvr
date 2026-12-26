@@ -1,3 +1,4 @@
+import {resolveReviewedPostInventory} from "./uv022-post-supply-consumer.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // S080: Standalone protected publisher step for ONE independently signed,
 // owner-selected current-run detached POST physical route. It has no API
@@ -20,7 +21,7 @@ const forbidden=["DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_API_KEY"
  "RAPIDAPI_KEY","GH_TOKEN","GITHUB_TOKEN","V39_P5_SOURCE_DATABASE_URL",
  "P5_V39_OTHER_REST_REVIEW_DATABASE_URL","P5_V39_OTHER_REST_RESERVE_DATABASE_URL",
  "P5_V39_PRE_DATABASE_URL","P5_V39_PREPARE_DATABASE_URL",
- "P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64","P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64",
+ "P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64","P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64","P6_PRIVATE_POST_REVIEWER_KEY_BASE64",
  "P7_FRAGMENT_READER_DATABASE_URL","P7_BUNDLE_READER_DATABASE_URL","P7_BUNDLE_WRITER_DATABASE_URL"];
 const sha40=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
 const sha64=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
@@ -55,12 +56,11 @@ export async function runProtectedBranchPostRoutePublication(e=process.env){
  "P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","P6_PRIVATE_POST_STORED_REVIEW_APPROVED",
  "P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED","P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64",
  "V39_P5_MANIFEST_SHA256","V39_P5_RELEASE_SHA256","V39_P5_RIGHTS_SHA256",
- "UV022_POST_REVIEWED_ROUTE_BASE64","UV022_POST_REVIEWED_ROUTE_SHA256",
+ "UV022_POST_REVIEWED_ROUTE_BASE64","UV022_POST_REVIEWED_ROUTE_SHA256","P6_PRIVATE_POST_REVIEWER_TRUST_BASE64",
  "UV022_PROTECTED_ROLE_PLAN_BASE64","UV022_PROTECTED_ROLE_PLAN_SHA256",
  "P6_PRIVATE_READER_DATABASE_URL","P6_PRIVATE_PUBLISHER_DATABASE_URL",...forbidden];
  const pins=pinKeys.map(k=>e[k]),stable=()=>protectedPostRoutePublisherHost(e,code)&&pinKeys.every((k,i)=>e[k]===pins[i]);
  const trust=projectPostArchiveTrust(readBranchPinnedSignedSourceTrust(e,code),e,code);
- const review=readSelectedPostReview(e,code,trust);
  const encoded=e.UV022_PROTECTED_ROLE_PLAN_BASE64,expected=e.UV022_PROTECTED_ROLE_PLAN_SHA256;
  need(typeof encoded==="string"&&encoded.length<350000&&sha64(expected),"ROLE_PLAN");
  const bytes=Buffer.from(encoded,"base64");
@@ -69,8 +69,7 @@ export async function runProtectedBranchPostRoutePublication(e=process.env){
  const plan=loadProtectedRolePlan(bytes,expected);
  const mapping={DAY_READER:"P6_PRIVATE_READER_DATABASE_URL",REVIEW_PUBLISHER:"P6_PRIVATE_PUBLISHER_DATABASE_URL"};
  need(plan.reviewedCodeSha===code&&roles.every(k=>plan.roles[k]?.databaseUrlEnv===mapping[k])&&
- plan.roles.DAY_READER.expectedLogin===review.publisherTrust.expectedReaderSessionLogin&&
- plan.roles.REVIEW_PUBLISHER.expectedLogin===review.publisherTrust.expectedPublisherSessionLogin&&
+ plan.roles.DAY_READER.expectedLogin===trust.expectedReaderSessionLogin&&
  roles.every(k=>typeof e[mapping[k]]==="string"&&e[mapping[k]].length>0)&&stable(),"ROLE_SCOPE");
  const ports=createProtectedRuntimePorts({plan,actualCodeSha:code,
   env:Object.fromEntries(roles.map(k=>[mapping[k],e[mapping[k]]]))});
@@ -80,6 +79,9 @@ export async function runProtectedBranchPostRoutePublication(e=process.env){
   const signal=ctrl.signal;
   const admit=async()=>!signal.aborted&&stable()&&await ports.commission(roles)===true&&!signal.aborted&&stable();
   need(await admit(),"ROLE_COMMISSION");
+  const resolved=await resolveReviewedPostInventory({env:e,code,trust,pool:ports.get("DAY_READER"),signal,assertCommissioned:admit});
+  const review=readSelectedPostReview(resolved,code,trust);
+  need(plan.roles.REVIEW_PUBLISHER.expectedLogin===review.publisherTrust.expectedPublisherSessionLogin&&await admit(),"PUBLISHER_SCOPE");
   const publish=createProductionDetachedPostRoutePublisher({
    trust:review.publisherTrust,references:[review.reference],readerPool:ports.get("DAY_READER"),
    writerPool:ports.get("REVIEW_PUBLISHER"),assertCommissioned:admit,signal});

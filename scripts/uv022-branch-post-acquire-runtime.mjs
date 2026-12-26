@@ -1,3 +1,4 @@
+import {resolveReviewedPostInventory} from "./uv022-post-supply-consumer.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Protected clean-branch one-wake detached POST acquisition. No new cron,
 // signer, grant, reviewer, provider or database; reuses the original V0083
@@ -24,7 +25,7 @@ const sha64=s=>typeof s==="string"&&/^[a-f0-9]{64}$/.test(s);
 const hash=b=>createHash("sha256").update(b).digest("hex");
 const forbidden=["DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_WEBHOOK_SECRET","RAPIDAPI_KEY","GH_TOKEN","GITHUB_TOKEN",
  "P5_V39_PRE_DATABASE_URL","P5_V39_PREPARE_DATABASE_URL","P6_PRIVATE_PUBLISHER_DATABASE_URL",
- "P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64","P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64"];
+ "P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64","P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64","P6_PRIVATE_POST_REVIEWER_KEY_BASE64"];
 export function protectedPostAcquireHost(e,code){
  return !!e&&sha40(code)&&e.GITHUB_ACTIONS==="true"&&e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
  e.GITHUB_REF===REF&&protectedUv022WorkflowRefApproved(e,WF)&&
@@ -130,7 +131,7 @@ export async function runProtectedBranchPostAcquire(e=process.env){
   "UV022_BRANCH_POST_ACQUIRE_CONFIRM","V39_P5_POST_APPROVED_CODE_SHA","ADB_AUTO_COLLECT","AERODATABOX_API_KEY",
   "P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64","V39_P5_MANIFEST_SHA256","V39_P5_RELEASE_SHA256","V39_P5_RIGHTS_SHA256",
   "UV022_POST_ACQUIRE_REFERENCES_BASE64","UV022_POST_ACQUIRE_REFERENCES_SHA256",
-  "UV022_POST_REVIEWED_ROUTE_BASE64","UV022_POST_REVIEWED_ROUTE_SHA256",
+  "UV022_POST_REVIEWED_ROUTE_BASE64","UV022_POST_REVIEWED_ROUTE_SHA256","P6_PRIVATE_POST_REVIEWER_TRUST_BASE64",
   "UV022_PROTECTED_ROLE_PLAN_BASE64","UV022_PROTECTED_ROLE_PLAN_SHA256",
   "P6_PRIVATE_READER_DATABASE_URL","V39_P5_SOURCE_DATABASE_URL",
   "P5_V39_OTHER_REST_REVIEW_DATABASE_URL","P5_V39_OTHER_REST_RESERVE_DATABASE_URL",
@@ -140,7 +141,6 @@ export async function runProtectedBranchPostAcquire(e=process.env){
   "P6_PRIVATE_POST_STORED_REVIEW_APPROVED","P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED",...forbidden];
  const pinned=keys.map(k=>e[k]),stable=()=>protectedPostAcquireHost(e,code)&&keys.every((k,i)=>e[k]===pinned[i]);
  const trust=projectPostArchiveTrust(readBranchPinnedSignedSourceTrust(e,code),e,code);
- const references=readPostAcquireReferences(e,code,trust);
  const planBytes=bytes(e.UV022_PROTECTED_ROLE_PLAN_BASE64,262144);
  need(sha64(e.UV022_PROTECTED_ROLE_PLAN_SHA256)&&hash(planBytes)===e.UV022_PROTECTED_ROLE_PLAN_SHA256,"PLAN_PIN");
  const plan=loadProtectedRolePlan(planBytes,e.UV022_PROTECTED_ROLE_PLAN_SHA256);
@@ -163,6 +163,9 @@ export async function runProtectedBranchPostAcquire(e=process.env){
   const signal=controller.signal;
   const admitted=async()=>!signal.aborted&&stable()&&await ports.commission(required)===true&&!signal.aborted&&stable();
   need(await admitted(),"ROLE_COMMISSION");
+  const resolved=await resolveReviewedPostInventory({env:e,code,trust,pool:ports.get("DAY_READER"),signal,assertCommissioned:admitted});
+  const references=readPostAcquireReferences(resolved,code,trust);
+  need(await admitted(),"FINAL_ADMISSION");
   const source=ports.get("SOURCE_WRITE"),reserve=ports.get("POST_RESERVE");
   const reader=createProductionDetachedPostRouteReader({pool:ports.get("DAY_READER"),trust,
    references,mode:"ACQUIRE",githubRunId:e.GITHUB_RUN_ID});
