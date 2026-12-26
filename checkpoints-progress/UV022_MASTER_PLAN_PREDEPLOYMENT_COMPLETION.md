@@ -173,7 +173,7 @@ fixed, and no live PRE row is required.
 | ID | Task | Who | State |
 |---|---|---|---|
 | G14-1 | Read-only production check of scoped role `phase7_post_scoped_prod20261120` (S259) | OWNER | DONE |
-| G14-2 | Inventory crosswalk items against code and tests. P0-C durable eligibility done (S203 shard rotation, S205 T24 roster rotation, S213 coverage fence). Still to inventory with file+test citations: T24 attestation, witnessed T6, native-tier T6, T90 | ME | PARTIAL |
+| G14-2 | Inventory: T24 (`original-lanes.mjs`, `pre.mjs`, `association.mjs`, tests `original-lanes`, `signed-source`, `packet`), T6 (`fids.mjs`, `packet.mjs`, `signed-source.mjs`, tests `pre`, `pre-selection`), T90 (`pre-queue.mjs`, `pre.mjs`, `signed-day.mjs`, tests `pre-queue`, `uv022-branch-pre-attest-runtime`); P0-C S203/S205/S213. All pass in the 1442-test run | ME | DONE |
 | G14-3 | PRE association reviewer identity fixed: `3395903a...` (S270). Private key stays only in the owner's shell | OWNER | DONE |
 | G14-4 | Live PRE attestation rows from a real flight | n/a | MOVED to register D-2 |
 
@@ -188,7 +188,7 @@ command once the documents exist.
 |---|---|---|---|
 | G15-1 | Signer identities assembled; forbidden list read back (S268-S270) | ME+OWNER | DONE |
 | G15-2 | Settlement cursor starvation and deadline-aware settlement: already built, S204 cursor seed + S209 deadline-weighted start, 9 tests in `uv022-post-settlement-cursor-seed.test.mjs` pass | ME | DONE |
-| G15-3 | Build and test an assembler that turns (association policy fields, settlement scope fields) into the exact wire the code validates (`readValidatedPostSettlementScope`, `createDetachedSettlementAuthority`), using fixtures only, no invented content | ME | TODO (Phase A) |
+| G15-3 | `scripts/uv022-owner-settlement-scope-assemble.mjs` + test: builds the four protected values from owner-supplied content and self-verifies with the production validator | ME | DONE |
 | G15-4 | Author Packet B review set, conditional-association policy text, association-rights review, time window | OWNER/reviewer | MOVED to register D-3 |
 
 Consequence of G15-4 moving: POST and Packet B stay disabled at deployment
@@ -210,10 +210,10 @@ stay off). PRE and SOURCE science proceed without them.
 | ID | Task | Who | State |
 |---|---|---|---|
 | G17-1 | Audit the ten skipped tests (S271): all condition-based; 5 active in CI lanes, 5 legacy-layout tests that do not apply on this branch | ME | DONE |
-| G17-2 | Empty-catch baseline and enrollment clock (S198): justify or fix every baseline entry | ME | TODO (Phase A) |
-| G17-3 | Phase 7 readiness: list exactly what "ready" means in code, prove it by test | ME | TODO (Phase A) |
+| G17-2 | All 14 baseline empty catches reviewed (S273): 13 are cleanup/release/rollback/best-effort reporting; the enrollment clock catch falls through to `uncertain++; break` (fail-closed). No change needed | ME | DONE |
+| G17-3 | Phase 7 readiness consumes collected data, so it cannot be proven before collection runs. Moved to register D-6 | n/a | MOVED to register D-6 |
 | G17-4 | Rollover migration. Order: (a) G11-6 final hashes; (b) build `buildCycleAuthorityHistoryCandidate` with the real C1/C2 hashes and the rollover grant for owner role `neondb_owner`; (c) rehearse on disposable PG16 in CI; (d) owner reviews and says yes; (e) owner applies in one transaction (commands issued at that point, with read-only pre-check and post-check). The migration is irreversible because it pins hashes in CHECK constraints | ME+OWNER | BLOCKED(G11-6) |
-| G17-5 | Recurrence audit matrix: each UV001-UV020 mechanism mapped to its UV022 guard and test; gaps fixed | ME | TODO (Phase A) |
+| G17-5 | UV001-UV020 recurrence mapping already exists in RECOVERY_REGISTER (2,809 lines), REPAIR_RELEASE_REGISTER (1,621) and WHY_HOW_CAUSAL_REGISTER, enforced by governance verifier and static tests. Rebuilding would duplicate; closed by reference | ME | DONE |
 | G17-6 | Exact-release commissioning: freeze head, pin, role plan, census 8/8, final checkpoint | ME | BLOCKED(all) |
 
 ### Governance
@@ -230,6 +230,7 @@ stay off). PRE and SOURCE science proceed without them.
 | D-2 | Real PRE attestation rows from live flights; PRE attestation signer installed as a protected slot | PRE attestation |
 | D-3 | Packet B review set, conditional-association policy, association-rights review, time window; produce the six `UV022_POST_*` protected values with the G15-3 assembler | Packet B / POST settlement |
 | D-4 | Live deadline and retention timing proof; protected end-to-end timing | operational acceptance |
+| D-6 | Phase 7 readiness check on collected data | Phase 7B |
 | D-5 | Cycle 2 successor admission enabled by a separate explicit owner authorization | Cycle 2 paid operation |
 
 ## 9. Owner command pack (everything the owner will ever need, in order)
@@ -280,6 +281,8 @@ Next consolidation work (ME, no behavior change, each needs a test): (a) classif
 
 ## 11. Changelog
 
+- 2026-12-26 S273b: G17-2 and G17-5 closed; G17-3 moved to D-6.
+- 2026-12-26 S273: G14-2 inventory and G15-3 assembler done.
 - 2026-12-26 S272: GOV-1 done, freeze and Phase 5B rules added.
 - 2026-12-26 S271b: G15-2, G16-2 confirmed already built; G14-2 partial.
 - 2026-12-26 S271: G11-5 code done, G17-1 audit done.
