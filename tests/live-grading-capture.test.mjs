@@ -142,6 +142,28 @@ const reviewed=(id,p,v='v2')=>({...row(id,id,2),modelVersion:v,scoredAt:T-2*H,
   input:{origin:'STL',dest:'DEN',flight:id,carrier:'WN'},
   score:{cancel:p,material:p,dot:p}});
 const receipt=(s,y)=>({...s,outcome:{cancel:y,material:y,dot:y}});
+test('advisor-unscored frozen scores retain workload and outcomes but cannot fill review slots',()=>{
+ const invalid={...reviewed('invalid-head',.9),score:{dot:.9,material:null,cancel:.4}};
+ const contradictory={...reviewed('contradiction',.9),score:{dot:.2,material:.3,cancel:.8}};
+ const valid=reviewed('valid-score',.4);
+ const rows=[invalid,contradictory,valid],grades=rows.map((s,i)=>receipt(s,i<2?1:0));
+ const statuses=Object.fromEntries(rows.map(s=>[s.hash,'graded']));
+ const p=frozenReviewCapacity(rows,grades,statuses).partitions[0];
+ assert.equal(p.datedFrozenFlights,3);
+ assert.equal(p.unscoredAdvisorGroups,2);
+ for(const head of ['cancel','material','dot']){
+  const h=p.byHead[head];
+  assert.equal(h.rankableFlights,1);
+  assert.equal(h.knownEvents,2);
+  assert.equal(h.capacities['0.1'].knownFalseReviews,1);
+  assert.equal(h.capacities['0.1'].missedKnownEvents,2);
+ }
+ const conflicting={...valid,hash:'conflicting-copy',score:{...valid.score,material:null}};
+ const forward=frozenReviewCapacity([valid,conflicting],[],{});
+ const reverse=frozenReviewCapacity([conflicting,valid],[],{});
+ assert.deepEqual(forward,reverse);
+ assert.equal(forward.partitions[0].unscoredAdvisorGroups,1);
+});
 test('fixed review slots include unknown outcomes; never rank only known labels',()=>{
  const scores=Array.from({length:10},(_,i)=>reviewed('id'+i,1-i/10));
  const grades=[receipt(scores[1],1),receipt(scores[2],0)];
