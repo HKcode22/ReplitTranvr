@@ -27,13 +27,13 @@ function auc(rows, head) {
   return (sum-pos*(pos+1)/2)/(pos*neg);
 }
 
-export function gradeRows(rows, {quarantinedFrozenHashes=new Set()} = {}) {
-  const by = {}, distinct = new Set(), groups = new Map();
+export function admitGradeRows(rows,{quarantinedFrozenHashes=new Set()}={}) {
+  const distinct = new Set(), groups = new Map();
   let invalidIdentityRows=0, quarantinedFrozenGradeRecords=0;
   for(const r of rows) {
     // Preserve raw receipt count but never publish score metrics from a reused frozen identity.
     if(quarantinedFrozenHashes.has(r?.hash)){quarantinedFrozenGradeRecords++;continue;}
-    if(typeof r.flightKey!=='string' || !r.flightKey || ![24,6,2].includes(r.horizon)) {
+    if(typeof r?.flightKey!=='string' || !r.flightKey || ![24,6,2].includes(r.horizon)) {
       invalidIdentityRows++; continue;
     }
     distinct.add(r.flightKey);
@@ -53,6 +53,14 @@ export function gradeRows(rows, {quarantinedFrozenHashes=new Set()} = {}) {
     if(g.some(r=>signature(r)!==signature(g[0]))) { conflicts[g[0].horizon]++;continue; }
     admitted.push(g[0]);
   }
+  return {admitted,conflicts,duplicateRecords,invalidIdentityRows,quarantinedFrozenGradeRecords,
+    gradedFlights:distinct.size,gradedFlightHorizons:groups.size};
+}
+
+export function gradeRows(rows,opts={}) {
+  const {admitted,conflicts,duplicateRecords,invalidIdentityRows,quarantinedFrozenGradeRecords,
+    gradedFlights,gradedFlightHorizons}=admitGradeRows(rows,opts);
+  const by={};
   for(const H of [24,6,2]) {
     const h=admitted.filter(x=>x.horizon===H);
     const scored=h.filter(x=>x.score && !x.score.abstain && HEADS.some(k=>validP(x.score[k])));
@@ -86,9 +94,9 @@ export function gradeRows(rows, {quarantinedFrozenHashes=new Set()} = {}) {
     out.note=mixed?'Mixed model versions or unqualified artifact identities: pooled target metrics withheld.':scored.length<200?`Only ${scored.length} graded flights at ${H} h: read these numbers as a first look, not a result.`:null;
     by[H]=out;
   }
-  return {gradedFlights:distinct.size,gradedFlightHorizons:groups.size,rawGradeRecords:rows.length,
+  return {gradedFlights,gradedFlightHorizons,rawGradeRecords:rows.length,
     duplicateRecords,invalidIdentityRows,quarantinedFrozenGradeRecords,byHorizon:by,customerReady:false,
-    physicalGateOutLabelsVerified:false,updatedAt:rows.reduce((m,x)=>Math.max(m,x.gradedAt??0),0)};
+    physicalGateOutLabelsVerified:false,updatedAt:rows.reduce((m,x)=>Math.max(m,x?.gradedAt??0),0)};
 }
 
 

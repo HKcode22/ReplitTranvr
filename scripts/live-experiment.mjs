@@ -6,13 +6,14 @@
 //   node scripts/live-experiment.mjs --report   accuracy so far: hit rate, recall, false warnings, calibration
 // The feed's own locks still apply to every paid call (PILOT_LIVE_PAID_AUTHORIZED, PILOT_ADB_ORIGINAL_RETENTION_AUTHORIZED).
 import { spawn, execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { experimentSettings, estimateUnits, unitsSpent, classifyCycle, clearDeadLease, deadLease, acquireSupervisorLock,
-  storageFacts, capacityPreflight, objectStorageClient, backupOnce, restoreIfEmpty } from '../server/live/experiment.mjs';
+  storageFacts, capacityPreflight, readExperimentState, experimentLedger, objectStorageClient, backupOnce, restoreIfEmpty } from '../server/live/experiment.mjs';
 import { planRetention, applyRetention } from '../server/live/retention.mjs';
 import { pickDepartures, watchlistTrip, mergeWatchlist } from '../server/live/sample.mjs';
+import { conflictingFrozenHashes } from '../server/live/grading.mjs';
 import { calibrationReport } from '../server/live/experiment-report.mjs';
 import { savedModelIdentity, MODEL_DIR, loadModel } from '../server/live/scoring.mjs';
 import { outOfSupport } from '../server/ml/combined/combined-model.mjs';
@@ -52,6 +53,7 @@ if (mode === '--check') {
   const overdue = storage.exists ? planRetention(cfg.dataDir, { days: cfg.retentionDays }) : [];
   const problems = gates();
   problems.push(...capacityPreflight(cfg,{inDeployment}));
+  try{readExperimentState(cfg);}catch(e){problems.push(e.message);}
   if (cfg.backup === 'replit' && !backup.reachable) problems.push('Object Storage backup is on but not reachable: ' + backup.error);
   if (deadLease(cfg.dataDir)) problems.push('A feed lock from a process that no longer runs is in the data folder (set LIVE_CLEAR_DEAD_PID_LEASE=YES to let the supervisor clear it)');
   const report = {
@@ -75,8 +77,12 @@ if (mode === '--report') {
   const dir = join(cfg.dataDir, 'grades');
   if (existsSync(dir)) for (const f of readdirSync(dir).filter(x => x.endsWith('.jsonl')).sort())
     for (const l of readFileSync(join(dir, f), 'utf8').split('\n').filter(Boolean)) rows.push(JSON.parse(l));
+  const frozen=[];
+  const scoreDir=join(cfg.dataDir,'scores');
+  if(existsSync(scoreDir))for(const f of readdirSync(scoreDir).filter(x=>x.endsWith('.jsonl')).sort())
+    for(const l of readFileSync(join(scoreDir,f),'utf8').split('\n').filter(Boolean))frozen.push(JSON.parse(l));
   console.log(JSON.stringify({ experiment: readJson(join(cfg.dataDir, 'experiment', 'state.json'), null),
-    summary: readJson(join(cfg.dataDir, 'grades', 'summary.json'), null), calibration: calibrationReport(rows) }, null, 2));
+    summary: readJson(join(cfg.dataDir, 'grades', 'summary.json'), null), calibration: calibrationReport(rows,{quarantinedFrozenHashes:conflictingFrozenHashes(frozen)}) }, null, 2));
   process.exit(0);
 }
 
@@ -84,14 +90,14 @@ if (mode === '--report') {
 const problems = [...gates(),...capacityPreflight(cfg,{inDeployment:Boolean(env.REPLIT_DEPLOYMENT)})];
 if (problems.length) { console.error('EXPERIMENT_NOT_READY:\n- ' + problems.join('\n- ')); process.exit(2); }
 mkdirSync(cfg.dataDir, { recursive: true, mode: 0o700 });
+const releaseLock = acquireSupervisorLock(cfg.dataDir);
+process.once('exit', () => releaseLock());
 let backup = null;
 if (cfg.backup === 'replit') {
   backup = await objectStorageClient();
   const r = await restoreIfEmpty(cfg.dataDir, backup);
   say('backup restore:', JSON.stringify(r));
 }
-const releaseLock = acquireSupervisorLock(cfg.dataDir);
-process.once('exit', () => releaseLock());
 // Enforce provider-content retention before the first paid sample/score,
 // rather than discovering an overdue/invalid original after acquiring data.
 try { applyRetention(cfg.dataDir,{days:cfg.retentionDays}); }
@@ -101,8 +107,11 @@ for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { stopping = true
 
 const statePath = join(cfg.dataDir, 'experiment', 'state.json');
 mkdirSync(dirname(statePath), { recursive: true, mode: 0o700 });
-const state = readJson(statePath, null) ?? { startedAt: Date.now(), startDay: today(), endsAt: Date.now() + cfg.days * 86_400_000, cycles: 0, hardFailures: 0, lastSampleAt: 0, results: {} };
-const save = () => writeFileSync(statePath, JSON.stringify(state, null, 1) + '\n', { mode: 0o600 });
+const state=readExperimentState(cfg);
+const save = () => {
+  writeFileSync(statePath+'.part',JSON.stringify(state,null,1)+'\n',{mode:0o600});
+  renameSync(statePath+'.part',statePath);
+};
 save();
 const watchPath = join(cfg.dataDir, 'experiment', 'watchlist.json');
 
@@ -111,12 +120,12 @@ async function sampleFlights() {
   const { fsStore, storeLedger } = await import('../server/live/store.mjs');
   const { createOriginalReceiptWriter } = await import('../server/live/source-receipt.mjs');
   const { acquirePilotFeedLease } = await import('../server/live/lease.mjs');
-  const { legsFromBoard } = await import('../server/live/normalize.mjs');
+  const { legsFromBoard, boardResponseScopeQualified } = await import('../server/live/normalize.mjs');
   const { localDate } = await import('../server/live/util.mjs');
   const release = acquirePilotFeedLease(cfg.dataDir);
   try {
     const store = fsStore(cfg.dataDir);
-    const adb = createAeroDataBox({ ledger: storeLedger(store), originalReceipt: createOriginalReceiptWriter(cfg.dataDir) });
+    const adb = createAeroDataBox({ ledger: experimentLedger(storeLedger(store),cfg.dataDir,{startDay:state.startDay,cap:cfg.experimentUnitCap}), originalReceipt: createOriginalReceiptWriter(cfg.dataDir) });
     const bundle = loadModel();
     const now = Date.now();
     const date = localDate(now + 30 * 3_600_000, 'America/Chicago');
@@ -125,9 +134,10 @@ async function sampleFlights() {
       const legs = [];
       for (const [from, to] of [['00:00', '11:59'], ['12:00', '23:59']]) {
         const r = await adb.board(apt, `${date}T${from}`, `${date}T${to}`);
-        legs.push(...legsFromBoard(r ?? {}, { airport: apt, seenAt: Date.now() }));
+        if(!boardResponseScopeQualified(r,apt))throw Error('Experiment sample board unavailable or wrong airport scope');
+        legs.push(...legsFromBoard(r, { airport: apt, seenAt: Date.now() }));
       }
-      const picks = pickDepartures(legs, { airport: apt, date, count: cfg.perAirportPerDay, now,
+      const picks = pickDepartures(legs, { airport: apt, date, count: cfg.perAirportPerDay, now:Date.now(),
         supported: l => outOfSupport(bundle, { carrier: l.carrier, origin: l.origin, dest: l.dest }).length === 0 });
       added.push(...picks.map(watchlistTrip));
       say(`picked ${picks.length} of ${legs.length} legs at ${apt} for ${date}`);
@@ -141,9 +151,10 @@ async function sampleFlights() {
 function runFeedCycle() {
   return new Promise(res => {
     const child = spawn(process.execPath, [join(ROOT, 'scripts', 'live-feed.mjs')], {
-      cwd: ROOT, env: { ...env, LIVE_WATCHLIST: watchPath, LIVE_DATA_DIR: cfg.dataDir }, stdio: ['ignore', 'inherit', 'pipe'] });
+      cwd: ROOT, env: { ...env, LIVE_WATCHLIST: watchPath, LIVE_DATA_DIR: cfg.dataDir, LIVE_EXPERIMENT_START_DAY:state.startDay, AERODATABOX_EXPERIMENT_UNIT_CAP:String(cfg.experimentUnitCap) }, stdio: ['ignore', 'inherit', 'pipe'] });
     let stderr = '';
     child.stderr.on('data', d => { stderr += d; process.stderr.write(d); });
+    child.on('error',e=>res({exitCode:1,stderr:e.message}));
     child.on('close', code => res({ exitCode: code ?? 1, stderr }));
   });
 }
@@ -163,6 +174,9 @@ while (!stopping) {
       const errors = last && last.at !== before?.at ? last.errors ?? [] : [];
       const kind = classifyCycle({ ...r, errors });
       state.cycles++; state.results[kind] = (state.results[kind] ?? 0) + 1; state.lastResult = { at: now, kind, errors: errors.slice(0, 5) };
+      if(kind==='budget'&&/Experiment AeroDataBox cap/.test([r.stderr,...errors].join(' '))){
+        state.stopReason='experiment cap';break;
+      }
       if (kind === 'fatal') { state.stopReason = 'feed refused: ' + r.stderr.trim().split('\n').at(-1); say(state.stopReason); break; }
       if (kind === 'lease') {
         const cleared = cfg.clearDeadLease ? clearDeadLease(cfg.dataDir) : null;
@@ -173,6 +187,9 @@ while (!stopping) {
       if (kind === 'hard') { state.hardFailures++; if (state.hardFailures >= cfg.maxHardFailures) { state.stopReason = `${state.hardFailures} shared-source failures in a row`; say(state.stopReason); break; } }
       else if (kind !== 'lease') state.hardFailures = 0;
     } catch (e) {
+      if(/Experiment AeroDataBox cap|LIVE_EXPERIMENT_LEDGER_REFUSED|LIVE_EXPERIMENT_BUDGET_REFUSED/.test(e.message)){
+        state.stopReason=e.message;break;
+      }
       state.hardFailures++; state.lastResult = { at: now, kind: 'supervisor-error', errors: [e.message] }; say('supervisor step failed:', e.message);
       if (state.hardFailures >= cfg.maxHardFailures) { state.stopReason = 'supervisor errors: ' + e.message; break; }
     }
@@ -180,16 +197,24 @@ while (!stopping) {
   try { const r = applyRetention(cfg.dataDir, { days: cfg.retentionDays }); if (r.deleted || r.gradeRowsRedacted) say('retention:', JSON.stringify({ deleted: r.deleted, redacted: r.gradeRowsRedacted })); }
   catch (e) {
     say('retention failed:', e.message);state.lastRetentionError=e.message;
-    state.stopReason='retention failure: no further provider cycles';stopping=true;
+    state.stopReason='retention failure: no further provider cycles';stopping=true;process.exitCode=1;
   }
   save();
-  if (backup) { try { const b = await backupOnce(cfg.dataDir, backup); state.lastBackup = { at: Date.now(), ...b }; save(); } catch (e) {
+  if (backup&&!state.lastRetentionError) { try { const b = await backupOnce(cfg.dataDir, backup); state.lastBackup = { at: Date.now(), ...b }; save(); } catch (e) {
     say('backup failed:', e.message);state.lastBackupError=e.message;
-    state.stopReason='backup failure: no further provider cycles';stopping=true;
+    state.stopReason='backup failure: no further provider cycles';stopping=true;process.exitCode=1;
   } }
   if (stopping) break;
   await new Promise(r => setTimeout(r, cfg.tickMinutes * 60_000));
 }
 save();
-if (backup) { try { await backupOnce(cfg.dataDir, backup); } catch { /* reported above */ } }
+// Early cap/error exits must not skip the final retention check. Never
+// silently swallow a failed final backup or report successful completion.
+try{applyRetention(cfg.dataDir,{days:cfg.retentionDays});}
+catch(e){state.lastRetentionError=e.message;state.stopReason='final retention failure';process.exitCode=1;}
+save();
+if(backup&&!state.lastRetentionError){
+  try{await backupOnce(cfg.dataDir,backup);}
+  catch(e){state.lastBackupError=e.message;state.stopReason='final backup failure';process.exitCode=1;save();}
+}
 say('supervisor stopped:', state.stopReason ?? 'requested');

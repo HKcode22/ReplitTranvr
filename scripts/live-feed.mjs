@@ -13,6 +13,7 @@ import { verifyChain, loadModel, loadedModelIdentity } from '../server/live/scor
 import { readTrips } from '../server/booking/store.mjs';
 import { acquirePilotFeedLease } from '../server/live/lease.mjs';
 import { createOriginalReceiptWriter } from '../server/live/source-receipt.mjs';
+import { experimentLedger } from '../server/live/experiment.mjs';
 import { nextPilotCycleTick } from '../server/live/cycle-schedule.mjs';
 
 const args = process.argv.slice(2);
@@ -104,9 +105,13 @@ if (args.includes('--grade')) {
   process.exit(0);
 }
 const originalReceipt = createOriginalReceiptWriter(store.root);
-const adb = createAeroDataBox({ ledger: storeLedger(store), originalReceipt });
+const supervised=process.env.LIVE_EXPERIMENT_START_DAY!==undefined;
+const ledger=supervised?experimentLedger(storeLedger(store),store.root,{
+  startDay:process.env.LIVE_EXPERIMENT_START_DAY,cap:Number(process.env.AERODATABOX_EXPERIMENT_UNIT_CAP)
+}):storeLedger(store);
+const adb = createAeroDataBox({ ledger, originalReceipt });
 if (!adb.configured) { console.error('AERODATABOX_API_KEY is not set in this runtime. Ask the authorized credential custodian; do not paste keys. (Use --dry-run without a key.)'); process.exit(2); }
-const feed = createFeed({ adb, store, readTrips, log: say });
+const feed = createFeed({ adb, store, readTrips:supervised?null:readTrips, log: say });
 // Anchor to intended start slots rather than sleeping a full interval after
 // each run. Do not overlap, backdate, replay or catch up missed paid ticks.
 let scheduledAt=Date.now();

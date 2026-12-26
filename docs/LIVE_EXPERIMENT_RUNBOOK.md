@@ -157,3 +157,8 @@ an Ultra plan the purge above deletes them at 6 days. Keep them longer only on a
   that would fail the flight. The first cycle's `status/last-cycle.json` errors show it.
 - Unit costs for aircraft lookups follow AeroDataBox's tier table; the ledger records actual reservations.
 - The flight picker dates by Chicago time. Fine for US hubs.
+
+### Continuation: reservation, state and report correctness (Dec 26 UTC)
+The supervisor's sampler and child feed now enforce the overall cap at each reservation under the existing local feed lease, including separately charged retry attempts. The child uses only the schedule-only sample watchlist, never the booking index. Prior ledger with missing state, corrupt or stopped/expired state refuses both check and run; state writes are atomic renames. The supervisor lock precedes backup restore and early loop exits check retention before the final backup. Calibration shares duplicate/conflict admission with the main grader and does not count unknown DOT as a negative. Pooled mixed-artifact metrics are withheld. These are offline code checks, not Replit or provider commissioning.
+
+The existing bucket allowlist is not proof of derived-work rights for every nested field. Frozen source-derived inputs and exact grade delay values require actual rights/expiry validation before approved long-lived backup. Do not mark customer ready or begin paid collection based on offline success alone. See [detailed experiment integrity report](../reports/TRAVELPLEX_PILOT_EXPERIMENT_INTEGRITY_2026_12_26.md).

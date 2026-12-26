@@ -2,6 +2,7 @@
 // and day, spread evenly across the day, operated by airlines and routes the model was trained on.
 // Output is the schedule-only watchlist format the feed already reads (LIVE_WATCHLIST): no traveler data.
 import { createHash } from 'node:crypto';
+import { mergeLegs } from './normalize.mjs';
 import { localDate, localMinutes } from './util.mjs';
 
 const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -13,7 +14,7 @@ const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 6
  */
 export function pickDepartures(legs, { airport, date, count, now, supported = () => true, minLeadMinutes = 24 * 60 + 20 }) {
   const seen = new Set();
-  const pool = legs.filter(l => l.origin === airport && l.originTz && localDate(l.schedDep, l.originTz) === date &&
+  const pool = mergeLegs(legs).filter(l => !l.identityConflict && !l.cancelUncertain && l.origin === airport && l.originTz && localDate(l.schedDep, l.originTz) === date &&
     !l.cancelled && l.actDep === null && l.schedArr !== null && l.destTz && l.schedDep - now >= minLeadMinutes * 60_000 && supported(l))
     .filter(l => { const k = `${l.marketing}${l.digits}|${l.origin}`; if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => a.schedDep - b.schedDep || a.flight.localeCompare(b.flight));

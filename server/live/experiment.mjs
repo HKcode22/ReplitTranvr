@@ -3,6 +3,7 @@
 // terms, backs up what may be kept to Replit Object Storage, and stops on a budget or time limit.
 import { readdirSync, readFileSync, existsSync, openSync, writeSync, closeSync, unlinkSync, mkdirSync, lstatSync, statfsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { BudgetExceeded } from './aerodatabox.mjs';
 
 export const EXPERIMENT_DEFAULTS = {
   days: 8, tickMinutes: 10, airports: ['STL', 'ORD'], perAirportPerDay: 10, experimentUnitCap: 10_000,
@@ -47,6 +48,12 @@ export function estimateUnits({ airports, perAirportPerDay, days }) {
  */
 export function capacityPreflight(cfg,{inDeployment=false}={}){
  const est=estimateUnits(cfg),problems=[];
+ for(const [name,value] of [['experiment days',cfg.days],['tick minutes',cfg.tickMinutes],
+   ['flights per airport',cfg.perAirportPerDay],['max hard failures',cfg.maxHardFailures]])
+  if(!Number.isSafeInteger(value)||value<1)problems.push(name+' must be a positive whole number');
+ if(!cfg.airports.length||new Set(cfg.airports).size!==cfg.airports.length)
+  problems.push('experiment airports must be nonempty and unique');
+ if(!Number.isSafeInteger(est.total)||est.flightsPerDay>200)problems.push('experiment plan exceeds supported watchlist/count bounds');
  for(const [name,value] of [['daily unit cap',cfg.dailyUnitCap],['experiment unit cap',cfg.experimentUnitCap]]){
   if(!Number.isSafeInteger(value)||value<1)problems.push(name+' must be a positive whole unit limit');
  }
@@ -73,7 +80,57 @@ export function unitsSpent(dataDir, sinceDay = '0000-00-00') {
       throw Error('LIVE_EXPERIMENT_LEDGER_REFUSED: invalid unit count '+f);
     byDay[m[1]]=rec.units;
   }
-  return { total: Object.values(byDay).reduce((s, x) => s + x, 0), byDay };
+  const total=Object.values(byDay).reduce((s,x)=>s+x,0);
+  if(!Number.isSafeInteger(total))throw Error('LIVE_EXPERIMENT_LEDGER_REFUSED: unsafe total');
+  return {total,byDay};
+}
+
+// A missing/corrupt persisted state must never reset the experiment clock
+// or its spend window when local paid history already exists.
+export function readExperimentState(cfg,{now=Date.now()}={}){
+  const p=join(cfg.dataDir,'experiment','state.json');
+  let state;
+  if(existsSync(p)){
+    try{state=JSON.parse(readFileSync(p,'utf8'));}
+    catch{throw Error('EXPERIMENT_STATE_REFUSED: unreadable persisted state');}
+  }else{
+    if(unitsSpent(cfg.dataDir).total>0||existsSync(join(cfg.dataDir,'scores')))
+      throw Error('EXPERIMENT_STATE_REFUSED: prior experiment data without state');
+    state={startedAt:now,startDay:new Date(now).toISOString().slice(0,10),
+      endsAt:now+cfg.days*86_400_000,cycles:0,hardFailures:0,lastSampleAt:0,results:{}};
+  }
+  if(!state||!Number.isSafeInteger(state.startedAt)||state.startedAt<=0||state.startedAt>now||
+    !Number.isSafeInteger(state.endsAt)||state.endsAt<=state.startedAt||
+    state.startDay!==new Date(state.startedAt).toISOString().slice(0,10)||
+    !Number.isSafeInteger(state.cycles)||state.cycles<0||
+    !Number.isSafeInteger(state.hardFailures)||state.hardFailures<0||
+    !Number.isSafeInteger(state.lastSampleAt)||state.lastSampleAt<0||state.lastSampleAt>now||
+    !state.results||typeof state.results!=='object'||Array.isArray(state.results))
+    throw Error('EXPERIMENT_STATE_REFUSED: invalid persisted state');
+  if(state.stopReason||now>=state.endsAt)
+    throw Error('EXPERIMENT_STATE_REFUSED: previous stop or expired window requires owner review');
+  return state;
+}
+
+// Both the sampler and feed use this wrapper while holding the existing local
+// exclusive feed lease. A reservation that would cross the overall limit is
+// rejected BEFORE ledger.add and BEFORE the provider transport (including retries).
+export function experimentLedger(ledger,dataDir,{startDay,cap}){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(startDay??'') ||
+     !Number.isFinite(Date.parse(startDay+'T00:00:00Z')) ||
+     new Date(startDay+'T00:00:00Z').toISOString().slice(0,10)!==startDay ||
+     !Number.isSafeInteger(cap)||cap<1)
+    throw Error('LIVE_EXPERIMENT_BUDGET_REFUSED: invalid experiment scope');
+  return {
+    spent:day=>ledger.spent(day),
+    async add(day,cost,kind){
+      if(day<startDay||!Number.isSafeInteger(cost)||cost<1)
+        throw Error('LIVE_EXPERIMENT_BUDGET_REFUSED: invalid reservation');
+      const {total}=unitsSpent(dataDir,startDay);
+      if(cost>cap-total)throw new BudgetExceeded('Experiment AeroDataBox cap of '+cap+' units reached');
+      await ledger.add(day,cost,kind);
+    }
+  };
 }
 
 const PER_FLIGHT = /^(final pull |[A-Z0-9]{2,3}\d{1,4}( \d{4}-\d{2}-\d{2})?: )/;

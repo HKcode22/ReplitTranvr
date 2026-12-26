@@ -184,3 +184,76 @@ test('supervised paid --run preflight uses same budget and deployment limits as 
  assert.deepEqual(capacityPreflight({...cfg,backup:'replit'},{inDeployment:true}),[]);
  for(const invalid of [0,1.5,-4])assert.ok(capacityPreflight({...cfg,dailyUnitCap:invalid}).some(x=>x.includes('positive whole')));
 });
+
+test('experiment overall cap is reserved before actual adapter transport, including retries and restart',async()=>{
+ const {createAeroDataBox}=await import('../server/live/aerodatabox.mjs');
+ const {fsStore,storeLedger}=await import('../server/live/store.mjs');
+ const {experimentLedger}=await import('../server/live/experiment.mjs');
+ const root=tmp(),day='2026-12-26',now=()=>Date.parse(day+'T12:00:00Z');
+ put(root,'ledger/units-2026-12-25.json',JSON.stringify({units:6}));
+ put(root,'ledger/units-2026-12-26.json',JSON.stringify({units:2}));
+ let transports=0;
+ const make=()=>createAeroDataBox({env:{AERODATABOX_API_KEY:'fixture',AERODATABOX_DAILY_UNIT_CAP:'100'},now,
+   ledger:experimentLedger(storeLedger(fsStore(root)),root,{startDay:'2026-12-25',cap:10}),
+   fetch:async()=>{transports++;return new Response('',{status:503})},sleep:async()=>{}});
+ await assert.rejects(make().board('STL','x','y'),/Experiment AeroDataBox cap of 10 units reached/);
+ assert.equal(transports,1);assert.equal(unitsSpent(root).total,10);
+ await assert.rejects(make().airport('STL'),/Experiment AeroDataBox cap/);
+ assert.equal(transports,1);assert.equal(unitsSpent(root).total,10);
+ assert.throws(()=>experimentLedger(storeLedger(fsStore(root)),root,{startDay:'2026-02-31',cap:10}),/invalid experiment scope/);
+ put(root,'ledger/units-2026-12-25.json',JSON.stringify({units:Number.MAX_SAFE_INTEGER}));
+ assert.throws(()=>unitsSpent(root),/unsafe total/);
+});
+
+test('calibration refuses conflict groups and mixed versions; unknown outcomes are not false warnings',()=>{
+ const base={flightKey:'actual-shaped-fixture',horizon:2,modelVersion:'v2',modelArtifactSetSha256:'a'.repeat(64),
+   score:{dot:.9,material:.5,cancel:.1},outcome:{dot:null,material:null,cancel:null}};
+ const negative={...base,flightKey:'negative',outcome:{dot:0,material:0,cancel:0}};
+ const conflict={...negative,flightKey:'conflict'};
+ const rows=[base,{...base},negative,conflict,{...conflict,outcome:{dot:1,material:0,cancel:0}},{...base,flightKey:''}];
+ const c=calibrationReport(rows);
+ assert.equal(c.customerReady,false);assert.equal(c.gradedRows,2);
+ assert.equal(c.byHorizon[2].conflictingFlightHorizonGroups,1);
+ assert.equal(c.invalidIdentityRows,1);
+ assert.equal(c.byHorizon[2].heads.dot.flights,1);
+ assert.equal(c.byHorizon[2].heads.dot.unknownLabel,1);
+ assert.equal(c.byHorizon[2].levels.act.falseWarnings,1);
+ assert.equal(c.byHorizon[2].levels.act.unknownDot,1);
+ assert.deepEqual(calibrationReport(rows.slice().reverse()),c);
+ const mixed=calibrationReport([base,{...negative,modelArtifactSetSha256:'b'.repeat(64)}]).byHorizon[2];
+ assert.equal(mixed.heads.dot.calibrationError,null);assert.equal(mixed.levels,null);
+ assert.equal(calibrationReport([{...negative,hash:'bad'}],{quarantinedFrozenHashes:new Set(['bad'])}).gradedRows,0);
+});
+
+test('sampler excludes conflicting flight schedule versions rather than choosing first',async()=>{
+ const now=FAKE_NOW-2*DAY;
+ const {adb}=fakeAdb({now});
+ const legs=legsFromBoard(await adb.board('STL'),{airport:'STL',seenAt:now});
+ const opts={airport:'STL',date:'2026-12-22',count:200,now};
+ const original=pickDepartures(legs,opts);
+ assert.ok(original.length);
+ const target=original[0];
+ const revised={...target,schedDep:target.schedDep+60000};
+ assert.ok(!pickDepartures([...legs,revised],opts).some(x=>x.key===target.key));
+ assert.ok(!pickDepartures([revised,...legs],opts).some(x=>x.key===target.key));
+});
+
+test('supervisor state cannot reset the experiment deadline or spend after corrupt or missing state',async()=>{
+ const {readExperimentState}=await import('../server/live/experiment.mjs');
+ const root=tmp(),cfg={...experimentSettings({}),dataDir:root};
+ const now=Date.parse('2026-12-26T12:00:00Z');
+ const state=readExperimentState(cfg,{now});
+ assert.equal(state.startDay,'2026-12-26');
+ put(root,'ledger/units-2026-12-26.json','{"units":2}');
+ assert.throws(()=>readExperimentState(cfg,{now}),/prior experiment data without state/);
+ for(const bad of ['{','null','{}',JSON.stringify({...state,startDay:'2026-12-27'}),
+  JSON.stringify({...state,stopReason:'backup failure'})]){
+  put(root,'experiment/state.json',bad);
+  assert.throws(()=>readExperimentState(cfg,{now}),/EXPERIMENT_STATE_REFUSED/);
+ }
+ put(root,'experiment/state.json',JSON.stringify(state));
+ assert.deepEqual(readExperimentState(cfg,{now:now+DAY}),state);
+ assert.throws(()=>readExperimentState(cfg,{now:state.endsAt}),/expired window/);
+ assert.ok(capacityPreflight({...cfg,tickMinutes:0}).length);
+ assert.ok(capacityPreflight({...cfg,airports:['STL','STL']}).length);
+});
