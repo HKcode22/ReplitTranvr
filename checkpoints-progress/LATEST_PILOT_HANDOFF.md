@@ -1,5 +1,8 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**December 26 UTC — partial paid-ledger recovery safeguard:** Starting `70e366635a71757588da9deddc03c9b825d4f0aa` [offline #51962667673](https://github.com/HKcode22/ReplitTranvr/actions/runs/51962667673) SUCCESS 919/919; source code exposed a partial restore path where retained original/score evidence could coexist with a missing or zeroed paid-unit ledger. New startup hold refuses such state, and restore refuses surviving scores without ledger before remote reads; valid ledger-only pre-score reservations remain allowed. Adversarial offline tests authored; successor CI pending. No paid API, private data or new historical fits; TravelPlex `LIVE_CUSTOMER_HOLD`. [Detailed report](../reports/PILOT_PARTIAL_LEDGER_RESTORE_HOLD_2026_12_26.md).
+
+
 **December 26 UTC — remote backup SHA/readback integrity:** Prior `2a9f6f1fc94fe5e3491da2e6855ea52ea7bc758f` [exact-head offline #51962112545](https://github.com/HKcode22/ReplitTranvr/actions/runs/51962112545) SUCCESS 916/916; user Replit fast-forward and local 916/916, 567-report checkpoint validation confirmed. The backup previously skipped distinct files sharing `size:mtime` and did not verify uploaded Object Storage bytes. New SHA-256 local content fingerprint, per-upload remote readback, invalid-manifest refusal and atomic manifest write; adversarial no-provider tests authored, new exact-head CI pending. User `--check` still `ready=false` with provider `apimarket`, paid/retention locks disabled and no configured backup; no spend or customer use. 170 historical full fits plus four calibrators unchanged, schedule-clock negative retained. `LIVE_CUSTOMER_HOLD`. [Detailed report](../reports/PILOT_BACKUP_SHA256_REMOTE_READBACK_2026_12_26.md).
 
 

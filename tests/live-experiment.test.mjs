@@ -390,3 +390,36 @@ test('backup refuses corrupted manifest and migrates old size-time entries by ve
   assert.equal((await backupOnce(root,client)).uploaded,1);
   assert.equal(bucket.get('scores/a.jsonl'),'{"x":1}\n');
 });
+
+test('partial retained source/score history with no or zero unit ledger refuses paid restart',async()=>{
+  const {readExperimentState}=await import('../server/live/experiment.mjs');
+  const now=Date.parse('2026-12-26T12:00:00Z'),root=tmp();
+  const cfg={...experimentSettings({}),dataDir:root};
+  const fresh=readExperimentState(cfg,{now});
+  put(root,'experiment/state.json',JSON.stringify(fresh));
+  put(root,'scores/2026-12-26.jsonl','{"hash":"a"}\n');
+  assert.throws(()=>readExperimentState(cfg,{now}),/LIVE_EXPERIMENT_LEDGER_REFUSED/);
+  let remoteCalls=0;
+  const remote={list:async()=>{remoteCalls++;return [];},get:async()=>{remoteCalls++;return null;}};
+  await assert.rejects(restoreIfEmpty(root,remote),/EXPERIMENT_BACKUP_RESTORE_REFUSED/);
+  assert.equal(remoteCalls,0,'no remote snapshot may silently replace an erased paid ledger');
+  put(root,'ledger/units-2026-12-26.json','{"units":0}');
+  assert.throws(()=>readExperimentState(cfg,{now}),/LIVE_EXPERIMENT_LEDGER_REFUSED/);
+  put(root,'ledger/units-2026-12-26.json','{"units":5}');
+  assert.equal(readExperimentState(cfg,{now}).startDay,'2026-12-26');
+
+  const sourceRoot=tmp(),sourceCfg={...cfg,dataDir:sourceRoot};
+  const sourceState=readExperimentState(sourceCfg,{now});
+  put(sourceRoot,'experiment/state.json',JSON.stringify(sourceState));
+  put(sourceRoot,'provider-originals/one/receipt.json','{"receivedAtUtc":"2026-12-26T11:00:00Z"}');
+  assert.throws(()=>readExperimentState(sourceCfg,{now}),/LIVE_EXPERIMENT_LEDGER_REFUSED/);
+  put(sourceRoot,'ledger/units-2026-12-26.json','{"units":4}');
+  assert.equal(readExperimentState(sourceCfg,{now}).startDay,'2026-12-26');
+
+  const ledgerOnly=tmp(),ledgerCfg={...cfg,dataDir:ledgerOnly};
+  const baseState=readExperimentState(ledgerCfg,{now});
+  put(ledgerOnly,'experiment/state.json',JSON.stringify(baseState));
+  put(ledgerOnly,'ledger/units-2026-12-26.json','{"units":3}');
+  assert.equal(readExperimentState(ledgerCfg,{now}).cycles,0,
+    'spent reservation with no frozen score is a valid incomplete cycle');
+});

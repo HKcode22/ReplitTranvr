@@ -111,6 +111,16 @@ export function readExperimentState(cfg,{now=Date.now()}={}){
     !Number.isSafeInteger(state.lastSampleAt)||state.lastSampleAt<0||state.lastSampleAt>now||
     !state.results||typeof state.results!=='object'||Array.isArray(state.results))
     throw Error('EXPERIMENT_STATE_REFUSED: invalid persisted state');
+  // A partial VM restore or deleted local ledger must never reset paid spend.
+  // Source/score evidence surviving without any positive reserved units is a
+  // custody conflict, not proof that the account used zero paid API units.
+  const paidHistoryDirs=['provider-originals','boards','planes','history','scores','frozen','grades'];
+  const paidEvidence=paidHistoryDirs.some(d=>{
+    const p=join(cfg.dataDir,d);
+    return existsSync(p)&&readdirSync(p).length>0;
+  });
+  if(paidEvidence&&unitsSpent(cfg.dataDir).total===0)
+    throw Error('LIVE_EXPERIMENT_LEDGER_REFUSED: retained paid evidence without positive unit history; owner spend reconciliation required');
   if(state.stopReason||now>=state.endsAt)
     throw Error('EXPERIMENT_STATE_REFUSED: previous stop or expired window requires owner review');
   return state;
@@ -318,6 +328,11 @@ export async function backupOnce(dataDir, client) {
  * before retrieval; paid startup remains refused even after partial restore.
  */
 export async function restoreIfEmpty(dataDir, client) {
+  // A retained score chain alongside a missing unit ledger is incomplete
+  // paid history. Never replace the missing ledger from an unreviewed periodic
+  // backup and resume as though the snapshot were transactionally current.
+  if (existsSync(join(dataDir, 'scores')) && !existsSync(join(dataDir, 'ledger')))
+    throw Error('EXPERIMENT_BACKUP_RESTORE_REFUSED: scores survive but paid unit ledger is missing; reconcile before retry');
   if (existsSync(join(dataDir, 'scores')) || existsSync(join(dataDir, 'ledger'))) return { restored: 0, skipped: 'local data present' };
   const { writeFileSync } = await import('node:fs');
   const keys = (await client.list()).filter(key =>
