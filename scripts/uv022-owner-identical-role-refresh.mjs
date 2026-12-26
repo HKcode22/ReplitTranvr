@@ -9,7 +9,7 @@ import {pathToFileURL} from "node:url";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
 const need=(v,c)=>{if(!v)throw Error("UV022_ROLE_REFRESH_"+c)};
-export const baseline=Object.freeze({code:"5e3ae24b0c0d728d01f448ef67ec64f421b10791",run:"51962275216",planSha256:"1c6f6a949898a9c67ac7e411eed4690c434a0c3568cc68379e47479336701a07",acceptedReadbackRun:"51962433848",rightsRebase:Object.freeze({from:"2026-12-27T04:00:00.000Z",to:"2027-02-14T06:00:00.000Z"})});
+export const baseline=Object.freeze({code:"092645a539313dffb33a0c2c3a85ec248671a084",run:"52026157707",planSha256:"0bb8336aa3f6aa87951e765eaca0e75f42c13d5fc31abc257b0eb7c818e58b61",acceptedReadbackRun:"52026329841",rightsRebase:Object.freeze({from:"2026-12-27T04:00:00.000Z",to:"2027-02-14T06:00:00.000Z"})});
 export function compareRoleRefresh(oldBytes,newBytes,evidence,expectedCode,accepted=baseline,now=Date.now()){
  need(Buffer.isBuffer(oldBytes)&&Buffer.isBuffer(newBytes)&&oldBytes.length<=262144&&newBytes.length<=262144&&hash(oldBytes)===accepted.planSha256&&sha(expectedCode)&&sha(accepted.code),"BASELINE_PIN");
  const old=JSON.parse(oldBytes),fresh=JSON.parse(newBytes);
