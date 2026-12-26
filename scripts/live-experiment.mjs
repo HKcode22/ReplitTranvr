@@ -55,6 +55,8 @@ if (mode === '--check') {
   problems.push(...capacityPreflight(cfg,{inDeployment}));
   try{readExperimentState(cfg);}catch(e){problems.push(e.message);}
   if (cfg.backup === 'replit' && !backup.reachable) problems.push('Object Storage backup is on but not reachable: ' + backup.error);
+  if (existsSync(join(cfg.dataDir,'.pilot-experiment-supervisor.lock'))) problems.push('Existing supervisor lock: stop and verify the runtime before any owner recovery');
+  if (backup.filesBackedUp > 0 && !existsSync(join(cfg.dataDir,'scores')) && !existsSync(join(cfg.dataDir,'ledger'))) problems.push('Remote backup exists without local scores or ledger: restore requires owner reconciliation before paid resume');
   if (deadLease(cfg.dataDir)) problems.push('A feed lock from a process that no longer runs is in the data folder (set LIVE_CLEAR_DEAD_PID_LEASE=YES to let the supervisor clear it)');
   const report = {
     pilotCommit: commit,
@@ -97,6 +99,7 @@ if (cfg.backup === 'replit') {
   backup = await objectStorageClient();
   const r = await restoreIfEmpty(cfg.dataDir, backup);
   say('backup restore:', JSON.stringify(r));
+  if (r.reviewRequired) { console.error('EXPERIMENT_RESTORE_REVIEW_REQUIRED: reconcile provider spend, snapshot and retention before paid resume'); process.exit(2); }
 }
 // Enforce provider-content retention before the first paid sample/score,
 // rather than discovering an overdue/invalid original after acquiring data.

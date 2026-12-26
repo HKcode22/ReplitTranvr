@@ -2,7 +2,7 @@
 // Offline and SYNTHETIC: no AeroDataBox key, no network, no Object Storage.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, chmodSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, chmodSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { planRetention, applyRetention, redactGradeRow } from '../server/live/retention.mjs';
@@ -256,4 +256,39 @@ test('supervisor state cannot reset the experiment deadline or spend after corru
  assert.throws(()=>readExperimentState(cfg,{now:state.endsAt}),/expired window/);
  assert.ok(capacityPreflight({...cfg,tickMinutes:0}).length);
  assert.ok(capacityPreflight({...cfg,airports:['STL','STL']}).length);
+});
+
+
+test('supervisor never steals empty, corrupt or dead-owner locks; only original token releases',()=>{
+ const root=tmp(),lock=join(root,'.pilot-experiment-supervisor.lock');
+ for(const body of ['', '{', JSON.stringify({pid:2**22+12345,startedAt:'2020-01-01T00:00:00Z'})]){
+   writeFileSync(lock,body);
+   assert.throws(()=>acquireSupervisorLock(root),/EXPERIMENT_SUPERVISOR_RUNNING_OR_UNVERIFIED/);
+   assert.equal(readFileSync(lock,'utf8'),body);
+ }
+ unlinkSync(lock);
+ const first=acquireSupervisorLock(root);
+ unlinkSync(lock); // simulate explicit owner intervention, not automatic recovery
+ const second=acquireSupervisorLock(root);
+ first(); assert.ok(existsSync(lock));
+ second(); assert.ok(!existsSync(lock));
+});
+
+test('remote restore cannot silently resume paid work or accept missing listed data',async()=>{
+ const {readExperimentState}=await import('../server/live/experiment.mjs');
+ const root=tmp(),cfg={...experimentSettings({}),dataDir:root};
+ const client={list:async()=>['ledger/units-2026-12-26.json','scores/a.jsonl'],
+  get:async key=>key.startsWith('ledger/')?'{"units":5}':null};
+ await assert.rejects(restoreIfEmpty(root,client),/EXPERIMENT_BACKUP_RESTORE_REFUSED/);
+ assert.ok(!existsSync(join(root,'ledger')));
+ assert.ok(existsSync(join(root,'experiment','restore-review-required.json')));
+ assert.throws(()=>readExperimentState(cfg),/restored backup requires owner reconciliation/);
+ const clean=tmp();
+ const complete={...client,get:async key=>key.startsWith('ledger/')?'{"units":5}':'{"hash":"a"}\n'};
+ assert.deepEqual(await restoreIfEmpty(clean,complete),{restored:2,reviewRequired:true});
+ assert.throws(()=>readExperimentState({...cfg,dataDir:clean}),/restored backup requires owner reconciliation/);
+ const fresh=tmp(),freshCfg={...cfg,dataDir:fresh};
+ const now=Date.parse('2026-12-26T12:00:00Z'),state=readExperimentState(freshCfg,{now});
+ put(fresh,'experiment/state.json',JSON.stringify({...state,endsAt:state.endsAt+DAY}));
+ assert.throws(()=>readExperimentState(freshCfg,{now}),/invalid persisted state/);
 });

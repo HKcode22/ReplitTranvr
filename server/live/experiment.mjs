@@ -3,6 +3,7 @@
 // terms, backs up what may be kept to Replit Object Storage, and stops on a budget or time limit.
 import { readdirSync, readFileSync, existsSync, openSync, writeSync, closeSync, unlinkSync, mkdirSync, lstatSync, statfsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { BudgetExceeded } from './aerodatabox.mjs';
 
 export const EXPERIMENT_DEFAULTS = {
@@ -88,6 +89,8 @@ export function unitsSpent(dataDir, sinceDay = '0000-00-00') {
 // A missing/corrupt persisted state must never reset the experiment clock
 // or its spend window when local paid history already exists.
 export function readExperimentState(cfg,{now=Date.now()}={}){
+  if(existsSync(join(cfg.dataDir,'experiment','restore-review-required.json')))
+    throw Error('EXPERIMENT_STATE_REFUSED: restored backup requires owner reconciliation before paid resume');
   const p=join(cfg.dataDir,'experiment','state.json');
   let state;
   if(existsSync(p)){
@@ -101,6 +104,7 @@ export function readExperimentState(cfg,{now=Date.now()}={}){
   }
   if(!state||!Number.isSafeInteger(state.startedAt)||state.startedAt<=0||state.startedAt>now||
     !Number.isSafeInteger(state.endsAt)||state.endsAt<=state.startedAt||
+    state.endsAt-state.startedAt!==cfg.days*86_400_000||
     state.startDay!==new Date(state.startedAt).toISOString().slice(0,10)||
     !Number.isSafeInteger(state.cycles)||state.cycles<0||
     !Number.isSafeInteger(state.hardFailures)||state.hardFailures<0||
@@ -179,23 +183,30 @@ export function clearDeadLease(dataDir, opts) {
   return d;
 }
 
-/** One supervisor per data folder. A lock left by a dead supervisor process is replaced. */
+/** One supervisor per local data folder. Never steal an existing lock:
+ * an empty/unreadable record may belong to a process between open and write,
+ * and competing stale-lock removers can unlink a newly acquired lock.
+ * A stale lock requires a human-confirmed stopped runtime before removal.
+ */
 export function acquireSupervisorLock(dataDir) {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const file = join(dataDir, '.pilot-experiment-supervisor.lock');
-  for (let k = 0; k < 2; k++) {
-    try {
-      const fd = openSync(file, 'wx', 0o600);
-      writeSync(fd, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }) + '\n'); closeSync(fd);
-      return () => { try { const r = JSON.parse(readFileSync(file, 'utf8')); if (r.pid === process.pid) unlinkSync(file); } catch { /* gone */ } };
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      let rec = null; try { rec = JSON.parse(readFileSync(file, 'utf8')); } catch { /* unreadable */ }
-      if (rec && Number.isInteger(rec.pid) && pidAlive(rec.pid)) throw Error(`EXPERIMENT_SUPERVISOR_RUNNING: pid ${rec.pid} already supervises this data folder`);
-      unlinkSync(file);
-    }
+  const token = randomUUID();
+  let fd;
+  try { fd = openSync(file, 'wx', 0o600); }
+  catch (e) {
+    if (e.code !== 'EEXIST') throw e;
+    throw Error('EXPERIMENT_SUPERVISOR_RUNNING_OR_UNVERIFIED: existing supervisor lock; owner review required');
   }
-  throw Error('EXPERIMENT_SUPERVISOR_LOCK_FAILED');
+  try {
+    writeSync(fd, JSON.stringify({ pid: process.pid, token, startedAt: new Date().toISOString() }) + '\n');
+  } finally { closeSync(fd); }
+  return () => {
+    try {
+      const r = JSON.parse(readFileSync(file, 'utf8'));
+      if (r.pid === process.pid && r.token === token) unlinkSync(file);
+    } catch { /* never remove an unknown lock */ }
+  };
 }
 
 /** Free disk and folder permissions for the readiness check. */
@@ -252,18 +263,32 @@ export async function backupOnce(dataDir, client) {
   return { uploaded, files: Object.keys(man).length };
 }
 
-/** Restores the backup into an empty data folder (after a redeploy wiped the VM disk). */
+/** Restore for inspection only. A periodic snapshot cannot prove all
+ * reservations survived a lost VM. The durable review marker is written
+ * before retrieval; paid startup remains refused even after partial restore.
+ */
 export async function restoreIfEmpty(dataDir, client) {
   if (existsSync(join(dataDir, 'scores')) || existsSync(join(dataDir, 'ledger'))) return { restored: 0, skipped: 'local data present' };
   const { writeFileSync } = await import('node:fs');
-  let restored = 0;
-  for (const key of await client.list()) {
-    if (!BACKUP_DIRS.some(d => key.startsWith(d + '/')) || key.includes('..')) continue;
-    const text = await client.get(key);
-    if (text === null) continue;
-    const p = join(dataDir, key);
-    mkdirSync(join(p, '..'), { recursive: true, mode: 0o700 });
-    writeFileSync(p, text, { mode: 0o600 }); restored++;
+  const keys = (await client.list()).filter(key =>
+    typeof key === 'string' && BACKUP_DIRS.some(d => key.startsWith(d + '/')));
+  if (!keys.length) return { restored: 0 };
+  const marker = join(dataDir, 'experiment', 'restore-review-required.json');
+  mkdirSync(join(dataDir, 'experiment'), { recursive: true, mode: 0o700 });
+  writeFileSync(marker, JSON.stringify({ at: new Date().toISOString(), reason: 'reconcile provider spend, exact snapshot and retention before paid resume' })+'\n', { mode: 0o600, flag: 'wx' });
+  const records = [];
+  for (const key of keys) {
+    if (key.includes('\\') || key.split('/').some(part => !part || part === '.' || part === '..') ||
+        key === 'experiment/restore-review-required.json' || key === 'experiment/backup-manifest.json')
+      throw Error('EXPERIMENT_BACKUP_RESTORE_REFUSED: invalid or reserved backup path');
+    const body = await client.get(key);
+    if (typeof body !== 'string') throw Error('EXPERIMENT_BACKUP_RESTORE_REFUSED: listed backup object unavailable');
+    records.push([key,body]);
   }
-  return { restored };
+  for (const [key,body] of records) {
+    const target = join(dataDir,key);
+    mkdirSync(join(target,'..'), { recursive: true, mode: 0o700 });
+    writeFileSync(target,body,{ mode: 0o600, flag: 'wx' });
+  }
+  return { restored: records.length, reviewRequired: true };
 }
