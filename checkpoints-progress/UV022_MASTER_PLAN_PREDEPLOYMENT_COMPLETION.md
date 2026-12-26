@@ -325,12 +325,14 @@ Decisions made: randomness = drand default chain (hash 8990e7a9...b2ce, 30 s rou
 | AUTO-1c | Successor package assembler: beacon seed in place of witness signature, compiler output, flags mapped from policy | TODO |
 | AUTO-1d | Scheduled protected job: read facts (clock, quota via free metadata call, predecessor row), evaluate, rollover in one transaction as non-superuser owner | TODO |
 | AUTO-1e | Replace hard-coded `sourceEndUtc` / rights end with values read from the active authorization | TODO |
+| AUTO-1g | Generalize authority namespace beyond {1,2} (CHECK `cycle_namespace IN (1,2)` and pins in `uv022-cycle-authority-history.mjs` are two-cycle only); required before any Cycle 3 rollover; owner-role migration, rehearse on PG16 | TODO (found by G11-7) |
 | AUTO-1f | PG16 rehearsal of the whole path in CI, then one owner signature | TODO |
 
 Cycle 2 stays on the manual path. Target: AUTO-1c..f complete and rehearsed before Cycle 2 ends (2027-02-14), so Cycle 3 needs only the one-time owner signature.
 
 ## 11. Changelog
 
+- 2026-12-26 S278: G11-7 cycle-awareness audit DONE; AUTO-1g found.
 - 2026-12-26 S277: AUTO-1a beacon seed and AUTO-1b standing authorization built and tested.
 - 2026-12-26 S276: Cycle 1 data reality, rolling Cron lease (CRON-1 done), AUTO-1 design.
 - 2026-12-26 S275: Cycle 1 abandoned, tail rule amended, rights window moved to Cycle 2, autonomy audit.
