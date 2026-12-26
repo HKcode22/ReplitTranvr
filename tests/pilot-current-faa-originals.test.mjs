@@ -63,3 +63,29 @@ test('HTTP 200 body stream failure is preserved as an incomplete receipt',async(
   assert.deepEqual(verifyCurrentFaa(dir).failureCounts,{BODY_STREAM:1});
  }finally{rmSync(root,{recursive:true,force:true})}
 });
+
+test('legacy non-UTF8 FAA HTML is retained byte-exactly with explicit non-authoritative fallback',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'pilot-faa-'));
+ try{
+  const dir=join(root,'source');
+  const raw=Buffer.from([0x3c,0x70,0x3e,0x93,0x41,0x94,0x3c,0x2f,0x70,0x3e]);
+  let decoded='';
+  const report=await captureCurrentFaa(dir,{clock,
+   transport:async()=>new Response(raw,{headers:{'content-type':'text/html'}}),
+   collect:async(_,{fetch})=>{
+    const r=await fetch(url);
+    decoded=await r.text();
+    return {complete:true,pagesFetched:1,failed:0,truncated:false,events:[],plans:[]};
+   }});
+  assert.equal(decoded,'<p>“A”</p>');
+  assert.equal(report.retainedOriginals,1);
+  assert.equal(report.attempts[0].textEncoding,'windows-1252-fallback');
+  assert.deepEqual(readFileSync(join(dir,'response-001.html')),raw);
+  assert.equal(verifyCurrentFaa(dir).attempts[0].bodySha256,report.attempts[0].bodySha256);
+  const path=join(dir,'manifest.json');
+  const forged=JSON.parse(readFileSync(path,'utf8'));
+  forged.attempts[0].textEncoding='utf-16';
+  writeFileSync(path,JSON.stringify(forged));
+  assert.throws(()=>verifyCurrentFaa(dir),/FAA_RECEIPT_REFUSED/);
+ }finally{rmSync(root,{recursive:true,force:true})}
+});
