@@ -2,7 +2,7 @@
 // No new signing schema, role, DDL, network provider or paid authorization.
 // One restricted repeatable-read snapshot for the current and prior index.
 import {createHash,createPublicKey,verify} from "node:crypto";
-import {copyBoundedSourceBytes} from "./receipt.mjs";
+import {copyBoundedSourceBytes,mergeRosterReconciliationCodes} from "./receipt.mjs";
 import {restrictedSessionDatabaseMatches} from "./roles.mjs";
 import {isDeepStrictEqual} from "node:util";
 import {translateSignedSourceChild} from "./signed-source.mjs";
@@ -23,7 +23,7 @@ const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const path=x=>typeof x==="string"&&/^data-collection\/phase5\/frozen\/[A-Za-z0-9_.-]{8,125}\.json$/.test(x);
 const exact=(x,keys)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
-import {DETACHED_PRE_WALK,DETACHED_PRE_ATTESTATION_HORIZONS,walkLaterPreInputPages} from "./detached-pre-walk.mjs";
+import {createDetachedPreSweepFence,DETACHED_PRE_WALK,DETACHED_PRE_ATTESTATION_HORIZONS,walkLaterPreInputPages} from "./detached-pre-walk.mjs";
 const need=(ok,why)=>{if(!ok)throw Error("UV022_SIGNED_DAY_"+why)};
 const utc=x=>{const n=typeof x==="string"?Date.parse(x):NaN;need(Number.isFinite(n)&&new Date(n).toISOString()===x,"UTC");return n};
 const db=x=>{need(x instanceof Date&&Number.isFinite(x.getTime()),"DB_CLOCK");return x.getTime()};
@@ -361,6 +361,34 @@ export function seedDetachedSettlementCursorBound(lo,hi,n,limit,now){
  if(!(n>limit)||!Number.isFinite(lo)||!Number.isFinite(hi)||!(hi>lo))return null;
  const frac=rotationMix(Math.floor(now/LATER_PRE_SHARD_ROTATION_PERIOD_MS))/0x100000000;
  return {expiry:new Date(lo+Math.floor(frac*(hi-lo))).toISOString(),path:""};
+}
+// Same-expiry archives have no useful timestamp lower bound. Select a
+// real predecessor rank (metadata only), then use the existing exact keyset.
+// Weight the earliest page twice; no cursor is persisted and no row is
+// assumed settled merely because it was visited. Capacity remains bounded.
+export function detachedSettlementTieSeedOffset(n,limit,now){
+ need(Number.isSafeInteger(n)&&n>=0&&Number.isSafeInteger(limit)&&limit>=1&&limit<=96&&Number.isSafeInteger(now)&&now>=0,"DETACHED_SETTLEMENT_SEED_SCOPE");
+ const pages=Math.ceil(n/limit);
+ if(pages<=1)return null;
+ const pick=rotationMix(Math.floor(now/LATER_PRE_SHARD_ROTATION_PERIOD_MS))%(pages+1);
+ return pick<2?null:(pick-1)*limit-1;
+}
+export async function readDetachedSettlementTieSeed(c,{packetTable,prefix,trust,days,n,limit,now}){
+ const offset=detachedSettlementTieSeedOffset(n,limit,now);
+ if(offset===null)return null;
+ // Callers supply the existing static PACKET constant, never runtime SQL.
+ need(packetTable===PACKET&&typeof prefix==="string"&&prefix.endsWith("%"),"DETACHED_SETTLEMENT_SEED_TABLE");
+ const sql="SELECT to_char(retention_not_after_utc AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS cursor_expiry_utc,logical_path,retention_not_after_utc FROM "+PACKET+
+  " WHERE logical_path LIKE $1 AND kind=$2 AND manifest_sha256=$3 AND rights_sha256=$4 AND reviewed_code_sha=$5 AND retention_not_after_utc>clock_timestamp()"+
+  (days!==null?" AND run_day_index=ANY($7::integer[])":"")+
+  " ORDER BY retention_not_after_utc,logical_path LIMIT 1 OFFSET $6";
+ const args=[prefix,"PHASE7_SIGNED_REVIEW",trust.manifestSha256,trust.rightsSha256,trust.reviewedCodeSha,offset,...(days===null?[]:[days])];
+ const q=await c.query(sql,args);
+ need(Array.isArray(q.rows)&&q.rowCount===q.rows.length&&q.rows.length<=1,"DETACHED_SETTLEMENT_SEED_COUNT");
+ if(!q.rows.length)return null; // the matching live set shrank; restart earliest.
+ const row=q.rows[0];
+ need(typeof row.logical_path==="string"&&row.logical_path.startsWith(prefix.slice(0,-1))&&typeof row.cursor_expiry_utc==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(row.cursor_expiry_utc)&&utc(row.cursor_expiry_utc.slice(0,23)+"Z")===db(row.retention_not_after_utc),"DETACHED_SETTLEMENT_SEED_KEY");
+ return {expiry:row.cursor_expiry_utc,path:row.logical_path};
 }
 // Rotate complete eligible shards so a held or already claimed peer
  // does not continually occupy the first deadline position.
@@ -777,7 +805,7 @@ function makeEnrollmentInput({scope,...rest},compiled){
     running=true;
     try{
      const entries=new Map(),pages=new Set(),shards=new Set(),days=new Set(),heldDays=new Set(),dayCounts=new Map(),exhausted=new Set();
-     let successful=0,rejected=0,elapsedOrExpired=0,deferredDays=0,lastPage=null,readFailed=false;
+     let successful=0,rejected=0,elapsedOrExpired=0,deferredDays=0,lastPage=null,readFailed=false,rosterReconciliationCodes="";
      for(let i=0;i<4&&entries.size<limit&&!signal.aborted;i++){
       let selected,failed=false;
       try{selected=await reader.readReviewedEntries({limit:Math.min(96,limit-entries.size),signal,exhaustedDays:[...exhausted]});}
@@ -786,7 +814,8 @@ function makeEnrollmentInput({scope,...rest},compiled){
       const page=reader.selectionSummary();
       // A checkout failure has no observed page and must not be mistaken
       // for a signed empty roster. Leave it for the next ordinary wake.
-      if(!page){readFailed=true;break;}
+      if(!page){readFailed=true;rosterReconciliationCodes=mergeRosterReconciliationCodes(rosterReconciliationCodes,{status:"LATER_DAY_READ_UNAVAILABLE"});break;}
+      rosterReconciliationCodes=mergeRosterReconciliationCodes(rosterReconciliationCodes,page);
       lastPage=page;
       if(page.activeDays===0){if(!failed)successful++;else readFailed=true;break;}
       const key=String(page.runDayIndex)+":"+String(page.shardIndex);
@@ -818,7 +847,7 @@ function makeEnrollmentInput({scope,...rest},compiled){
      }
      if(signal.aborted){allowed.clear();return [];}
      const counts=[...dayCounts.values()];
-     last=Object.freeze({...lastPage,status:successful?"BOUNDED_SIGNED_ENROLLMENT_SELECTION":"BOUNDED_SIGNED_ENROLLMENT_HELD",selected:entries.size,selectedDays:days.size,selectedShards:shards.size,unavailableDays:heldDays.size,deferredDays,rejected,elapsedOrExpired,heldShards:counts.reduce((n,v)=>n+v.heldShards,0),conflictingMembers:counts.reduce((n,v)=>n+v.conflictingMembers,0),deferredShards:counts.reduce((n,v)=>n+Math.max(0,v.eligibleShards-v.observedShards),0),heldDomains:Object.freeze([...(heldDays.size?["LATER_DAY"]:[]),...(readFailed?["LATER_READ"]:[])])});
+     last=Object.freeze({...lastPage,status:successful?"BOUNDED_SIGNED_ENROLLMENT_SELECTION":"BOUNDED_SIGNED_ENROLLMENT_HELD",rosterReconciliationCodes,selected:entries.size,selectedDays:days.size,selectedShards:shards.size,unavailableDays:heldDays.size,deferredDays,rejected,elapsedOrExpired,heldShards:counts.reduce((n,v)=>n+v.heldShards,0),conflictingMembers:counts.reduce((n,v)=>n+v.conflictingMembers,0),deferredShards:counts.reduce((n,v)=>n+Math.max(0,v.eligibleShards-v.observedShards),0),heldDomains:Object.freeze([...(heldDays.size?["LATER_DAY"]:[]),...(readFailed?["LATER_READ"]:[])])});
      need(successful>0,"ENROLLMENT_PAGES_UNAVAILABLE");
      return [...entries.values()];
     }finally{running=false;}
@@ -853,9 +882,9 @@ function makeEnrollmentInput({scope,...rest},compiled){
   return Object.freeze({
    async readReviewedEntries(opts){
     need(!running,"PRE_DOMAIN_INPUT_OVERLAP");running=true;current=null;last=null;
-    const first=next;next=(next+1)%inputs.length;const held=[];let available=0;
+    const first=next;next=(next+1)%inputs.length;const held=[];let available=0,rosterReconciliationCodes="";
     const counts={rejected:0,heldShards:0,conflictingMembers:0,elapsedOrExpired:0,deferredShards:0,deferredMembers:0,unavailableDays:0,deferredDays:0};
-    const observe=reader=>{const v=reader.selectionSummary();for(const k of Object.keys(counts))if(Number.isSafeInteger(v?.[k])&&v[k]>=0)counts[k]+=v[k]};
+    const observe=reader=>{const v=reader.selectionSummary();rosterReconciliationCodes=mergeRosterReconciliationCodes(rosterReconciliationCodes,v??{status:"LATER_DAY_READ_UNAVAILABLE"});for(const k of Object.keys(counts))if(Number.isSafeInteger(v?.[k])&&v[k]>=0)counts[k]+=v[k]};
     try{
      for(let i=0;i<inputs.length&&!opts.signal.aborted;i++){
       const [domain,reader]=inputs[(first+i)%inputs.length];
@@ -863,10 +892,10 @@ function makeEnrollmentInput({scope,...rest},compiled){
       observe(reader);
       if(reader.selectionSummary()?.heldDomains?.length)held.push(domain);
       if(entries.length){
-       current=reader;last=Object.freeze({...reader.selectionSummary(),...counts,selectedDomain:domain,heldDomains:Object.freeze([...held])});return entries;
+       current=reader;last=Object.freeze({...reader.selectionSummary(),...counts,rosterReconciliationCodes,selectedDomain:domain,heldDomains:Object.freeze([...held])});return entries;
       }
      }
-     last=Object.freeze({status:available?"NO_REVIEWED_PRE_DOMAIN_WORK":"PRE_DOMAINS_UNAVAILABLE",selectedDomain:null,heldDomains:Object.freeze([...held]),selected:0,...counts});
+     last=Object.freeze({status:available?"NO_REVIEWED_PRE_DOMAIN_WORK":"PRE_DOMAINS_UNAVAILABLE",selectedDomain:null,heldDomains:Object.freeze([...held]),selected:0,...counts,rosterReconciliationCodes});
      need(available>0||opts.signal.aborted,"PRE_DOMAINS_UNAVAILABLE");return [];
     }finally{running=false;}
    },
@@ -928,7 +957,8 @@ function makeEnrollmentInput({scope,...rest},compiled){
    const held=counts.rosterRejected>0||counts.rosterHeldShards>0||counts.rosterConflictingMembers>0||counts.rosterHeldDomains>0||counts.rosterUnavailableDays>0;
    const status=held&&["NO_DUE_WORK","PRE_TICK_COMPLETE","ENROLLMENT_TICK_COMPLETE","PRE_STOPPED","ENROLLMENT_STOPPED"].includes(result.status)?
     (execution?"PRE_ROSTER_PARTIAL_RECONCILIATION_REQUIRED":"ENROLLMENT_ROSTER_PARTIAL_RECONCILIATION_REQUIRED"):result.status;
-   return {...result,...counts,status,t24Configuration:execution&&t24Review&&!t24Execution?"T24_WITNESS_CONFIGURATION_HELD":t24Configuration,selection:signal.aborted?null:selection};
+   const rosterReconciliationCodes=mergeRosterReconciliationCodes("",selection);
+   return {...result,...counts,status,...(rosterReconciliationCodes?{rosterReconciliationCodes}:{}),t24Configuration:execution&&t24Review&&!t24Execution?"T24_WITNESS_CONFIGURATION_HELD":t24Configuration,selection:signal.aborted?null:selection};
   }});
   const lanes={};
   if(enrollment){
@@ -970,7 +1000,7 @@ function makeEnrollmentInput({scope,...rest},compiled){
      const dimensions=["rejected","heldShards","conflictingMembers","elapsedOrExpired",
       "deferredShards","deferredMembers","unavailableDays","deferredDays",
       "selectedDays","selectedShards"];
-     const merged={...latest};
+     const merged={...latest,rosterReconciliationCodes:summaries.reduce(mergeRosterReconciliationCodes,"")};
      // Counts on a source shard can recur on successive pages. Report
      // the greatest observed bound, never a fake distinct-member sum.
      for(const k of dimensions)merged[k]=Math.max(0,...summaries.map(s=>
@@ -1577,6 +1607,57 @@ export function projectAuthenticatedDetachedPostRouteRows(rows,selectedSize){
  return out;
 }
 
+// G10: prospective supply is deliberately distinct from original-run
+// acquisition custody. Reuse immutable V0106 temporary review transport.
+// A separately approved draft digest is mandatory; this is not a signer,
+// paid ledger, approval generator, or a new long-term retention class.
+const supplyKind="DETACHED_POST_PROSPECTIVE_SUPPLY";
+export function compileDetachedPostSupply({trust,draftBytes,expectedDraftSha256,postReviewerTrust,githubRunId,prospectiveOnly=false}){
+ const t=structuredClone(trust);publicDayKey(t);
+ need(Buffer.isBuffer(draftBytes)&&draftBytes.length>=128&&draftBytes.length<=36000&&realReviewSha(expectedDraftSha256)&&hash(draftBytes)===expectedDraftSha256&&postRun(githubRunId),"POST_SUPPLY_DRAFT");
+ const d=json(draftBytes,128,36000),z=postReviewerTrust;
+ need(exact(d,["schema","entries"])&&d.schema==="v39.uv022.detached-post-route-draft-inventory.v1"&&Array.isArray(d.entries)&&int(d.entries.length,1,12),"POST_SUPPLY_DRAFT_SCOPE");
+ need(exact(z,["independentPostReviewerPinsApproved","postReviewerFingerprintSha256","postReviewerPublicKeyPem"])&&z.independentPostReviewerPinsApproved===true&&realReviewSha(z.postReviewerFingerprintSha256)&&![t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256].includes(z.postReviewerFingerprintSha256)&&typeof z.postReviewerPublicKeyPem==="string"&&z.postReviewerPublicKeyPem.startsWith("-----BEGIN PUBLIC KEY-----")&&z.postReviewerPublicKeyPem.length<=4096,"POST_SUPPLY_REVIEWER");
+ const pub=createPublicKey(z.postReviewerPublicKeyPem);
+ need(pub.asymmetricKeyType==="ed25519"&&hash(pub.export({format:"der",type:"spki"}))===z.postReviewerFingerprintSha256,"POST_SUPPLY_KEY");
+ const refs=new Map(),seen=new Set(),entries=[];
+ const logicalPath=(_t,kind,p)=>{
+  need(kind===supplyKind&&int(p?.runDayIndex,1,31)&&realReviewSha(p.requestSha256),"POST_SUPPLY_REF");
+  return "data-collection/phase5/frozen/p7review_"+hash(JSON.stringify([kind,t.manifestSha256,p.runDayIndex,p.requestSha256]))+".json";
+ };
+ for(const a of d.entries){
+  need(exact(a,["schema","reviewedCodeSha","manifestSha256","rightsSha256","runDayIndex","route","wire","routeTrust","expectedPublisherSessionLogin"])&&a.schema==="v39.uv022.detached-post-current-run-review.v1"&&a.reviewedCodeSha===t.reviewedCodeSha&&a.manifestSha256===t.manifestSha256&&a.rightsSha256===t.rightsSha256&&a.expectedPublisherSessionLogin===t.expectedPublisherSessionLogin&&exact(a.wire,["review"])&&realReviewSha(a.route?.requestSha256)&&a.route.requestSha256===a.wire.review?.requestSha256&&a.routeTrust?.reviewerPublicKeyPem===z.postReviewerPublicKeyPem&&a.routeTrust?.pins?.expectedReviewerFingerprintSha256===z.postReviewerFingerprintSha256&&a.wire.review.reviewerFingerprintSha256===z.postReviewerFingerprintSha256&&!seen.has(a.route.requestSha256),"POST_SUPPLY_MEMBER");
+  const ref={runDayIndex:a.runDayIndex,requestSha256:a.route.requestSha256};
+  const k=logicalPath(t,supplyKind,ref);seen.add(ref.requestSha256);refs.set(k,structuredClone(a));entries.push(Object.freeze(ref));
+ }
+ const authenticate=(kind,p,wire,now)=>{
+  const a=refs.get(logicalPath(t,kind,p));
+  need(a&&exact(wire,Object.keys(a))&&exact(wire.wire,["review","signatureBase64"])&&sameCanonicalSignedReviewValue({...wire,wire:{review:wire.wire.review}},a),"POST_SUPPLY_APPROVED_BYTES");
+  const checked=inspectDetachedPostReviewForCustody({route:wire.route,wire:wire.wire,githubRunId},a.routeTrust,new Date(now).toISOString());
+  const reviewed=utc(checked.reviewedAtUtc),valid=utc(checked.validUntilUtc);
+  need(reviewed<=now&&now<valid&&valid-reviewed<=86400000&&(!prospectiveOnly||!checked.withinSignedDispatchWindow&&!checked.dispatchWindowClosed),"POST_SUPPLY_CLOCK");
+  return {bytes:detachedPostReviewPreimage(wire.wire.review),reviewed,valid,checked};
+ };
+ return {t,logicalPath,authenticate,entries:Object.freeze(entries)};
+}
+export function createProductionDetachedPostSupplyPublisher(config){
+ const compiled=compileDetachedPostSupply({...config,prospectiveOnly:true});
+ const publish=createStoredReviewPublisher(config,compiled,"POST_SUPPLY");
+ return wire=>publish({kind:supplyKind,permit:{runDayIndex:wire?.runDayIndex,requestSha256:wire?.route?.requestSha256},wire});
+}
+export function createProductionDetachedPostSupplyReader(config){
+ const compiled=compileDetachedPostSupply({...config,prospectiveOnly:false});
+ need(typeof config.pool?.connect==="function"&&typeof config.signal?.aborted==="boolean","POST_SUPPLY_READ_SCOPE");
+ return async()=>{
+  const selected=new Map(compiled.entries.map(p=>[compiled.logicalPath(compiled.t,supplyKind,p),p]));
+  const rows=await readStoredReviewBatch(config.pool,compiled,supplyKind,selected,config.signal);
+  const byPath=new Map(rows.map(x=>[compiled.logicalPath(compiled.t,supplyKind,x.ref),x.wire]));
+  const entries=compiled.entries.flatMap(p=>{const w=byPath.get(compiled.logicalPath(compiled.t,supplyKind,p));return w?[w]:[]});
+  const out={status:entries.length===compiled.entries.length?"POST_SUPPLY_READBACK_VERIFIED_NO_GO":"POST_SUPPLY_READBACK_PARTIAL_HOLD",selected:compiled.entries.length,verified:entries.length,unverified:compiled.entries.length-entries.length,providerCalls:0,databaseWrites:0,paidGo:false};
+  return Object.freeze(Object.defineProperty(out,"privateInventoryBytes",{value:Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-inventory.v1",entries})),enumerable:false}));
+ };
+}
+
 export function createProductionDetachedPostRouteReader(config){
  const {pool,githubRunId,mode="ACQUIRE"}=config;
  need(typeof pool?.connect==="function"&&["ACQUIRE","RECOVER"].includes(mode)&&(mode==="RECOVER"||postRun(githubRunId)),"POST_ROUTE_READER_SCOPE");
@@ -1657,6 +1738,29 @@ export function createProductionDetachedPostRouteReader(config){
    return presence.length===1?presence[0].state:"UNVERIFIED";
   };
  }
+// Bounded exact archived presence after native committed references have
+// been independently authenticated. Conflicting same-path references are
+// held, never first-wins; unrelated peers retain independent verification.
+export function createProductionDetachedPreAttestationPresenceBatchReader(config){
+ const {pool,signal}=config,compiled=compileDetachedSettlementArchive(config);
+ need(typeof pool?.connect==="function"&&typeof signal?.aborted==="boolean","DETACHED_PRE_PRESENCE_SCOPE");
+ return async items=>{
+  need(Array.isArray(items)&&items.length>=1&&items.length<=4&&items.every(x=>Number.isSafeInteger(x?.scopedAt)&&x.scopedAt>=0),"DETACHED_PRE_PRESENCE_BATCH_SCOPE");
+  const paths=new Map(),states=new Map(),conflictingPaths=new Set();
+  for(const {ref} of items){
+   const key=researchDigest(ref),path=compiled.logicalPath(compiled.t,preAttestationKind,ref);
+   states.set(key,"UNVERIFIED");
+   if(paths.has(path)&&researchDigest(paths.get(path))!==key)conflictingPaths.add(path);
+   else paths.set(path,ref);
+  }
+  for(const path of conflictingPaths)paths.delete(path);
+  if(signal.aborted||!paths.size)return states;
+  const rows=await readStoredReviewBatch(pool,compiled,preAttestationKind,paths,signal,Math.max(...items.map(x=>x.scopedAt)),true);
+  for(const x of rows)states.set(researchDigest(x.ref),x.state);
+  return states;
+ };
+}
+
  export function createProductionDetachedPreAttestationPublisher(config){
   const compiled=compileDetachedSettlementArchive(config),publish=createStoredReviewPublisher(config,compiled,"DETACHED_PRE_ATTESTATION");
   return ({reference,member,wire})=>publish({kind:preAttestationKind,permit:reference,wire:{member,attestation:wire}});
@@ -1673,13 +1777,28 @@ export function partitionDetachedReviewPageByReadbackClock(rows,observedAtMs){
  }
  return Object.freeze({rows:live,expiredRows});
 }
-function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlementKind,runDayIndexes=null){
+
+// Final protected settlement reserves its first page for the earliest
+// signed authority expiry. After that, use an exact existing tuple rank
+// for coverage only when there is headroom. A tight deadline means continue
+// in expiry order rather than jump past the remaining urgent prefix.
+// This is ordering, not a claim of deadline capacity or durable coverage.
+export function prioritizeSettlementPage({pagesAdvanced,earliestExpiryMs,now,headroomMs}){
+ need(int(pagesAdvanced,0,1000000)&&Number.isSafeInteger(now)&&now>=0&&int(headroomMs,1,180000)&&
+ (earliestExpiryMs===null||Number.isSafeInteger(earliestExpiryMs)),"SETTLEMENT_PRIORITY_SCOPE");
+ if(pagesAdvanced===0)return "EARLIEST";
+ if(pagesAdvanced!==1||earliestExpiryMs===null||earliestExpiryMs-now<=headroomMs)return "CONTINUE";
+ return "ROTATE_AFTER_EARLIEST";
+}
+
+function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlementKind,runDayIndexes=null,deadlineHeadroomMs=null){
   // A current-run POST issuer must not consume its bounded page on another
   // day outside the exact authenticated route reference set. The generic
   // retained settlement selector still scans its existing full scope.
   const days=runDayIndexes===null?null:[...new Set(runDayIndexes)].sort((a,b)=>a-b);
   need(days===null||(days.length>0&&days.length<=31&&days.every(d=>int(d,1,31))),"DETACHED_REVIEW_DAY_SCOPE");
-  let cursor=null;
+  need(deadlineHeadroomMs===null||kind===settlementKind&&int(deadlineHeadroomMs,1,180000),"SETTLEMENT_PRIORITY_CONFIG");
+  let cursor=null,pagesAdvanced=0;
   return async limit=>{
    const {t}=compiled,c=await pool.connect();let rollback=false;
    try{
@@ -1697,13 +1816,25 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     // cursor, no schema change, and no effect when one page already covers
     // everything (range.n<=limit) or mid-wake (cursor already set).
     let seed=null;
-    if(cursor===null){
+    if(deadlineHeadroomMs===null?cursor===null:pagesAdvanced===1&&cursor!==null){
      const rangeSql="SELECT MIN(retention_not_after_utc) lo,MAX(retention_not_after_utc) hi,COUNT(*)::int n FROM "+PACKET+
       " WHERE logical_path LIKE $1 AND kind=$2 AND manifest_sha256=$3 AND rights_sha256=$4 AND reviewed_code_sha=$5 AND retention_not_after_utc>clock_timestamp()"+
       (days!==null?" AND run_day_index=ANY($6::integer[])":"");
      const rangeArgs=[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,...(days===null?[]:[days])];
      const range=one(await c.query(rangeSql,rangeArgs));
-     seed=seedDetachedSettlementCursorBound(range.lo instanceof Date?range.lo.getTime():null,range.hi instanceof Date?range.hi.getTime():null,range.n,limit,now);
+     const lo=range.lo instanceof Date?range.lo.getTime():null,hi=range.hi instanceof Date?range.hi.getTime():null;
+     if(deadlineHeadroomMs!==null){
+      const priority=prioritizeSettlementPage({pagesAdvanced,earliestExpiryMs:lo,now,headroomMs:deadlineHeadroomMs});
+      // Exact tuple ranks avoid preferential sampling of a tiny group
+      // separated by a large timestamp gap. Never synthesize a key.
+      if(priority==="ROTATE_AFTER_EARLIEST"&&range.n>limit)
+       seed=await readDetachedSettlementTieSeed(c,{packetTable:PACKET,prefix:rangeArgs[0],trust:t,days,n:range.n,limit,now});
+     }else{
+      seed=seedDetachedSettlementCursorBound(lo,hi,range.n,limit,now);
+      // Existing non-final review/discovery path remains compatible.
+      if(seed===null&&range.n>limit&&Number.isFinite(lo)&&hi===lo)
+       seed=await readDetachedSettlementTieSeed(c,{packetTable:PACKET,prefix:rangeArgs[0],trust:t,days,n:range.n,limit,now});
+     }
     }
     // PostgreSQL timestamps can retain microseconds. The pg driver's Date
     // truncates them, which would select the same tail row indefinitely.
@@ -1712,7 +1843,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
      `SELECT to_char(retention_not_after_utc AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_expiry_utc,logical_path`)
      .replace("logical_path=$1 AND kind=$2","logical_path LIKE $1 AND kind=$2 AND manifest_sha256=$4 AND rights_sha256=$5 AND reviewed_code_sha=$6 AND retention_not_after_utc>clock_timestamp() AND ($7::timestamptz IS NULL OR (retention_not_after_utc,logical_path)>($7::timestamptz,$8::text)) ORDER BY retention_not_after_utc,logical_path LIMIT $9");
     if(days!==null)sql=sql.replace(" AND ($7::timestamptz IS NULL"," AND run_day_index=ANY($10::integer[]) AND ($7::timestamptz IS NULL");
-    const args=[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",65000,t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,cursor?.expiry??seed?.expiry??null,cursor?.path??seed?.path??null,limit,...(days===null?[]:[days])];
+    const args=[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",65000,t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,seed?.expiry??cursor?.expiry??null,seed?.path??cursor?.path??null,limit,...(days===null?[]:[days])];
     let q=await c.query(sql,args);
     // Reaching the end of the ordered inventory is not an empty study.
     // Wrap once in this same read-only snapshot instead of reporting an
@@ -1748,7 +1879,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     // only when its consumer finishes the subsequent read-only checks;
     // transient failures must not skip a short-lived approval.
     const visible=partitionDetachedReviewPageByReadbackClock(rows,final);
-    return {rows:visible.rows,invalidRows,expiredRows:visible.expiredRows,observedAtMs:final,advance:()=>{if(!signal.aborted)cursor=next}};
+    return {rows:visible.rows,invalidRows,expiredRows:visible.expiredRows,observedAtMs:final,advance:()=>{if(!signal.aborted){cursor=next;pagesAdvanced++}}};
    }finally{try{if(!rollback)await c.query("ROLLBACK")}finally{c.release(true)}}
   };
  }
@@ -1759,7 +1890,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
  export function createProductionDetachedSettlementSelector(config){
   const {pool,fragmentReader,fragmentReaderLogin,packetPolicy,assertCommissioned,signal,mode,writerPool,authorizeAttempt}=config;
   need(typeof pool?.connect==="function"&&typeof fragmentReader?.connect==="function"&&pool!==fragmentReader&&["SETTLE","RECONCILE_ONLY"].includes(mode)&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&(mode==="SETTLE"?typeof writerPool?.connect==="function"&&writerPool!==pool&&writerPool!==fragmentReader&&typeof authorizeAttempt==="function":writerPool===undefined&&authorizeAttempt===undefined),"DETACHED_SETTLEMENT_SELECTOR_SCOPE");
-  const compiled=compileDetachedSettlementArchive(config),scan=createDetachedSettlementReviewPage(pool,compiled,signal);
+  const compiled=compileDetachedSettlementArchive(config),scan=createDetachedSettlementReviewPage(pool,compiled,signal,settlementKind,null,config.deadlineHeadroomMs??null);
   const claim=mode==="SETTLE"?createStoredReviewPublisher({writerPool,readerPool:pool,assertCommissioned,signal},compiled,"DETACHED_SETTLEMENT_ATTEMPT"):null;
   let running=false,claiming=false;
   const selected=new Map();
@@ -1769,6 +1900,8 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
    try{
     need(await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
     const page=await scan(limit),excluded=new Set(excludePacketIds),rows=page.rows.filter(v=>!excluded.has(v.ref.reference.groupId));
+    const excludedFromPage=page.rows.length-rows.length;
+    const pageResult=(out,unverified)=>Object.defineProperties(out,{unverified:{value:unverified,enumerable:false},excludedFromPage:{value:excludedFromPage,enumerable:false}});
     need(await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
     if(!rows.length){
      // A malformed immutable peer is not an empty population. Advance
@@ -1776,7 +1909,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
      // proceed; retain the unverified count and revisit on the next scan.
      // No marker or writer is invoked for the rejected page.
      page.advance();
-     return Object.defineProperty([],"unverified",{value:page.invalidRows+page.expiredRows,enumerable:false});
+     return pageResult([],page.invalidRows+page.expiredRows);
     }
     const batch=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,references:rows.map(x=>x.ref.reference),assertCommissioned,signal});
     need(batch.status!=="RETAINED_FRAGMENT_HOLD"&&await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
@@ -1792,7 +1925,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
       Number.isSafeInteger(batch.missing)&&Number.isSafeInteger(batch.rejected)&&
       batch.missing+batch.rejected===rows.length,"DETACHED_SETTLEMENT_FRAGMENT_UNAVAILABLE");
      page.advance();
-     return Object.defineProperty([],"unverified",{value:page.invalidRows+page.expiredRows+rows.length,enumerable:false});
+     return pageResult([],page.invalidRows+page.expiredRows+rows.length);
     }
     const fragments=new Map(batch.privateFragments.map(f=>[f.packet.rows[0].releaseRowId,f])),out=[],conflicts=new Set();
     const now=utc(batch.observedAtUtc);need(now>=page.observedAtMs,"DETACHED_SETTLEMENT_CLOCK_REGRESSION");
@@ -1813,8 +1946,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     // conflicting or lacks its retained fragment. Carry only the aggregate
     // count across the existing bounded receiver; no source identity or
     // private member detail leaves the protected selector.
-    Object.defineProperty(out,"unverified",{value:page.invalidRows+page.expiredRows+rows.length-selected.size,enumerable:false});
-    return out;
+    return pageResult(out,page.invalidRows+page.expiredRows+rows.length-selected.size);
    }finally{running=false}
   };
   if(mode==="SETTLE")Object.defineProperty(select,"claimOnce",{value:async(entry,callerSignal)=>{
@@ -1860,7 +1992,7 @@ export function makeDetachedPreTally(out,stages){
 }
 export async function processDetachedPreAttestationPage(entries,c){
  c.out.selected+=entries.length;
- let pageIssued=0;
+ let pageIssued=0,preparedReaders=[];
  for(let i=0;i<entries.length;i++){
   const entry=entries[i];
   // Issue budget spent: members not yet read in this page were never evaluated
@@ -1873,7 +2005,14 @@ export async function processDetachedPreAttestationPage(entries,c){
    if(await c.assertCommissioned()!==true||c.signal.aborted){c.out.status="DETACHED_PRE_ATTESTATION_HOLD";return {issued:pageIssued,stop:true}}
   }catch{c.out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";return {issued:pageIssued,stop:true}}
   try{
-   const e=await c.read(entry);if(!e){c.tally("MEMBER_EXCEPTION");continue}
+   // Do not prepare beyond the remaining issue budget. Archive presence
+   // is batched; signing and original reconstruction stay member-local.
+   if(typeof c.read.prepareBatch==="function"&&!preparedReaders.length){
+    const count=Math.min(4,entries.length-i,c.limit-c.out.issued);
+    preparedReaders=await c.read.prepareBatch(entries.slice(i,i+count),c.softDeadlineMs);
+    need(Array.isArray(preparedReaders)&&preparedReaders.length===count&&preparedReaders.every(x=>typeof x==="function"),"DETACHED_PRE_BATCH_READERS");
+   }
+   const e=await (preparedReaders.length?preparedReaders.shift()():c.read(entry));if(!e){c.tally("MEMBER_EXCEPTION");continue}
    if(e.status==="DETACHED_PRE_ATTESTATION_NOT_ISSUED"){c.tally(e.reason);continue}
    if(e.status==="DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED"){c.out.alreadyVerified++;continue}
    // A failed global admission after the scoped read is not a member
@@ -1933,15 +2072,14 @@ export function createStoredProductionDetachedPreAttestationSweep({readerPool,so
   const proofReader=createProductionPreProofBatchReader({...archive,trust,pool:readerPool}),authority=createDetachedSettlementAuthority({...associationTrust,packetPolicy});
   need(authority.scope.reviewedCodeSha===attestationTrust.reviewedCodeSha&&[trust.dayReviewerFingerprintSha256,trust.queryReviewerFingerprintSha256].every(x=>associationTrust.forbiddenSignerFingerprints.includes(x)),"DETACHED_PRE_SWEEP_TRUST");
   const readArchivePresence=createProductionDetachedPreAttestationPresenceReader({pool:readerPool,trust:attestationTrust,packetPolicy,associationTrust,signal});
-  const read=createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,readArchivePresence,fieldProofTrust:{policySha256:archive.policySha256,reviewerPublicKeyPem:archive.proofReviewerPublicKeyPem,reviewerFingerprintSha256:archive.proofReviewerFingerprintSha256},authenticatePacket:input.authenticatePacket,readFieldProofBatch:proofReader,assertCommissioned,signal,readReviewedSupplemental,reviewedSupplementalSources});
-  let running=false;
-  return async()=>{
-   need(!running,"DETACHED_PRE_SWEEP_OVERLAP");running=true;
+  const readArchivePresenceBatch=createProductionDetachedPreAttestationPresenceBatchReader({pool:readerPool,trust:attestationTrust,packetPolicy,associationTrust,signal});
+  const read=createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,readArchivePresence,readArchivePresenceBatch,fieldProofTrust:{policySha256:archive.policySha256,reviewerPublicKeyPem:archive.proofReviewerPublicKeyPem,reviewerFingerprintSha256:archive.proofReviewerFingerprintSha256},authenticatePacket:input.authenticatePacket,readFieldProofBatch:proofReader,assertCommissioned,signal,readReviewedSupplemental,reviewedSupplementalSources});
+  return createDetachedPreSweepFence(async()=>{
    const out={status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:0,issued:0,unverified:0,alreadyVerified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},wires=[],stages={};
    // Every unverified member is tallied under exactly one closed reason.
    const tally=makeDetachedPreTally(out,stages);
    const finish=()=>finishDetachedPreAttestationSweep({out,wires,stages,walk:null,limit});
-   try{
+   {
     // These are read-only preflight boundaries. A transient failure must
     // not terminate the independent review lane or imply no due work.
     try{if(signal.aborted||await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";return finish()}}
@@ -1952,8 +2090,8 @@ export function createStoredProductionDetachedPreAttestationSweep({readerPool,so
     // attested members consume only the examine budget. See
     // server/collection/detached-pre-walk.mjs for the bounds and their residual.
     return walkDetachedPreAttestationSweep({input,signal,limit,softDeadlineMs,ctx,out,wires,stages});
-   }finally{running=false}
-  };
+   }
+  });
  }
 
 // No new scheduler or authority. One protected independent POST-review

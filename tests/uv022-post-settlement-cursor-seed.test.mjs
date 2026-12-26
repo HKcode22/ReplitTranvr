@@ -11,7 +11,7 @@
 // cheap read-only aggregate already added in the same read-only snapshot.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {seedDetachedSettlementCursorBound, rotationMix, LATER_PRE_SHARD_ROTATION_PERIOD_MS} from "../server/collection/signed-day.mjs";
+import {prioritizeSettlementPage,seedDetachedSettlementCursorBound, detachedSettlementTieSeedOffset, rotationMix, LATER_PRE_SHARD_ROTATION_PERIOD_MS} from "../server/collection/signed-day.mjs";
 
 const DAY = 86_400_000;
 
@@ -81,4 +81,37 @@ test("regression guard: a naive linear counter can resonate with a regular caden
  }
  const mixedHits = simulateSeeds(lo, hi, wakeIntervalMs, 400).filter((n) => n > 0).length;
  assert.ok(mixedHits > naiveHits.size, `mixed selector (${mixedHits} buckets) must cover more than the naive counter (${naiveHits.size} buckets) on this cadence`);
+});
+
+test("G15 same-expiry archive reaches later pages across fresh wakes without inventing a cursor",()=>{
+ const n=500,limit=50,starts=new Set();
+ for(let i=0;i<1000;i++){
+  const offset=detachedSettlementTieSeedOffset(n,limit,1_771_000_000_000+i*180000);
+  assert.ok(offset===null||offset>=0&&offset<n-1&&(offset+1)%limit===0);
+  starts.add(offset===null?0:offset+1);
+ }
+ assert.equal(starts.size,10);
+ assert.equal(detachedSettlementTieSeedOffset(50,50,12345),null);
+ assert.equal(detachedSettlementTieSeedOffset(0,50,12345),null);
+ assert.throws(()=>detachedSettlementTieSeedOffset(500,0,12345),/SEED_SCOPE/);
+});
+test("G15 tie seed stays deterministic and favors the first page",()=>{
+ const counts=new Map(),n=500,limit=50;
+ for(let i=0;i<10000;i++){
+  const now=i*180000,a=detachedSettlementTieSeedOffset(n,limit,now);
+  assert.equal(a,detachedSettlementTieSeedOffset(n,limit,now));
+  counts.set(a,(counts.get(a)??0)+1);
+ }
+ assert.equal(counts.size,10);
+ assert.ok(counts.get(null)>Math.max(...[...counts].filter(([k])=>k!==null).map(([,v])=>v)));
+});
+
+test("G15/G16 first page always earliest; tight deadlines keep ordered prefix; roomy second page may rotate",()=>{
+ const now=1771000000000,headroomMs=150000;
+ const decide=(pagesAdvanced,remaining)=>prioritizeSettlementPage({pagesAdvanced,earliestExpiryMs:remaining===null?null:now+remaining,now,headroomMs});
+ for(const remaining of [null,1,149999,150000,150001,3600000])assert.equal(decide(0,remaining),"EARLIEST");
+ for(const remaining of [null,1,149999,150000])assert.equal(decide(1,remaining),"CONTINUE");
+ for(const remaining of [150001,3600000])assert.equal(decide(1,remaining),"ROTATE_AFTER_EARLIEST");
+ assert.equal(decide(2,3600000),"CONTINUE");
+ assert.throws(()=>prioritizeSettlementPage({pagesAdvanced:1,earliestExpiryMs:NaN,now,headroomMs}),/SETTLEMENT_PRIORITY_SCOPE/);
 });

@@ -38,7 +38,7 @@ export function fakeLaterReader(state) {
     last = {status: "LATER_DAY_READ_UNAVAILABLE", runDayIndex: dayRow.day, shardIndex: chosen.shardIndex, heldShards: 1, activeDays: days.length, heldDomains: ["LATER_DAY"]};
     throw Error("UV022_SIGNED_DAY_LATER_ROSTER_UNAVAILABLE_OR_TOO_LARGE");
    }
-   last = {status: "SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO", runDayIndex: dayRow.day, shardIndex: chosen.shardIndex, activeDays: days.length, deferredShards: eligible.length - 1, selected: Math.min(chosen.members.length, limit)};
+   last = {status: "SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO", runDayIndex: dayRow.day, shardIndex: chosen.shardIndex, activeDays: days.length, deferredShards: eligible.length - 1, selected: Math.min(chosen.members.length, limit), deferredMembers: Math.max(0,chosen.members.length-limit)};
    return chosen.members.slice(0, limit).map((packetSha256) => ({packetSha256, bytes: Buffer.from(packetSha256)}));
   },
   selectionSummary() {

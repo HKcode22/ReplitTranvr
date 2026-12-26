@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Nonpaid diagnostics, signed SOURCE/PREPARE/PRE, or independent prior POST custody recovery'
+        description: 'Nonpaid diagnostics, signed SOURCE/PREPARE/PRE, POST readiness, acquisition, or custody recovery'
         required: true
         type: string
 permissions:
@@ -464,6 +464,7 @@ jobs:
       UV022_BRANCH_WAKE_INTENT_ONLY: '1'
       UV022_POST_LIFECYCLE_INTENT_ENABLED: ${{ vars.UV022_POST_LIFECYCLE_INTENT_ENABLED }}
       UV022_POST_SETTLEMENT_INTENT_ENABLED: ${{ vars.UV022_POST_SETTLEMENT_INTENT_ENABLED }}
+      UV022_PRE_ATTESTATION_INTENT_ENABLED: ${{ vars.UV022_PRE_ATTESTATION_INTENT_ENABLED }}
       ADB_AUTO_COLLECT: '0'
       AERODATABOX_API_KEY: ''
       AERODATABOX_WEBHOOK_SECRET: ''
@@ -518,6 +519,8 @@ jobs:
           echo 'UV022_BRANCH_WAKE_CHILD_ACK_NOT_COLLECTION_NOT_PAID_GO'
 
   protected-branch-detached-post-acquire:
+    # The dedicated readiness confirm runs only the authenticated read-only
+    # inventory/census. It cannot reach either route publication or paid POST.
     # S080: ONE protected job performs separately isolated publisher + paid
     # acquisition steps under the SAME GitHub run ID. Publisher cannot GET
     # or hold source/POST reservation credentials; paid child cannot sign
@@ -526,7 +529,9 @@ jobs:
     if: >-
       ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
           github.event_name == 'workflow_dispatch' &&
-          (inputs.confirm == 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE' || inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO') }}
+          (inputs.confirm == 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE' ||
+           inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' ||
+           inputs.confirm == 'UV022_VERIFY_SIGNED_POST_READINESS_NO_PROVIDER') }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -534,7 +539,8 @@ jobs:
       settlement_candidate: ${{ steps.post_acquire.outputs.settlement_candidate }}
     env:
       UV022_BRANCH_POST_ACQUIRE_CONFIRM: 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE'
-      UV022_POST_SAME_RUN_LIFECYCLE: ${{ inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' && '1' || '0' }}
+      UV022_POST_SAME_RUN_LIFECYCLE: ${{ (inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' || inputs.confirm == 'UV022_VERIFY_SIGNED_POST_READINESS_NO_PROVIDER') && '1' || '0' }}
+      UV022_POST_READINESS_PREFLIGHT_ONLY: ${{ inputs.confirm == 'UV022_VERIFY_SIGNED_POST_READINESS_NO_PROVIDER' && '1' || '0' }}
       ADB_AUTO_COLLECT: '0'
       DATABASE_URL: ''
       V39_DATABASE_RUNTIME_URL: ''
@@ -573,9 +579,9 @@ jobs:
           set -Eeuo pipefail
           npm ci --ignore-scripts --no-audit --no-fund >/dev/null
           node scripts/uv022-verify-governance.mjs
-          node --test tests/uv022-branch-post-acquire.test.mjs tests/uv022-branch-post-current-run-review.test.mjs
+          node --test tests/uv022-branch-post-acquire.test.mjs tests/uv022-branch-post-current-run-review.test.mjs tests/uv022-branch-post-readiness.test.mjs
       - name: Select independently signed POST intent with restricted read-only census, no provider
-        if: inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO'
+        if: inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' || inputs.confirm == 'UV022_VERIFY_SIGNED_POST_READINESS_NO_PROVIDER'
         id: post_lifecycle_preflight
         shell: bash
         env:
@@ -590,6 +596,7 @@ jobs:
           V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
           V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
           UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}
+          P6_PRIVATE_POST_REVIEWER_TRUST_BASE64: ${{ secrets.P6_PRIVATE_POST_REVIEWER_TRUST_BASE64 }}
           UV022_POST_REVIEWED_ROUTE_SHA256: ${{ (secrets.UV022_POST_REVIEWED_ROUTE_SHA256 || vars.UV022_POST_REVIEWED_ROUTE_SHA256) }}
           UV022_POST_SETTLEMENT_SCOPE_BASE64: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_BASE64 }}
           UV022_POST_SETTLEMENT_SCOPE_SHA256: ${{ (secrets.UV022_POST_SETTLEMENT_SCOPE_SHA256 || vars.UV022_POST_SETTLEMENT_SCOPE_SHA256) }}
@@ -598,12 +605,13 @@ jobs:
           UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
           UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
           V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
         run: |
           set -Eeuo pipefail
           set +x
           node scripts/uv022-branch-post-lifecycle-preflight.mjs --once
       - name: Publish independently reviewed signed route under current GitHub run ID, no GET
-        if: inputs.confirm == 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE' || steps.post_lifecycle_preflight.outputs.due == 'true'
+        if: inputs.confirm == 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE' || (inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' && steps.post_lifecycle_preflight.outputs.due == 'true')
         shell: bash
         # Native post-route reviewer's signature is supplied independently
         # from the owner-pinned artifact. This isolated step has NO provider,
@@ -620,6 +628,7 @@ jobs:
           V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
           V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
           UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}
+          P6_PRIVATE_POST_REVIEWER_TRUST_BASE64: ${{ secrets.P6_PRIVATE_POST_REVIEWER_TRUST_BASE64 }}
           UV022_POST_REVIEWED_ROUTE_SHA256: ${{ (secrets.UV022_POST_REVIEWED_ROUTE_SHA256 || vars.UV022_POST_REVIEWED_ROUTE_SHA256) }}
           UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
           UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
@@ -633,7 +642,7 @@ jobs:
           echo 'UV022_CURRENT_RUN_ROUTE_PUBLISHED_READBACK_VERIFIED_NO_PROVIDER_NOT_PAID_GO'
 
       - name: Exact independently signed route with one-use POST reservation, or HOLD
-        if: inputs.confirm == 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE' || steps.post_lifecycle_preflight.outputs.due == 'true'
+        if: inputs.confirm == 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE' || (inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' && steps.post_lifecycle_preflight.outputs.due == 'true')
         id: post_acquire
         shell: bash
         env:
@@ -654,6 +663,7 @@ jobs:
           V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
           V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
           UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}
+          P6_PRIVATE_POST_REVIEWER_TRUST_BASE64: ${{ secrets.P6_PRIVATE_POST_REVIEWER_TRUST_BASE64 }}
           UV022_POST_REVIEWED_ROUTE_SHA256: ${{ (secrets.UV022_POST_REVIEWED_ROUTE_SHA256 || vars.UV022_POST_REVIEWED_ROUTE_SHA256) }}
           UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
           UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
@@ -821,6 +831,7 @@ jobs:
           UV022_POST_ASSOCIATION_POLICY_SHA256: ${{ (secrets.UV022_POST_ASSOCIATION_POLICY_SHA256 || vars.UV022_POST_ASSOCIATION_POLICY_SHA256) }}
           UV022_POST_SAME_RUN_LIFECYCLE: ${{ inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' && '1' || '0' }}
           UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}
+          P6_PRIVATE_POST_REVIEWER_TRUST_BASE64: ${{ secrets.P6_PRIVATE_POST_REVIEWER_TRUST_BASE64 }}
           UV022_POST_REVIEWED_ROUTE_SHA256: ${{ (secrets.UV022_POST_REVIEWED_ROUTE_SHA256 || vars.UV022_POST_REVIEWED_ROUTE_SHA256) }}
           UV022_POST_RECOVERY_REFERENCES_BASE64: ${{ inputs.confirm == 'UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER' && secrets.UV022_POST_RECOVERY_REFERENCES_BASE64 || '' }}
           UV022_POST_RECOVERY_REFERENCES_SHA256: ${{ inputs.confirm == 'UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER' && secrets.UV022_POST_RECOVERY_REFERENCES_SHA256 || '' }}
@@ -944,6 +955,7 @@ jobs:
       UV022_POST_RECOVERY_REFERENCES_BASE64: ${{ secrets.UV022_POST_RECOVERY_REFERENCES_BASE64 }}
       UV022_POST_RECOVERY_REFERENCES_SHA256: ${{ secrets.UV022_POST_RECOVERY_REFERENCES_SHA256 }}
       UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}
+      P6_PRIVATE_POST_REVIEWER_TRUST_BASE64: ${{ secrets.P6_PRIVATE_POST_REVIEWER_TRUST_BASE64 }}
       UV022_POST_REVIEWED_ROUTE_SHA256: ${{ (secrets.UV022_POST_REVIEWED_ROUTE_SHA256 || vars.UV022_POST_REVIEWED_ROUTE_SHA256) }}
       UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
       UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}

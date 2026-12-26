@@ -143,3 +143,23 @@ test("I411/T408: PRE reviewer and attester are optional peers, not admission pre
    assert.equal(configurationHoldBlocks(name,lanes),true,name);
  }
 });
+
+
+test("protected PRE/PREPARE roster reason labels survive numeric masking without leaking raw values",async()=>{
+ const {mergeRosterReconciliationCodes,validatedRosterReconciliationCodes}=await import("../server/collection/receipt.mjs");
+ let codes="";
+ for(const status of ["SIGNED_DAY_NOT_PUBLISHED","CLAIMED_SIGNED_DAY_INDEX_UNAVAILABLE_NO_REPLAY","SIGNED_DAY_INDEX_EXPIRED_NO_REPLAY","SIGNED_DAY_REVIEW_EXPIRED_NO_REPLAY","LATER_DAY_READ_UNAVAILABLE"]){
+  codes=mergeRosterReconciliationCodes(codes,{status});
+ }
+ codes=mergeRosterReconciliationCodes(codes,{heldShards:1,conflictingMembers:2,rejected:1,unavailableDays:1,heldDomains:["private"]});
+ assert.equal(codes,"CLAIMED_DAY_INDEX_UNAVAILABLE_NO_REPLAY|CONFLICTING_MEMBERS|DAY_INDEX_EXPIRED_NO_REPLAY|DAY_INDEX_NOT_PUBLISHED|DAY_REVIEW_EXPIRED_NO_REPLAY|HELD_DOMAIN|HELD_SHARDS|REJECTED_MEMBERS|ROSTER_READ_UNAVAILABLE|UNAVAILABLE_DAY");
+ assert.equal(validatedRosterReconciliationCodes(codes),codes);
+ for(const lane of ["PRE","PREPARE"]){
+  assert.equal(summarizeRuntimeResult(lane,{status:"PRE_ROSTER_PARTIAL_RECONCILIATION_REQUIRED",rosterReconciliationCodes:codes}).rosterReconciliationCodes,codes);
+  for(const raw of ["SECRET","HELD_DOMAIN|HELD_DOMAIN","HELD_SHARDS|HELD_DOMAIN","HELD_DOMAIN\nSECRET",{},null]){
+   assert.equal(Object.hasOwn(summarizeRuntimeResult(lane,{rosterReconciliationCodes:raw}),"rosterReconciliationCodes"),false);
+  }
+ }
+ assert.equal(Object.hasOwn(summarizeRuntimeResult("SOURCE",{rosterReconciliationCodes:codes}),"rosterReconciliationCodes"),false);
+ assert.equal(mergeRosterReconciliationCodes("",{status:"toString",rejected:-1,heldShards:"1",rosterReconciliationCodes:"SECRET"}),"");
+});

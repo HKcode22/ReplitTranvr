@@ -21,3 +21,10 @@ test("S168 rejects test, group/time leakage, missing or physical labels, unsafe 
  const x=fixture();assert.throws(()=>validateConditionalDevelopmentDesign(x,h("d"),now),/INPUT_OR_TARGET/);
  x.train.forEach(x=>x.target=0);assert.throws(()=>fit(x),/INSUFFICIENT_TRAIN_OR_VALIDATION/);
 });
+
+test("G17 tied scores use average ranks and one-class validation has no AUC",()=>{
+ const x=fixture(),a=fit(x);
+ assert.equal(a.validation.rocAuc,1);assert.equal(a.validationPrevalenceBaseline.rocAuc,0.5);
+ assert(a.validation.ece10>=0&&a.validation.ece10<=1);
+ x.validation[0].target=1;assert.equal(fit(x).validation.rocAuc,null);
+});

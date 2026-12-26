@@ -1,0 +1,13 @@
+{
+  "schema": "travnr.phase6b.cycle2.prospective-seed-proposal.v1",
+  "status": "PROPOSED_NOT_INDEPENDENTLY_WITNESSED_NO_GO",
+  "frozenGeometrySha256": "3bfa31a861533a2ea5db74282025245ded25a53d3203956d6a17b7542db2a0c8",
+  "frameSha256": "02ec6e78ba1fe3c2923d5a32cc7bd61ed6016a5ed4cfa13ce000a9f52db37c94",
+  "basisCommit": "88d866d03f00a450c9f1e66660bafb2c14bcf163",
+  "asOfUtc": "2026-12-25T23:17:27.373Z",
+  "crossoverSeed": "82aed17c3ff1382ec2f89668d8745fada1347bde8ddca69e1e0ed8a17c1e0540",
+  "method": "SINGLE_OS_CSPRNG_DRAW_AFTER_FROZEN_GEOMETRY_AND_OWNER_FRAME_READBACK",
+  "independentSeedWitnessVerified": false,
+  "selectedUsingOutcomeOrCost": false,
+  "paidGo": false
+}

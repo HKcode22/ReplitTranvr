@@ -1,3 +1,30 @@
+// Fixed, non-sensitive roster reconciliation labels. Numeric counts in hosted
+// logs can be masked by the existing protected 0/1 values; preserve the actual
+// reader outcome without printing packet identities, raw errors or secrets.
+const rosterReadCodes=Object.freeze({
+ SIGNED_DAY_NOT_PUBLISHED:"DAY_INDEX_NOT_PUBLISHED",
+ CLAIMED_SIGNED_DAY_INDEX_UNAVAILABLE_NO_REPLAY:"CLAIMED_DAY_INDEX_UNAVAILABLE_NO_REPLAY",
+ SIGNED_DAY_INDEX_EXPIRED_NO_REPLAY:"DAY_INDEX_EXPIRED_NO_REPLAY",
+ SIGNED_DAY_REVIEW_EXPIRED_NO_REPLAY:"DAY_REVIEW_EXPIRED_NO_REPLAY",
+ LATER_DAY_READ_UNAVAILABLE:"ROSTER_READ_UNAVAILABLE"
+});
+const rosterCounterCodes=Object.freeze({rejected:"REJECTED_MEMBERS",heldShards:"HELD_SHARDS",conflictingMembers:"CONFLICTING_MEMBERS",unavailableDays:"UNAVAILABLE_DAY"});
+const rosterCodeSet=new Set([...Object.values(rosterReadCodes),...Object.values(rosterCounterCodes),"HELD_DOMAIN"]);
+export function validatedRosterReconciliationCodes(value){
+ if(typeof value!=="string"||value.length>384||!value)return undefined;
+ const codes=value.split("|");
+ return codes.every(c=>rosterCodeSet.has(c))&&new Set(codes).size===codes.length&&codes.join("|")===[...codes].sort().join("|")?value:undefined;
+}
+export function mergeRosterReconciliationCodes(prior,selection){
+ const codes=new Set((validatedRosterReconciliationCodes(prior)||"").split("|").filter(Boolean));
+ for(const c of (validatedRosterReconciliationCodes(selection?.rosterReconciliationCodes)||"").split("|").filter(Boolean))codes.add(c);
+ const status=Object.hasOwn(rosterReadCodes,selection?.status)?rosterReadCodes[selection.status]:null;
+ if(status)codes.add(status);
+ for(const [k,c] of Object.entries(rosterCounterCodes))if(Number.isSafeInteger(selection?.[k])&&selection[k]>0)codes.add(c);
+ if(Array.isArray(selection?.heldDomains)&&selection.heldDomains.length)codes.add("HELD_DOMAIN");
+ return [...codes].sort().join("|");
+}
+
 // Copy the actual typed-array bytes without invoking a caller-owned
 // Buffer.valueOf(), iterator or decoding method. Check the intrinsic byte
 // length before allocating, and authenticate only the returned private copy.

@@ -1,0 +1,12 @@
+# G10 reviewed-byte assembly — December 25, 2026 PST
+
+Parent 9bf86429540e6dd87d386e62b05d0c244892d998. Owner remembers earlier POST configuration work; latest S240 name census and historical receipts distinguish installed signer/SQL/actor infrastructure from six missing-in-inspected-scopes reviewed-package bindings. Do not repeat role installs, key generation, PITR or census. No evidence of an authentic C2/C3 approved route or settlement policy is inferred.
+
+Implemented `scripts/uv022-owner-post-assemble.mjs`: converts existing genuine raw reviewed settlement JSON (and optionally reviewed route JSON) into exact private owner env file, preserves bytes, calculates commitments using the actual Packet B research digest, invokes existing settlement runtime-policy/public-key preflight and, for full mode, the existing route structure preflight. Requires explicit reviewed executable SHA, owner-owned mode 0600 input, absolute paths and owner-private output directory; exclusive output creation. No secrets printed, no automatic installation, signing, provider/DB operations or approval inference. Route signatures and independent review remain explicitly unverified. This is an owner-only packaging helper, not a new operational route or authority. Test fixtures are synthetic and never eligible for production.
+
+Added focused tests for exact bytes, settlement-only isolation, full structural assembly and fail-closed cases. Hosted exact CI requested via existing trigger; no test pass claimed before readback. No protected commissioning, no pin/role change, no full G10 closure. C1 historical focus and C2/C3 prospective scope unchanged. Current independent reviewed material, cycle-specific authorization, route signature verification, continuous review supply and protected commissioning remain required.
+
+Usage (only when authentic reviewed JSON already exists):
+`node scripts/uv022-owner-post-assemble.mjs --settlement-only <reviewed-code-sha> <absolute-settlement-json> <absolute-new-output-env>`
+or `node scripts/uv022-owner-post-assemble.mjs --full <reviewed-code-sha> <absolute-settlement-json> <absolute-new-output-env> <absolute-route-json>`.
+Never use a test fixture or substitute HEAD for an independently reviewed executable. Do not print generated env or paste into chat. Existing protected commissioning must validate effective trust and signer matches before any admitted operation.

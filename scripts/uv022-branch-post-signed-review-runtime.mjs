@@ -1,3 +1,4 @@
+import {resolveReviewedPostInventory} from "./uv022-post-supply-consumer.mjs";
 import {scientificReaderPlanMatches} from "./uv022-scientific-reader-contracts.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // S081: protected, TEMPORARY same-run handoff of native POST scientific
@@ -37,7 +38,7 @@ const forbiddenCommon=["DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_AP
  "P5_V39_OTHER_REST_REVIEW_DATABASE_URL","P5_V39_OTHER_REST_RESERVE_DATABASE_URL",
  "P5_V39_PRE_DATABASE_URL","P5_V39_PREPARE_DATABASE_URL",
  "P7_BUNDLE_READER_DATABASE_URL","P7_BUNDLE_WRITER_DATABASE_URL",
- "P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64"];
+ "P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64","P6_PRIVATE_POST_REVIEWER_KEY_BASE64"];
 export function postReviewRoleHost(e,code,mode){
  if(!e||!sha40(code)||!["ISSUE","PUBLISH"].includes(mode)||e.GITHUB_ACTIONS!=="true"||
  e.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||e.GITHUB_REF!==BR||
@@ -210,7 +211,7 @@ async function run(mode,e=process.env){
   "UV022_PROTECTED_ROLE_PLAN_SHA256","P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64",
   ...new Set(Object.values(roles)),...forbiddenCommon,
   ...(mode==="ISSUE"?["P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64",
-  "UV022_POST_RECOVERY_REFERENCES_BASE64","UV022_POST_RECOVERY_REFERENCES_SHA256","UV022_POST_SAME_RUN_LIFECYCLE","UV022_POST_REVIEWED_ROUTE_BASE64","UV022_POST_REVIEWED_ROUTE_SHA256"]:[])];
+  "UV022_POST_RECOVERY_REFERENCES_BASE64","UV022_POST_RECOVERY_REFERENCES_SHA256","UV022_POST_SAME_RUN_LIFECYCLE","UV022_POST_REVIEWED_ROUTE_BASE64","UV022_POST_REVIEWED_ROUTE_SHA256","P6_PRIVATE_POST_REVIEWER_TRUST_BASE64"]:[])];
  const initial=keys.map(k=>e[k]),stable=()=>postReviewRoleHost(e,code,mode)&&keys.every((k,i)=>e[k]===initial[i]);
  let key=null,refs=null;
  if(mode==="ISSUE"){
@@ -234,7 +235,8 @@ async function run(mode,e=process.env){
   if(mode==="ISSUE"){
    let census=null;
    if(refs===null){
-    census=await discoverReviewedPostRecoveryReferences({env:e,code,trust,observedAtUtc:new Date().toISOString(),assertCommissioned:admitted,signal,
+    const resolved=await resolveReviewedPostInventory({env:e,code,trust,pool:ports.get("DAY_READER"),signal,assertCommissioned:admitted});
+    census=await discoverReviewedPostRecoveryReferences({env:resolved,code,trust,observedAtUtc:new Date().toISOString(),assertCommissioned:admitted,signal,
      readCensus:({input,trust})=>readProductionDetachedPostCustodyCensus({input,trust,sourcePool:ports.get("POST_CENSUS"),assertCommissioned:admitted,signal})});
     refs=census.privateReferences;
     need(await admitted(),"CENSUS_SCOPE_DRIFT");

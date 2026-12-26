@@ -45,8 +45,25 @@ export function fitConditionalBaselineCore(input,expectedSha256,observedAtUtc){
   for(let i=0;i<width;i++)w[i]-=lr*(g[i]/train.length+l2*w[i]);
  }
  const metric=(rows,predict)=>{
-  let logLoss=0,brier=0;for(const x of rows){const p=Math.max(1e-12,Math.min(1-1e-12,predict(x)));logLoss-=x.target*Math.log(p)+(1-x.target)*Math.log(1-p);brier+=(p-x.target)**2}
-  return Object.freeze({rows:rows.length,logLoss:logLoss/rows.length,brier:brier/rows.length});
+  let logLoss=0,brier=0,positive=0;
+  const bins=Array.from({length:10},()=>({count:0,sum:0,positive:0}));
+  const scores=rows.map(x=>{
+   const p=Math.max(1e-12,Math.min(1-1e-12,predict(x)));
+   logLoss-=x.target*Math.log(p)+(1-x.target)*Math.log(1-p);brier+=(p-x.target)**2;positive+=x.target;
+   const bin=bins[Math.min(9,Math.floor(p*10))];bin.count++;bin.sum+=p;bin.positive+=x.target;
+   return {p,target:x.target};
+  }).sort((a,b)=>a.p-b.p);
+  // Mann-Whitney statistic with average ranks for ties. A one-class split
+  // has no ROC AUC; do not report 0.5 or a successful discrimination test.
+  let rankSum=0;
+  for(let i=0;i<scores.length;){
+   let j=i+1;while(j<scores.length&&scores[j].p===scores[i].p)j++;
+   const meanRank=(i+1+j)/2;for(let k=i;k<j;k++)rankSum+=scores[k].target*meanRank;i=j;
+  }
+  const negative=rows.length-positive;
+  const rocAuc=positive&&negative?(rankSum-positive*(positive+1)/2)/(positive*negative):null;
+  const ece=bins.reduce((n,b)=>n+Math.abs(b.positive-b.sum),0)/rows.length;
+  return Object.freeze({rows:rows.length,positive,negative,logLoss:logLoss/rows.length,brier:brier/rows.length,rocAuc,ece10:ece});
  };
  const report={status:"P7_CONDITIONAL_BASELINE_CORE_EXECUTED_NOT_RELEASE",targetName:data.targetName,primaryHorizon:data.primaryHorizon,design,iterations,train:metric(train,score),validation:metric(validation,score),validationPrevalenceBaseline:metric(validation,()=>prior),testEvaluated:false,adequacyVerified:false,trainingAuthorized:false,modelReleaseAuthorized:false,providerCalls:0,databaseWrites:0};
  Object.defineProperty(report,"privateModel",{value:Object.freeze({bias,weights:Object.freeze(Array.from(w)),features:Object.freeze(data.features.map(f=>Object.freeze({...f})))}),enumerable:false});

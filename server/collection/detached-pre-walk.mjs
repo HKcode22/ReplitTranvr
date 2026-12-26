@@ -50,25 +50,47 @@ export async function walkLaterPreInputPages({input, signal, issueLimit, examine
  need(softDeadlineMs === Infinity || Number.isFinite(softDeadlineMs), "SOFT_DEADLINE");
  // S201: a shard whose read failed after selection is HELD, not visited. Held
  // shards count as attempted (so the walk still terminates) but never as covered.
- const visited = new Set(), held = new Set(), shardsPerDay = new Map();
- let pages = 0, examined = 0, issued = 0, heldReads = 0, activeDays = null, stopped = null;
+ const visited = new Set(), held = new Set(), attemptedByDay = new Map(), shardsPerDay = new Map();
+ const unresolvedDays = new Set();
+ let pages = 0, examined = 0, issued = 0, heldReads = 0, activeDays = null, stopped = null, changingScope = false;
  const note = (s, failed = false) => {
-  if (!s) return;
-  if (Number.isSafeInteger(s.activeDays)) activeDays = s.activeDays;
-  if (Number.isSafeInteger(s.runDayIndex) && Number.isSafeInteger(s.shardIndex)) (failed ? held : visited).add(shardKey(s.runDayIndex, s.shardIndex));
-  if (Number.isSafeInteger(s.runDayIndex) && Number.isSafeInteger(s.deferredShards)) shardsPerDay.set(s.runDayIndex, 1 + s.deferredShards);
+  if (!s) { changingScope = true; return; }
+  if (Number.isSafeInteger(s.activeDays) && s.activeDays >= 0) {
+   if (activeDays !== null && activeDays !== s.activeDays) changingScope = true;
+   activeDays = activeDays === null ? s.activeDays : Math.max(activeDays,s.activeDays);
+  } else changingScope = true;
+  if (s.deferredDays > 0) changingScope = true;
+  if (!Number.isSafeInteger(s.runDayIndex)) return;
+  const day=s.runDayIndex;
+  if (s.heldShards > 0 || s.conflictingMembers > 0 || s.rejected > 0 || s.unavailableDays > 0)
+   unresolvedDays.add(day);
+  if (Number.isSafeInteger(s.shardIndex)) {
+   const key=shardKey(day,s.shardIndex);
+   if (!attemptedByDay.has(day)) attemptedByDay.set(day,new Set());
+   attemptedByDay.get(day).add(s.shardIndex);
+   if (failed) held.add(key);
+   else if (!(s.deferredMembers > 0)) visited.add(key);
+   if (Number.isSafeInteger(s.deferredShards) && s.deferredShards >= 0) {
+    const n=1+s.deferredShards;
+    if (shardsPerDay.has(day)&&shardsPerDay.get(day)!==n) changingScope=true;
+    shardsPerDay.set(day,Math.max(shardsPerDay.get(day)??0,n));
+   }
+  } else if (!failed && s.status==="SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO" && s.deferredShards===0) {
+   // An authenticated empty day is not an empty multi-day calendar.
+   if (shardsPerDay.has(day)&&shardsPerDay.get(day)!==0) changingScope=true;
+   shardsPerDay.set(day,shardsPerDay.get(day)??0);
+  } else unresolvedDays.add(day);
  };
- // Shards that never produced a successful read in this wake.
  const heldShards = () => [...held].filter((k) => !visited.has(k)).length;
- // Every eligible shard of every active day has been attempted once in this wake.
  const coveredAll = () => {
-  if (activeDays === null || shardsPerDay.size < activeDays) return false;
-  let expected = 0;
-  for (const n of shardsPerDay.values()) expected += n;
-  return new Set([...visited, ...held]).size >= expected;
+  if (activeDays === null || shardsPerDay.size !== activeDays) return false;
+  return [...shardsPerDay].every(([day,n]) => (attemptedByDay.get(day)?.size??0) >= n);
  };
- // COVERED is complete coverage only. An attempted-but-held shard is not covered.
- const coveredStop = () => (heldShards() > 0 ? "COVERED_INCOMPLETE" : "COVERED");
+ const coveredStop = () => {
+  const expected=[...shardsPerDay.values()].reduce((a,b)=>a+b,0);
+  return heldShards()>0 || unresolvedDays.size>0 || changingScope || visited.size!==expected
+   ? "COVERED_INCOMPLETE" : "COVERED";
+ };
  for (;;) {
   if (signal.aborted) { stopped = "ABORTED"; break; }
   if (Date.now() >= softDeadlineMs) { stopped = "SOFT_DEADLINE"; break; }
@@ -107,7 +129,12 @@ export async function walkLaterPreInputPages({input, signal, issueLimit, examine
   if (page.issueBound) { stopped = "ISSUE_BOUND"; break; }
   if (page.softDeadline) { stopped = "SOFT_DEADLINE"; break; }
   if (page.stop) { stopped = "MEMBER_STOP"; break; }
-  if (!Number.isSafeInteger(s?.shardIndex)) { stopped = "NO_SHARD"; break; }
+  if (signal.aborted) { stopped = "ABORTED"; break; }
+  if (s?.deferredMembers > 0) { stopped = "EXAMINE_BOUND"; break; }
+  if (!Number.isSafeInteger(s?.shardIndex)) {
+   if (activeDays===0 && !changingScope) { stopped="NO_SHARD"; break; }
+   if (!Number.isSafeInteger(s?.runDayIndex)) { stopped="PAGE_UNAVAILABLE"; break; }
+  }
   if (coveredAll()) { stopped = coveredStop(); break; }
  }
  // Complete coverage: every eligible shard was read, or a wake with no active
@@ -116,3 +143,15 @@ export async function walkLaterPreInputPages({input, signal, issueLimit, examine
  return Object.freeze({stopped, pages, examined, issued, heldReads, heldShards: heldShards(), coverageComplete,
   visitedShards: visited.size, activeDays});
 }
+
+ // Hold this process-local fence until the complete asynchronous sweep settles.
+ // Cross-process exclusion remains the protected workflow/SQL responsibility.
+ export function createDetachedPreSweepFence(run) {
+  need(typeof run==="function","SWEEP_FENCE");
+  let running=false;
+  return async (...args)=>{
+   need(!running,"DETACHED_PRE_SWEEP_OVERLAP");
+   running=true;
+   try{return await run(...args)}finally{running=false}
+  };
+ }

@@ -1,0 +1,38 @@
+// G17 exact-release refresh: reuse previously accepted actor contracts
+// only if every other field of a new protected candidate is unchanged.
+// No private key, credential value, new approval or DB access.
+import {createHash} from "node:crypto";
+import {isDeepStrictEqual} from "node:util";
+import {readFileSync,openSync,closeSync,fstatSync,constants} from "node:fs";
+import {resolve} from "node:path";
+import {pathToFileURL} from "node:url";
+const hash=x=>createHash("sha256").update(x).digest("hex");
+const sha=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
+const need=(v,c)=>{if(!v)throw Error("UV022_ROLE_REFRESH_"+c)};
+export const baseline=Object.freeze({code:"88d866d03f00a450c9f1e66660bafb2c14bcf163",run:"51861786958",planSha256:"4c226c87dd916e52a376bed24c6a2c1e6cadb68db6cf27aeda740c235270a2e5",acceptedReadbackRun:"51863003090"});
+export function compareRoleRefresh(oldBytes,newBytes,evidence,expectedCode,accepted=baseline,now=Date.now()){
+ need(Buffer.isBuffer(oldBytes)&&Buffer.isBuffer(newBytes)&&oldBytes.length<=262144&&newBytes.length<=262144&&hash(oldBytes)===accepted.planSha256&&sha(expectedCode)&&sha(accepted.code),"BASELINE_PIN");
+ const old=JSON.parse(oldBytes),fresh=JSON.parse(newBytes);
+ need(old.schema==="v39.uv022.protected-role-plan.v1"&&fresh.schema===old.schema&&old.reviewedCodeSha===accepted.code&&fresh.reviewedCodeSha===expectedCode,"CODE_SCOPE");
+ need(Object.keys(old).sort().join("|")==="reviewedCodeSha|roles|schema|sourceLimits"&&Object.keys(fresh).sort().join("|")===Object.keys(old).sort().join("|")&&Object.keys(old.roles).length===15&&Object.keys(fresh.roles).length===15,"PLAN_SCOPE");
+ need(old.roles.WITNESS?.actor==="WITNESS"&&isDeepStrictEqual({...fresh,reviewedCodeSha:accepted.code},old),"MATERIAL_CONTRACT_DRIFT");
+ need(evidence?.schema==="uv022.role-plan-candidate-review-evidence.v1"&&evidence.releaseSha===expectedCode&&evidence.reviewCandidateUsable===true&&evidence.lanes?.all===true&&evidence.providerCalls===0&&evidence.databaseWrites===0&&evidence.ownerApprovalGranted===false&&evidence.independentCatalogReviewerApproval===false&&evidence.secretValuesPrinted===false&&evidence.sourceAccessNotAfter===fresh.sourceLimits.rightsNotAfterUtc,"EVIDENCE_SCOPE");
+ need(isDeepStrictEqual(Object.keys(evidence.actorEvidence??{}).sort(),Object.keys(fresh.roles).sort())&&Object.values(evidence.actorEvidence).every(x=>x.reviewCandidateUsable===true),"ACTOR_EVIDENCE");
+ need(Number.isFinite(Date.parse(fresh.sourceLimits.rightsNotAfterUtc))&&Number.isFinite(now)&&Date.parse(fresh.sourceLimits.rightsNotAfterUtc)>now,"EXPIRED_EXISTING_SCOPE");
+ return Object.freeze({status:"ROLE_REFRESH_IDENTICAL_CONTRACTS_REVIEWED_BASELINE_MATCH_NO_GO",reviewedCodeSha:expectedCode,planSha256:hash(newBytes),roles:15,sourceAccessNotAfter:fresh.sourceLimits.rightsNotAfterUtc,providerCalls:0,databaseWrites:0,paidGo:false});
+}
+function readPrivate(path){
+ let fd;
+ try{
+  fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+  const st=fstatSync(fd);need(st.isFile()&&st.nlink===1&&st.uid===process.getuid()&&st.size<=262144&&st.size>=100&&(st.mode&0o077)===0,"FILE_SCOPE");
+  const b=readFileSync(fd);need(b.length===st.size,"FILE_CHANGED");return b;
+ }finally{if(fd!==undefined)closeSync(fd)}
+}
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
+ try{
+  need(process.argv.length===6,"USAGE");
+  const [old,fresh,evidence,code]=process.argv.slice(2);
+  console.log(JSON.stringify(compareRoleRefresh(readPrivate(old),readPrivate(fresh),JSON.parse(readPrivate(evidence)),code)));
+ }catch(e){console.error(/^UV022_ROLE_REFRESH_[A-Z_]+$/.test(e?.message??"")?e.message:"UV022_ROLE_REFRESH_HOLD");process.exitCode=2}
+}

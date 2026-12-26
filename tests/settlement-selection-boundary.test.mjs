@@ -127,3 +127,15 @@ test("F042/F048/S019: explicitly malformed scalar peer is isolated from a valid 
  assert.equal(result.processed,1);assert.equal(result.providerCalls,0);
  assert.equal(reads,1);
 });
+
+test("G15 excluded-only archive page is not empty scientific work; metadata cannot execute getters",async()=>{
+ let touched=0;
+ const rows=Object.defineProperty([],"excludedFromPage",{value:8,enumerable:false});
+ const x=snapshotReviewedSettlementPage(rows,8);
+ assert.equal(x.excludedFromPage,8);assert.equal(x.selected,0);
+ const bad=Object.defineProperty([],"excludedFromPage",{get(){touched++;return 8},enumerable:false});
+ assert.equal(snapshotReviewedSettlementPage(bad,8),null);assert.equal(touched,0);
+ assert.equal(snapshotReviewedSettlementPage(Object.defineProperty([],"excludedFromPage",{value:9}),8),null);
+ const lane=createProductionConditionalSettlementLane({mode:"RECONCILE_ONLY",policy,reader:{connect:async()=>{throw Error("must not open")}},signal:new AbortController().signal,intervalMs:100,limit:8,assertCommissioned:async()=>true,readReviewedBundles:async()=>rows});
+ const r=await lane.tick();assert.equal(r.status,"POST_SETTLEMENT_EXCLUDED_PAGE_ADVANCED");assert.equal(r.excludedFromPage,8);assert.equal(r.databaseWrites,0);
+});

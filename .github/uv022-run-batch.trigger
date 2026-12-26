@@ -1,1 +1,1 @@
-UV022 S192 exact native cap contract; offline only
+S247 cycle-scoped inventory and atomic disabled successor candidate

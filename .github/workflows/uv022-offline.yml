@@ -45,6 +45,29 @@ jobs:
       - name: Check current governing document mirror/source integrity (offline only)
         run: node scripts/uv022-verify-governance.mjs
       - run: node --test tests/*.test.mjs
+      - name: Materialize actual Cycle 2 unsigned review candidate (no authority)
+        id: c2_review
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -m 700 "$RUNNER_TEMP/uv022-c2-review"
+          receipt=$(node scripts/uv022-cycle2-review-candidate.mjs --ci-materialize "$RUNNER_TEMP/uv022-c2-review/unsigned")
+          printf '%s\n' "$receipt"
+          if jq -e '.status == "ACTUAL_CYCLE2_UNSIGNED_NATIVE_REVIEW_CANDIDATE_NO_GO" and .materializedFiles == 39 and .paidGo == false' <<< "$receipt" >/dev/null; then
+            echo "generated=true" >> "$GITHUB_OUTPUT"
+          elif jq -e '.status == "CYCLE2_REVIEW_GENERATION_HELD_ELAPSED_NO_GO" and .materializedFiles == 0 and .paidGo == false' <<< "$receipt" >/dev/null; then
+            echo "generated=false" >> "$GITHUB_OUTPUT"
+          else
+            exit 2
+          fi
+      - name: Upload unsigned Cycle 2 metadata for independent review
+        if: steps.c2_review.outputs.generated == 'true'
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: uv022-c2-unsigned-review-${{ github.sha }}
+          path: ${{ runner.temp }}/uv022-c2-review/unsigned
+          if-no-files-found: error
+          retention-days: 7
   pg16-disposable:
     # Run fixture-native transaction and actor regressions without waiting
     # for authentic-main SQL setup. All state is local to this PG16 service.
@@ -179,12 +202,12 @@ jobs:
           test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = 0:0:0
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git -C .uv022-main rev-parse HEAD)" = 7c17d960b1188ae5ef48dc0cb3021007d9402016
-          mapfile -t source_paths < <(git ls-tree -r --name-only HEAD -- server/collection tests scripts migrations config/phase6b/cycle-01 config/phase6b/cycle-02 GOVERNANCE.md CURRENT_GOVERNANCE)
+          mapfile -t source_paths < <(git ls-tree -r --name-only HEAD -- server/collection tests scripts migrations config/phase6b/cycle-01 config/phase6b/cycle-02 checkpoints-progress/2026-12-25/S223_CYCLE2_OWNER_FRAME_READBACK.json GOVERNANCE.md CURRENT_GOVERNANCE)
           added=()
           test_paths=()
           for p in "${source_paths[@]}"; do
             case "$p" in
-              scripts/uv022-retention-native/v39_phase5_primary_fids_expiry_github_v39.mjs|scripts/uv022-retention-native/v39_phase6_private_epoch_expiry_runtime_v39.mjs|scripts/uv022-retention-native/v39_phase5_retention_metadata_private_readonly_sentinel_v39.mjs|scripts/uv022-cycle-planning/phase6UnsignedFutureSourceDayPlanCompiler_v39.ts|scripts/uv022-cycle-planning/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs|scripts/uv022-cycle-planning/phase5F8SegmentedSourceCoverage_v39.mjs|scripts/uv022-cycle-planning/phase5F8CrossoverCalendarFreezeGuard_v39.mjs|config/phase6b/cycle-02/unsigned-date-geometry.json|server/collection/*.mjs|server/collection/original-lanes.d.mts|server/collection/pre-queue.d.mts|server/collection/packet.d.mts|server/collection/review-wake.d.mts|server/collection/pre.d.mts|server/collection/post.d.mts|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/disposable/uv022_supplemental.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|config/phase6b/cycle-01/index.json|config/phase6b/cycle-01/phase6-source-day-[0-9][0-9].json|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
+              scripts/uv022-retention-native/v39_phase5_primary_fids_expiry_github_v39.mjs|scripts/uv022-retention-native/v39_phase6_private_epoch_expiry_runtime_v39.mjs|scripts/uv022-retention-native/v39_phase5_retention_metadata_private_readonly_sentinel_v39.mjs|scripts/uv022-cycle-planning/phase6UnsignedFutureSourceDayPlanCompiler_v39.ts|scripts/uv022-cycle-planning/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs|scripts/uv022-cycle-planning/phase5F8SegmentedSourceCoverage_v39.mjs|scripts/uv022-cycle-planning/phase5F8CrossoverCalendarFreezeGuard_v39.mjs|config/phase6b/cycle-02/unsigned-date-geometry.json|config/phase6b/cycle-02/historical-budget-sensitivity-REVIEW_ONLY.json|config/phase6b/cycle-02/prospective-seed-REVIEW_ONLY.json|checkpoints-progress/2026-12-25/S223_CYCLE2_OWNER_FRAME_READBACK.json|server/collection/*.mjs|server/collection/original-lanes.d.mts|server/collection/pre-queue.d.mts|server/collection/packet.d.mts|server/collection/review-wake.d.mts|server/collection/pre.d.mts|server/collection/post.d.mts|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/disposable/uv022_supplemental.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|config/phase6b/cycle-01/index.json|config/phase6b/cycle-01/phase6-source-day-[0-9][0-9].json|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
               *) continue ;;
             esac
             test -f "$p" && test ! -L "$p"
