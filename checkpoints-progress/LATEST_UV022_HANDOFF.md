@@ -1,3 +1,7 @@
+## S244 — prospective POST supply protected integration (Dec 25 PST)
+
+Added protected isolated issuer/publisher candidate and run-independent temporary signed supply readback with exact independent draft and existing reviewer trust. Scheduled consumer wiring and actual protected commissioning remain open; no production operation or Stage C requirement. Exact native CI pending. [Checkpoint](2026-12-25/2026-12-25_S244_PROSPECTIVE_POST_SUPPLY.md).
+
 ## S243 — registered manual POST readiness correction (Dec 25 PST)
 
 S242's no-due protected mode existed on legacy controller but not actual registered manual-only path. Corrected registered workflow with exact no-due selection, explicit publisher/acquire exclusion, both-workflow assertions, and preserved concurrent description correction. Exact S242 CI 51881094609 failed regression/complete-main, both PG16 passed; successor CI requested. No production operation. G10 remains OPEN for continuous producer integration and actual protected acceptance; no future Stage C outcome required. [Checkpoint](2026-12-25/2026-12-25_S243_REGISTERED_POST_READINESS.md).

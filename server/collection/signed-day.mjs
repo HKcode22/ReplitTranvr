@@ -1607,6 +1607,57 @@ export function projectAuthenticatedDetachedPostRouteRows(rows,selectedSize){
  return out;
 }
 
+// G10: prospective supply is deliberately distinct from original-run
+// acquisition custody. Reuse immutable V0106 temporary review transport.
+// A separately approved draft digest is mandatory; this is not a signer,
+// paid ledger, approval generator, or a new long-term retention class.
+const supplyKind="DETACHED_POST_PROSPECTIVE_SUPPLY";
+export function compileDetachedPostSupply({trust,draftBytes,expectedDraftSha256,postReviewerTrust,githubRunId,prospectiveOnly=false}){
+ const t=structuredClone(trust);publicDayKey(t);
+ need(Buffer.isBuffer(draftBytes)&&draftBytes.length>=128&&draftBytes.length<=36000&&realReviewSha(expectedDraftSha256)&&hash(draftBytes)===expectedDraftSha256&&postRun(githubRunId),"POST_SUPPLY_DRAFT");
+ const d=json(draftBytes,128,36000),z=postReviewerTrust;
+ need(exact(d,["schema","entries"])&&d.schema==="v39.uv022.detached-post-route-draft-inventory.v1"&&Array.isArray(d.entries)&&int(d.entries.length,1,12),"POST_SUPPLY_DRAFT_SCOPE");
+ need(exact(z,["independentPostReviewerPinsApproved","postReviewerFingerprintSha256","postReviewerPublicKeyPem"])&&z.independentPostReviewerPinsApproved===true&&realReviewSha(z.postReviewerFingerprintSha256)&&![t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256].includes(z.postReviewerFingerprintSha256)&&typeof z.postReviewerPublicKeyPem==="string"&&z.postReviewerPublicKeyPem.startsWith("-----BEGIN PUBLIC KEY-----")&&z.postReviewerPublicKeyPem.length<=4096,"POST_SUPPLY_REVIEWER");
+ const pub=createPublicKey(z.postReviewerPublicKeyPem);
+ need(pub.asymmetricKeyType==="ed25519"&&hash(pub.export({format:"der",type:"spki"}))===z.postReviewerFingerprintSha256,"POST_SUPPLY_KEY");
+ const refs=new Map(),seen=new Set(),entries=[];
+ const logicalPath=(_t,kind,p)=>{
+  need(kind===supplyKind&&int(p?.runDayIndex,1,31)&&realReviewSha(p.requestSha256),"POST_SUPPLY_REF");
+  return "data-collection/phase5/frozen/p7review_"+hash(JSON.stringify([kind,t.manifestSha256,p.runDayIndex,p.requestSha256]))+".json";
+ };
+ for(const a of d.entries){
+  need(exact(a,["schema","reviewedCodeSha","manifestSha256","rightsSha256","runDayIndex","route","wire","routeTrust","expectedPublisherSessionLogin"])&&a.schema==="v39.uv022.detached-post-current-run-review.v1"&&a.reviewedCodeSha===t.reviewedCodeSha&&a.manifestSha256===t.manifestSha256&&a.rightsSha256===t.rightsSha256&&a.expectedPublisherSessionLogin===t.expectedPublisherSessionLogin&&exact(a.wire,["review"])&&realReviewSha(a.route?.requestSha256)&&a.route.requestSha256===a.wire.review?.requestSha256&&a.routeTrust?.reviewerPublicKeyPem===z.postReviewerPublicKeyPem&&a.routeTrust?.pins?.expectedReviewerFingerprintSha256===z.postReviewerFingerprintSha256&&a.wire.review.reviewerFingerprintSha256===z.postReviewerFingerprintSha256&&!seen.has(a.route.requestSha256),"POST_SUPPLY_MEMBER");
+  const ref={runDayIndex:a.runDayIndex,requestSha256:a.route.requestSha256};
+  const k=logicalPath(t,supplyKind,ref);seen.add(ref.requestSha256);refs.set(k,structuredClone(a));entries.push(Object.freeze(ref));
+ }
+ const authenticate=(kind,p,wire,now)=>{
+  const a=refs.get(logicalPath(t,kind,p));
+  need(a&&exact(wire,Object.keys(a))&&exact(wire.wire,["review","signatureBase64"])&&sameCanonicalSignedReviewValue({...wire,wire:{review:wire.wire.review}},a),"POST_SUPPLY_APPROVED_BYTES");
+  const checked=inspectDetachedPostReviewForCustody({route:wire.route,wire:wire.wire,githubRunId},a.routeTrust,new Date(now).toISOString());
+  const reviewed=utc(checked.reviewedAtUtc),valid=utc(checked.validUntilUtc);
+  need(reviewed<=now&&now<valid&&valid-reviewed<=86400000&&(!prospectiveOnly||!checked.withinSignedDispatchWindow&&!checked.dispatchWindowClosed),"POST_SUPPLY_CLOCK");
+  return {bytes:detachedPostReviewPreimage(wire.wire.review),reviewed,valid,checked};
+ };
+ return {t,logicalPath,authenticate,entries:Object.freeze(entries)};
+}
+export function createProductionDetachedPostSupplyPublisher(config){
+ const compiled=compileDetachedPostSupply({...config,prospectiveOnly:true});
+ const publish=createStoredReviewPublisher(config,compiled,"POST_SUPPLY");
+ return wire=>publish({kind:supplyKind,permit:{runDayIndex:wire?.runDayIndex,requestSha256:wire?.route?.requestSha256},wire});
+}
+export function createProductionDetachedPostSupplyReader(config){
+ const compiled=compileDetachedPostSupply({...config,prospectiveOnly:false});
+ need(typeof config.pool?.connect==="function"&&typeof config.signal?.aborted==="boolean","POST_SUPPLY_READ_SCOPE");
+ return async()=>{
+  const selected=new Map(compiled.entries.map(p=>[compiled.logicalPath(compiled.t,supplyKind,p),p]));
+  const rows=await readStoredReviewBatch(config.pool,compiled,supplyKind,selected,config.signal);
+  const byPath=new Map(rows.map(x=>[compiled.logicalPath(compiled.t,supplyKind,x.ref),x.wire]));
+  const entries=compiled.entries.flatMap(p=>{const w=byPath.get(compiled.logicalPath(compiled.t,supplyKind,p));return w?[w]:[]});
+  const out={status:entries.length===compiled.entries.length?"POST_SUPPLY_READBACK_VERIFIED_NO_GO":"POST_SUPPLY_READBACK_PARTIAL_HOLD",selected:compiled.entries.length,verified:entries.length,unverified:compiled.entries.length-entries.length,providerCalls:0,databaseWrites:0,paidGo:false};
+  return Object.freeze(Object.defineProperty(out,"privateInventoryBytes",{value:Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-inventory.v1",entries})),enumerable:false}));
+ };
+}
+
 export function createProductionDetachedPostRouteReader(config){
  const {pool,githubRunId,mode="ACQUIRE"}=config;
  need(typeof pool?.connect==="function"&&["ACQUIRE","RECOVER"].includes(mode)&&(mode==="RECOVER"||postRun(githubRunId)),"POST_ROUTE_READER_SCOPE");
