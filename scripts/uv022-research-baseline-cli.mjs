@@ -1,7 +1,9 @@
 // G17/P7-0: callable path for the existing conditional baseline core.
-// Synthetic/fixture input only; the schema itself forbids flight, route,
-// airport or other provider-identifying feature names, so no real retained
-// data or dataset authority can pass through this tool. Not a release path:
+// This CLI accepts only an explicit synthetic-fixture envelope. The envelope
+// is a caller declaration, not scientific authority or proof of provenance;
+// the actual rights-cleared Packet B boundary remains outside this tool. The
+// core schema also rejects the known provider/identity field names. Not a
+// release path:
 // trainingAuthorized/modelReleaseAuthorized/adequacyVerified/testEvaluated
 // remain false in every report this prints.
 import {readFileSync} from "node:fs";
@@ -10,10 +12,18 @@ import {pathToFileURL} from "node:url";
 import {researchDigest} from "../server/collection/packet.mjs";
 import {fitConditionalBaselineCore} from "../server/collection/research-baseline.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_BASELINE_CLI_"+c)};
+const envelopeKeys=["format","fixture"];
+const fixtureFormat="v39.uv022.synthetic-baseline-fixture.v1";
+const plain=x=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&Object.getPrototypeOf(x)===Object.prototype;
+const parseEnvelope=bytes=>{
+ need(Buffer.isBuffer(bytes)&&bytes.length>=2&&bytes.length<=2000000,"INPUT_SIZE");
+ let envelope;
+ try{envelope=JSON.parse(bytes.toString("utf8"))}catch{throw Error("UV022_BASELINE_CLI_JSON")}
+ need(plain(envelope)&&Object.keys(envelope).sort().join("|")===envelopeKeys.slice().sort().join("|")&&envelope.format===fixtureFormat&&plain(envelope.fixture),"SYNTHETIC_ENVELOPE");
+ return envelope.fixture;
+};
 export function runConditionalBaselineFromBytes(inputBytes,observedAtUtc){
- need(Buffer.isBuffer(inputBytes)&&inputBytes.length>=2&&inputBytes.length<=2000000,"INPUT_SIZE");
- let input;
- try{input=JSON.parse(inputBytes.toString("utf8"))}catch{throw Error("UV022_BASELINE_CLI_JSON")}
+ const input=parseEnvelope(inputBytes);
  const digest=researchDigest(input);
  return fitConditionalBaselineCore(input,digest,observedAtUtc);
 }

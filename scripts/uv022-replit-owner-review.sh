@@ -29,7 +29,10 @@ REPORT_DIR="$BASE_DIR/UV022_READONLY_REVIEWS"
 mkdir -p "$REPORT_DIR"
 chmod 700 "$REPORT_DIR"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-REPORT_FILE="$(mktemp "$REPORT_DIR/${STAMP}_XXXXXXXX.log")"
+# BSD/macOS mktemp only substitutes X characters at the end of its template;
+# GNU mktemp accepts a suffix after them. Keep the persisted report extension
+# out of the template so the same owner-only review works on both shells.
+REPORT_FILE="$(mktemp "$REPORT_DIR/${STAMP}_XXXXXXXXXX")"
 # The file is deliberately visible by path even if the terminal refreshes.
 exec > >(tee -a "$REPORT_FILE") 2>&1
 TMPROOT=''
