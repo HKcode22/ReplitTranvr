@@ -58,14 +58,23 @@ export async function captureCurrentFaa(dir,{transport=globalThis.fetch,clock=Da
    entry.phase='TEXT_DECODE';
    const body=Buffer.concat(chunks,total),ended=clock();
    if(ended<begin||options.signal?.aborted||!body.length)throw Error('FAA_CLOCK_OR_EMPTY_BODY');
-   const content=new TextDecoder('utf-8',{fatal:true}).decode(body);
+   // FAA's legacy HTML can contain Windows-1252 bytes. Never discard the
+   // original just because UTF-8 decoding fails; preserve the exact response
+   // and expose the fallback separately from provider/source authentication.
+   let content,encoding='utf-8';
+   try{content=new TextDecoder('utf-8',{fatal:true}).decode(body);}
+   catch(e){
+    if(!(e instanceof TypeError))throw e;
+    content=new TextDecoder('windows-1252',{fatal:true}).decode(body);
+    encoding='windows-1252-fallback';
+   }
    entry.phase='LOCAL_WRITE';
    const filename='response-'+String(n).padStart(3,'0')+'.html';
    writeFileSync(join(root,filename),body,{flag:'wx',mode:0o600});
    entry.phase='READBACK';
    const check=readFileSync(join(root,filename));
    if(!check.equals(body))throw Error('FAA_ORIGINAL_READBACK_MISMATCH');
-   Object.assign(entry,{phase:'ORIGINAL_RETAINED',status:'ORIGINAL_RETAINED',bodyFile:filename,bodySha256:sha(body),originalBytes:total,finishedUtc:utc(ended)});
+   Object.assign(entry,{phase:'ORIGINAL_RETAINED',status:'ORIGINAL_RETAINED',bodyFile:filename,bodySha256:sha(body),originalBytes:total,textEncoding:encoding,finishedUtc:utc(ended)});
    return {ok:true,status:200,text:async()=>content};
   }catch(e){
    entry.finishedUtc=utc(clock());entry.errorCode=failureCode(e,entry.phase);entry.failurePhase=entry.phase;
@@ -109,7 +118,7 @@ export function verifyCurrentFaa(dir){
      (a.finishedUtc!==null&&(!Number.isFinite(Date.parse(a.finishedUtc))||a.finishedUtc<a.startedUtc||a.finishedUtc>m.finishedUtc)))throw Error('FAA_ATTEMPT_CLOCK_REFUSED');
   if(a.status==='ORIGINAL_RETAINED'){
    const expected='response-'+String(i+1).padStart(3,'0')+'.html';
-   if(a.bodyFile!==expected||a.httpStatus!==200||a.finishedUtc===null)throw Error('FAA_RECEIPT_REFUSED');
+   if(a.bodyFile!==expected||a.httpStatus!==200||a.finishedUtc===null||!['utf-8','windows-1252-fallback'].includes(a.textEncoding))throw Error('FAA_RECEIPT_REFUSED');
    const p=join(root,expected),st=lstatSync(p);
    if(!st.isFile()||st.isSymbolicLink()||st.size>MAX_BYTES||st.size!==a.originalBytes)throw Error('FAA_ORIGINAL_FILE_REFUSED');
    const b=readFileSync(p);if(sha(b)!==a.bodySha256)throw Error('FAA_ORIGINAL_SHA_REFUSED');
