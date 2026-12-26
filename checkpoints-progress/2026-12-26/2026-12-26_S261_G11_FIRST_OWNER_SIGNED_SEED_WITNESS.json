@@ -1,0 +1,52 @@
+{
+  "seed": {
+    "schema": "travnr.phase6b.cycle2.prospective-seed-proposal.v1",
+    "status": "PROPOSED_NOT_INDEPENDENTLY_WITNESSED_NO_GO",
+    "frozenGeometrySha256": "3bfa31a861533a2ea5db74282025245ded25a53d3203956d6a17b7542db2a0c8",
+    "frameSha256": "02ec6e78ba1fe3c2923d5a32cc7bd61ed6016a5ed4cfa13ce000a9f52db37c94",
+    "basisCommit": "88d866d03f00a450c9f1e66660bafb2c14bcf163",
+    "asOfUtc": "2026-12-25T23:17:27.373Z",
+    "crossoverSeed": "82aed17c3ff1382ec2f89668d8745fada1347bde8ddca69e1e0ed8a17c1e0540",
+    "method": "SINGLE_OS_CSPRNG_DRAW_AFTER_FROZEN_GEOMETRY_AND_OWNER_FRAME_READBACK",
+    "independentSeedWitnessVerified": false,
+    "selectedUsingOutcomeOrCost": false,
+    "paidGo": false
+  },
+  "witness": {
+    "witnessPublicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEArhlOiNF/+avI6EwqdILf26vl/U4irlSeN3mNrqi7Yyw=\n-----END PUBLIC KEY-----\n",
+    "signatureBase64": "yaIT8vN60h95i2qw7jquz3YkI9wbaH2nmL7dTlF4n6/vVr9Wmj3bHgbnapCIIYTOwegBBBdJRkkgtAkb63RJDw==",
+    "witnessFingerprintSha256": "822dbc1967ffebd7ab7392426e89bc657fcb303fa6b762f727ef9824d0042a7c",
+    "excludedSignerFingerprints": ["6d8ced21d7566cba8e3af96e3ab91ac5704dc5e85f90080d6cf33ed44007abb9"],
+    "selfVerified": {
+      "status": "SEED_WITNESS_SIGNATURE_VERIFIED_NO_GO",
+      "witnessFingerprintSha256": "822dbc1967ffebd7ab7392426e89bc657fcb303fa6b762f727ef9824d0042a7c",
+      "preimageSha256": "41474be7cf740c4104e7dbb8a8fcb8f676ed88947ca9dda1030b02c569e84c6f",
+      "providerCalls": 0,
+      "databaseWrites": 0,
+      "paidGo": false
+    }
+  },
+  "bridgedReceipt": {
+    "status": "ACTUAL_CYCLE2_UNSIGNED_NATIVE_REVIEW_CANDIDATE_NO_GO",
+    "parentDays": 31,
+    "splits": {"train": 20, "validation": 5, "test": 6},
+    "templates": 6144,
+    "horizonCounts": {"T-24h": 2048, "T-6h": 2048, "T-90m": 2048},
+    "selectedOrderMask": 7,
+    "firstRequestUtc": "2026-12-31T23:45:00.000Z",
+    "historicalBudgetUnits": 41954,
+    "peakDayUnits": 1228,
+    "chargeDates": 46,
+    "ordinaryAirportSelectionsCreated": 0,
+    "independentSeedWitnessVerified": true,
+    "witnessFingerprintSha256": "822dbc1967ffebd7ab7392426e89bc657fcb303fa6b762f727ef9824d0042a7c",
+    "predecessorAuthorityTailVerified": false,
+    "providerRightsVerified": false,
+    "currentQuotaVerified": false,
+    "calendarSigned": false,
+    "paidGo": false,
+    "providerCalls": 0,
+    "databaseWrites": 0
+  },
+  "fullPackageSha256": "ad72d79abf1672cec4de179f7030015b63d11edda17e218011b01090417974e1"
+}
