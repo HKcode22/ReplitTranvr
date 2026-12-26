@@ -43,10 +43,14 @@ jobs:
           github.event_name == 'workflow_dispatch' &&
           inputs.approved_main_sha == 'UV022_BRANCH_ONLY_NO_MAIN_APPROVAL' &&
           (inputs.confirm == 'UV022_VERIFY_POST_REVIEWER_NO_PROVIDER' ||
-           inputs.confirm == 'UV022_PRODUCE_REVIEWED_POST_SUPPLY_NO_PROVIDER') }}
+           inputs.confirm == 'UV022_PRODUCE_REVIEWED_POST_SUPPLY_NO_PROVIDER' ||
+           inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO') }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    concurrency:
+      group: uv022-prospective-post-supply-${{ github.ref }}
+      cancel-in-progress: false
     env:
       UV022_POST_SUPPLY_CONFIRM: ${{ inputs.confirm }}
       ADB_AUTO_COLLECT: '0'
@@ -92,7 +96,7 @@ jobs:
           set +x
           node scripts/uv022-post-supply-protected-runtime.mjs --audit
       - name: Issue approved prospective drafts, no database or provider
-        if: inputs.confirm == 'UV022_PRODUCE_REVIEWED_POST_SUPPLY_NO_PROVIDER'
+        if: inputs.confirm == 'UV022_PRODUCE_REVIEWED_POST_SUPPLY_NO_PROVIDER' || inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO'
         shell: bash
         env:
           V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
@@ -117,7 +121,7 @@ jobs:
           set +x
           node scripts/uv022-post-supply-protected-runtime.mjs --issue
       - name: Publish independently signed supply and verify restricted readback, no signer
-        if: inputs.confirm == 'UV022_PRODUCE_REVIEWED_POST_SUPPLY_NO_PROVIDER'
+        if: inputs.confirm == 'UV022_PRODUCE_REVIEWED_POST_SUPPLY_NO_PROVIDER' || inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO'
         shell: bash
         env:
           V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}

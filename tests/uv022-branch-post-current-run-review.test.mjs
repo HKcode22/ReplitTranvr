@@ -366,3 +366,28 @@ test("G10 durable supply consumption authenticates each returned member and pres
  const legacy=attach({schema:"v39.uv022.detached-post-route-inventory.v1",entries:[sa,sb]});
  assert.equal(await resolveReviewedPostInventory({...args,env:legacy}),legacy);
 });
+
+test("G10 recurring issuer never signs elapsed drafts",()=>{
+ const keyPair=generateKeyPairSync("ed25519"),a=fixture({keyPair,airportIcao:"KSEA"}),b=fixture({keyPair});
+ delete a.wire.signatureBase64;delete b.wire.signatureBase64;
+ const raw=Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-draft-inventory.v1",entries:[a,b]}));
+ const z={independentPostReviewerPinsApproved:true,postReviewerFingerprintSha256:a.routeTrust.pins.expectedReviewerFingerprintSha256,postReviewerPublicKeyPem:a.routeTrust.reviewerPublicKeyPem};
+ const args={draftBytes:raw,expectedDraftSha256:digest(raw),sourceTrust:{...trust,independentStudyTrustPinsApproved:true,reviewedCodeSha:sha},postReviewerTrust:z,postReviewerKey:keyPair.privateKey,reviewedCodeSha:sha,githubRunId:host().GITHUB_RUN_ID};
+ const all=issueApprovedDetachedPostInventory({...args,observedAtUtc:"2026-12-22T15:25:00.000Z",skipElapsed:true});
+ assert.equal(all.issued,2);assert.equal(all.elapsed,0);
+ const elapsed=issueApprovedDetachedPostInventory({...args,observedAtUtc:clock,skipElapsed:true});
+ assert.equal(elapsed.issued,0);assert.equal(elapsed.elapsed,2);assert.equal(elapsed.status,"NO_NEW_PROSPECTIVE_DRAFTS_NO_GO");assert.equal(elapsed.paidGo,false);
+ assert.throws(()=>issueApprovedDetachedPostInventory({...args,observedAtUtc:clock}),/PROSPECTIVE_ONLY/);
+});
+test("G10 registered automatic POST wake includes independent protected producer, not a new clock",()=>{
+ const y=readFileSync(".github/workflows/phase6-private-transport-two-login-readonly-manual.yml","utf8");
+ if(!y.includes("name: UV022 branch-only manual execution (STOP DEFAULT)"))return;
+ const job=y.split("\n  protected-branch-post-supply:")[1].split("\n  protected-signed-index-inventory-readonly:")[0];
+ assert.match(job,/inputs\.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO'/);
+ assert.match(job,/cancel-in-progress: false/);
+ const issue=job.split("Issue approved prospective drafts")[1].split("Publish independently signed supply")[0];
+ const publish=job.split("Publish independently signed supply")[1];
+ assert.doesNotMatch(issue,/P6_PRIVATE_PUBLISHER_DATABASE_URL|AERODATABOX_API_KEY/);
+ assert.doesNotMatch(publish,/P6_PRIVATE_POST_REVIEWER_KEY_BASE64|AERODATABOX_API_KEY/);
+ assert.doesNotMatch(job,/^\s*needs:/m);
+});
