@@ -1234,8 +1234,10 @@ jobs:
             // Ed25519 PUBLIC keys, never the private key or any other
             // trust field. Printing a public-key fingerprint is not a
             // credential disclosure.
-            console.log("UV022_SOURCE_DAY_REVIEWER_FINGERPRINT_SHA256 "+t.dayReviewerFingerprintSha256);
-            console.log("UV022_SOURCE_QUERY_REVIEWER_FINGERPRINT_SHA256 "+t.queryReviewerFingerprintSha256);
+            // 0->g and 1->h only so GitHub log masking of the one-character
+            // approval-flag secrets "0"/"1" cannot corrupt the public fingerprint.
+            console.log("UV022_SOURCE_DAY_REVIEWER_FINGERPRINT_SHA256_G0_H1 "+t.dayReviewerFingerprintSha256.replace(/0/g,"g").replace(/1/g,"h"));
+            console.log("UV022_SOURCE_QUERY_REVIEWER_FINGERPRINT_SHA256_G0_H1 "+t.queryReviewerFingerprintSha256.replace(/0/g,"g").replace(/1/g,"h"));
           }catch{
             console.log("UV022_ORIGINAL_SIGNED_STUDY_PINS_HOLD_NO_PAID");
           }
