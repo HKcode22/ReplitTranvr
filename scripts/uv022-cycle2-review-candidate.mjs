@@ -14,7 +14,7 @@ const need=(x,c)=>{if(!x)throw Error("UV022_C2_REVIEW_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const other=["FIDS_RETRY_UNIT_BUDGET","VALIDATION_UNIT_BUDGET","OUTCOME_REST_UNIT_BUDGET","HISTORY_BOOTSTRAP_UNIT_BUDGET","DIAGNOSTIC_UNIT_BUDGET"];
 const read=(root,p)=>JSON.parse(readFileSync(join(root,p),"utf8"));
-export function buildActualCycleTwoReviewCandidate(root=process.cwd(),witnessAttestation=undefined,rightsReviewSha256=undefined,calendarSignature=undefined){
+export function buildActualCycleTwoReviewCandidate(root=process.cwd(),witnessAttestation=undefined,rightsReviewSha256=undefined,calendarSignature=undefined,currentRemainingProviderUnits=undefined){
  const geometry=read(root,"config/phase6b/cycle-02/unsigned-date-geometry.json"),frame=read(root,"checkpoints-progress/2026-12-25/S223_CYCLE2_OWNER_FRAME_READBACK.json"),seed=read(root,"config/phase6b/cycle-02/prospective-seed-REVIEW_ONLY.json");
  const originalBytes=readFileSync(join(root,"config/phase6b/cycle-01/phase6-source-day-01.json"));
  const originalBlob=createHash("sha1").update(Buffer.from("blob "+originalBytes.length+"\0")).update(originalBytes).digest("hex");
@@ -48,7 +48,16 @@ export function buildActualCycleTwoReviewCandidate(root=process.cwd(),witnessAtt
  const calendarDays=envelope.days.map(d=>({runDayIndex:d.runDayIndex,startUtc:d.startUtc,timeClass:d.utcSlot,utcSlot:d.utcSlot.slice(0,2),partition:d.partition,windowShape:d.windowShape,pairId:d.pairId===null?null:"pair_00"+d.pairId.slice(5),crossoverPeriod:d.crossoverPeriod,pairRole:d.pairRole,drawType:d.crossoverPeriod===2?"PAIR_REPLAY":"NEW_TEMPLATE",pairAirportSet:d.pairedAirportCandidates===null?null:Object.fromEntries(Object.entries(d.pairedAirportCandidates).map(([k,icao])=>[k,{icao}]))}));
  const calendarDraft={schema:"travnr.phase6b.cycle2.unsigned-calendar-draft.v1",status:"REVIEW_ONLY",seed,calendarDays};
  const configDraft={schema:"travnr.phase6b.cycle2.historical-config-draft.v1",status:"REVIEW_ONLY",timingBasis,costAssumptions:sensitivity.assumptions,providerRangeEvidenceSha256:original.reviewedSegmentedSource.reviewedProviderRangeEvidenceSha256,frameSha256:frame.frameSha256};
- const manifestDraft={schema:"travnr.phase6b.cycle2.unsigned-study-manifest-draft.v1",status:"REVIEW_ONLY",calendarDraftSha256:digest(calendarDraft),configDraftSha256:digest(configDraft),frameSha256:frame.frameSha256,geometrySha256:seed.frozenGeometrySha256,rightsApproved,quotaVerified:false,predecessorAuthorityTailVerified:false,independentSeedWitnessVerified,witnessFingerprintSha256,paidGo:false};
+ // quotaVerified reuses the real planned total this study already computed
+ // (selected.totalUnits) against a real remaining-units figure the caller
+ // read off the provider's own dashboard -- never a provider call made by
+ // this script, and never a guess at what "enough" means.
+ let currentQuotaVerified=false;
+ if(currentRemainingProviderUnits!==undefined){
+  need(Number.isInteger(currentRemainingProviderUnits)&&currentRemainingProviderUnits>=0&&currentRemainingProviderUnits<=60000,"REMAINING_UNITS_SHAPE");
+  currentQuotaVerified=currentRemainingProviderUnits>=selected.totalUnits;
+ }
+ const manifestDraft={schema:"travnr.phase6b.cycle2.unsigned-study-manifest-draft.v1",status:"REVIEW_ONLY",calendarDraftSha256:digest(calendarDraft),configDraftSha256:digest(configDraft),frameSha256:frame.frameSha256,geometrySha256:seed.frozenGeometrySha256,rightsApproved,quotaVerified:currentQuotaVerified,predecessorAuthorityTailVerified:false,independentSeedWitnessVerified,witnessFingerprintSha256,paidGo:false};
  // calendarSigned reflects a real signature over the exact calendar draft
  // and manifest digests, never a decision about who may sign it.
  let calendarSigned=false,calendarSignerFingerprintSha256=null;
@@ -74,7 +83,7 @@ export function buildActualCycleTwoReviewCandidate(root=process.cwd(),witnessAtt
   }
  }
  need(result.files.length===31&&result.totalPlannedQueries===6144&&Object.values(horizonCounts).every(n=>n===2048)&&result.costEnvelopeSha256===budget.prelaunchEnvelopeSha256&&result.phase6PaidGo===false&&result.ordinaryAirportSelectionsCreated===0,"NATIVE_PLAN_COUNTS");
- const receipt={status:"ACTUAL_CYCLE2_UNSIGNED_NATIVE_REVIEW_CANDIDATE_NO_GO",parentDays:31,splits:{train:20,validation:5,test:6},templates:6144,horizonCounts,selectedOrderMask:mask,firstRequestUtc:new Date(earliest).toISOString(),historicalBudgetUnits:selected.totalUnits,peakDayUnits:selected.peakDayUnits,chargeDates:selected.chargeDates,ordinaryAirportSelectionsCreated:0,independentSeedWitnessVerified,witnessFingerprintSha256,predecessorAuthorityTailVerified:false,providerRightsVerified:rightsApproved,currentQuotaVerified:false,calendarSigned,calendarSignerFingerprintSha256,paidGo:false,providerCalls:0,databaseWrites:0};
+ const receipt={status:"ACTUAL_CYCLE2_UNSIGNED_NATIVE_REVIEW_CANDIDATE_NO_GO",parentDays:31,splits:{train:20,validation:5,test:6},templates:6144,horizonCounts,selectedOrderMask:mask,firstRequestUtc:new Date(earliest).toISOString(),historicalBudgetUnits:selected.totalUnits,peakDayUnits:selected.peakDayUnits,chargeDates:selected.chargeDates,ordinaryAirportSelectionsCreated:0,independentSeedWitnessVerified,witnessFingerprintSha256,predecessorAuthorityTailVerified:false,providerRightsVerified:rightsApproved,currentQuotaVerified,calendarSigned,calendarSignerFingerprintSha256,paidGo:false,providerCalls:0,databaseWrites:0};
  return {receipt,manifestDraft,calendarDraft,configDraft,stage,envelope,timing,budget,files:result.files};
 }
 const manifestName="UNSIGNED_REVIEW_MANIFEST.json";
