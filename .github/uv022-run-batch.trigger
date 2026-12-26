@@ -1,1 +1,1 @@
-S251 G10 independent POST reviewer fingerprint binding
+S252 G10 signed POST review to approved draft preview bridge
