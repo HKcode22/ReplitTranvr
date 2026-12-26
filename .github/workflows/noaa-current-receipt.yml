@@ -46,6 +46,29 @@ jobs:
         run: npm run shadow:weather:audit
       - name: Audit source-only station and horizon availability without fictional flights
         run: node scripts/noaa-horizon-census.mjs --station-horizons pilot-artifacts/noaa/prospective-originals.json pilot-artifacts/noaa/originals pilot-artifacts/noaa/station-horizon-census.json
+      - name: Verify fixed real station denominator and disclose source gaps
+        run: |
+          python - <<'PY'
+          import json
+          p='pilot-artifacts/noaa/'
+          r=json.load(open(p+'station-horizon-census.json'))
+          m=json.load(open(p+'prospective-originals.json'))
+          expected={'KSTL','KBOS','KORD','KATL','KDEN','KDFW','KLAX'}
+          assert set(r['requestedStations'])==expected and len(r['requestedStations'])==7
+          assert len(r['probes'])==28 and r['total']['stationHorizonProbes']==28
+          assert r['actualFlights']==0 and r['syntheticFlights']==0 and r['qualifiedModelFeatures']==0
+          assert r['customerReady'] is False and r['modelInferencePerformed'] is False
+          for h,b in r['byHorizon'].items():
+              assert b['stationHorizonProbes']==7
+              assert b['boundedDecodedSegments']+b['tafSegmentAbstentions']==7
+              assert 0<=b['boundedDecodedSegments']<=b['wholeProductTimeCandidates']<=7
+              assert 0<=b['metarTimeCandidates']<=7
+          products=[{k:x.get(k) for k in ('product','status','originalBytes','originalBodySha256','clockCandidateCount','fetchedStartedUtc','fetchedFinishedUtc')} for x in m['products']]
+          receipt={'sourceOnly':True,'actualFlights':0,'paidProviderCalls':0,'customerReady':False,
+                   'products':products,'byHorizon':r['byHorizon'],'total':r['total']}
+          with open(p+'source-gap-receipt.json','x') as f: json.dump(receipt,f,indent=2)
+          print('REAL_NOAA_SOURCE_GAP_RECEIPT',json.dumps(receipt))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: travnr-noaa-originals-research-only
@@ -53,5 +76,6 @@ jobs:
             pilot-artifacts/noaa/prospective-originals.json
             pilot-artifacts/noaa/originals/
             pilot-artifacts/noaa/station-horizon-census.json
+            pilot-artifacts/noaa/source-gap-receipt.json
           if-no-files-found: error
           retention-days: 14

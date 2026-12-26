@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {resolve} from 'node:path';
+import {resolve,join} from 'node:path';
+import {mkdtempSync,rmSync,existsSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 const root=resolve(fileURLToPath(new URL('../',import.meta.url)));
 const script=resolve(root,'scripts/live-feed.mjs');
 function invoke(args,env={}){
@@ -62,4 +64,23 @@ test('dry run ignores live authorization, email, storage and watchlist configura
  assert.equal(r.status,0,r.stderr);
  const j=JSON.parse(r.stdout.slice(r.stdout.indexOf('{')));
  assert.equal(j.passed,true);assert.equal(j.storage,'memory');assert.equal(j.paidCalls,0);
+});
+
+
+test('local grade mode needs no provider key or provider configuration and cannot acquire sources',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'travnr-grade-only-'));
+ try{
+  const r=invoke(['--grade'],{LIVE_STORE:'fs',LIVE_DATA_DIR:dir,LIVE_WATCHLIST:'/nonexistent',
+    AERODATABOX_API_KEY:'',AERODATABOX_PROVIDER:'INVALID_PROVIDER_MUST_NOT_BE_CONSTRUCTED',
+    AERODATABOX_DAILY_UNIT_CAP:'INVALID',PILOT_LIVE_PAID_AUTHORIZED:'NO',
+    PILOT_ADB_ORIGINAL_RETENTION_AUTHORIZED:'NO',ALERT_EMAIL_MODE:'send'});
+  assert.equal(r.status,0,r.stderr);
+  const j=JSON.parse(r.stdout);assert.equal(j.mode,'LOCAL_GRADE_ONLY');
+  assert.equal(j.paidCalls,0);assert.equal(j.providerClientConstructed,false);
+  assert.equal(j.customerDataRead,false);assert.equal(j.customerReady,false);
+  assert.equal(j.grades.gradedFlights,0);assert.equal(j.grades.rawGradeRecords,0);
+  assert.equal(existsSync(join(dir,'ledger')),false);
+  assert.equal(existsSync(join(dir,'originals')),false);
+  assert.equal(existsSync(join(dir,'.pilot-feed-exclusive.lock')),false);
+ }finally{rmSync(dir,{recursive:true,force:true})}
 });

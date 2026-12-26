@@ -1,3 +1,7 @@
+**December 25 Pacific — checkpoint CI repair, provider-free grading, fresh real NOAA evidence:** Parent 91c8a970da4bd22e1ba8d25da32571c4b5490df0 #51870450393 FAILURE at canonical UTC day README mismatch, software tests 870/870 passed, preview/team SUCCESS. Use exact canonical dayMarkdown/indexMarkdown (no weakening or historical body rewrite). New local grade-only path no key/client/network, same lease; real NOAA seven-station four-horizon source gap receipt CI pending. 162 full historical fits, four calibrators; 534 committed reports. LIVE_CUSTOMER_HOLD.
+
+[Checkpoint](checkpoints-progress/2026-12-26/2026-12-26T00-26-01-000Z-91c8a970da4b.md). No routine owner shell needed; no paid activation.
+
 **December 25 Pacific — verified 162 fits and flight arrival/removed booking safeguards:** Parent 5e60e18daffde5c6dac28cd89f13193ed16b4055 offline #51867112938 SUCCESS 867/867 zero fail/skip, 532 reports, preview/team success. FAA group #51867113191 eight full fits, peer AUC .649553/.636638 vs origin .605041/.620301; 176/879 vs 191/861 captures, static 194/917, mixed no promotion. New frozen arrival-version grading/recovery guard and early derived stale-card cleanup; original histories unchanged; successor CI pending. No real collection or deployment. LIVE_CUSTOMER_HOLD.
 
 [Checkpoint](checkpoints-progress/2026-12-26/2026-12-26T00-21-08-000Z-5e60e18daffd.md); [ML findings](docs/PILOT_T24_FAA_GROUP_ABLATION.md).

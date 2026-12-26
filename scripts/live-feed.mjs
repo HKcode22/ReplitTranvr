@@ -89,11 +89,24 @@ let releasePilotLease;
 try { releasePilotLease=acquirePilotFeedLease(store.root); }
 catch(e) {console.error(e.message);process.exit(2);}
 process.once('exit',()=>releasePilotLease());
-const originalReceipt = args.includes('--grade') ? undefined : createOriginalReceiptWriter(store.root);
+// Local grading is a derived-state mutation under the same exclusive lease,
+// but does not require a provider key or permission to acquire new data.
+// Do not construct the paid client, read bookings or permit network here.
+if (args.includes('--grade')) {
+  const refuse=async()=>{throw Error('PILOT_GRADE_ONLY_NETWORK_REFUSED');};
+  globalThis.fetch=refuse;
+  const adb=Object.fromEntries(['board','flight','flightsByReg','flightHistory','airport','aircraft'].map(k=>[k,refuse]));
+  const feed=createFeed({adb,store,readTrips:null,fetch:refuse,env:{},log:say});
+  await feed.gradeAll();
+  console.log(JSON.stringify({mode:'LOCAL_GRADE_ONLY',paidCalls:0,providerClientConstructed:false,
+    customerDataRead:false,independentOutcomeTruthVerified:false,customerReady:false,
+    grades:await readJson(store,'grades/summary.json',null)},null,2));
+  process.exit(0);
+}
+const originalReceipt = createOriginalReceiptWriter(store.root);
 const adb = createAeroDataBox({ ledger: storeLedger(store), originalReceipt });
 if (!adb.configured) { console.error('AERODATABOX_API_KEY is not set in this runtime. Ask the authorized credential custodian; do not paste keys. (Use --dry-run without a key.)'); process.exit(2); }
 const feed = createFeed({ adb, store, readTrips, log: say });
-if (args.includes('--grade')) { await feed.gradeAll(); process.exit(0); }
 // Anchor to intended start slots rather than sleeping a full interval after
 // each run. Do not overlap, backdate, replay or catch up missed paid ticks.
 let scheduledAt=Date.now();

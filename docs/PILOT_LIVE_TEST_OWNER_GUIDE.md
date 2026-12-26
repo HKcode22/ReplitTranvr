@@ -60,3 +60,7 @@ Parent 9eb5ae698de9c8d6c75e7b88d31b32e73b0deafc native 858/858, zero failures/sk
 ## December 25 cadence update
 
 [Cadence repair and FAA group study](PILOT_T24_FAA_GROUP_ABLATION.md): new fixed start-slot calculation replaces the old sleep-after-processing loop. Skips elapsed ticks without catch-up requests; any reported cycle error holds the loop. Native successor CI required; no claim of guaranteed horizon coverage or live deployment.
+
+## December 25 Pacific — local grade recovery without a paid key
+
+`node scripts/live-feed.mjs --grade` now uses a provider-free local grading branch under the same exclusive filesystem lease. It does not read booking data, construct a paid client or fetch sources. It updates only local derived grading state from existing evidence; no independent outcome truth is certified. Do not confuse this with live collection or run it against an unapproved storage root. Native successor verification pending.

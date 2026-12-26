@@ -1,7 +1,10 @@
-# Pilot engineering checkpoints — 2026-12-26 (UTC)
+# Pilot progress — 2026-12-26 (UTC archive)
 
-[Back to complete index](../README.md)
+Return to [latest pilot handoff](../LATEST_PILOT_HANDOFF.md), [current status](../CURRENT_STATUS.md), or [all dates](../README.md).
 
-## Latest first (1 reports)
+Reports below are timestamped in UTC; each report also records its Pacific time. Historical archived report bytes have not been rewritten.
 
+## Latest first (2 reports)
+
+- [2026-12-26T00-26-01-000Z-91c8a970da4b.md](2026-12-26T00-26-01-000Z-91c8a970da4b.md)
 - [2026-12-26T00-21-08-000Z-5e60e18daffd.md](2026-12-26T00-21-08-000Z-5e60e18daffd.md)
