@@ -1,3 +1,7 @@
+**December 25 Pacific — five exact-head workflows green, board original schedule witness:** Parent 884f7370009b169407f20887829723151c257c5f offline #51871219099 SUCCESS 874/874 zero fail/skip, 535 verified reports; V2/V3 parity, preview and team success. New exact local retained board bytes schedule-only witness in frozen record, no new calls, separate missing/integrity count, no merged-field or independent-source claims. 162 historical full fits unchanged, successor CI pending. LIVE_CUSTOMER_HOLD.
+
+[Checkpoint](checkpoints-progress/2026-12-26/2026-12-26T00-35-30-000Z-884f7370009b.md). No paid activation or routine owner shell.
+
 **December 25 Pacific — exact loaded model artifact binding:** Parent 69cdd8c38481db4da574351f6e5f8f0820dedf74 #51870777202 SUCCESS 871/871 zero fail/skip, 534 reports. Fresh NOAA #51870777218 SUCCESS 14 real source rows, 26/28 bounded segments, no actual flights. New exact loaded-byte fingerprint frozen and carried to grades; mixed package metric pooling withheld, review partitions separate, legacy unbound explicit. 162 historical full fits, four calibrators; successor native verification pending. LIVE_CUSTOMER_HOLD.
 
 [Checkpoint](checkpoints-progress/2026-12-26/2026-12-26T00-29-36-000Z-69cdd8c38481.md). No routine owner shell needed; no paid activation.

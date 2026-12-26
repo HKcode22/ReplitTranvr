@@ -17,6 +17,7 @@ import {matchesAdvisorSchedule} from '../booking/advisor-schedule-binding.mjs';
 import { gradeRows, frozenOutcomeCoverage, conflictingFrozenHashes } from './grading.mjs';
 import { frozenReviewCapacity } from './frozen-review-capacity.mjs';
 import { sourceReceiptFor } from './source-receipt-link.mjs';
+import { verifyBoardScheduleWitness } from './board-schedule-witness.mjs';
 
 const HALVES = [['00:00', '11:59', 0], ['12:00', '23:59', 720]];
 const LOOKAHEAD_H = 26, KEEP_AFTER_H = 12;
@@ -499,6 +500,23 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         const { input, missing } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
           planeLegs: matchedToday, planeLegsYesterday: matchedYesterday,
           aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws });
+        // For the board-selected path, re-read only the four existing relevant
+        // local board originals. No extra provider request. This witnesses
+        // schedule identity alone, not every feature of the merged leg.
+        let targetBoardScheduleOriginalResponse=null;
+        if(due&&!targetOriginalResponse&&store.kind==='fs'){
+          const witnesses=[];
+          for(const [iata,date] of wanted)for(const half of [0,1]){
+            try{
+              const rec=await readJson(store,boardPath(date,iata,half));
+              const w=verifyBoardScheduleWitness(store.root,rec,leg,known,capturedAt);
+              if(w)witnesses.push(w);
+            }catch{report.boardScheduleWitnessIntegrityHolds=(report.boardScheduleWitnessIntegrityHolds??0)+1;}
+          }
+          witnesses.sort((x,y)=>y.bodyDurableReadbackUtc.localeCompare(x.bodyDurableReadbackUtc)||x.receiptId.localeCompare(y.receiptId));
+          targetBoardScheduleOriginalResponse=witnesses[0]??null;
+          if(!targetBoardScheduleOriginalResponse)report.boardScheduleWitnessMissing=(report.boardScheduleWitnessMissing??0)+1;
+        }
         const s = score(bundle, input, leadAtCapture);
         report.scored++;
         if (due) {
@@ -519,6 +537,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
               scheduledArrival: Number.isFinite(leg.schedArr) ? leg.schedArr : null,
               hoursLeft: actualHoursLeft,
               ...(targetOriginalResponse ? { targetOriginalResponse } : {}),
+              ...(targetBoardScheduleOriginalResponse ? {targetBoardScheduleOriginalResponse} : {}),
               qualifiedLivePrediction: false, modelVersion: fs.modelVersion,
               modelArtifactSetSha256:modelIdentity.artifactSetSha256,
               score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },

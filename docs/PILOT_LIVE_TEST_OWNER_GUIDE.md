@@ -68,3 +68,7 @@ Parent 9eb5ae698de9c8d6c75e7b88d31b32e73b0deafc native 858/858, zero failures/sk
 ## Exact loaded model identity
 
 New frozen records now bind the SHA-256 artifact inventory of the bytes actually parsed by the scorer. Grade receipts inherit that identity even if a newer package is installed. Same-name different-byte models do not pool direct metrics or review capacity; legacy records are explicitly unbound. This does not certify source rights, independent truth or model promotion. Native successor verification pending.
+
+## Original airport-board schedule witness
+
+When a due prediction uses an airport board rather than the direct flight endpoint, the filesystem feed now attempts byte-level readback of the already retained relevant board originals. A matching operating flight, route and exact departure/arrival schedule can be recorded as targetBoardScheduleOriginalResponse. This is a local schedule witness, not provenance for all merged fields, provider authentication or independent outcome truth. Missing or invalid originals remain unqualified and count as gaps; no extra paid request. Native successor CI pending.
