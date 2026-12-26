@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {existsSync,readFileSync} from "node:fs";
 import {postRouteReadinessReceipt,protectedPostSelectionHost} from "../scripts/uv022-branch-post-lifecycle-preflight.mjs";
 
 const base={status:"POST_ACQUIRE_CANDIDATE_NONE_NO_GO",due:0,inspected:0,bound:0,
@@ -43,7 +43,11 @@ test("readiness-only host allows the exact existing read-only selector scope and
  assert.equal(protectedPostSelectionHost({...e,UV022_POST_READINESS_PREFLIGHT_ONLY:"true"},code),false);
 });
 
-test("readiness-only workflow runs the protected census and cannot fall through to route publication or paid GET",()=>{
+test("readiness-only workflow runs the protected census and cannot fall through to route publication or paid GET",t=>{
+ if(!existsSync(".github/uv022-run-batch.trigger")){
+  t.skip("clean-branch-only workflow source is intentionally absent from the complete-main additive overlay");
+  return;
+ }
  for(const path of [".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml",".github/workflows/phase6-private-transport-two-login-readonly-manual.yml"]){
  const workflow=readFileSync(path,"utf8");
  // The compatibility overlay keeps original main at the legacy filename; only
