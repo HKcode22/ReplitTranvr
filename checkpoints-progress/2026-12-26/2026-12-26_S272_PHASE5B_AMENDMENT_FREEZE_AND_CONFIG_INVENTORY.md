@@ -1,0 +1,141 @@
+# S272 — Phase 5B: governance amendment, freeze, and config inventory (Dec 26 UTC)
+
+Governance amendment S272 is now at the top of `CURRENT_GOVERNANCE/UV022_FINAL_PREDEPLOYMENT_CLOSURE.md`
+(finite closure rule, freeze, per-gate remaining list). Master plan section 12 records the same.
+
+## Config inventory (names only, no values)
+
+248 configuration items exist: 100 repo secrets, 54 repo variables, 78 protected-environment secrets,
+16 protected-environment variables. A literal-name search of `.github`, `scripts`, `server`, `tests`
+and `config` on this branch finds 127 referenced and **121 unreferenced**
+(52 repo secrets, 27 repo vars, 34 env secrets, 8 env vars).
+
+CAUTION: unreferenced here does not prove unused. Names may be read by `main`, the pilot branch, the
+TravnrClockRelay repo, or be assembled dynamically. NOTHING is deleted by this checkpoint. The next step is
+to check each against those other sources and give the owner an approved delete list with a one-line
+`gh secret delete` block. Deleting a secret is irreversible (values cannot be read back), so the owner approves
+the list first.
+
+## Unreferenced names (for review)
+
+- env-secret `P5_CD_GH_E_ROUTE_FEATURES_APPROVED`
+- env-secret `P5_CD_GH_E_SUPPLEMENTAL_FEATURES_APPROVED`
+- env-secret `P5_CD_GH_PRIVATE_CURRENT_APPROVED`
+- env-secret `P6_ADSB_EXPIRY_DATABASE_URL`
+- env-secret `P6_ADSB_READER_DATABASE_URL`
+- env-secret `P6_ADSB_WRITER_DATABASE_URL`
+- env-secret `P6_NATIVE_POST_PRODUCER_APPROVED`
+- env-secret `P6_NONPAID_SOURCE_RUNTIME_APPROVED`
+- env-secret `P6_PHASE7_POST_RECOVERY_REVIEWER_APPROVED`
+- env-secret `P6_PHASE7_POST_STORAGE_APPROVED`
+- env-secret `P6_PRIVATE_POST_CHILD_APPROVED`
+- env-secret `P6_PRIVATE_POST_DYNAMIC_CHILD_APPROVED`
+- env-secret `P6_PRIVATE_POST_PARENT_APPROVED`
+- env-secret `P6_PRIVATE_SOURCE_PARENT_RO_OWNER_APPROVED`
+- env-secret `P6_PRIVATE_SOURCE_STORED_DISPATCH_APPROVED`
+- env-secret `P6_ROLLING_DIRECT_RECOVERY_APPROVED`
+- env-secret `V39_DATABASE_TARGET_CONFIRM`
+- env-secret `V39_DB_ROLE_EVIDENCE`
+- env-secret `V39_P5_AUTO_SOURCE_DISPATCH_APPROVED`
+- env-secret `V39_P5_PREPARE_OWNER_APPROVED`
+- env-secret `V39_P5_SIGNED_DAY_REGISTRY_RELEASE`
+- env-secret `V39_P5_SOURCE_QUEUE_OWNER_APPROVED`
+- env-secret `V39_PHASE2_OWNER_APPROVED`
+- env-secret `V39_PHASE2_RETENTION_APPLY_ARMED`
+- env-secret `V39_PHASE2_RETENTION_SCOPE_EVIDENCE`
+- env-secret `V39_PREPAID_RAW_RETENTION_HOURS`
+- env-secret `V39_PRODUCTION_DATABASE_OWNER_URL`
+- env-secret `V39_PROVIDER_BLOB_BUCKET_ID`
+- env-secret `V39_PROVIDER_BLOB_MODE`
+- env-secret `V39_PUBLIC_WEBHOOK_BASE_URL`
+- env-secret `V39_RETENTION_DEPLOYMENT_EVIDENCE`
+- env-secret `V39_RUNTIME_ROLE_RECOVERY_APPROVED`
+- env-secret `V39_WEBHOOK_SECURITY_EVIDENCE`
+- env-secret `WEBHOOK_BASE_URL`
+- env-var `P5_CD_GH_PRE_SCHEDULE_ENABLED`
+- env-var `P5_CD_GH_QUEUED_T24_ENABLED`
+- env-var `P5_T24_AUTO_DISPATCH_ENABLED`
+- env-var `P6_ADSB_EXPIRY_ENABLED`
+- env-var `P6_NONPAID_SOURCE_SCHEDULE_ENABLED`
+- env-var `P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED`
+- env-var `P6_PRIVATE_SOURCE_PARENT_RO_ENABLED`
+- env-var `P6_ROLLING_CONTROLLER_ENABLED`
+- repo-secret `P5_EXPIRY_RECEIVER_AUTH_TOKEN`
+- repo-secret `P5_V39_B0062_PRELAUNCH_STAGE_DATABASE_URL`
+- repo-secret `P5_V39_V0093_COST_ONLY_BUDGET_DATABASE_URL`
+- repo-secret `P6_INERT_CALENDAR_REVIEW_APPROVED`
+- repo-secret `P6_INERT_COST_ENVELOPE_SHA256`
+- repo-secret `P6_INERT_COST_REVIEW_APPROVED`
+- repo-secret `P6_INERT_STAGE_INPUT_JSON`
+- repo-secret `P6_INERT_STAGE_INPUT_SHA256`
+- repo-secret `P6_NATIVE_LATER_RUNTIME_APPROVED`
+- repo-secret `P6_NATIVE_POST_POLICY_BASE64`
+- repo-secret `P6_NATIVE_POST_POLICY_SHA256`
+- repo-secret `P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64`
+- repo-secret `P6_NONPAID_QUERY_REVIEWER_PRIVATE_KEY_BASE64`
+- repo-secret `P6_NONPAID_REGISTRY_REVIEWER_PRIVATE_KEY_BASE64`
+- repo-secret `P6_NONPAID_SIGNING_POLICY_BASE64`
+- repo-secret `P6_NONPAID_SIGNING_POLICY_SHA256`
+- repo-secret `P6_NONPAID_SOURCE_APPROVED_MAIN_SHA`
+- repo-secret `P6_NONPAID_TRANSPORT_TRUST_BASE64`
+- repo-secret `P6_NONPAID_TRANSPORT_TRUST_SHA256`
+- repo-secret `P6_PHASE7_POST_CONTRACT_SHA256`
+- repo-secret `P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64`
+- repo-secret `P6_PHASE7_POST_PRESERVATION_POLICY_BASE64`
+- repo-secret `P6_PHASE7_POST_PRESERVATION_POLICY_SHA256`
+- repo-secret `P6_PHASE7_POST_PROFILE_SHA256`
+- repo-secret `P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED`
+- repo-secret `P6_PHASE7_PRE_PROOF_ISSUER_APPROVED`
+- repo-secret `P6_PHASE7_PRE_READBACK_ROLE`
+- repo-secret `P6_PHASE7_PRE_REFERENCE_LINK_POLICY_BASE64`
+- repo-secret `P6_PHASE7_PRE_REFERENCE_LINK_POLICY_SHA256`
+- repo-secret `P6_PHASE7_PRE_SAME_RUNNER_HANDOFF_APPROVED`
+- repo-secret `P6_PHASE7_PRIVATE_REVIEW_PUBLISH_APPROVED`
+- repo-secret `P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN`
+- repo-secret `P6_PRIVATE_DAY_REVIEWER_KEY_BASE64`
+- repo-secret `P6_PRIVATE_LATER_REVIEWER_KEY_BASE64`
+- repo-secret `P6_PRIVATE_POST_OUTCOME_TAIL_HOURS`
+- repo-secret `P6_PRIVATE_SOURCE_PARENT_RO_MAIN_SHA`
+- repo-secret `P6_PRIVATE_SOURCE_PARENT_RO_OWNER_APPROVED`
+- repo-secret `P6_PRIVATE_T24_CUSTODY_REVIEWER_KEY_BASE64`
+- repo-secret `P7_EXPIRY_READER_DATABASE_URL`
+- repo-secret `P7_EXPIRY_WRITER_DATABASE_URL`
+- repo-secret `V39_P5_ACTUAL_NATIVE_REVIEW_APPROVED_CODE_SHA`
+- repo-secret `V39_P5_ACTUAL_NATIVE_REVIEW_OWNER_APPROVED`
+- repo-secret `V39_P5_CALENDAR_HASH`
+- repo-secret `V39_P5_CONFIG_HASH`
+- repo-secret `V39_P5_EARLY_DRAW_DATABASE_URL`
+- repo-secret `V39_P5_EARLY_DRAW_EFFECTIVE_ROLE`
+- repo-secret `V39_P5_EARLY_DRAW_OWNER_APPROVED`
+- repo-secret `V39_P5_FRAME_HASH`
+- repo-secret `V39_P5_POST_CATEGORY_BUDGET_SHA256`
+- repo-secret `V39_P5_POST_PRICE_SHA256`
+- repo-secret `V39_P5_POST_PROVIDER_CONTRACT_SHA256`
+- repo-secret `V39_P5_QUEUE_APPROVED_CODE_SHA`
+- repo-var `P5_CD_GH_PRE_SCHEDULE_ENABLED`
+- repo-var `P5_CD_GH_QUEUED_T24_ENABLED`
+- repo-var `P5_CD_GH_WATCHDOG_ENABLED`
+- repo-var `P5_EXPIRY_RECEIVER_DEPLOYED_SOURCE_SHA`
+- repo-var `P5_RETENTION_READONLY_MONITOR_ENABLED`
+- repo-var `P5_T24_AUTO_DISPATCH_ENABLED`
+- repo-var `P6_ADSB_EXPIRY_ENABLED`
+- repo-var `P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256`
+- repo-var `P6_CONDITIONAL_POST_RECEIPTS_APPROVED`
+- repo-var `P6_NATIVE_POST_PRODUCER_ENABLED`
+- repo-var `P6_NONPAID_SOURCE_SCHEDULE_ENABLED`
+- repo-var `P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64`
+- repo-var `P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM`
+- repo-var `P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED`
+- repo-var `P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA`
+- repo-var `P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256`
+- repo-var `P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA`
+- repo-var `P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM`
+- repo-var `P6_PRIVATE_SOURCE_PARENT_RO_ENABLED`
+- repo-var `P6_PRIVATE_SOURCE_REVIEW_MODE`
+- repo-var `P6_PRIVATE_T24_ENROLL_SCHEDULE_ENABLED`
+- repo-var `P6_ROLLING_CONTROLLER_ENABLED`
+- repo-var `P6_ROLLING_DIRECT_RECOVERY_ENABLED`
+- repo-var `P6_ROLLING_DIRECT_RECOVERY_SINCE_UTC`
+- repo-var `P7_EXPIRY_APPROVAL`
+- repo-var `P7_EXPIRY_APPROVED_MAIN_SHA`
+- repo-var `P7_EXPIRY_ENABLED`

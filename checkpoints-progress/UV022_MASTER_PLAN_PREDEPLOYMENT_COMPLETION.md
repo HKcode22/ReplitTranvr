@@ -220,7 +220,7 @@ stay off). PRE and SOURCE science proceed without them.
 
 | ID | Task | Who | State |
 |---|---|---|---|
-| GOV-1 | Write section 4 amendment and final gate statuses into the closure document after owner confirms wording | ME+OWNER | TODO (Phase D) |
+| GOV-1 | Section 4 amendment written into the closure document (S272) | ME | DONE |
 
 ## 8. Deployment commissioning register (NOT gates; capability stays disabled until done)
 
@@ -270,8 +270,17 @@ post-check, and any final approvals.
 - Independence: owner-held keys (section 4). The GitHub log masks every `0` and
   `1`; print hashes with an encoding when needed.
 
+## 12. Phase 5B simplification (owner directive 2026-12-26)
+
+Owner confirmed section 4 and told me not to ask again: GOV-1 is DONE as governance amendment S272. Correction: S254 already fixed the real conditional-policy document (`STOP_APPROVAL_2026-11-22.md`), so G15 is not missing that text.
+
+Measured config: 100 repo secrets, 54 vars, 78 + 16 protected-environment items. Root causes of the drag: (1) gates demanded post-deployment evidence; (2) one approval flag or secret per sub-decision; (3) a 15 minute cycle per commit; (4) a new checkpoint file per step (302). Rules now: freeze (no new gate/role/secret/workflow); one checkpoint per batch; batch commits.
+
+Next consolidation work (ME, no behavior change, each needs a test): (a) classify all 248 config items as used / unused / duplicate by grepping workflows and scripts, and produce a delete list for the owner to approve; (b) collapse the one-character approval flags into one reviewed approval record; (c) archive superseded checkpoints. Nothing is deleted without owner approval of the list.
+
 ## 11. Changelog
 
+- 2026-12-26 S272: GOV-1 done, freeze and Phase 5B rules added.
 - 2026-12-26 S271b: G15-2, G16-2 confirmed already built; G14-2 partial.
 - 2026-12-26 S271: G11-5 code done, G17-1 audit done.
 - 2026-12-26 MP-1 created at owner direction; section 4 amendment pending GOV-1.

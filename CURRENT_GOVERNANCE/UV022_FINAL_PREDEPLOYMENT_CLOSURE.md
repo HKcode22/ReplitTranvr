@@ -1,3 +1,22 @@
+## S272 — Phase 5B simplification and finite gate closure (December 26 PST)
+
+**Owner direction (chat, Dec 26 PST):** the gates exist only to finish pre-deployment remaining work; the owner may amend them; the work has become indefinite after about five weeks and must be simplified and finished. This amendment is controlling over earlier wording where they differ. It weakens no guard on paid, rights, budget, STOP, one-use or retention behavior.
+
+**Closure rule.** A gate closes when (1) its code paths exist, (2) native/PG16 tests pass at the exact head, (3) protected read-only census matches, and (4) every owner-held attestation that can exist before deployment is read back. Evidence that can only exist after the system runs (live PRE rows, live POST, production timing) is not a gate; it is a deployment commissioning item and the dependent capability stays disabled until done. Documents already fixed by S254 (rights, budget, geometry, eligibility, conditional policy) are not re-opened.
+
+| Gate | Closes when | Remaining at amendment |
+| --- | --- | --- |
+| G10 | wiring, reviewer trust, audit mode, census at final head | final-head audit run only; real route and paid POST move to commissioning |
+| G11 | all five package flags true, calendar signed last | tail flag after 2026-12-27T04:00Z, re-read quota, one final owner signature |
+| G14 | all attestation paths coded and tested, scoped role verified | inventory T24/T6/T90 with file+test citations; live rows move to commissioning |
+| G15 | settlement and association code tested, signer identities fixed, assembler built | assembler for the six protected values; Packet B review set is a commissioning item |
+| G16 | ordering, fairness and 150/180 s test green | none beyond final-head run; live timing moves to commissioning |
+| G17 | skip audit, catch baseline, recurrence matrix, rollover rehearsed in PG16 | rollover migration after G11 final hashes and an explicit owner yes |
+
+**Freeze (effective now).** No new gate, no new signing role, no new secret or variable, no new per-step checkpoint file (one checkpoint per batch), no new workflow. Verification cycles are batched. Anything proposed must delete or merge something.
+
+**Simplification inventory (measured Dec 26):** 100 repository secrets, 54 variables, 78 protected-environment secrets, 16 environment variables, 91 scripts, 169 tests, 302 checkpoint files, 143 governance files. The plan file section 12 lists consolidation candidates; none may be removed without a test proving the guarded behavior is preserved.
+
 ## S254 — owner-confirmed G10 review basis; Stage B/C rescoping amendment (December 26 PST)
 
 **Owner direction (chat, Dec 26 PST), recorded verbatim in effect:** the AeroDataBox rights/budget/geometry/eligibility review content already in `CURRENT_GOVERNANCE/REFERENCE/` is the real, final, intended basis for G10 — it is not a placeholder and no further owner review of that content is pending. The owner also directed that gate text requiring an *actual completed live production run* as a precondition of predeployment closure be corrected, since real operational outcomes cannot exist before the system is deployed and run; this amendment implements that correction.
