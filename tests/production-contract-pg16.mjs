@@ -12,6 +12,7 @@ import {collectOriginalOnce} from "../server/collection/source.mjs";
 import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreLaneBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader,createProductionDetachedPostSupplyPublisher,createProductionDetachedPostSupplyReader,compileDetachedPostSupply,p6AdvanceEpochInventorySha256,p6AdvanceEpochRetirementPreimage,readProductionP6AdvanceEpochRetirementMetadata,reviewProductionP6AdvanceEpochRetirement,applyProductionP6AdvanceEpochRetirement} from "../server/collection/signed-day.mjs";
 import {issueApprovedDetachedPostInventory} from "../scripts/uv022-post-draft-issuer.mjs";
 import {createProductionPreQueue,reapProductionPreLeasesOnce} from "../server/collection/pre-queue.mjs";
+import {walkLaterPreInputPages} from "../server/collection/detached-pre-walk.mjs";
 import {runProtectedStoredSourceChild,bindProtectedPreReviewRole,bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
 import {runLaneLoop} from "../server/collection/worker.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
@@ -292,6 +293,20 @@ try{
  assert.equal(laterParsed.args[3],"T-6h");
  assert.equal(await laterInput.authenticatePacket({...laterEntries[0],scope:{...laterScope,independentlyApprovedStandaloneProtocolSha256:H("0")}}),false);
  console.log("UV022_AUTHENTIC_V0094_V0097_LATER_ROSTER_TRANSPORT_ONLY_NO_PROVIDER");
+ // G14/S199: walkLaterPreInputPages has only ever been exercised against a
+ // synthetic in-memory reader. This runs the real multi-page sweep against
+ // the actual PG16-backed createStoredProductionLaterPreInput reader used in
+ // production, in manual (non-calendar) mode, so the sweep's own page/issue
+ // bookkeeping is proven against a real signed roster, not a fixture double.
+ {const sweepInput=createStoredProductionLaterPreInput(laterConfig);
+  const issuedPackets=[];
+  const result=await walkLaterPreInputPages({input:sweepInput,signal:new AbortController().signal,
+   issueLimit:1,examineLimit:96,maxPages:1,
+   processPage:async entries=>{issuedPackets.push(...entries);return {issued:entries.length}}});
+  assert.equal(result.stopped,"PAGE_BOUND");
+  assert.equal(result.pages,1);assert.equal(result.examined,1);assert.equal(result.issued,1);
+  assert.equal(issuedPackets.length,1);assert.equal(issuedPackets[0].packetSha256,laterEntries[0].packetSha256);
+  console.log("UV022_G14_DETACHED_PRE_WALK_REAL_PG16_SWEEP_PASS");}
  const current=await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:1});assert.equal(current.revision,2);
   const dbNow=Date.parse((await row("SELECT clock_timestamp() AS now")).now);
   const epochEntry=(runDayIndex,stamp)=>({...route,runDayIndex,filePath:`data-collection/phase5/frozen/uv022_epoch_${runDayIndex}_${stamp}.json`,fileSha256:hash(String(runDayIndex)),publishedAtUtc:iso(dbNow-2000),notBeforeUtc:iso(dbNow+1000),hardLatestUtc:iso(dbNow+60000)});
