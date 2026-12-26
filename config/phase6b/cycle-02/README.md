@@ -8,6 +8,12 @@ To commission Cycle 2 after the first cycle, the existing reviewed prospective c
 
 **Current state: NOT READY for automatic Cycle 2 rollover.** Reference: `checkpoints-progress/2026-12-22/2026-12-22_2205_PST_S103_CYCLE_CLOCK_CORRECTION.md`.
 
+## Owner-directed planning focus (Dec 25 Pacific)
+
+UV022 engineering focus has moved to Cycles 2 and 3. Cycle 1 D01–D31 is historical material for later Phase 7B eligibility review, preserving original partitions and actual missingness. The existing C2 geometry below remains review-only. Its January 2–February 14 candidate dates are not a selected live calendar. The proposed seed is not independently witnessed. Do not change candidate dates, produce a new package from elapsed input, or begin C2 until current frame, independent calendar/seed, rights, category and UTC-day budget, STOP, predecessor-tail transition, retention and exact runtime commissioning are accepted.
+
+Use [`../SUCCESSOR_CYCLES_2_3_PLAN.md`](../SUCCESSOR_CYCLES_2_3_PLAN.md) for the sequence and C3 planning boundary. C3 has no date map or airport identities yet.
+
 
 S147 adds `unsigned-date-geometry.json`: exact original historical five-pair solver proposal, Jan 2–Feb 14 2027, 31 dates. Historical eligibility is not current authorization; 21 ordinary airport identities remain unselected, no seed or treatment assignment and no approved C2 budget/rights. S148 adds native original-source parity to the existing offline complete-main job. Candidate dates are conditional on actual predecessor authority tail and current eligible frame; never silently activate. 
 

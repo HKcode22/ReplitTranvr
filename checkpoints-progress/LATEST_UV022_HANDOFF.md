@@ -1,5 +1,9 @@
 # S239 — restricted signed-index presence census (December 25 PST)
 
+## S240 — current owner objective: C1 historical handoff; C2/C3 planning
+
+Owner directs UV022 engineering focus toward prospective Cycle 2 and Cycle 3; preserve Cycle 1 D01–D31 for later Phase 7B eligibility review with actual missingness and original split. C2 existing Jan 2–Feb 14 geometry/seed/package are unsigned and conditional; C3 has no dates or geometry. Planning sequence: `config/phase6b/SUCCESSOR_CYCLES_2_3_PLAN.md`; C3 shell: `config/phase6b/cycle-03/README.md`. No signed authority, current rights/budget, production route change, DB mutation or paid action is inferred. S239's exact 4/4 CI and protected read-only census are accepted for their scope. G10/G11/G14/G15/G16/G17 remain OPEN. [S240 checkpoint](2026-12-25/2026-12-25_S240_OWNER_CYCLE_FOCUS_AND_C3_PLANNING.md).
+
 S238 protected PREPARE 51870928315 and PRE 51870928387 both reported `DAY_INDEX_NOT_PUBLISHED|HELD_DOMAIN`, with exact day not in the redacted report. S239 adds one branch-only manual protected read-only existing PRIVATE_READER census of signed index and claim presence, no publication, replay, new secret or paid work. Focused local tests 52/52 and governance verifier pass. Exact-head CI and actual protected census pending; S237/S238 accepted pin/role receipts remain historical. All six full-scope G10/G11/G14/G15/G16/G17 remain open. [S239 checkpoint](2026-12-25/2026-12-25_S239_SIGNED_INDEX_PRESENCE_CENSUS.md).
 
 # S238 — current finite closure handoff (December 25 PST)

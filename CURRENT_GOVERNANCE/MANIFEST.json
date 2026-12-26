@@ -200,14 +200,14 @@
     },
     {
       "path": "PHASE_6B.md",
-      "blobSha1": "290e7f86c28f80daadae88d4e88b551c6440f5e9",
+      "blobSha1": "514c740f9096c6bae8946ed4cfb1d0f338ad301c",
       "source": "data-collection/CURRENT_GOVERNANCE/PHASE_6B.md",
       "role": "CORE",
       "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_PHASE_6B.md",
       "originalSourceBlobSha1": "7a49e0d4c1c2eb520ca86683061cac1cc78aa6f5",
       "appendOnlyAmendment": {
         "marker": "### December 16 — UV022 I254/T251 consumer-lock role boundary (prospective proposal; not adopted)",
-        "sha256": "8080365a4570f96a7d3ab4c0daa7a98f9b5221ebed4529b21a2c7aa078ecd637"
+        "sha256": "c661c1c1010dc254350d16a2836ef88618ec6a23fe20630aa629d838aa5d489b"
       }
     },
     {
