@@ -18,7 +18,23 @@ const need=(v,c)=>{if(!v)throw Error("UV022_POST_LIFECYCLE_"+c)};
 export function protectedPostSelectionHost(e,code){
  // Preserve ALL publisher host exclusions except the one existing
  // SOURCE_READ credential used ONLY by this dedicated read-only step.
- return !!e&&e.UV022_POST_SAME_RUN_LIFECYCLE==="1"&&protectedPostRoutePublisherHost({...e,V39_P5_SOURCE_DATABASE_URL:""},code)&&!!e.V39_P5_SOURCE_DATABASE_URL&&!e.P6_PRIVATE_READER_DATABASE_URL&&!e.P6_PRIVATE_PUBLISHER_DATABASE_URL&&!!e.GITHUB_OUTPUT;
+ const preflightOnly=e?.UV022_POST_READINESS_PREFLIGHT_ONLY;
+ return !!e&&e.UV022_POST_SAME_RUN_LIFECYCLE==="1"&&
+  (preflightOnly===undefined||preflightOnly==="0"||preflightOnly==="1")&&
+  protectedPostRoutePublisherHost({...e,V39_P5_SOURCE_DATABASE_URL:"",UV022_POST_READINESS_PREFLIGHT_ONLY:"0"},code)&&
+  !!e.V39_P5_SOURCE_DATABASE_URL&&!e.P6_PRIVATE_READER_DATABASE_URL&&!e.P6_PRIVATE_PUBLISHER_DATABASE_URL&&!!e.GITHUB_OUTPUT;
+}
+export function postRouteReadinessReceipt(result){
+ const counters=["due","inspected","bound","unknown","selected","inventoryUnverified"];
+ if(!result||result.status!=="POST_ACQUIRE_CANDIDATE_NONE_NO_GO"||
+    counters.some(k=>!Number.isSafeInteger(result[k])||result[k]<0)||
+    result.providerCalls!==0||result.databaseWrites!==0||result.paidGo!==false)
+  return Object.freeze({status:"POST_READINESS_RECEIPT_INVALID_HOLD_NO_EFFECT",providerCalls:0,databaseWrites:0,paidGo:false});
+ if(result.unknown>0||result.inventoryUnverified>0)
+  return Object.freeze({status:"POST_READINESS_UNVERIFIED_HOLD_NO_EFFECT",due:result.due,unknown:result.unknown,inventoryUnverified:result.inventoryUnverified,providerCalls:0,databaseWrites:0,paidGo:false});
+ if(result.due===0&&result.inspected===0&&result.bound===0&&result.selected===0)
+  return Object.freeze({status:"POST_READINESS_NO_DUE_NO_PROVIDER_NO_WRITE",due:0,selected:0,providerCalls:0,databaseWrites:0,paidGo:false});
+ return Object.freeze({status:"POST_READINESS_DUE_OR_BOUND_PRESENT_NO_ACTION",due:result.due,bound:result.bound,selected:result.selected,providerCalls:0,databaseWrites:0,paidGo:false});
 }
 async function run(){
  const e=process.env,code=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
@@ -41,10 +57,14 @@ async function run(){
    acceptCandidate:review=>{if(scope.expectedPublisherSessionLogin!==review.publisherTrust.expectedPublisherSessionLogin)return false;try{assertPostLifecycleAssociation(review,scope,authority,at);return true}catch{return false}},
    readCensus:({input,trust})=>readProductionDetachedPostCustodyCensus({input,trust,sourcePool:ports.get("POST_CENSUS"),assertCommissioned:admitted,signal:ctrl.signal})});
   need(await admitted(),"FINAL_ADMISSION");
-  if(result.selected===1)writePostSelection(e,code,result.privateCandidate);
-  console.log(JSON.stringify(result));appendFileSync(e.GITHUB_OUTPUT,"due="+(result.selected===1)+"\n");
-  // No selected candidate plus uncertain evidence is not successful idle.
-  if(!result.selected&&(result.unknown||result.inventoryUnverified))process.exitCode=2;
+  const preflightOnly=e.UV022_POST_READINESS_PREFLIGHT_ONLY==="1";
+  if(result.selected===1&&!preflightOnly)writePostSelection(e,code,result.privateCandidate);
+  const receipt=preflightOnly?postRouteReadinessReceipt(result):result;
+  console.log(JSON.stringify(receipt));appendFileSync(e.GITHUB_OUTPUT,"due="+(result.selected===1)+"\n");
+  // A readiness-only run is accepted only when the authenticated inventory
+  // and restricted census prove a clean no-due state. A due, bound or
+  // uncertain member remains a hold and never reaches publication/acquisition.
+  if(preflightOnly?receipt.status!=="POST_READINESS_NO_DUE_NO_PROVIDER_NO_WRITE":!result.selected&&(result.unknown||result.inventoryUnverified))process.exitCode=2;
  }finally{clearTimeout(timer);process.removeListener("SIGINT",abort);process.removeListener("SIGTERM",abort);await ports.close()}
 }
 import {pathToFileURL} from "node:url";

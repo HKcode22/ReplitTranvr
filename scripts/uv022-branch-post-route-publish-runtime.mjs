@@ -32,6 +32,7 @@ export function protectedPostRoutePublisherHost(e,code){
  e.GITHUB_JOB==="protected-branch-detached-post-acquire"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&
  e.GITHUB_RUN_ATTEMPT==="1"&&/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")&&
  e.GITHUB_SHA===code&&e.V39_P5_POST_APPROVED_CODE_SHA===code&&
+ (e.UV022_POST_READINESS_PREFLIGHT_ONLY===undefined||e.UV022_POST_READINESS_PREFLIGHT_ONLY==="0")&&
  e.UV022_BRANCH_POST_ACQUIRE_CONFIRM===CONFIRM&&e.ADB_AUTO_COLLECT==="0"&&
  e.V39_PHASE5_FREEZE_SIGNED==="1"&&e.V39_PHASE5_SOURCE_RIGHTS_APPROVED==="1"&&
  e.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED==="1"&&e.P6_PRIVATE_POST_STORED_REVIEW_APPROVED==="1"&&

@@ -35,6 +35,7 @@ test("S077 protected POST cannot start from previous run, wrong code, missing ri
  for(const [k,v] of [["GITHUB_REF","refs/heads/main"],["GITHUB_JOB","protected-branch-detached-post-recovery"],
  ["GITHUB_EVENT_NAME","schedule"],["GITHUB_RUN_ATTEMPT","2"],["GITHUB_SHA","b".repeat(40)],
  ["V39_P5_POST_APPROVED_CODE_SHA","b".repeat(40)],["V39_PHASE6_PROCESS_ARMED","0"],
+ ["UV022_POST_READINESS_PREFLIGHT_ONLY","1"],
  ["V39_PHASE5_SOURCE_RIGHTS_APPROVED","0"],["V39_P5_SEVEN_REST_BUDGET_SIGNED","0"],
  ["P6_PRIVATE_POST_STORED_REVIEW_APPROVED","0"],["UV022_BRANCH_POST_ACQUIRE_CONFIRM","UV022_RECOVER_SIGNED_DETACHED_POST_NO_PROVIDER"],
  ["DATABASE_URL","broad"],["AERODATABOX_WEBHOOK_SECRET","secret"],["RAPIDAPI_KEY","other"],

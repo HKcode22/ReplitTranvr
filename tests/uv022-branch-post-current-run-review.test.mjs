@@ -133,6 +133,7 @@ test("S080 publisher has no paid/source/signer rights, and only exact independen
  assert.equal(protectedPostRoutePublisherHost(host(),sha),true);
  for(const [k,v] of [["AERODATABOX_API_KEY","paid"],["DATABASE_URL","admin"],
  ["V39_P5_SOURCE_DATABASE_URL","source"],["P5_V39_OTHER_REST_RESERVE_DATABASE_URL","reserve"],
+ ["UV022_POST_READINESS_PREFLIGHT_ONLY","1"],
  ["P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64","signer"],
  ["UV022_BRANCH_POST_ACQUIRE_CONFIRM","UV022_RECOVER_SIGNED_DETACHED_POST_NO_PROVIDER"],
  ["GITHUB_RUN_ATTEMPT","2"],["V39_P5_POST_APPROVED_CODE_SHA","a".repeat(40)],

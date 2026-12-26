@@ -1,1 +1,1 @@
-G10 exact detached issuer bridge; offline only
+G10 no-due readiness preflight; offline only

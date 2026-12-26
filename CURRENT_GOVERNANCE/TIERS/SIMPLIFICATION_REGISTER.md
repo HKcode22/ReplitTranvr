@@ -1,5 +1,8 @@
 # Phase 5B — Permanent numbered simplification / complexity register (S-series)
 
+### S242 / I468 / T466 — safe protected POST readiness without publication or acquisition
+Reuse the existing protected manual workflow and restricted POST_CENSUS reader to record exact predeployment readiness when the authenticated inventory is genuinely no-due. The dedicated confirm never reaches route publication or paid acquisition; an unexpected due/bound member or any unknown/unverified result holds. No new role, key, policy, route, queue, scheduler or database object. Local 20/20 focused tests pass; exact hosted CI and protected readback remain pending. G10 remains open for the separate unconnected S241 approved-evidence-to-issuer integration and actual protected readiness acceptance. See [S242 checkpoint](../../checkpoints-progress/2026-12-25/2026-12-25_S242_POST_READINESS_NO_DUE.md).
+
 ### S241 / I467 / T465 — reuse the existing detached POST wire for approved prospective drafts
 Reuse the existing native Ed25519 preimage, custody checker and route-inventory consumer to adapt exact independently reviewed prospective draft bytes. Keep reviewer trust and key identity explicit; do not introduce a parallel wire, signer, route, scheduler, DB or approval path. The issuer is nonpaid and private-memory-only, and remains disconnected until genuine reviewed bytes and trusted protected custody exist. Its 4/4 exact hosted CI is code/test evidence, not approval or commissioning. See [S241 checkpoint](../../checkpoints-progress/2026-12-25/2026-12-25_S241_G10_DETACHED_REVIEW_ISSUER.md).
 
