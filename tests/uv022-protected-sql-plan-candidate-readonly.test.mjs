@@ -83,7 +83,7 @@ test("S090 candidate builder is strictly protected nonpaid SQL and prints only s
  assert(job);
  assert.match(job,/node scripts\/uv022-protected-sql-plan-candidate-readonly\.mjs --read-only-candidate/);
  assert.match(job,/actions\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02/);
- assert.match(job,/retention-days: 1/);
+ assert.match(job,/retention-days: 90/);
  assert.doesNotMatch(job,/\bgh secret set\b|\bCREATE ROLE\b|\bGRANT ALL\b/);
 });
 
