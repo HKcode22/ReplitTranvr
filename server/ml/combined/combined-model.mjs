@@ -2,16 +2,23 @@
 // Research artifact: historical BTS backtest only; not approved for customer alerts (see research/model-showdown).
 import { readFileSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { join } from 'node:path';
+import { join, basename } from 'node:path';
 import { fromCompact, probability as lgbProbability, isotonic } from './lightgbm-text.mjs';
 import { hgbProbability } from './hgb-json.mjs';
 import { featureVector } from './features.mjs';
 
-const readJson = p => JSON.parse((p.endsWith('.gz') ? gunzipSync(readFileSync(p)) : readFileSync(p)).toString('utf8'));
 const pick = (dir, base) => [base + '.gz', base].map(f => join(dir, f)).find(existsSync);
 
 /** Loads models/combined/<version>/manifest.json and every component it lists. */
-export function loadCombined(dir) {
+export function loadCombined(dir, {onArtifact} = {}) {
+  // One physical read supplies both inference parsing and optional identity
+  // observer; never hash a second read and claim it was the loaded model.
+  const readJson=p=>{
+    const bytes=readFileSync(p);
+    const parsed=JSON.parse((p.endsWith('.gz')?gunzipSync(bytes):bytes).toString('utf8'));
+    if(onArtifact)onArtifact(basename(p),bytes);
+    return parsed;
+  };
   const manifest = readJson(join(dir, 'manifest.json'));
   const support = readJson(pick(dir, 'support.json'));
   const horizons = manifest.horizons.map(h => ({

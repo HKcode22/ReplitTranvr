@@ -2,6 +2,13 @@
 const HEADS = ['dot', 'material', 'cancel'];
 const validP = p => Number.isFinite(p) && p >= 0 && p <= 1;
 const knownY = y => y === 0 || y === 1;
+// Legacy receipts remain descriptive; malformed explicit digests cannot
+// masquerade as the legacy cohort or a verified model package.
+export function modelArtifactIdentity(r){
+ if(!Object.hasOwn(r,'modelArtifactSetSha256'))return 'LEGACY_UNBOUND';
+ const d=r.modelArtifactSetSha256;
+ return typeof d==='string'&&/^[a-f0-9]{64}$/.test(d)?d:null;
+}
 
 // Rank-sum AUC, O(n log n) with average ranks for ties.
 function auc(rows, head) {
@@ -38,7 +45,7 @@ export function gradeRows(rows, {quarantinedFrozenHashes=new Set()} = {}) {
   // disagreements are excluded, not cherry-picked according to outcome or score.
   const admitted=[], conflicts={24:0,6:0,2:0};
   let duplicateRecords=0;
-  const signature=r=>JSON.stringify([r.modelVersion??null,r.score?.abstain??null,
+  const signature=r=>JSON.stringify([r.modelVersion??null,modelArtifactIdentity(r),r.score?.abstain??null,
     ...HEADS.map(h=>validP(r.score?.[h])?r.score[h]:null),
     ...HEADS.map(h=>knownY(r.outcome?.[h])?r.outcome[h]:null)]);
   for(const g of groups.values()) {
@@ -50,16 +57,18 @@ export function gradeRows(rows, {quarantinedFrozenHashes=new Set()} = {}) {
     const h=admitted.filter(x=>x.horizon===H);
     const scored=h.filter(x=>x.score && !x.score.abstain && HEADS.some(k=>validP(x.score[k])));
     const versions=[...new Set(scored.map(r=>r.modelVersion??'UNKNOWN'))].sort();
+    const artifacts=[...new Set(scored.map(modelArtifactIdentity))];
+    const mixed=versions.length>1||artifacts.length>1||artifacts.includes(null);
     const out={flights:scored.length,eligibleGradedIdentities:h.length+conflicts[H],
       abstained:h.filter(x=>x.score?.abstain).length,
       invalidScoreRows:h.length-scored.length-h.filter(x=>x.score?.abstain).length,
-      conflictingFlightHorizonGroups:conflicts[H],modelVersions:versions,headCoverage:{}};
+      conflictingFlightHorizonGroups:conflicts[H],modelVersions:versions,modelArtifactIdentities:artifacts.slice().sort(),headCoverage:{}};
     for(const head of HEADS) {
       const r=scored.filter(x=>validP(x.score[head])&&knownY(x.outcome?.[head]));
       out.headCoverage[head]={knownLabelValidScore:r.length,
         unknownLabel:scored.filter(x=>!knownY(x.outcome?.[head])).length,
         invalidProbability:scored.filter(x=>!validP(x.score[head])).length};
-      if(!r.length || versions.length>1) {out[head]=null;continue;}
+      if(!r.length || mixed) {out[head]=null;continue;}
       const positives=r.reduce((s,x)=>s+x.outcome[head],0),rate=positives/r.length;
       const brier=r.reduce((s,x)=>s+(x.score[head]-x.outcome[head])**2,0)/r.length;
       const brierConst=rate*(1-rate);
@@ -74,7 +83,7 @@ export function gradeRows(rows, {quarantinedFrozenHashes=new Set()} = {}) {
         recallAt0_6:positives?hits/positives:null,
         top10HitRate:r.length>=30?top.reduce((s,x)=>s+x.outcome[head],0)/top.length:null};
     }
-    out.note=versions.length>1?'Mixed model versions: pooled target metrics withheld.':scored.length<200?`Only ${scored.length} graded flights at ${H} h: read these numbers as a first look, not a result.`:null;
+    out.note=mixed?'Mixed model versions or unqualified artifact identities: pooled target metrics withheld.':scored.length<200?`Only ${scored.length} graded flights at ${H} h: read these numbers as a first look, not a result.`:null;
     by[H]=out;
   }
   return {gradedFlights:distinct.size,gradedFlightHorizons:groups.size,rawGradeRecords:rows.length,
@@ -94,7 +103,7 @@ export function conflictingFrozenHashes(rows){
  const first=new Map(),conflicts=new Set();
  for(const r of rows){
   if(typeof r?.hash!=='string'||!r.hash)continue;
-  const sig=JSON.stringify([r.flightKey??null,r.horizon??null,r.modelVersion??null,
+  const sig=JSON.stringify([r.flightKey??null,r.horizon??null,r.modelVersion??null,modelArtifactIdentity(r),
    r.departure??null,r.scheduledArrival??null,r.bookingBinding??null,r.scoredAt??null,r.input?.origin??null,r.input?.dest??null,
    r.input?.flight??null,r.input?.carrier??null,r.score?.abstain??null,
    ...HEADS.map(h=>validP(r.score?.[h])?r.score[h]:null)]);

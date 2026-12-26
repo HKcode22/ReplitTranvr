@@ -9,7 +9,7 @@
 import { openStore, memoryStore, storeLedger, readJson } from '../server/live/store.mjs';
 import { createAeroDataBox } from '../server/live/aerodatabox.mjs';
 import { createFeed } from '../server/live/feed.mjs';
-import { verifyChain, savedModelIdentity } from '../server/live/scoring.mjs';
+import { verifyChain, loadModel, loadedModelIdentity } from '../server/live/scoring.mjs';
 import { readTrips } from '../server/booking/store.mjs';
 import { acquirePilotFeedLease } from '../server/live/lease.mjs';
 import { createOriginalReceiptWriter } from '../server/live/source-receipt.mjs';
@@ -31,7 +31,7 @@ if (args.includes('--dry-run')) {
   // Fail on ANY unexpected global fetch. The fixture adapters are explicitly
   // injected; no provider key or real private watchlist is read in this mode.
   globalThis.fetch=async()=>{throw Error('PILOT_DRY_RUN_UNEXPECTED_NETWORK');};
-  const model=savedModelIdentity();
+  const model=loadedModelIdentity(loadModel());
   const report = await feed.runCycle();
   const alerts = Object.values(await readJson(store, 'alerts/current.json', {}));
   const chain=await verifyChain(store);

@@ -11,7 +11,7 @@ import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
 import { fetchPoint } from './nws.mjs';
 import { buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt, normalizedRegistration, aircraftResponseMatchesRegistration, historyReceiptRows, scheduleBoardCovered } from './inputs.mjs';
-import { loadModel, score, dueHorizon, missedHorizons, freeze, reconcileFrozenChainHead, restoreFrozenHorizonManifest, frozenBookingBinding } from './scoring.mjs';
+import { loadModel, score, dueHorizon, missedHorizons, freeze, reconcileFrozenChainHead, restoreFrozenHorizonManifest, frozenBookingBinding, loadedModelIdentity } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
 import {matchesAdvisorSchedule} from '../booking/advisor-schedule-binding.mjs';
 import { gradeRows, frozenOutcomeCoverage, conflictingFrozenHashes } from './grading.mjs';
@@ -364,6 +364,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
 
     // 3. per flight
     const bundle = loadModel();
+    const modelIdentity=loadedModelIdentity(bundle);
+    report.modelArtifactSetSha256=modelIdentity.artifactSetSha256;
     for (const a of active) {
       // Once an immutable score append begins, ANY storage error must abort
       // this cycle. Continuing to another flight after an uncertain head or
@@ -518,6 +520,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
               hoursLeft: actualHoursLeft,
               ...(targetOriginalResponse ? { targetOriginalResponse } : {}),
               qualifiedLivePrediction: false, modelVersion: fs.modelVersion,
+              modelArtifactSetSha256:modelIdentity.artifactSetSha256,
               score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },
               coverage: fs.coverage, coverageByHead: fs.coverageByHead, missing, input });
             frozenRows.horizons.push(due);
@@ -701,7 +704,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         continue;
       }
       graded[r.hash] = 'graded'; delete pending[r.flightKey];
-      newGrades.push({ hash: r.hash, flightKey: r.flightKey, horizon: r.horizon, departure: r.departure, modelVersion: r.modelVersion ?? null, scoredAt: r.scoredAt, score: r.score, coverage: r.coverage?.share ?? null, outcome: o, gradedAt: T });
+      newGrades.push({ hash: r.hash, flightKey: r.flightKey, horizon: r.horizon, departure: r.departure, modelVersion: r.modelVersion ?? null, ...(Object.hasOwn(r,'modelArtifactSetSha256')?{modelArtifactSetSha256:r.modelArtifactSetSha256}:{}), scoredAt: r.scoredAt, score: r.score, coverage: r.coverage?.share ?? null, outcome: o, gradedAt: T });
     }
     if (newGrades.length) {
       await appendJsonl(store, `grades/${new Date(T).toISOString().slice(0, 10)}.jsonl`, newGrades);

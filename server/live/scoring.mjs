@@ -45,7 +45,35 @@ export function savedModelIdentity(dir = MODEL_DIR) {
     artifactCount:entries.length,artifactSetSha256:sha256(canonical(entries))};
 }
 let cached = null;
-export const loadModel = (dir = MODEL_DIR) => (cached?.dir === dir ? cached.bundle : (cached = { dir, bundle: loadCombined(dir) }).bundle);
+const loadedIdentities=new WeakMap();
+export const loadModel = (dir = MODEL_DIR) => {
+  if(cached?.dir===dir)return cached.bundle;
+  const entries=new Map();
+  const bundle=loadCombined(dir,{onArtifact(name,bytes){
+    const digest=sha256(bytes);
+    if(entries.has(name)&&entries.get(name)!==digest)throw Error('PILOT_MODEL_ARTIFACT_CHANGED_DURING_LOAD');
+    entries.set(name,digest);
+  }});
+  const names=[...entries.keys()].filter(x=>x!=='manifest.json').sort((a,b)=>{
+    // Match savedModelIdentity's logical-name ordering even when compressed.
+    const logical=x=>x.endsWith('.gz')?x.slice(0,-3):x;
+    return logical(a)<logical(b)?-1:logical(a)>logical(b)?1:0;
+  });
+  if(!entries.has('manifest.json'))throw Error('PILOT_LOADED_MODEL_MANIFEST_MISSING');
+  const identity=Object.freeze({version:bundle.manifest.version,
+    horizonsHours:Object.freeze(bundle.horizons.map(h=>h.hours).sort((a,b)=>b-a)),
+    componentCount:bundle.horizons.reduce((n,h)=>n+Object.values(h.heads).reduce((s,c)=>s+c.length,0),0),
+    artifactCount:entries.size,
+    artifactSetSha256:sha256(canonical(['manifest.json',...names].map(name=>({name,sha256:entries.get(name)}))))});
+  loadedIdentities.set(bundle,identity);
+  cached={dir,bundle};
+  return bundle;
+};
+export function loadedModelIdentity(bundle){
+  const identity=loadedIdentities.get(bundle);
+  if(!identity)throw Error('PILOT_LOADED_MODEL_IDENTITY_MISSING');
+  return identity;
+}
 
 /** The frozen horizon due now, or null. */
 export function dueHorizon(hoursLeft, frozen = []) {

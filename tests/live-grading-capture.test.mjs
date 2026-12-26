@@ -616,3 +616,33 @@ test('changed arrival schedule remains censored instead of generating a new labe
  assert.equal((await readJson(store,'grading/done.json'))[bound.hash],'no-outcome');
  assert.equal((await readJson(store,'grades/summary.json')).gradedFlights,0);
 });
+
+
+test('same friendly model name with different artifact bytes cannot pool metrics or review slots',()=>{
+ const a={...reviewed('artifact-a',.9),modelArtifactSetSha256:'a'.repeat(64)};
+ const b={...reviewed('artifact-b',.8),modelArtifactSetSha256:'b'.repeat(64)};
+ const legacy=reviewed('artifact-legacy',.7);
+ const grades=[receipt(a,1),receipt(b,0),receipt(legacy,1)],statuses=Object.fromEntries(grades.map(x=>[x.hash,'graded']));
+ const summary=gradeRows(grades);
+ assert.equal(summary.byHorizon[2].cancel,null);
+ assert.equal(summary.byHorizon[2].modelVersions.length,1);
+ assert.equal(summary.byHorizon[2].modelArtifactIdentities.length,3);
+ const r=frozenReviewCapacity([a,b,legacy],grades,statuses);
+ assert.equal(r.partitions.length,3);
+ assert.equal(r.partitions.reduce((n,p)=>n+p.distinctFrozenFlights,0),3);
+ assert.ok(conflictingFrozenHashes([a,{...a,modelArtifactSetSha256:b.modelArtifactSetSha256}]).has(a.hash));
+ const mismatched=frozenReviewCapacity([a],[receipt({...a,modelArtifactSetSha256:b.modelArtifactSetSha256},1)],{[a.hash]:'graded'});
+ assert.equal(mismatched.unmatchedGradeReceipts,1);
+ assert.equal(mismatched.partitions[0].byHead.cancel.knownEvents,0);
+ const invalid={...a,modelArtifactSetSha256:'invalid'};
+ assert.equal(frozenReviewCapacity([invalid],[],{}).invalidModelArtifactRows,1);
+ assert.equal(gradeRows([receipt(invalid,1)]).byHorizon[2].cancel,null);
+});
+test('grade receipt carries the frozen model digest instead of current runtime model',async()=>{
+ const store=memoryStore(),bound={...matchedRecord,modelVersion:'old-saved-model',modelArtifactSetSha256:'c'.repeat(64)};
+ await store.write('scores/2026-12-22.jsonl',JSON.stringify(bound)+'\n');
+ await writeJson(store,'boards/2026-12-22/STL-1.json',{legs:[matchedLeg]});
+ await createFeed({adb:{configured:true},store,now:()=>T+6*H,readTrips:()=>[],env:{},fetch:async()=>{throw Error('no network')}}).gradeAll();
+ const [g]=await readJsonl(store,'grades/2026-12-22.jsonl');
+ assert.equal(g.modelVersion,bound.modelVersion);assert.equal(g.modelArtifactSetSha256,bound.modelArtifactSetSha256);
+});

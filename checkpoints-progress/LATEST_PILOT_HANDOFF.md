@@ -1,5 +1,9 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**December 25 Pacific — exact loaded model artifact binding:** Parent 69cdd8c38481db4da574351f6e5f8f0820dedf74 #51870777202 SUCCESS 871/871 zero fail/skip, 534 reports. Fresh NOAA #51870777218 SUCCESS 14 real source rows, 26/28 bounded segments, no actual flights. New exact loaded-byte fingerprint frozen and carried to grades; mixed package metric pooling withheld, review partitions separate, legacy unbound explicit. 162 historical full fits, four calibrators; successor native verification pending. LIVE_CUSTOMER_HOLD.
+
+[Checkpoint](2026-12-26/2026-12-26T00-29-36-000Z-69cdd8c38481.md). No new P0 closure.
+
 **December 25 Pacific — checkpoint CI repair, provider-free grading, fresh real NOAA evidence:** Parent 91c8a970da4bd22e1ba8d25da32571c4b5490df0 #51870450393 FAILURE at canonical UTC day README mismatch, software tests 870/870 passed, preview/team SUCCESS. Use exact canonical dayMarkdown/indexMarkdown (no weakening or historical body rewrite). New local grade-only path no key/client/network, same lease; real NOAA seven-station four-horizon source gap receipt CI pending. 162 full historical fits, four calibrators; 534 committed reports. LIVE_CUSTOMER_HOLD.
 
 [Checkpoint](2026-12-26/2026-12-26T00-26-01-000Z-91c8a970da4b.md). No new P0 closure.

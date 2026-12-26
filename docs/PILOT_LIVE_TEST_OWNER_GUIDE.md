@@ -64,3 +64,7 @@ Parent 9eb5ae698de9c8d6c75e7b88d31b32e73b0deafc native 858/858, zero failures/sk
 ## December 25 Pacific — local grade recovery without a paid key
 
 `node scripts/live-feed.mjs --grade` now uses a provider-free local grading branch under the same exclusive filesystem lease. It does not read booking data, construct a paid client or fetch sources. It updates only local derived grading state from existing evidence; no independent outcome truth is certified. Do not confuse this with live collection or run it against an unapproved storage root. Native successor verification pending.
+
+## Exact loaded model identity
+
+New frozen records now bind the SHA-256 artifact inventory of the bytes actually parsed by the scorer. Grade receipts inherit that identity even if a newer package is installed. Same-name different-byte models do not pool direct metrics or review capacity; legacy records are explicitly unbound. This does not certify source rights, independent truth or model promotion. Native successor verification pending.

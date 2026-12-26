@@ -8,7 +8,7 @@ import { scoreGroup, metarAt, tafAt, parseVisibility, fetchWeather } from '../se
 import { parseAdvisory, faaFeatures, parseAdvisoryList, fetchAdvisories } from '../server/live/faa.mjs';
 import { nwsFeatures } from '../server/live/nws.mjs';
 import { inboundState, daysToHoliday, holidays, flightHistory, sameFlightHistory, buildInput } from '../server/live/inputs.mjs';
-import { dueHorizon, missedHorizons, freeze, verifyChain, loadModel, score, inputCoverageByHead } from '../server/live/scoring.mjs';
+import { dueHorizon, missedHorizons, freeze, verifyChain, loadModel, score, inputCoverageByHead, loadedModelIdentity, savedModelIdentity } from '../server/live/scoring.mjs';
 import { levelOf, buildAlert, deliveries, emailText } from '../server/live/alerts.mjs';
 import { gradeRows } from '../server/live/grading.mjs';
 import { createAeroDataBox, BudgetExceeded, MissingKey, memoryLedger } from '../server/live/aerodatabox.mjs';
@@ -702,4 +702,18 @@ test('revised departure, runway departure and diversion never certify physical g
   assert.equal(outcomeOf({...arrived,actDep:base.schedDep+90*M}).dep15,null);
   assert.equal(outcomeOf({...arrived,diverted:true}).material,null);
   assert.equal(outcomeOf({...arrived,cancelled:true,status:'Canceled'}).material,1);
+});
+
+
+test('actual loaded artifact bytes bind frozen prediction, matching independent disk census',async()=>{
+ const bundle=loadModel(),identity=loadedModelIdentity(bundle);
+ assert.deepEqual(identity,savedModelIdentity());
+ assert.equal(identity.componentCount,9);
+ assert.throws(()=>loadedModelIdentity({}),/PILOT_LOADED_MODEL_IDENTITY_MISSING/);
+ const store=memoryStore(),source=fakeAdb();
+ const report=await createFeed({adb:source.adb,store,fetch:fakeFetch(),now:()=>FAKE_NOW,readTrips:()=>FAKE_WATCHLIST.trips,env:{}}).runCycle();
+ const [row]=await readJsonl(store,'scores/2026-12-22.jsonl');
+ assert.equal(report.modelArtifactSetSha256,identity.artifactSetSha256);
+ assert.equal(row.modelArtifactSetSha256,identity.artifactSetSha256);
+ assert.deepEqual(await verifyChain(store),{ok:true,count:1});
 });

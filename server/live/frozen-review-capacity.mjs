@@ -1,6 +1,6 @@
 // Research-only all-frozen advisor capacity accounting. Never rank using labels.
 // UTC departure dates are explicit proxy review-day buckets, not agency shifts.
-import {conflictingFrozenHashes} from './grading.mjs';
+import {conflictingFrozenHashes,modelArtifactIdentity} from './grading.mjs';
 const HEADS=['cancel','material','dot'];
 const validP=p=>Number.isFinite(p)&&p>=0&&p<=1;
 const knownY=y=>y===0||y===1;
@@ -32,7 +32,7 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
    grades.get(g.hash).push(g);
  }
  const groups=new Map();
- let invalidFrozenRows=0,unversionedFrozenRows=0,unmatchedGradeReceipts=0;
+ let invalidFrozenRows=0,unversionedFrozenRows=0,unmatchedGradeReceipts=0,invalidModelArtifactRows=0;
  for(const s of scoreRows){
    if(typeof s?.flightKey!=='string'||!s.flightKey||typeof s.hash!=='string'||!s.hash||
       ![2,6,24].includes(s.horizon)||!Number.isFinite(s.departure)||
@@ -40,11 +40,13 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
       s.scoredAt>=s.departure){invalidFrozenRows++;continue;}
    const v=version(s);
    if(v===null){unversionedFrozenRows++;continue;}
-   const key=JSON.stringify([v,s.horizon,s.flightKey]);
+   const artifact=modelArtifactIdentity(s);
+   if(artifact===null){invalidModelArtifactRows++;continue;}
+   const key=JSON.stringify([v,artifact,s.horizon,s.flightKey]);
    if(!groups.has(key))groups.set(key,[]);
    const receipts=grades.get(s.hash)??[];
    const matching=receipts.filter(g=>g.flightKey===s.flightKey&&g.horizon===s.horizon&&
-     g.departure===s.departure&&version(g)===v&&g.scoredAt===s.scoredAt&&
+     g.departure===s.departure&&version(g)===v&&modelArtifactIdentity(g)===artifact&&g.scoredAt===s.scoredAt&&
      scoreSignature(g)===scoreSignature(s));
    const status=Object.hasOwn(statusByHash,s.hash)?statusByHash[s.hash]:undefined;
    const valid=!hashConflicts.has(s.hash)&&status==='graded'&&matching.length>0&&
@@ -55,8 +57,9 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
  const partitions=new Map();
  for(const copies of groups.values()){
    const {s,y}=copies[0],v=version(s);
-   const partitionKey=JSON.stringify([v,s.horizon]);
-   if(!partitions.has(partitionKey))partitions.set(partitionKey,{modelVersion:v,horizon:s.horizon,rows:[]});
+   const artifact=modelArtifactIdentity(s);
+   const partitionKey=JSON.stringify([v,artifact,s.horizon]);
+   if(!partitions.has(partitionKey))partitions.set(partitionKey,{modelVersion:v,modelArtifactIdentity:artifact,horizon:s.horizon,rows:[]});
    // Conflicting departure versions cannot be assigned a review day. Preserve
    // the conflict count but exclude from daily capacity, never choose a version.
    const sameDeparture=copies.every(x=>x.s.departure===s.departure);
@@ -80,7 +83,7 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
      conflict:hashConflict||!sameDeparture||!sameScore||!sameLabel||!sameScoringTime||!sameIdentity});
  }
  const result=[];
- for(const part of [...partitions.values()].sort((a,b)=>a.modelVersion.localeCompare(b.modelVersion)||a.horizon-b.horizon)){
+ for(const part of [...partitions.values()].sort((a,b)=>a.modelVersion.localeCompare(b.modelVersion)||a.horizon-b.horizon||a.modelArtifactIdentity.localeCompare(b.modelArtifactIdentity))){
    const eligible=part.rows.filter(r=>r.day!==null),days=new Map();
    for(const r of eligible){if(!days.has(r.day))days.set(r.day,[]);days.get(r.day).push(r);}
    const byHead={};
@@ -138,7 +141,7 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
      byHead[head]={knownEvents:events,unknownOutcomes:unknown,rankableFlights:rankable,
        unrankableFlights:eligible.length-rankable,capacities,outcomeUncertainty};
    });
-   result.push({modelVersion:part.modelVersion,horizon:part.horizon,
+   result.push({modelVersion:part.modelVersion,modelArtifactIdentity:part.modelArtifactIdentity,horizon:part.horizon,
      distinctFrozenFlights:part.rows.length,datedFrozenFlights:eligible.length,
      ambiguousDepartureGroups:part.rows.length-eligible.length,
      conflictingGroups:part.rows.filter(r=>r.conflict).length,
@@ -150,7 +153,7 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
  return {schema:'travnr-pilot-frozen-review-capacity-v1',
    denominator:'DATED_FROZEN_FLIGHT_HORIZON_PER_MODEL_VERSION_NOT_ALL_ELIGIBLE_FLIGHTS',
    reviewDay:'UTC_SCHEDULED_DEPARTURE_DATE_PROXY',selectedUsingLabels:false,
-   invalidFrozenRows,unversionedFrozenRows,unmatchedGradeReceipts,conflictingFrozenHashCount:hashConflicts.size,
+   invalidFrozenRows,unversionedFrozenRows,invalidModelArtifactRows,unmatchedGradeReceipts,conflictingFrozenHashCount:hashConflicts.size,
    partitions:result,customerReady:false,qualifiedGateOutTruth:false,
    note:'Descriptive research only; distinct model versions may have different cohorts. Out-of-window frozen scores retain dated workload but cannot fill review slots. Outcome bounds allocate pending/censored labels adversarially; same-rankable-pool random comparator assumes known-label observation is unbiased, which is NOT proven. No advisor intervention or customer benefit inferred.'};
 }
