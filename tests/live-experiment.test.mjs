@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { planRetention, applyRetention, redactGradeRow } from '../server/live/retention.mjs';
 import { pickDepartures, watchlistTrip, mergeWatchlist } from '../server/live/sample.mjs';
-import { classifyCycle, deadLease, clearDeadLease, unitsSpent, estimateUnits, experimentSettings, backupOnce, restoreIfEmpty, acquireSupervisorLock } from '../server/live/experiment.mjs';
+import { classifyCycle, deadLease, clearDeadLease, unitsSpent, estimateUnits, capacityPreflight, experimentSettings, backupOnce, restoreIfEmpty, acquireSupervisorLock } from '../server/live/experiment.mjs';
 import { calibrationReport } from '../server/live/experiment-report.mjs';
 import { loadWatchlist } from '../server/live/feed.mjs';
 import { legsFromBoard } from '../server/live/normalize.mjs';
@@ -173,4 +173,14 @@ test('retention cannot be extended beyond six whole days by settings or direct h
   assert.throws(()=>planRetention(root,{days}),/LIVE_RETENTION_WINDOW_REFUSED/);
   assert.throws(()=>applyRetention(root,{days}),/LIVE_RETENTION_WINDOW_REFUSED/);
  }
+});
+
+test('supervised paid --run preflight uses same budget and deployment limits as --check',()=>{
+ const cfg=experimentSettings({});
+ assert.deepEqual(capacityPreflight(cfg),[]);
+ assert.ok(capacityPreflight({...cfg,dailyUnitCap:10}).some(x=>x.includes('daily cap')));
+ assert.ok(capacityPreflight({...cfg,experimentUnitCap:100}).some(x=>x.includes('experiment units')));
+ assert.ok(capacityPreflight(cfg,{inDeployment:true}).some(x=>x.includes('Object Storage')));
+ assert.deepEqual(capacityPreflight({...cfg,backup:'replit'},{inDeployment:true}),[]);
+ for(const invalid of [0,1.5,-4])assert.ok(capacityPreflight({...cfg,dailyUnitCap:invalid}).some(x=>x.includes('positive whole')));
 });

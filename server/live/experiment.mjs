@@ -42,6 +42,20 @@ export function estimateUnits({ airports, perAirportPerDay, days }) {
   return { flightsPerDay: flights, perDay, total: Math.ceil(perDay * days) };
 }
 
+/** Same planned-cap and deployment backup checks for --check and --run.
+ * Never substitutes for the provider reservation ledger or owner permissions.
+ */
+export function capacityPreflight(cfg,{inDeployment=false}={}){
+ const est=estimateUnits(cfg),problems=[];
+ for(const [name,value] of [['daily unit cap',cfg.dailyUnitCap],['experiment unit cap',cfg.experimentUnitCap]]){
+  if(!Number.isSafeInteger(value)||value<1)problems.push(name+' must be a positive whole unit limit');
+ }
+ if(est.perDay>cfg.dailyUnitCap)problems.push('Expected '+est.perDay+' units/day exceeds daily cap '+cfg.dailyUnitCap);
+ if(est.total>cfg.experimentUnitCap)problems.push('Expected '+est.total+' experiment units exceeds cap '+cfg.experimentUnitCap);
+ if(inDeployment&&cfg.backup!=='replit')problems.push('Replit deployment requires reachable configured Object Storage backup');
+ return problems;
+}
+
 /** Units spent per the feed's ledger (ledger/units-YYYY-MM-DD.json), from a UTC day on. */
 export function unitsSpent(dataDir, sinceDay = '0000-00-00') {
   const dir = join(dataDir, 'ledger');

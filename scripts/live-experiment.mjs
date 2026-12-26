@@ -10,7 +10,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from 
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { experimentSettings, estimateUnits, unitsSpent, classifyCycle, clearDeadLease, deadLease, acquireSupervisorLock,
-  storageFacts, objectStorageClient, backupOnce, restoreIfEmpty } from '../server/live/experiment.mjs';
+  storageFacts, capacityPreflight, objectStorageClient, backupOnce, restoreIfEmpty } from '../server/live/experiment.mjs';
 import { planRetention, applyRetention } from '../server/live/retention.mjs';
 import { pickDepartures, watchlistTrip, mergeWatchlist } from '../server/live/sample.mjs';
 import { calibrationReport } from '../server/live/experiment-report.mjs';
@@ -51,10 +51,8 @@ if (mode === '--check') {
   let commit = null; try { commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }
   const overdue = storage.exists ? planRetention(cfg.dataDir, { days: cfg.retentionDays }) : [];
   const problems = gates();
-  if (inDeployment && cfg.backup !== 'replit') problems.push('Running in a Replit deployment without LIVE_BACKUP=replit: the disk is wiped on redeploy, so frozen scores and outcomes would be lost');
+  problems.push(...capacityPreflight(cfg,{inDeployment}));
   if (cfg.backup === 'replit' && !backup.reachable) problems.push('Object Storage backup is on but not reachable: ' + backup.error);
-  if (est.perDay > cfg.dailyUnitCap) problems.push(`Expected ${est.perDay} units a day is above the daily cap of ${cfg.dailyUnitCap}; fewer flights will be scored`);
-  if (est.total > cfg.experimentUnitCap) problems.push(`Expected ${est.total} units for ${cfg.days} days is above the experiment cap of ${cfg.experimentUnitCap}`);
   if (deadLease(cfg.dataDir)) problems.push('A feed lock from a process that no longer runs is in the data folder (set LIVE_CLEAR_DEAD_PID_LEASE=YES to let the supervisor clear it)');
   const report = {
     pilotCommit: commit,
@@ -83,7 +81,7 @@ if (mode === '--report') {
 }
 
 // ---- --run
-const problems = gates();
+const problems = [...gates(),...capacityPreflight(cfg,{inDeployment:Boolean(env.REPLIT_DEPLOYMENT)})];
 if (problems.length) { console.error('EXPERIMENT_NOT_READY:\n- ' + problems.join('\n- ')); process.exit(2); }
 mkdirSync(cfg.dataDir, { recursive: true, mode: 0o700 });
 let backup = null;
@@ -94,6 +92,10 @@ if (cfg.backup === 'replit') {
 }
 const releaseLock = acquireSupervisorLock(cfg.dataDir);
 process.once('exit', () => releaseLock());
+// Enforce provider-content retention before the first paid sample/score,
+// rather than discovering an overdue/invalid original after acquiring data.
+try { applyRetention(cfg.dataDir,{days:cfg.retentionDays}); }
+catch(e){ console.error('EXPERIMENT_RETENTION_PREFLIGHT_REFUSED:',e.message); process.exit(2); }
 let stopping = false;
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { stopping = true; say('stop requested; finishing the current step'); });
 
@@ -176,9 +178,15 @@ while (!stopping) {
     }
   }
   try { const r = applyRetention(cfg.dataDir, { days: cfg.retentionDays }); if (r.deleted || r.gradeRowsRedacted) say('retention:', JSON.stringify({ deleted: r.deleted, redacted: r.gradeRowsRedacted })); }
-  catch (e) { say('retention failed:', e.message); state.lastRetentionError = e.message; }
+  catch (e) {
+    say('retention failed:', e.message);state.lastRetentionError=e.message;
+    state.stopReason='retention failure: no further provider cycles';stopping=true;
+  }
   save();
-  if (backup) { try { const b = await backupOnce(cfg.dataDir, backup); state.lastBackup = { at: Date.now(), ...b }; save(); } catch (e) { say('backup failed:', e.message); state.lastBackupError = e.message; } }
+  if (backup) { try { const b = await backupOnce(cfg.dataDir, backup); state.lastBackup = { at: Date.now(), ...b }; save(); } catch (e) {
+    say('backup failed:', e.message);state.lastBackupError=e.message;
+    state.stopReason='backup failure: no further provider cycles';stopping=true;
+  } }
   if (stopping) break;
   await new Promise(r => setTimeout(r, cfg.tickMinutes * 60_000));
 }
