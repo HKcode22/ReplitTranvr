@@ -14,6 +14,12 @@ test('bounded public source originals are written once and independently rehashe
   const report=await captureCurrentFaa(dir,{clock,collect,transport:async(u,o)=>{assert.equal(u,url);assert.equal(o.redirect,'error');return new Response('original test fixture')}});
   assert.equal(report.retainedOriginals,1);assert.equal(report.actualFlights,0);
   assert.equal(verifyCurrentFaa(dir).parser.complete,true);
+  const manifest=join(dir,'manifest.json'),original=readFileSync(manifest,'utf8');
+  const swapped=JSON.parse(original);
+  swapped.attempts[0].textEncoding='windows-1252-fallback';
+  writeFileSync(manifest,JSON.stringify(swapped));
+  assert.throws(()=>verifyCurrentFaa(dir),/FAA_RECEIPT_ENCODING_REFUSED/);
+  writeFileSync(manifest,original);
   writeFileSync(join(dir,'response-001.html'),'modified');
   assert.throws(()=>verifyCurrentFaa(dir),/FAA_ORIGINAL_/);
  }finally{rmSync(root,{recursive:true,force:true})}
@@ -87,5 +93,8 @@ test('legacy non-UTF8 FAA HTML is retained byte-exactly with explicit non-author
   forged.attempts[0].textEncoding='utf-16';
   writeFileSync(path,JSON.stringify(forged));
   assert.throws(()=>verifyCurrentFaa(dir),/FAA_RECEIPT_REFUSED/);
+  forged.attempts[0].textEncoding='utf-8';
+  writeFileSync(path,JSON.stringify(forged));
+  assert.throws(()=>verifyCurrentFaa(dir),/FAA_RECEIPT_ENCODING_REFUSED/);
  }finally{rmSync(root,{recursive:true,force:true})}
 });

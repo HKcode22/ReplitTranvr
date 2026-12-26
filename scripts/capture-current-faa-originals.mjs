@@ -122,6 +122,16 @@ export function verifyCurrentFaa(dir){
    const p=join(root,expected),st=lstatSync(p);
    if(!st.isFile()||st.isSymbolicLink()||st.size>MAX_BYTES||st.size!==a.originalBytes)throw Error('FAA_ORIGINAL_FILE_REFUSED');
    const b=readFileSync(p);if(sha(b)!==a.bodySha256)throw Error('FAA_ORIGINAL_SHA_REFUSED');
+   // The receipt is not an authority for its own encoding claim. Verify
+   // against the exact retained original bytes, including valid-enum swaps.
+   let actualEncoding='utf-8';
+   try{new TextDecoder('utf-8',{fatal:true}).decode(b);}
+   catch(e){
+    if(!(e instanceof TypeError))throw e;
+    new TextDecoder('windows-1252',{fatal:true}).decode(b);
+    actualEncoding='windows-1252-fallback';
+   }
+   if(a.textEncoding!==actualEncoding)throw Error('FAA_RECEIPT_ENCODING_REFUSED');
    count++;bytes+=b.length;
   }else if(a.status!=='SOURCE_UNAVAILABLE'||a.bodyFile!==null||a.bodySha256!==null||a.originalBytes!==0)throw Error('FAA_MISSING_SOURCE_REFUSED');
   if(a.status==='SOURCE_UNAVAILABLE'){
