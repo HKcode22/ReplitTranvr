@@ -292,3 +292,39 @@ test('remote restore cannot silently resume paid work or accept missing listed d
  put(fresh,'experiment/state.json',JSON.stringify({...state,endsAt:state.endsAt+DAY}));
  assert.throws(()=>readExperimentState(freshCfg,{now}),/invalid persisted state/);
 });
+
+
+test('enrollment rejects ambiguous marketing identities before support filtering and ignores future receipts',async()=>{
+ const now=FAKE_NOW-2*DAY;
+ const {adb}=fakeAdb({now});
+ const legs=legsFromBoard(await adb.board('STL'),{airport:'STL',seenAt:now});
+ const opts={airport:'STL',date:'2026-12-22',count:200,now};
+ const t=pickDepartures(legs,opts)[0]; assert.ok(t);
+ const alt={...t,key:'ZZ'+t.digits+'|'+t.origin+'|'+opts.date,flight:'ZZ'+t.digits,carrier:'ZZ'};
+ for(const rows of [[...legs,alt],[alt,...legs]]) {
+   const picks=pickDepartures(rows,{...opts,supported:l=>l.carrier!=='ZZ'});
+   assert.ok(!picks.some(l=>l.marketing===t.marketing&&l.digits===t.digits));
+ }
+ assert.ok(pickDepartures([...legs,{...alt,seenAt:now+1}],opts).some(l=>l.key===t.key));
+ assert.ok(!pickDepartures([{...t,schedArr:t.schedDep}],opts).length);
+ const trip=watchlistTrip(t);
+ const revised={...trip,flights:[{...trip.flights[0],arrivalLocal:'00:00'}]};
+ if(trip.flights[0].arrivalLocal==='00:00')revised.flights[0].arrivalLocal='00:01';
+ assert.throws(()=>mergeWatchlist({trips:[trip]},[revised],{keepAfter:now}),/conflicting enrolled schedule/);
+ assert.deepEqual(mergeWatchlist({trips:[trip]},[trip],{keepAfter:now}).trips,[trip]);
+ const other={...trip,id:'b'.repeat(24)};
+ assert.throws(()=>mergeWatchlist({trips:[trip]},[other],{keepAfter:now,max:1}),/capacity would discard/);
+ assert.throws(()=>mergeWatchlist({},[trip],{keepAfter:now}),/invalid enrollment input/);
+});
+
+test('calibration preserves missing entire outcome as unknown without crashing or declaring a false warning',()=>{
+ const row={flightKey:'missing-label',horizon:2,modelVersion:'v2',modelArtifactSetSha256:'a'.repeat(64),
+  score:{dot:.9,material:.5,cancel:.1}};
+ const h=calibrationReport([row]).byHorizon[2];
+ assert.equal(h.heads.dot.unknownLabel,1);
+ assert.equal(h.heads.dot.flights,0);
+ assert.equal(h.heads.dot.calibrationError,null);
+ assert.equal(h.levels.act.unknownDot,1);
+ assert.equal(h.levels.act.falseWarnings,0);
+ assert.equal(h.levels.act.disrupted15,0);
+});

@@ -37,7 +37,7 @@ export function calibrationReport(rows,opts={}) {
     const levels = {};
     for (const lvl of ['act', 'watch', 'normal']) {
       const l = h.filter(x => levelOf(x.score) === lvl);
-      levels[lvl] = { flights: l.length, disrupted15: l.filter(x => x.outcome.dot === 1).length, cancelledOr60: l.filter(x => x.outcome.material === 1).length };
+      levels[lvl] = { flights: l.length, disrupted15: l.filter(x => x.outcome?.dot === 1).length, cancelledOr60: l.filter(x => x.outcome?.material === 1).length };
       levels[lvl].unknownDot=l.filter(x=>x.outcome?.dot!==0&&x.outcome?.dot!==1).length;
       levels[lvl].unknownMaterial=l.filter(x=>x.outcome?.material!==0&&x.outcome?.material!==1).length;
       levels[lvl].falseWarnings = lvl === 'normal'||mixed ? null : l.filter(x=>x.outcome?.dot===0).length;

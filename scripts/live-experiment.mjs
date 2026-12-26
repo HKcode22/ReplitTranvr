@@ -145,8 +145,15 @@ async function sampleFlights() {
       added.push(...picks.map(watchlistTrip));
       say(`picked ${picks.length} of ${legs.length} legs at ${apt} for ${date}`);
     }
-    const next = mergeWatchlist(readJson(watchPath, null), added, { keepAfter: now });
-    writeFileSync(watchPath, JSON.stringify(next, null, 1) + '\n', { mode: 0o600 });
+    let prior=null;
+    if(existsSync(watchPath)) {
+      try { prior=JSON.parse(readFileSync(watchPath,'utf8')); }
+      catch { throw Error('EXPERIMENT_WATCHLIST_REFUSED: unreadable prior enrollment'); }
+      if(!prior||!Array.isArray(prior.trips))throw Error('EXPERIMENT_WATCHLIST_REFUSED: invalid prior enrollment');
+    }
+    const next = mergeWatchlist(prior, added, { keepAfter: now });
+    writeFileSync(watchPath+'.part', JSON.stringify(next, null, 1) + '\n', { mode: 0o600 });
+    renameSync(watchPath+'.part',watchPath);
     return added.length;
   } finally { release(); }
 }
@@ -190,7 +197,7 @@ while (!stopping) {
       if (kind === 'hard') { state.hardFailures++; if (state.hardFailures >= cfg.maxHardFailures) { state.stopReason = `${state.hardFailures} shared-source failures in a row`; say(state.stopReason); break; } }
       else if (kind !== 'lease') state.hardFailures = 0;
     } catch (e) {
-      if(/Experiment AeroDataBox cap|LIVE_EXPERIMENT_LEDGER_REFUSED|LIVE_EXPERIMENT_BUDGET_REFUSED/.test(e.message)){
+      if(/Experiment AeroDataBox cap|LIVE_EXPERIMENT_LEDGER_REFUSED|LIVE_EXPERIMENT_BUDGET_REFUSED|EXPERIMENT_WATCHLIST_REFUSED/.test(e.message)){
         state.stopReason=e.message;break;
       }
       state.hardFailures++; state.lastResult = { at: now, kind: 'supervisor-error', errors: [e.message] }; say('supervisor step failed:', e.message);
