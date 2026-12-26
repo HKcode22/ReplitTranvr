@@ -1,1 +1,1 @@
-S237 exact identical role refresh; offline only
+S238 exact roster reconciliation and existing relay pin maintenance; offline only

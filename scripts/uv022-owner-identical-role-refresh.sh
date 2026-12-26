@@ -35,14 +35,14 @@ O="$D/old/role-plan-CANDIDATE-NOT-APPROVED.json"
 chmod 600 "$P" "$A" "$O"
 V='scripts/uv022-owner-identical-role-refresh.mjs'
 BLOB=$(gh api "repos/$R/contents/$V?ref=$S" --jq .sha)
-gh api "repos/$R/contents/$V?ref=$S" --jq .content | base64 --decode > "$D/verify.mjs"
+gh api "repos/$R/contents/$V?ref=$S" --jq .content | node -e 'const fs=require("node:fs");process.stdout.write(Buffer.from(fs.readFileSync(0,"utf8"),"base64"))' > "$D/verify.mjs"
 [[ "$(git hash-object "$D/verify.mjs")" == "$BLOB" ]] || HOLD 'verifier blob mismatch'
 RECEIPT=$(node "$D/verify.mjs" "$O" "$P" "$A" "$S")
 DIGEST=$(printf '%s' "$RECEIPT" | jq -er '.planSha256')
-[[ "$DIGEST" =~ ^[a-f0-9]{64}$ && "$(sha256sum "$P" | awk '{print $1}')" == "$DIGEST" ]] || HOLD 'candidate digest mismatch'
+[[ "$DIGEST" =~ ^[a-f0-9]{64}$ && "$(node -e 'const fs=require("node:fs"),{createHash}=require("node:crypto");process.stdout.write(createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex"))' "$P")" == "$DIGEST" ]] || HOLD 'candidate digest mismatch'
 [[ "$(head)" == "$S" ]] || HOLD 'branch changed during review'
 echo "$RECEIPT"
-base64 -w0 "$P" | gh secret set UV022_PROTECTED_ROLE_PLAN_BASE64 -R "$R" --env "$E"
+node -e 'process.stdout.write(require("node:fs").readFileSync(process.argv[1]).toString("base64"))' "$P" | gh secret set UV022_PROTECTED_ROLE_PLAN_BASE64 -R "$R" --env "$E"
 gh secret set UV022_PROTECTED_ROLE_PLAN_SHA256 -R "$R" --env "$E" --body "$DIGEST"
 echo 'INSTALLED: identical previously reviewed role contracts, current executable pin'
 [[ "$(head)" == "$S" ]] || HOLD 'branch changed; installed exact prior scope remains disarmed'

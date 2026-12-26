@@ -2,7 +2,7 @@
 // No new signing schema, role, DDL, network provider or paid authorization.
 // One restricted repeatable-read snapshot for the current and prior index.
 import {createHash,createPublicKey,verify} from "node:crypto";
-import {copyBoundedSourceBytes} from "./receipt.mjs";
+import {copyBoundedSourceBytes,mergeRosterReconciliationCodes} from "./receipt.mjs";
 import {restrictedSessionDatabaseMatches} from "./roles.mjs";
 import {isDeepStrictEqual} from "node:util";
 import {translateSignedSourceChild} from "./signed-source.mjs";
@@ -805,7 +805,7 @@ function makeEnrollmentInput({scope,...rest},compiled){
     running=true;
     try{
      const entries=new Map(),pages=new Set(),shards=new Set(),days=new Set(),heldDays=new Set(),dayCounts=new Map(),exhausted=new Set();
-     let successful=0,rejected=0,elapsedOrExpired=0,deferredDays=0,lastPage=null,readFailed=false;
+     let successful=0,rejected=0,elapsedOrExpired=0,deferredDays=0,lastPage=null,readFailed=false,rosterReconciliationCodes="";
      for(let i=0;i<4&&entries.size<limit&&!signal.aborted;i++){
       let selected,failed=false;
       try{selected=await reader.readReviewedEntries({limit:Math.min(96,limit-entries.size),signal,exhaustedDays:[...exhausted]});}
@@ -814,7 +814,8 @@ function makeEnrollmentInput({scope,...rest},compiled){
       const page=reader.selectionSummary();
       // A checkout failure has no observed page and must not be mistaken
       // for a signed empty roster. Leave it for the next ordinary wake.
-      if(!page){readFailed=true;break;}
+      if(!page){readFailed=true;rosterReconciliationCodes=mergeRosterReconciliationCodes(rosterReconciliationCodes,{status:"LATER_DAY_READ_UNAVAILABLE"});break;}
+      rosterReconciliationCodes=mergeRosterReconciliationCodes(rosterReconciliationCodes,page);
       lastPage=page;
       if(page.activeDays===0){if(!failed)successful++;else readFailed=true;break;}
       const key=String(page.runDayIndex)+":"+String(page.shardIndex);
@@ -846,7 +847,7 @@ function makeEnrollmentInput({scope,...rest},compiled){
      }
      if(signal.aborted){allowed.clear();return [];}
      const counts=[...dayCounts.values()];
-     last=Object.freeze({...lastPage,status:successful?"BOUNDED_SIGNED_ENROLLMENT_SELECTION":"BOUNDED_SIGNED_ENROLLMENT_HELD",selected:entries.size,selectedDays:days.size,selectedShards:shards.size,unavailableDays:heldDays.size,deferredDays,rejected,elapsedOrExpired,heldShards:counts.reduce((n,v)=>n+v.heldShards,0),conflictingMembers:counts.reduce((n,v)=>n+v.conflictingMembers,0),deferredShards:counts.reduce((n,v)=>n+Math.max(0,v.eligibleShards-v.observedShards),0),heldDomains:Object.freeze([...(heldDays.size?["LATER_DAY"]:[]),...(readFailed?["LATER_READ"]:[])])});
+     last=Object.freeze({...lastPage,status:successful?"BOUNDED_SIGNED_ENROLLMENT_SELECTION":"BOUNDED_SIGNED_ENROLLMENT_HELD",rosterReconciliationCodes,selected:entries.size,selectedDays:days.size,selectedShards:shards.size,unavailableDays:heldDays.size,deferredDays,rejected,elapsedOrExpired,heldShards:counts.reduce((n,v)=>n+v.heldShards,0),conflictingMembers:counts.reduce((n,v)=>n+v.conflictingMembers,0),deferredShards:counts.reduce((n,v)=>n+Math.max(0,v.eligibleShards-v.observedShards),0),heldDomains:Object.freeze([...(heldDays.size?["LATER_DAY"]:[]),...(readFailed?["LATER_READ"]:[])])});
      need(successful>0,"ENROLLMENT_PAGES_UNAVAILABLE");
      return [...entries.values()];
     }finally{running=false;}
@@ -881,9 +882,9 @@ function makeEnrollmentInput({scope,...rest},compiled){
   return Object.freeze({
    async readReviewedEntries(opts){
     need(!running,"PRE_DOMAIN_INPUT_OVERLAP");running=true;current=null;last=null;
-    const first=next;next=(next+1)%inputs.length;const held=[];let available=0;
+    const first=next;next=(next+1)%inputs.length;const held=[];let available=0,rosterReconciliationCodes="";
     const counts={rejected:0,heldShards:0,conflictingMembers:0,elapsedOrExpired:0,deferredShards:0,deferredMembers:0,unavailableDays:0,deferredDays:0};
-    const observe=reader=>{const v=reader.selectionSummary();for(const k of Object.keys(counts))if(Number.isSafeInteger(v?.[k])&&v[k]>=0)counts[k]+=v[k]};
+    const observe=reader=>{const v=reader.selectionSummary();rosterReconciliationCodes=mergeRosterReconciliationCodes(rosterReconciliationCodes,v??{status:"LATER_DAY_READ_UNAVAILABLE"});for(const k of Object.keys(counts))if(Number.isSafeInteger(v?.[k])&&v[k]>=0)counts[k]+=v[k]};
     try{
      for(let i=0;i<inputs.length&&!opts.signal.aborted;i++){
       const [domain,reader]=inputs[(first+i)%inputs.length];
@@ -891,10 +892,10 @@ function makeEnrollmentInput({scope,...rest},compiled){
       observe(reader);
       if(reader.selectionSummary()?.heldDomains?.length)held.push(domain);
       if(entries.length){
-       current=reader;last=Object.freeze({...reader.selectionSummary(),...counts,selectedDomain:domain,heldDomains:Object.freeze([...held])});return entries;
+       current=reader;last=Object.freeze({...reader.selectionSummary(),...counts,rosterReconciliationCodes,selectedDomain:domain,heldDomains:Object.freeze([...held])});return entries;
       }
      }
-     last=Object.freeze({status:available?"NO_REVIEWED_PRE_DOMAIN_WORK":"PRE_DOMAINS_UNAVAILABLE",selectedDomain:null,heldDomains:Object.freeze([...held]),selected:0,...counts});
+     last=Object.freeze({status:available?"NO_REVIEWED_PRE_DOMAIN_WORK":"PRE_DOMAINS_UNAVAILABLE",selectedDomain:null,heldDomains:Object.freeze([...held]),selected:0,...counts,rosterReconciliationCodes});
      need(available>0||opts.signal.aborted,"PRE_DOMAINS_UNAVAILABLE");return [];
     }finally{running=false;}
    },
@@ -956,7 +957,8 @@ function makeEnrollmentInput({scope,...rest},compiled){
    const held=counts.rosterRejected>0||counts.rosterHeldShards>0||counts.rosterConflictingMembers>0||counts.rosterHeldDomains>0||counts.rosterUnavailableDays>0;
    const status=held&&["NO_DUE_WORK","PRE_TICK_COMPLETE","ENROLLMENT_TICK_COMPLETE","PRE_STOPPED","ENROLLMENT_STOPPED"].includes(result.status)?
     (execution?"PRE_ROSTER_PARTIAL_RECONCILIATION_REQUIRED":"ENROLLMENT_ROSTER_PARTIAL_RECONCILIATION_REQUIRED"):result.status;
-   return {...result,...counts,status,t24Configuration:execution&&t24Review&&!t24Execution?"T24_WITNESS_CONFIGURATION_HELD":t24Configuration,selection:signal.aborted?null:selection};
+   const rosterReconciliationCodes=mergeRosterReconciliationCodes("",selection);
+   return {...result,...counts,status,...(rosterReconciliationCodes?{rosterReconciliationCodes}:{}),t24Configuration:execution&&t24Review&&!t24Execution?"T24_WITNESS_CONFIGURATION_HELD":t24Configuration,selection:signal.aborted?null:selection};
   }});
   const lanes={};
   if(enrollment){
@@ -998,7 +1000,7 @@ function makeEnrollmentInput({scope,...rest},compiled){
      const dimensions=["rejected","heldShards","conflictingMembers","elapsedOrExpired",
       "deferredShards","deferredMembers","unavailableDays","deferredDays",
       "selectedDays","selectedShards"];
-     const merged={...latest};
+     const merged={...latest,rosterReconciliationCodes:summaries.reduce(mergeRosterReconciliationCodes,"")};
      // Counts on a source shard can recur on successive pages. Report
      // the greatest observed bound, never a fake distinct-member sum.
      for(const k of dimensions)merged[k]=Math.max(0,...summaries.map(s=>

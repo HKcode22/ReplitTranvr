@@ -1,3 +1,7 @@
+# S238 — current finite closure handoff (December 25 PST)
+
+S237 exact native 4/4, installed protected actor readback 8/8. Existing relay pin corrected to verified S237 and root acknowledged three Cycle 1 children: SOURCE no due/no GET, PRE/PREPARE partial roster reconciliation. S238 preserves exact non-sensitive reason categories across bounded scans and adds guarded existing-pin maintenance; exact native CI and installed pin refresh pending. Actual C2 candidate bytes verified, not signed. No new gates, all six full-scope gates remain OPEN; no new credentials, no bypass. [S238 checkpoint](2026-12-25/2026-12-25_S238_RELAY_PIN_AND_ROSTER_RECONCILIATION.md). Deadline Dec28 23:59 PST.
+
 # S237 — current finite closure handoff (December 25 PST)
 
 G17 exact identical-contract role-plan refresh added to avoid redundant owner review/setup. [Checkpoint](2026-12-25/2026-12-25_S237_IDENTICAL_ROLE_REFRESH.md). S231 15 actor contracts and 8/8 installed readback are prior accepted baseline, never widen or extend scope. S235 native 4/4; S236 cycle retention candidate pending native commissioning. Authentic G10 route/association still absent, G11 successor authorization, G14/G15 protected preservation, G16 measured capacity/retention and G17 final acceptance open. No new gates. Deadline Dec28 23:59 PST, earlier working target tonight.

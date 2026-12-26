@@ -419,7 +419,7 @@ test("F026/F027 W064/W065 S008/S019: V0101 T24 registry uses retained SOURCE pro
  assert.equal(opens,0);
  const tampered=stored();tampered[0].review_wire_bytes[20]^=1;
  const held=createProductionLaterPreLanes({...conf,readerPool:fixture({head:bothHead,packets:[...laterData.packets,...tampered]}).pool});
- await held.PREPARE.tick();const other=await held.PREPARE.tick();assert.equal(other.selection.selectedDomain,"LATER");assert.deepEqual(other.selection.heldDomains,["T24"]);assert.equal(other.rosterHeldDomains,1);assert.equal(opens,0);
+ await held.PREPARE.tick();const other=await held.PREPARE.tick();assert.equal(other.selection.selectedDomain,"LATER");assert.deepEqual(other.selection.heldDomains,["T24"]);assert.equal(other.rosterHeldDomains,1);assert.match(other.rosterReconciliationCodes,/HELD_DOMAIN/);assert.equal(opens,0);
 
  // The same read-only failure rotation also applies to independently
  // signed T24 shards. Re-sign the second fixture registry, keeping each
@@ -577,6 +577,7 @@ test("F026/F048 S019: a fresh bounded PREPARE owner reads the independent signed
  const input=createStoredProductionEnrollmentInput({pool,trust,scope:s.scope,calendar});
  const entries=await input.readReviewedEntries({limit:384,signal:new AbortController().signal});
  assert.equal(entries.length,2);assert.equal(input.selectionSummary().selectedDays,2);assert.equal(input.selectionSummary().selectedShards,1);assert.equal(input.selectionSummary().unavailableDays,1);assert.deepEqual(input.selectionSummary().heldDomains,["LATER_DAY"]);
+ assert.match(input.selectionSummary().rosterReconciliationCodes,/DAY_INDEX_NOT_PUBLISHED|CLAIMED_DAY_INDEX_UNAVAILABLE_NO_REPLAY/);
  assert.ok(days.includes(17)&&days.includes(18)&&days.length<=4);
  assert.equal((await input.authenticatePacket({...entries[0],scope:s.scope})).authenticated,true);
  assert.equal(await input.authenticatePacket({...entries[0],scope:{...s.scope,manifestSha256:H("0")}}),false);
@@ -1024,6 +1025,7 @@ test("I419/T416: bounded PREPARE continues the independent signed day after a th
  assert.equal(entries.length,2);assert.equal(input.selectionSummary().selectedDays,2);assert.equal(input.selectionSummary().selectedShards,1);assert.equal(input.selectionSummary().unavailableDays,1);assert.deepEqual(input.selectionSummary().heldDomains,["LATER_DAY"]);
  assert.deepEqual(days,[17,18]);
  assert.equal(input.selectionSummary().heldShards,0,"no shard selected before the failed day read");
+ assert.match(input.selectionSummary().rosterReconciliationCodes,/ROSTER_READ_UNAVAILABLE/);
  assert.equal((await input.authenticatePacket({...entries[0],scope:s.scope})).authenticated,true);
  assert.equal(await input.authenticatePacket({...entries[0],scope:{...s.scope,manifestSha256:H("0")}}),false);
  assert.equal(await input.authenticatePacket({...entries[0],bytes:Buffer.from("changed"),scope:s.scope}),false);
