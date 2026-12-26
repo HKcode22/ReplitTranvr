@@ -279,8 +279,32 @@ Measured config: 100 repo secrets, 54 vars, 78 + 16 protected-environment items.
 
 Next consolidation work (ME, no behavior change, each needs a test): (a) classify all 248 config items as used / unused / duplicate by grepping workflows and scripts, and produce a delete list for the owner to approve; (b) collapse the one-character approval flags into one reviewed approval record; (c) archive superseded checkpoints. Nothing is deleted without owner approval of the list.
 
+## 13. Go-live conditions (owner directive 2026-12-26) and tonight's command block
+
+**Owner rule:** UV022 is NOT deployed or enabled until the pre-deployment scientific, architectural and operational work works correctly, so the preserved data is usable for Phase 7B. Nothing has been enabled: no auto POST dispatch, no paid acquisition, no Cycle 2 admission. Closing the gates (section 7) is necessary, not sufficient. Correction to section 4: the commissioning items D-1 to D-5 that the science needs are **go-live blockers**, not optional. Enabling order: (1) all gates closed; (2) D-2 PRE attestation signer installed and read back; (3) D-3 Packet B review set and association policy produced with the G15-3 assembler; (4) D-1 reviewed route for POST; (5) owner's explicit enable for Cycle 2 (D-5). D-4/D-6 are measured during the first live days with collection kept bounded.
+
+**Tonight, after 2026-12-27T04:00Z (20:00 PST) - the only owner step:**
+
+```bash
+cd ~/workspace && git pull origin phase6b/uv022-clean-restart
+bash /tmp/freequota.sh | grep apiUnitsRemaining
+node scripts/uv022-owner-cycle2-final-assemble.mjs <UNITS_FROM_ABOVE>
+```
+
+Step 1 prints the five flags (predecessorAuthorityTailVerified must be true) and the two digests. Then sign and verify:
+
+```bash
+[ -f /tmp/uv022-calendar-signer.pem ] || openssl genpkey -algorithm ed25519 -out /tmp/uv022-calendar-signer.pem
+node -e 'const fs=require("fs");const d=JSON.parse(fs.readFileSync("/tmp/uv022-c2-final-digests.json"));fs.writeFileSync("/tmp/uv022-c2-cfg.json",JSON.stringify({signerKeyPem:fs.readFileSync("/tmp/uv022-calendar-signer.pem","utf8"),...d,excludedSignerFingerprints:["6d8ced21d7566cba8e3af96e3ab91ac5704dc5e85f90080d6cf33ed44007abb9"]}))'
+node scripts/uv022-owner-calendar-sign.mjs /tmp/uv022-c2-cfg.json > /tmp/uv022-c2-signed.json
+node scripts/uv022-owner-cycle2-final-assemble.mjs <UNITS> /tmp/uv022-c2-signed.json
+```
+
+All five flags must read true. Paste the last output back. Paid GO stays false throughout.
+
 ## 11. Changelog
 
+- 2026-12-26 S274: go-live rule recorded, G11-6 one-command assembler built.
 - 2026-12-26 S273b: G17-2 and G17-5 closed; G17-3 moved to D-6.
 - 2026-12-26 S273: G14-2 inventory and G15-3 assembler done.
 - 2026-12-26 S272: GOV-1 done, freeze and Phase 5B rules added.
