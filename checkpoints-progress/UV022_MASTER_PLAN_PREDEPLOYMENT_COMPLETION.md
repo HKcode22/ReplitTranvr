@@ -1,0 +1,275 @@
+# UV022 MASTER PLAN: finish every pre-deployment gate (MP-1)
+
+Created 2026-12-26 UTC at owner direction. This file is the master prompt for
+all further UV022 work. Read it first in every session; update it in place
+(status column and changelog only) whenever a task changes state. New
+evidence still goes in NEW dated checkpoint files, never rewrites of old ones.
+
+## 0. Master prompt (paste at the start of any new session)
+
+> You are finishing UV022 pre-deployment work on branch
+> `phase6b/uv022-clean-restart` of `HKcode22/ReplitTranvr` (relay
+> `HKcode22/TravnrClockRelay`). Read
+> `checkpoints-progress/UV022_MASTER_PLAN_PREDEPLOYMENT_COMPLETION.md` and do
+> the next task on the critical path (section 6) whose state is TODO and whose
+> owner is ME. Work in batches, do not stop to ask unless a task is marked
+> OWNER or a rule in section 1 blocks you. Never invent policy, route, rights
+> or settlement content. Every owner step is a complete, copy-paste Replit
+> Shell command block placed in chat. Write a new checkpoint for every
+> finished task. Hard deadline: 2026-12-28 23:59 PST (= 2026-12-29 07:59 UTC).
+
+## 1. Fixed rules (owner standing instructions; do not re-litigate)
+
+- Never print or log secret values or private keys. Public-key fingerprints may
+  be printed when the owner directs it (done in S268-S270 with the 0->g, 1->h
+  encoding because GitHub masks every `0` and `1`).
+- The assistant never generates or installs a signing key or approval flag on
+  its own initiative. The OWNER generates keys in their own Replit Shell and
+  sets approval flags themselves (done for G10 reviewer, G11 seed witness,
+  G11 calendar signer, G15 PRE association reviewer).
+- No invented POST route, settlement scope, Packet B review or association
+  policy text. No automatic POST acquisition. No UV020 paid operations. No
+  merge to main. No force-push or history rewrite. Do not touch the pilot
+  branch or the relay's managed Cron backup. Existing Replit PostgreSQL only.
+  No production schema migration without the owner's explicit yes in chat,
+  and never against a structure that has not been read back first.
+- Owner may override any rule above by saying so in chat; record the override
+  in the changelog (section 11).
+- Never ask the owner to create Replit Secrets. GitHub Actions secrets and
+  variables are set by `gh` (assistant for variables and code pins, owner for
+  anything that is an approval or key).
+
+## 2. Ground truth (update the head line each release cycle)
+
+- Repo head at plan creation: `c1987f81c5302f9e1e37be7699ebf7887781b0f7`
+  (S270 checkpoint). Last fully verified head (4/4 CI, relay pin, role plan,
+  8/8 scopes MATCH): `2104be65e1833ad29c6344b950b9935c4fa5f9ed`
+  (CI 51937847394, census 51938476966).
+- Role-contract baseline: run `51861786958`, sha
+  `88d866d03f00a450c9f1e66660bafb2c14bcf163` (compared against on every refresh).
+- Cycle 1's last service end is `2026-12-27T04:00:00.000Z`
+  (= 2026-12-26 20:00 PST). Cycle 2 first request `2026-12-31T23:45:00.000Z`.
+- Provider quota last read `2026-12-26T10:04:34Z`: 58,115 of 60,000 units left,
+  resets `2027-01-04T02:21:21Z`. Cycle 2 plan needs 41,954. Cycle 1 keeps
+  spending until Dec 27, so this MUST be re-read at final assembly.
+- Real fingerprints (public): G10 POST reviewer `6d8ced21d756...bb9`; G11 seed
+  witness `822dbc1967ff...a7c`; G11 calendar signer `36cd0bb1aa0f...617`; G15
+  PRE association reviewer `3395903a08c8...aa4`; SOURCE day reviewer
+  `60538d4035f3...e67`; SOURCE query reviewer `80d59db77bec...5b2`. Full
+  values live in checkpoints S256, S261, S264, S270.
+
+## 3. Release cycle (the assistant runs this; owner does nothing)
+
+Every pushed commit needs it, because the relay defers UV022 children unless
+branch head equals the pinned head. Batch several tasks per cycle.
+
+1. `git fetch`, confirm nobody else committed, push.
+2. Dispatch `uv022-offline.yml`; need 4/4 green (`regression`,
+   `pg16-disposable`, `pg16-authentic-sql-contracts`, `complete-main-offline`).
+3. Set relay variable `TRAVNR_UV022_APPROVED_BRANCH_SHA` to the head; run
+   `scripts/uv022-owner-rebind-branch-code-pins.sh` (fetched from that head).
+4. From the census run's artifact, verify the role plan with
+   `scripts/uv022-owner-identical-role-refresh.mjs` against the baseline; it
+   must print `ROLE_REFRESH_IDENTICAL_CONTRACTS_REVIEWED_BASELINE_MATCH_NO_GO`.
+5. Install `UV022_PROTECTED_ROLE_PLAN_BASE64` and `_SHA256` into the
+   `phase6-protected-runtime` environment; re-dispatch the census
+   (`confirm=UV022_AUDIT_EXISTING_ACTORS_NO_PAID`); require 8/8
+   `READONLY_MATCH_NOT_PAID_GO`.
+
+Cost is about 15 minutes per cycle, so plan commits in batches.
+
+## 4. Amendment of gate meaning (owner directive 2026-12-26)
+
+Owner direction: gates must contain only work that can be completed BEFORE
+deployment. Precedent: S254 already rescoped G10 this way. Each gate below is
+therefore closed on **pre-deployment evidence**: code, tests (disposable PG16
+and offline), protected read-only readback, owner-held signatures over real
+documents, and read-only database shape checks. Anything that can only exist
+once the system runs in production or once an independent reviewer authors a
+document is moved to the **Deployment commissioning register** (section 8).
+It is not a gate and does not block closure, but the affected capability stays
+DISABLED at deployment until its register item is done.
+
+This amendment must be written into
+`CURRENT_GOVERNANCE/UV022_FINAL_PREDEPLOYMENT_CLOSURE.md` (task GOV-1) with the
+owner's confirmation of the exact wording. Until then the existing rows stand.
+
+Accepted deviation (owner decision, recorded here so claims stay honest): the
+owner is the sole custodian of every signing key used so far. The earlier
+crosswalk said the PRE attestation signer and association policy must come
+from independent custody. Under this plan the owner holds them, so no
+document may describe these reviews as "independent third party" reviews.
+
+## 5. Honest status and the answer to "when are we done?"
+
+Engineering that exists and is verified: UV022 code on 4/4 CI; protected
+workflow wiring; role census 8/8; G10 reviewer trust and audit mode; G11 seed
+witness, rights, calendar-signature and quota verifiers plus four real owner
+attestations; G14 scoped-role read-only check passed on production; G16
+150/180 s PG16 timing test green on every run.
+
+Not done, and why it feels endless: (a) several gate rows demanded evidence
+that only exists after deployment (G14 live PRE rows, G16 live timing, G10
+live POST); (b) G15 needs documents nobody has written; (c) G11 and G17 have
+a real time gate (Cycle 1 ends Dec 26 20:00 PST) and G17's migration must wait
+for G11's final signed hashes; (d) each commit costs a 15 minute cycle.
+
+Target: all tasks owned by ME complete and all gates closable by
+**2026-12-27 evening PST**, leaving the whole of Dec 28 as buffer before the
+deadline. The critical path is G11-5 -> G11-6 -> G17-4 (section 6).
+
+## 6. Critical path
+
+```
+Dec 26 (now)        Phase A: all ME audits/builds, one batched release cycle
+Dec 26 20:00 PST    Cycle 1 ends (time gate T1 = 2026-12-27T04:00Z)
+Dec 26 20:00-24:00  Phase B: tail verified, quota re-read, final C2 package,
+                    owner signs calendar LAST, rollover candidate built
+Dec 27 daytime PST  Phase C: owner-approved migration, read-back, G16/G17 tests
+Dec 27 evening PST  Phase D: governance amendment, freeze, final cycle, close
+Dec 28              buffer only; deadline 23:59 PST
+```
+
+## 7. Task list by gate
+
+Legend: ME = assistant; OWNER = owner shell/decision; TIME = waits for a clock.
+State: DONE / TODO / BLOCKED(reason).
+
+### G10 POST authority and execution (amended closure: pre-deployment only)
+
+Done when: protected POST workflow wired, reviewer trust installed and
+verified in audit mode, census 8/8, code tests green. No live route or paid
+POST is required for closure.
+
+| ID | Task | Who | State |
+|---|---|---|---|
+| G10-1 | Real owner-signed review assembled and self-verified (S256) | OWNER | DONE |
+| G10-2 | `protected-branch-post-supply` wiring, 8 approvals, code pin, reviewer trust and key installed (S257) | ME+OWNER | DONE |
+| G10-3 | Hosted audit run: `POST_REVIEWER_KEY_MATCH_READ_ONLY_NO_GO`, reviewerMatch true | ME | DONE |
+| G10-4 | Re-run audit at the FINAL head after the code pin moves | ME | TODO (Phase D) |
+| G10-5 | Real route supply, issue/publish, paid POST | OWNER | MOVED to register D-1 |
+
+### G11 Cycle 2 continuity
+
+Done when: the Cycle 2 package has all flags true on real evidence, the owner
+signature covers the final bytes, and the successor stays disabled.
+
+| ID | Task | Who | State |
+|---|---|---|---|
+| G11-1 | `independentSeedWitnessVerified` verifier and real owner signature (S260/S261) | ME+OWNER | DONE |
+| G11-2 | `providerRightsVerified` via exact digest of the reviewed rights document (S262) | ME | DONE |
+| G11-3 | `calendarSigned` verifier (S263) | ME | DONE |
+| G11-4 | `currentQuotaVerified` verifier and real 58,115-unit read (S265/S266) | ME+OWNER | DONE (re-read at G11-6) |
+| G11-5 | Build `predecessorAuthorityTailVerified`: design the verified fact (Cycle 1 service ended and no due Cycle 1 work remains, from existing read-only readers and the clock), implement with negative tests, wire as an optional parameter like the others | ME | TODO (Phase A) |
+| G11-6 | Final assembly after T1: re-read quota (OWNER shell), verify tail, build package with ALL attestations, compute final manifest digest, owner signs calendar LAST (OWNER, command in section 9), record final package digest | ME+OWNER+TIME | BLOCKED(T1) |
+| G11-7 | Audit every Cycle 2 consumer for cycle-awareness (writers, readers, retention, census); fix gaps with native tests; confirm successor admission stays disabled | ME | TODO (Phase A) |
+
+### G14 PRE scientific preservation (amended)
+
+Done when: every PRE attestation path has code plus passing tests, the scoped
+role is shape-verified on production, the association signer identity is
+fixed, and no live PRE row is required.
+
+| ID | Task | Who | State |
+|---|---|---|---|
+| G14-1 | Read-only production check of scoped role `phase7_post_scoped_prod20261120` (S259) | OWNER | DONE |
+| G14-2 | Inventory crosswalk items against code and tests: durable eligibility (P0-C), T24 attestation, witnessed T6, native-tier T6, T90. For each, cite file and test, or build it per the P0-C decision record already in the closure doc | ME | TODO (Phase A) |
+| G14-3 | PRE association reviewer identity fixed: `3395903a...` (S270). Private key stays only in the owner's shell | OWNER | DONE |
+| G14-4 | Live PRE attestation rows from a real flight | n/a | MOVED to register D-2 |
+
+### G15 POST and Packet B (amended)
+
+Done when: settlement and association code paths are complete and tested,
+signer identities are fixed, and the tooling that turns owner documents into
+the six protected values exists and is tested, so that commissioning is one
+command once the documents exist.
+
+| ID | Task | Who | State |
+|---|---|---|---|
+| G15-1 | Signer identities assembled; forbidden list read back (S268-S270) | ME+OWNER | DONE |
+| G15-2 | Settlement cursor starvation (S200 residual) and deadline-aware settlement: inspect, fix if open, PG16 test | ME | TODO (Phase A) |
+| G15-3 | Build and test an assembler that turns (association policy fields, settlement scope fields) into the exact wire the code validates (`readValidatedPostSettlementScope`, `createDetachedSettlementAuthority`), using fixtures only, no invented content | ME | TODO (Phase A) |
+| G15-4 | Author Packet B review set, conditional-association policy text, association-rights review, time window | OWNER/reviewer | MOVED to register D-3 |
+
+Consequence of G15-4 moving: POST and Packet B stay disabled at deployment
+(`P5_POST_AUTO_DISPATCH_ENABLED`, `P6_NATIVE_POST_PRODUCER_ENABLED`,
+`P6_PRIVATE_POST_PARENT_ENABLED`, `P6_CONDITIONAL_POST_RECEIPTS_APPROVED`
+stay off). PRE and SOURCE science proceed without them.
+
+### G16 Deadline-aware preservation and retention (amended)
+
+| ID | Task | Who | State |
+|---|---|---|---|
+| G16-1 | 150/180 s budget measured on authentic PG16 (already in CI, S267) | ME | DONE |
+| G16-2 | Earliest-expiry ordering for attestation and deadline-pressure proof on PG16; build if missing | ME | TODO (Phase A) |
+| G16-3 | Cycle plus manifest identity across dependency and authority transitions, tested after G17-4 | ME | BLOCKED(G17-4) |
+| G16-4 | Live end-to-end timing under production load | n/a | MOVED to register D-4 |
+
+### G17 Recurrence prevention and commissioning (amended)
+
+| ID | Task | Who | State |
+|---|---|---|---|
+| G17-1 | Audit the ten skipped tests; each skip must be environment-conditional and run in the lane where active; table in a checkpoint | ME | TODO (Phase A) |
+| G17-2 | Empty-catch baseline and enrollment clock (S198): justify or fix every baseline entry | ME | TODO (Phase A) |
+| G17-3 | Phase 7 readiness: list exactly what "ready" means in code, prove it by test | ME | TODO (Phase A) |
+| G17-4 | Rollover migration. Order: (a) G11-6 final hashes; (b) build `buildCycleAuthorityHistoryCandidate` with the real C1/C2 hashes and the rollover grant for owner role `neondb_owner`; (c) rehearse on disposable PG16 in CI; (d) owner reviews and says yes; (e) owner applies in one transaction (commands issued at that point, with read-only pre-check and post-check). The migration is irreversible because it pins hashes in CHECK constraints | ME+OWNER | BLOCKED(G11-6) |
+| G17-5 | Recurrence audit matrix: each UV001-UV020 mechanism mapped to its UV022 guard and test; gaps fixed | ME | TODO (Phase A) |
+| G17-6 | Exact-release commissioning: freeze head, pin, role plan, census 8/8, final checkpoint | ME | BLOCKED(all) |
+
+### Governance
+
+| ID | Task | Who | State |
+|---|---|---|---|
+| GOV-1 | Write section 4 amendment and final gate statuses into the closure document after owner confirms wording | ME+OWNER | TODO (Phase D) |
+
+## 8. Deployment commissioning register (NOT gates; capability stays disabled until done)
+
+| ID | Item | Needed for |
+|---|---|---|
+| D-1 | Reviewed POST route supply, issue/publish, paid POST execution | POST science |
+| D-2 | Real PRE attestation rows from live flights; PRE attestation signer installed as a protected slot | PRE attestation |
+| D-3 | Packet B review set, conditional-association policy, association-rights review, time window; produce the six `UV022_POST_*` protected values with the G15-3 assembler | Packet B / POST settlement |
+| D-4 | Live deadline and retention timing proof; protected end-to-end timing | operational acceptance |
+| D-5 | Cycle 2 successor admission enabled by a separate explicit owner authorization | Cycle 2 paid operation |
+
+## 9. Owner command pack (everything the owner will ever need, in order)
+
+Known now:
+
+1. Before T1 nothing is required.
+2. After `2026-12-27T04:00Z` (Dec 26 20:00 PST), re-read the provider quota:
+
+```bash
+cd ~/workspace
+gh api repos/HKcode22/ReplitTranvr/contents/scripts/v39_phase5_free_quota_exact_pinned_isolated_replit_once.sh?ref=c91757057 --jq '.content' | base64 --decode > /tmp/freequota.sh
+git hash-object /tmp/freequota.sh
+bash /tmp/freequota.sh
+```
+
+   The hash must print `e02ea40cc438c46307bf2ec19a7aa60662f5ab6c`. Paste the
+   `apiUnitsRemaining` value back.
+3. Final calendar signing: the assistant posts one command block containing the
+   final digests; run it with the key at `/tmp/uv022-calendar-signer.pem`
+   (generate again with `openssl genpkey -algorithm Ed25519` if the file is gone;
+   a new key is fine, it only has to be the same one used for the final signature).
+4. Migration apply: the assistant posts the exact `psql` block only after
+   section 7 task G17-4 steps (a)-(c) pass and the owner says yes in chat.
+
+Generated later by the assistant, because they depend on final digests:
+the calendar-signing block, the migration block with its pre-check and
+post-check, and any final approvals.
+
+## 10. Risk and decision log
+
+- Re-signing: any flag change shifts the manifest digest, so the calendar is
+  signed last and only once the final flags are fixed (finding S264).
+- Quota can drop below 41,954 if Cycle 1 spends heavily; re-read at G11-6. If it
+  does, Cycle 2 must wait for the Jan 4 reset: that is an owner scheduling
+  decision, not an engineering one.
+- A docs-only commit still costs a full release cycle; batch.
+- Independence: owner-held keys (section 4). The GitHub log masks every `0` and
+  `1`; print hashes with an encoding when needed.
+
+## 11. Changelog
+
+- 2026-12-26 MP-1 created at owner direction; section 4 amendment pending GOV-1.
