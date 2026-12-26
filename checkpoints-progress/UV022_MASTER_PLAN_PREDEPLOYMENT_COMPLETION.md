@@ -230,6 +230,7 @@ stay off). PRE and SOURCE science proceed without them.
 | D-2 | Real PRE attestation rows from live flights; PRE attestation signer installed as a protected slot | PRE attestation |
 | D-3 | Packet B review set, conditional-association policy, association-rights review, time window; produce the six `UV022_POST_*` protected values with the G15-3 assembler | Packet B / POST settlement |
 | D-4 | Live deadline and retention timing proof; protected end-to-end timing | operational acceptance |
+| D-7 | Freshness watchdog wiring (G18-F1): reviewed read-only actor runs `FRESHNESS_SQL`, evaluator output feeds the relay stall alert; arm with `TRAVNR_STALL_ALERT_ARMED=1` | go-live blocker (monitoring) |
 | D-6 | Phase 7 readiness check on collected data | Phase 7B |
 | D-5 | Cycle 2 successor admission enabled by a separate explicit owner authorization | Cycle 2 paid operation |
 
@@ -349,8 +350,31 @@ Single points that stop collection SILENTLY (the real "loss" risks), and decisio
 
 Not yet audited line-by-line: the 14.4k lines of server/collection beyond the paths above. A full defect hunt of production.mjs, signed-day.mjs, packet.mjs, pre-queue.mjs is scheduled as G18-AUDIT (see below).
 
+## 18. G18 server-file audit (S281)
+
+Method: pattern sweeps across production.mjs, signed-day.mjs, packet.mjs, pre-queue.mjs (swallowed errors, catch-return, wall-clock use, timers, unguarded JSON.parse, Promise.all fan-out), then reading each hit; plus the repo verifiers.
+
+Results:
+- No wall-clock trust: runtime uses the DB clock inside the transaction (`clock_timestamp()`); only 3 `Date.now()` sites in the four files.
+- All 3 empty `catch{}` are cleanup-only (ROLLBACK after failure, optional readback); every other catch converts to a named `*_NO_REPLAY`/`*_UNAVAILABLE` hold. No silent success paths found.
+- Every `Promise.all` body catches its own errors (no sibling result loss); `signed-day` uses `allSettled`.
+- JSON.parse sites are byte-bounded and inside guards or hold paths.
+- Statement/lock timeouts (12 s / 2 s) and SERIALIZABLE writes yield holds, not partial writes.
+- Governance verifier: pass (crosswalk 47, root pinned 132, link pages 51, restored index 45). Wiring audit: code map verified, NOT live (`cronLiveVerified:false`, `primaryInstalled:false`). `uv022-verify-automation-coverage` is built for the full main tree and refuses on this branch by design.
+
+Findings and decisions:
+| ID | Finding | Decision |
+|---|---|---|
+| G18-F1 | No check that DATA actually landed; relay ACK and heartbeat prove only dispatch/governance | Built `server/collection/freshness.mjs` (+5 tests): per-day coverage, missed-day and silence classification from read-only rows, `FRESHNESS_SQL`. Wiring (read-only actor + scheduled trigger + alert) = D-7, needs reviewed role grant; not wired |
+| G18-F2 | Runtime transaction guard requires Postgres major 16 exactly (`ver>=160000 && ver<170000`); any DB major upgrade halts all lanes (fail closed, quiet) | RULE: do not upgrade the Replit/Neon Postgres during collection; freshness alert (D-7) covers detection; version-bump needs a reviewed code change first |
+| G18-F3 | `inWindow` excludes 23:50-24:00 UTC of each run day | By design (cutoff margin); documented |
+| G18-F4 | Automation coverage verifier cannot run on this branch | Run against main tree at go-live (D-5 checklist) |
+
+Not claimed: formal proof of absence of defects. 1,442 offline tests and CI PG16 contracts are the evidence base.
+
 ## 11. Changelog
 
+- 2026-12-26 S281: G18 server audit; freshness evaluator built; PG16-pin rule.
 - 2026-12-26 S280: autonomy/chain audit; relay review window + stall alert live.
 - 2026-12-26 S278: G11-7 cycle-awareness audit DONE; AUTO-1g found.
 - 2026-12-26 S277: AUTO-1a beacon seed and AUTO-1b standing authorization built and tested.
