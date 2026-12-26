@@ -31,3 +31,20 @@ test('exact enrolled booking schedule remains eligible in no-paid original synth
  assert.equal(r.scheduleMismatchSkipped??0,0);
  assert.equal(r.scored,1);assert.equal(r.frozen,1);
 });
+
+
+test('removed last booking clears derived advisor card during idle cycle without paid source calls',async()=>{
+ const store=memoryStore(),source=fakeAdb();
+ const first=await createFeed({adb:source.adb,store,fetch:fakeFetch(),now:()=>FAKE_NOW,readTrips:()=>FAKE_WATCHLIST.trips,env:{}}).runCycle();
+ assert.equal(first.frozen,1);
+ assert.equal(Object.keys(await readJson(store,'alerts/current.json')).length,1);
+ const frozen=await store.read('scores/2026-12-22.jsonl');
+ const originalLog=await store.read('alerts/log/2026-12-22.jsonl');
+ const calls=source.calls.length;
+ const next=await createFeed({adb:source.adb,store,fetch:async()=>{throw Error('no network allowed')},now:()=>FAKE_NOW,readTrips:()=>[],env:{}}).runCycle();
+ assert.equal(next.watched,0);assert.equal(next.staleBookingAlertsRemoved,1);
+ assert.deepEqual(await readJson(store,'alerts/current.json'),{});
+ assert.equal(source.calls.length,calls);
+ assert.equal(await store.read('scores/2026-12-22.jsonl'),frozen);
+ assert.equal(await store.read('alerts/log/2026-12-22.jsonl'),originalLog);
+});

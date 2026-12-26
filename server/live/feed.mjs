@@ -99,6 +99,12 @@ export function matchedFrozenOutcome(record, leg, gradingAt) {
       leg.seenAt <= record.scoredAt || leg.seenAt > gradingAt) return null;
   // The original frozen feature input must identify the operating route.
   // Legacy records without this metadata remain unqualified, not negatives.
+  // New frozen rows bind the received scheduled-arrival version too. A later
+  // revised timetable must never change the label of the original prediction.
+  // Legacy rows without the field remain historical research proxies only.
+  if(Object.hasOwn(record,'scheduledArrival') &&
+     (!Number.isSafeInteger(record.scheduledArrival) || record.scheduledArrival<=record.departure ||
+      record.scheduledArrival!==leg.schedArr)) return null;
   const input = record.input;
   if (!input || input.origin !== leg.origin || input.dest !== leg.dest ||
       typeof input.origin !== 'string' || typeof input.dest !== 'string' ||
@@ -131,7 +137,7 @@ export function frozenRecoveryIdentity(r) {
      typeof i.flight!=='string'||!i.flight||typeof i.origin!=='string'||typeof i.dest!=='string'||
      !/^[A-Z]{3}$/.test(i.origin)||!/^[A-Z]{3}$/.test(i.dest)||i.origin===i.dest||
      !Number.isFinite(r.scoredAt)||r.scoredAt>=r.departure) return null;
-  return JSON.stringify([r.departure,i.carrier,i.flight,i.origin,i.dest]);
+  return JSON.stringify([r.departure,i.carrier,i.flight,i.origin,i.dest,r.scheduledArrival??null]);
 }
 export function frozenRecoveryCandidate(r,leg,T) {
   const identity=frozenRecoveryIdentity(r);
@@ -148,7 +154,7 @@ export function frozenRecoveryCandidate(r,leg,T) {
      !Number.isFinite(leg.seenAt)||leg.seenAt>T||!validArrival(leg.schedArr))return null;
   // If both sources carry an arrival version, a changed schedule is not a
   // reason to pull a different board using the old frozen prediction.
-  if(r.scheduledArrival!=null&&r.scheduledArrival!==leg.schedArr)return null;
+  if(Object.hasOwn(r,'scheduledArrival')&&(!validArrival(r.scheduledArrival)||r.scheduledArrival<=r.departure||r.scheduledArrival!==leg.schedArr))return null;
   return {dest:i.dest,schedArr:leg.schedArr,carrier:i.carrier,departure:r.departure};
 }
 
@@ -274,6 +280,19 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       : { recovered: false, verifiedHorizonIndex:new Map() };
     const known = {};
     const report = { at: T, watched: 0, scored: 0, frozen: 0, alerts: 0, graded: 0, errors: [] };
+    // Reconcile derived advisor cards against the whole successfully loaded
+    // watchlist before any source calls, including empty/idle cycles. Never
+    // delete original alert history or frozen score records.
+    const alerts = await readJson(store, 'alerts/current.json', {});
+    const watchByKey=new Map(watch.map(w=>[`${w.trip.id}:${w.flightIndex}`,w]));
+    for(const [key,card] of Object.entries(alerts)){
+      const w=watchByKey.get(key);
+      if(!w || !matchesAdvisorSchedule(card,w.trip) || card.flightIndex!==w.flightIndex){
+        delete alerts[key];
+        report.staleBookingAlertsRemoved=(report.staleBookingAlertsRemoved??0)+1;
+      }
+    }
+    if(report.staleBookingAlertsRemoved)await writeJson(store,'alerts/current.json',alerts);
     if (chainHead.recovered) report.recoveredVerifiedFrozenScoreHead = {
       originalCount: chainHead.previousHeadCount, verifiedRows: chainHead.count };
     // 1. which flights matter now
@@ -345,7 +364,6 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
 
     // 3. per flight
     const bundle = loadModel();
-    const alerts = await readJson(store, 'alerts/current.json', {});
     for (const a of active) {
       // Once an immutable score append begins, ANY storage error must abort
       // this cycle. Continuing to another flight after an uncertain head or

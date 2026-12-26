@@ -95,7 +95,7 @@ export function conflictingFrozenHashes(rows){
  for(const r of rows){
   if(typeof r?.hash!=='string'||!r.hash)continue;
   const sig=JSON.stringify([r.flightKey??null,r.horizon??null,r.modelVersion??null,
-   r.departure??null,r.scoredAt??null,r.input?.origin??null,r.input?.dest??null,
+   r.departure??null,r.scheduledArrival??null,r.bookingBinding??null,r.scoredAt??null,r.input?.origin??null,r.input?.dest??null,
    r.input?.flight??null,r.input?.carrier??null,r.score?.abstain??null,
    ...HEADS.map(h=>validP(r.score?.[h])?r.score[h]:null)]);
   if(first.has(r.hash)&&first.get(r.hash)!==sig)conflicts.add(r.hash);

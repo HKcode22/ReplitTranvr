@@ -592,3 +592,27 @@ test('grading loop never writes new grade or censor status for globally reused f
  assert.equal(rebuilt.gradedFlightHorizons,0);
  assert.equal((await readJson(store,'grading/done.json'))[a.hash],'graded');
 });
+
+
+test('bound arrival schedule revision cannot relabel frozen outcome or initiate a different recovery',()=>{
+ const bound={...matchedRecord,scheduledArrival:matchedLeg.schedArr};
+ assert.equal(matchedFrozenOutcome(bound,matchedLeg,T+6*H).cancel,0);
+ const revised={...matchedLeg,schedArr:matchedLeg.schedArr+20*60000};
+ assert.equal(matchedFrozenOutcome(bound,revised,T+6*H),null);
+ assert.equal(frozenRecoveryCandidate(bound,revised,T+6*H),null);
+ for(const value of [null,'invalid',matchedRecord.departure]){
+  const invalid={...bound,scheduledArrival:value};
+  assert.equal(matchedFrozenOutcome(invalid,matchedLeg,T+6*H),null);
+  assert.equal(frozenRecoveryCandidate(invalid,matchedLeg,T+6*H),null);
+ }
+ assert.ok(conflictingFrozenHashes([bound,{...bound,scheduledArrival:revised.schedArr}]).has(bound.hash));
+});
+test('changed arrival schedule remains censored instead of generating a new label',async()=>{
+ const store=memoryStore(),bound={...matchedRecord,scheduledArrival:matchedLeg.schedArr};
+ await store.write('scores/2026-12-22.jsonl',JSON.stringify(bound)+'\n');
+ await writeJson(store,'boards/2026-12-22/STL-1.json',{legs:[{...matchedLeg,schedArr:matchedLeg.schedArr+20*60000}]});
+ const feed=createFeed({adb:{configured:true},store,now:()=>T+4*DAY,readTrips:()=>[],env:{},fetch:async()=>{throw Error('no network allowed')}});
+ await feed.gradeAll();
+ assert.equal((await readJson(store,'grading/done.json'))[bound.hash],'no-outcome');
+ assert.equal((await readJson(store,'grades/summary.json')).gradedFlights,0);
+});
