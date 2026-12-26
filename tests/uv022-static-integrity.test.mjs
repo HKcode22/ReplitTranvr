@@ -159,6 +159,7 @@ const DDL_EMITTERS = Object.freeze([
  "scripts/uv022-cycle-authority-history.mjs",
  "scripts/uv022-cycle-calendar-draw-namespace.mjs",
  "scripts/uv022-cycle-epoch-namespace.mjs",
+ "scripts/uv022-cycle-authority-rollover-grant.mjs",
 ]);
 const REVIEWED_DESTRUCTIVE = new Map([
  ["server/collection/closed-epoch-retirement.mjs", "fenced, exact closed-day retirement with inventory and count checks"],
