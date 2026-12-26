@@ -331,8 +331,27 @@ Decisions made: randomness = drand default chain (hash 8990e7a9...b2ce, 30 s rou
 
 Cycle 2 stays on the manual path. Target: AUTO-1c..f complete and rehearsed before Cycle 2 ends (2027-02-14), so Cycle 3 needs only the one-time owner signature.
 
+## 17. Autonomy and chain-failure audit (S280, owner override: decide and fix)
+
+Chain of automation (verified in code): cron-job.org (2 jobs, ~10 min) -> relay `external-clock.yml` -> `independent-wake` (UV022 route + primary retention) -> branch coordinator `protected-branch-one-wake-dispatch` (no secrets) -> protected child jobs (SOURCE/PREPARE/PRE/POST) with signed rights, STOP, budget, one-use reservation. Each pulse is an independent intent; HTTP/ACK uncertainty never replays inside a wake; durable SQL tasks are the only authority. A failed pulse does not poison the next (isolated by design).
+
+Single points that stop collection SILENTLY (the real "loss" risks), and decisions taken:
+
+| # | Stall point | Decision / state |
+|---|---|---|
+| 1 | Cron job leases expire (<=32 d by design; one-shot renewal was spent) | FIXED S276: daily rolling renewal, ceiling var 2027-02-21 |
+| 2 | Relay policy window and mode-clock hard-coded to 60 days (policy end 2026-12-29; primary mode clock would HOLD 2027-02-02; hard stop 2027-01-23) | FIXED S280: `TRAVNR_RELAY_MAX_REVIEW_DAYS=130` (bounded 60..400, default 60); `TRAVNR_ROLLING_POLICY_UNTIL_UTC=2027-03-10T00:00Z`. Relay main `9601072`, 346 tests |
+| 3 | Branch head != relay pin: coordinator defers forever, nobody told | MITIGATED S280: `UV022_BRANCH_PIN_STALLED_ALERT` fails the tick (GitHub notifies) when unpinned head older than grace (120 min default); armed by `TRAVNR_STALL_ALERT_ARMED=1` at go-live (D-5), NOT yet armed. Rule: freeze branch at go-live; every later commit needs the pin cycle |
+| 4 | ReplitTranvr MAIN moves (relay holds `TARGET_MAIN_DRIFT`, run goes red) | Known; already loud. Rule: no commits to main during collection |
+| 5 | Cron audit compares live lease to `TRAVNR_CRON_*_UNTIL_UTC` vars; renewals will diverge | Audit-only (no collection impact); update vars after each renewal or relax audit (TODO CRON-2) |
+| 6 | Cycle admission needs owner signatures every 31 days | AUTO-1 (S277..); Cycle 3+ blocked also by AUTO-1g namespace limit |
+| 7 | Transient Replit DB restart (SOURCE `ACTOR_SESSION_HELD`) | Self-clears next pulse; observed once |
+
+Not yet audited line-by-line: the 14.4k lines of server/collection beyond the paths above. A full defect hunt of production.mjs, signed-day.mjs, packet.mjs, pre-queue.mjs is scheduled as G18-AUDIT (see below).
+
 ## 11. Changelog
 
+- 2026-12-26 S280: autonomy/chain audit; relay review window + stall alert live.
 - 2026-12-26 S278: G11-7 cycle-awareness audit DONE; AUTO-1g found.
 - 2026-12-26 S277: AUTO-1a beacon seed and AUTO-1b standing authorization built and tested.
 - 2026-12-26 S276: Cycle 1 data reality, rolling Cron lease (CRON-1 done), AUTO-1 design.
