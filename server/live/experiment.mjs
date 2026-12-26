@@ -160,6 +160,28 @@ export function classifyCycle({ exitCode, stderr = '', errors = [] }) {
   return 'hard';
 }
 
+
+/**
+ * A child exit status alone does not prove a feed cycle actually completed.
+ * Refuse absent, stale, malformed or future-dated writeback even if the child
+ * returned zero. The caller must STOP (not retry paid work) on a refusal.
+ */
+export function verifyCycleReceipt({before,after,startedAt,finishedAt}){
+  if(!Number.isSafeInteger(startedAt)||startedAt<=0||
+     !Number.isSafeInteger(finishedAt)||finishedAt<startedAt)
+    return {ok:false,reason:'INVALID_SUPERVISOR_CLOCK'};
+  if(!after||typeof after!=='object'||Array.isArray(after)||
+     !Number.isSafeInteger(after.at)||after.at<startedAt||after.at>finishedAt||
+     (Number.isSafeInteger(before?.at)&&after.at<=before.at))
+    return {ok:false,reason:'MISSING_STALE_OR_INVALID_CYCLE_TIME'};
+  if(!Array.isArray(after.errors)||after.errors.some(e=>typeof e!=='string'))
+    return {ok:false,reason:'MALFORMED_CYCLE_ERRORS'};
+  for(const key of ['watched','scored','frozen','alerts','graded'])
+    if(!Number.isSafeInteger(after[key])||after[key]<0)
+      return {ok:false,reason:'MALFORMED_CYCLE_COUNT_'+key.toUpperCase()};
+  return {ok:true,errors:after.errors};
+}
+
 const pidAlive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
 /**

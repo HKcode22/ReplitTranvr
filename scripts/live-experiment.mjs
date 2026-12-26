@@ -10,7 +10,7 @@ import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, readdir
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { experimentSettings, estimateUnits, unitsSpent, classifyCycle, clearDeadLease, deadLease, acquireSupervisorLock,
-  storageFacts, capacityPreflight, readExperimentState, experimentLedger, objectStorageClient, backupOnce, restoreIfEmpty } from '../server/live/experiment.mjs';
+  storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, objectStorageClient, backupOnce, restoreIfEmpty } from '../server/live/experiment.mjs';
 import { planRetention, applyRetention } from '../server/live/retention.mjs';
 import { pickDepartures, watchlistTrip, mergeWatchlist } from '../server/live/sample.mjs';
 import { conflictingFrozenHashes } from '../server/live/grading.mjs';
@@ -185,9 +185,22 @@ while (!stopping) {
         break;
       }
       const before = readJson(join(cfg.dataDir, 'status', 'last-cycle.json'), null);
+      const startedAt = Date.now();
       const r = await runFeedCycle();
+      const finishedAt = Date.now();
       const last = readJson(join(cfg.dataDir, 'status', 'last-cycle.json'), null);
-      const errors = last && last.at !== before?.at ? last.errors ?? [] : [];
+      const receipt = verifyCycleReceipt({before,after:last,startedAt,finishedAt});
+      if(!receipt.ok){
+        // A nominally successful child without a NEW verified cycle receipt
+        // must not be counted as a successful flight-collection cycle.
+        state.cycles++;
+        state.results.unverified=(state.results.unverified??0)+1;
+        state.lastResult={at:finishedAt,kind:'unverified',errors:[receipt.reason]};
+        state.stopReason='PILOT_EXPERIMENT_CYCLE_RECEIPT_REFUSED: '+receipt.reason;
+        say(state.stopReason);
+        break;
+      }
+      const errors = receipt.errors;
       const kind = classifyCycle({ ...r, errors });
       state.cycles++; state.results[kind] = (state.results[kind] ?? 0) + 1; state.lastResult = { at: now, kind, errors: errors.slice(0, 5) };
       if(kind==='budget'&&/Experiment AeroDataBox cap/.test([r.stderr,...errors].join(' '))){

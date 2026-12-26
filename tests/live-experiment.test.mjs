@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { planRetention, applyRetention, redactGradeRow } from '../server/live/retention.mjs';
 import { pickDepartures, watchlistTrip, mergeWatchlist } from '../server/live/sample.mjs';
-import { classifyCycle, deadLease, clearDeadLease, unitsSpent, estimateUnits, capacityPreflight, experimentSettings, backupOnce, restoreIfEmpty, acquireSupervisorLock } from '../server/live/experiment.mjs';
+import { classifyCycle, deadLease, clearDeadLease, unitsSpent, estimateUnits, capacityPreflight, experimentSettings, verifyCycleReceipt, backupOnce, restoreIfEmpty, acquireSupervisorLock } from '../server/live/experiment.mjs';
 import { calibrationReport } from '../server/live/experiment-report.mjs';
 import { loadWatchlist } from '../server/live/feed.mjs';
 import { legsFromBoard } from '../server/live/normalize.mjs';
@@ -328,3 +328,21 @@ test('calibration preserves missing entire outcome as unknown without crashing o
  assert.equal(h.levels.act.falseWarnings,0);
  assert.equal(h.levels.act.disrupted15,0);
 });
+
+test('supervisor: child success without a fresh verified persisted cycle is an immediate STOP',()=>{
+  const counts={watched:3,scored:2,frozen:1,alerts:1,graded:0};
+  const original={at:900,...counts,errors:[]};
+  const after={at:1500,...counts,errors:[]};
+  const run=(row,opts={})=>verifyCycleReceipt({before:original,after:row,startedAt:1000,finishedAt:2000,...opts});
+  assert.deepEqual(run(after),{ok:true,errors:[]});
+  assert.deepEqual(run({...after,errors:['WN1: not found']}),{ok:true,errors:['WN1: not found']});
+  for(const row of [null,original,{...after,at:800},{...after,at:2200},
+    {...after,at:1.5},{...after,errors:null},{...after,errors:['valid',{}]},
+    {...after,watched:-1},{...after,scored:NaN},{...after,graded:1.5}]){
+    assert.equal(run(row).ok,false,'reject missing, stale, future or malformed original receipt');
+  }
+  assert.equal(run(after,{finishedAt:999}).ok,false,'clock reversal refuses collection');
+  assert.equal(run(after,{startedAt:1600}).ok,false,'receipt predating spawned subprocess refuses');
+  assert.equal(run(after,{before:{at:1500}}).ok,false,'unchanged prior receipt refuses');
+});
+

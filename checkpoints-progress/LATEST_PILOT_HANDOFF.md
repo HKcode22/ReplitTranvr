@@ -1,5 +1,9 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+
+**December 26 UTC — supervised cycle receipt fail-closed correction:** At prior `6939c28b7918ae7e4657a58d13f48a740aab74ff`, [exact-head offline #51961413350](https://github.com/HKcode22/ReplitTranvr/actions/runs/51961413350) SUCCESS. The supervisor previously classified a child exit 0 with a missing/stale/invalid `status/last-cycle.json` as an error-free successful cycle. A new verification checks an actual fresh in-run timestamp, canonical nonnegative counters, and an explicit string-error array; invalid writeback records an unverified cycle and a terminal refusal before another paid attempt. Native synthetic regressions added; **new commit CI not yet verified**. No paid calls, model fits, customer records or deployment, and `LIVE_CUSTOMER_HOLD` remains. [Detailed report](../reports/PILOT_SUPERVISED_CYCLE_RECEIPT_INTEGRITY_2026_12_26.md).
+
+
 **December 26 UTC — frozen advisor capacity:** Unscored advisor outputs retain dated workload and matched outcomes, with review slots reserved for qualified scores. Focused tests passed 46/46 and the full suite passed 915/915. LIVE_CUSTOMER_HOLD. [Report](../reports/PILOT_FROZEN_CAPACITY_ADVISOR_ABSTENTION_2026_12_26.md) · [Checkpoint](2026-12-26/2026-12-26T14-19-51-786Z-0599064ccfd8.md)
 
 

@@ -1,5 +1,9 @@
 # Monday December 28 TravelPlex pilot — SINGLE CLOSEOUT / SHIP BOARD
 
+
+**December 26 UTC — supervised cycle receipt fail-closed correction:** At prior `6939c28b7918ae7e4657a58d13f48a740aab74ff`, [exact-head offline #51961413350](https://github.com/HKcode22/ReplitTranvr/actions/runs/51961413350) SUCCESS. The supervisor previously classified a child exit 0 with a missing/stale/invalid `status/last-cycle.json` as an error-free successful cycle. A new verification checks an actual fresh in-run timestamp, canonical nonnegative counters, and an explicit string-error array; invalid writeback records an unverified cycle and a terminal refusal before another paid attempt. Native synthetic regressions added; **new commit CI not yet verified**. No paid calls, model fits, customer records or deployment, and `LIVE_CUSTOMER_HOLD` remains. [Detailed report](../reports/PILOT_SUPERVISED_CYCLE_RECEIPT_INTEGRITY_2026_12_26.md).
+
+
 **December 26 UTC — supervised experiment integrity:** Prior exact-head 3d62de47 [offline #51902888489](https://github.com/HKcode22/ReplitTranvr/actions/runs/51902888489) SUCCESS 900/900; new fixes enforce total units at every reservation including retry/restart, refuse state resets, exclude conflicting sample schedules and private booking index, separate unknown calibration labels and suppress mixed-model pooling, and check final retention/backup errors. 15/15 focused experiment tests passed; new hosted CI pending. No new paid calls, actual customer data, full ML fits or model promotion. Backup nested source rights/real commissioning remain unverified. [Detailed failure/readiness report](../reports/TRAVELPLEX_PILOT_EXPERIMENT_INTEGRITY_2026_12_26.md). LIVE_CUSTOMER_HOLD.
 
 
