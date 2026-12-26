@@ -113,7 +113,7 @@ test('detail classification distinguishes valid identity, header gap and wrong a
 test('FAA retained detail gap summary is derived from original bytes and refuses count tampering',async()=>{
  const root=mkdtempSync(join(tmpdir(),'pilot-faa-detail-'));
  try{
-  const dir=join(root,'source'),detail='https://www.fly.faa.gov/adv/adv_otherdis?adv_date=20261225&advn=1';
+  const dir=join(root,'source'),detail='https://www.fly.faa.gov/adv/adv_otherdis?adv_date=12252026&advn=1';
   const report=await captureCurrentFaa(dir,{clock,
    transport:async()=>new Response('<html>unqualified detail</html>'),
    collect:async(_,{fetch})=>{
@@ -126,5 +126,27 @@ test('FAA retained detail gap summary is derived from original bytes and refuses
   forged.parser.detailIdentityCounts={IDENTITY_MATCH:1};
   writeFileSync(path,JSON.stringify(forged));
   assert.throws(()=>verifyCurrentFaa(dir),/FAA_AGGREGATE_REFUSED/);
+  forged.parser.detailIdentityCounts={HEADER_UNQUALIFIED:1};
+  forged.parser.failed=0;forged.parser.complete=true;
+  writeFileSync(path,JSON.stringify(forged));
+  assert.throws(()=>verifyCurrentFaa(dir),/FAA_AGGREGATE_REFUSED/);
+ }finally{rmSync(root,{recursive:true,force:true})}
+});
+
+test('real FAA MMDDYYYY URL maps to a verified detail identity, not a fabricated date mismatch',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'pilot-faa-date-'));
+ try{
+  const dir=join(root,'source');
+  const detail='https://www.fly.faa.gov/adv/adv_otherdis?adv_date=12252026&advn=1';
+  const html='<pre>ADVZY 1 KATL 12/25/2026 GROUND STOP\nSIGNATURE:\n26/12/25 23:00</pre>';
+  const report=await captureCurrentFaa(dir,{clock,
+   transport:async()=>new Response(html),
+   collect:async(_,{fetch})=>{
+    await fetch(detail);
+    return {complete:true,pagesFetched:1,failed:0,truncated:false,events:[],plans:[]};
+   }});
+  assert.deepEqual(report.parser.detailIdentityCounts,{IDENTITY_MATCH:1});
+  assert.equal(report.parser.complete,true);
+  assert.deepEqual(verifyCurrentFaa(dir).parser.detailIdentityCounts,{IDENTITY_MATCH:1});
  }finally{rmSync(root,{recursive:true,force:true})}
 });

@@ -95,7 +95,7 @@ export async function captureCurrentFaa(dir,{transport=globalThis.fetch,clock=Da
   const u=new URL(a.url);
   if(u.pathname!=='/adv/adv_otherdis')continue;
   const date=u.searchParams.get('adv_date');
-  const expectedDay=date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8);
+  const expectedDay=date.slice(4,8)+'-'+date.slice(0,2)+'-'+date.slice(2,4);
   const original=readFileSync(join(root,a.bodyFile));
   const encoding=a.textEncoding==='windows-1252-fallback'?'windows-1252':'utf-8';
   const html=new TextDecoder(encoding,{fatal:true}).decode(original);
@@ -153,7 +153,7 @@ export function verifyCurrentFaa(dir){
    const u=new URL(a.url);
    if(u.pathname==='/adv/adv_otherdis'){
     const date=u.searchParams.get('adv_date');
-    const day=date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8);
+    const day=date.slice(4,8)+'-'+date.slice(0,2)+'-'+date.slice(2,4);
     const enc=actualEncoding==='windows-1252-fallback'?'windows-1252':'utf-8';
     const state=inspectAdvisoryDetailOriginal(new TextDecoder(enc,{fatal:true}).decode(b),
       day,Number(u.searchParams.get('advn')));
@@ -173,7 +173,8 @@ export function verifyCurrentFaa(dir){
  if(count!==m.retainedOriginals||bytes!==m.originalBytes||
     JSON.stringify(Object.fromEntries(Object.entries(failureCounts).sort()))!==JSON.stringify(m.failureCounts)||
     JSON.stringify(Object.fromEntries(Object.entries(detailIdentity).sort()))!==JSON.stringify(m.parser.detailIdentityCounts)||
-    (m.parser.complete&&(count!==m.requests||m.parser.failed!==0||m.parser.truncated!==false)))throw Error('FAA_AGGREGATE_REFUSED');
+    (m.parser.complete&&(count!==m.requests||m.parser.failed!==0||m.parser.truncated!==false||
+      Object.entries(detailIdentity).some(([state,n])=>state!=='IDENTITY_MATCH'&&n>0))))throw Error('FAA_AGGREGATE_REFUSED');
  return m;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
