@@ -40,3 +40,21 @@ test("G11 exact review package rebuild rejects rewritten files and self-consiste
   unlinkSync(file);writeFileSync(file,raw);assert.equal(verify().filesVerified,39);
  }finally{rmSync(parent,{recursive:true,force:true})}
 });
+
+test("G11-5 predecessor tail flag: true only with a real, non-future reading at or after Cycle 1 end and a covering authority",()=>{
+ const end="2026-12-27T04:00:00.000Z",past=new Date(Date.now()-1000).toISOString();
+ const run=t=>buildActualCycleTwoReviewCandidate(process.cwd(),undefined,undefined,undefined,undefined,t);
+ assert.equal(run(undefined).receipt.predecessorAuthorityTailVerified,false);
+ // reading before Cycle 1 ends (or authority ending before it) can never verify
+ const early=new Date(Math.min(Date.now()-1000,Date.parse(end)-3600000)).toISOString();
+ if(Date.now()<Date.parse(end)){
+  assert.equal(run({observedAtUtc:past,activeAuthorityUntilUtc:end}).receipt.predecessorAuthorityTailVerified,false);
+ }else{
+  assert.equal(run({observedAtUtc:past,activeAuthorityUntilUtc:end}).receipt.predecessorAuthorityTailVerified,true);
+  assert.equal(run({observedAtUtc:past,activeAuthorityUntilUtc:early}).receipt.predecessorAuthorityTailVerified,false);
+ }
+ assert.equal(run({observedAtUtc:early,activeAuthorityUntilUtc:end}).receipt.predecessorAuthorityTailVerified,false);
+ assert.throws(()=>run({observedAtUtc:"2099-01-01T00:00:00.000Z",activeAuthorityUntilUtc:end}),/FUTURE_READING/);
+ assert.throws(()=>run({observedAtUtc:"nope",activeAuthorityUntilUtc:end}),/TAIL_SHAPE/);
+ assert.throws(()=>run({observedAtUtc:past}),/TAIL_SHAPE/);
+});

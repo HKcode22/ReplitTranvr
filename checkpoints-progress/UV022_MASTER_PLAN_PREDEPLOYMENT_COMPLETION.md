@@ -160,7 +160,7 @@ signature covers the final bytes, and the successor stays disabled.
 | G11-2 | `providerRightsVerified` via exact digest of the reviewed rights document (S262) | ME | DONE |
 | G11-3 | `calendarSigned` verifier (S263) | ME | DONE |
 | G11-4 | `currentQuotaVerified` verifier and real 58,115-unit read (S265/S266) | ME+OWNER | DONE (re-read at G11-6) |
-| G11-5 | Build `predecessorAuthorityTailVerified`: design the verified fact (Cycle 1 service ended and no due Cycle 1 work remains, from existing read-only readers and the clock), implement with negative tests, wire as an optional parameter like the others | ME | TODO (Phase A) |
+| G11-5 | Build `predecessorAuthorityTailVerified`: design the verified fact (Cycle 1 service ended and no due Cycle 1 work remains, from existing read-only readers and the clock), implement with negative tests, wire as an optional parameter like the others. Code and tests DONE (S271); value needs the reading after T1 | ME | DONE (code); value TIME |
 | G11-6 | Final assembly after T1: re-read quota (OWNER shell), verify tail, build package with ALL attestations, compute final manifest digest, owner signs calendar LAST (OWNER, command in section 9), record final package digest | ME+OWNER+TIME | BLOCKED(T1) |
 | G11-7 | Audit every Cycle 2 consumer for cycle-awareness (writers, readers, retention, census); fix gaps with native tests; confirm successor admission stays disabled | ME | TODO (Phase A) |
 
@@ -173,7 +173,7 @@ fixed, and no live PRE row is required.
 | ID | Task | Who | State |
 |---|---|---|---|
 | G14-1 | Read-only production check of scoped role `phase7_post_scoped_prod20261120` (S259) | OWNER | DONE |
-| G14-2 | Inventory crosswalk items against code and tests: durable eligibility (P0-C), T24 attestation, witnessed T6, native-tier T6, T90. For each, cite file and test, or build it per the P0-C decision record already in the closure doc | ME | TODO (Phase A) |
+| G14-2 | Inventory crosswalk items against code and tests. P0-C durable eligibility done (S203 shard rotation, S205 T24 roster rotation, S213 coverage fence). Still to inventory with file+test citations: T24 attestation, witnessed T6, native-tier T6, T90 | ME | PARTIAL |
 | G14-3 | PRE association reviewer identity fixed: `3395903a...` (S270). Private key stays only in the owner's shell | OWNER | DONE |
 | G14-4 | Live PRE attestation rows from a real flight | n/a | MOVED to register D-2 |
 
@@ -187,7 +187,7 @@ command once the documents exist.
 | ID | Task | Who | State |
 |---|---|---|---|
 | G15-1 | Signer identities assembled; forbidden list read back (S268-S270) | ME+OWNER | DONE |
-| G15-2 | Settlement cursor starvation (S200 residual) and deadline-aware settlement: inspect, fix if open, PG16 test | ME | TODO (Phase A) |
+| G15-2 | Settlement cursor starvation and deadline-aware settlement: already built, S204 cursor seed + S209 deadline-weighted start, 9 tests in `uv022-post-settlement-cursor-seed.test.mjs` pass | ME | DONE |
 | G15-3 | Build and test an assembler that turns (association policy fields, settlement scope fields) into the exact wire the code validates (`readValidatedPostSettlementScope`, `createDetachedSettlementAuthority`), using fixtures only, no invented content | ME | TODO (Phase A) |
 | G15-4 | Author Packet B review set, conditional-association policy text, association-rights review, time window | OWNER/reviewer | MOVED to register D-3 |
 
@@ -201,7 +201,7 @@ stay off). PRE and SOURCE science proceed without them.
 | ID | Task | Who | State |
 |---|---|---|---|
 | G16-1 | 150/180 s budget measured on authentic PG16 (already in CI, S267) | ME | DONE |
-| G16-2 | Earliest-expiry ordering for attestation and deadline-pressure proof on PG16; build if missing | ME | TODO (Phase A) |
+| G16-2 | Earliest-expiry ordering and fairness: already built, deadline-sorted scans (`production.mjs`, `signed-day.mjs`, S209) and 14 `research-expiry.test.mjs` tests pass incl. peer-starvation cases. Pressure proof on PG16 still to confirm in the batch audit | ME | DONE (code/tests) |
 | G16-3 | Cycle plus manifest identity across dependency and authority transitions, tested after G17-4 | ME | BLOCKED(G17-4) |
 | G16-4 | Live end-to-end timing under production load | n/a | MOVED to register D-4 |
 
@@ -209,7 +209,7 @@ stay off). PRE and SOURCE science proceed without them.
 
 | ID | Task | Who | State |
 |---|---|---|---|
-| G17-1 | Audit the ten skipped tests; each skip must be environment-conditional and run in the lane where active; table in a checkpoint | ME | TODO (Phase A) |
+| G17-1 | Audit the ten skipped tests (S271): all condition-based; 5 active in CI lanes, 5 legacy-layout tests that do not apply on this branch | ME | DONE |
 | G17-2 | Empty-catch baseline and enrollment clock (S198): justify or fix every baseline entry | ME | TODO (Phase A) |
 | G17-3 | Phase 7 readiness: list exactly what "ready" means in code, prove it by test | ME | TODO (Phase A) |
 | G17-4 | Rollover migration. Order: (a) G11-6 final hashes; (b) build `buildCycleAuthorityHistoryCandidate` with the real C1/C2 hashes and the rollover grant for owner role `neondb_owner`; (c) rehearse on disposable PG16 in CI; (d) owner reviews and says yes; (e) owner applies in one transaction (commands issued at that point, with read-only pre-check and post-check). The migration is irreversible because it pins hashes in CHECK constraints | ME+OWNER | BLOCKED(G11-6) |
@@ -272,4 +272,6 @@ post-check, and any final approvals.
 
 ## 11. Changelog
 
+- 2026-12-26 S271b: G15-2, G16-2 confirmed already built; G14-2 partial.
+- 2026-12-26 S271: G11-5 code done, G17-1 audit done.
 - 2026-12-26 MP-1 created at owner direction; section 4 amendment pending GOV-1.
