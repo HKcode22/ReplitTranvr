@@ -1,5 +1,7 @@
 # S238 — current finite closure handoff (December 25 PST)
 
+S239 prospective read-only signed-index presence census follows actual S238 protected PREPARE/PRE `DAY_INDEX_NOT_PUBLISHED|HELD_DOMAIN` receipts. It uses the existing restricted reader and original 31-day scope, with no publication, mutation, new approval, provider request or replay. Focused tests 52/52 and governance verification pass locally; exact-head CI and protected readback pending. S237/S238 pin and role receipts remain accepted for their exact heads. [S239 checkpoint](../checkpoints-progress/2026-12-25/2026-12-25_S239_SIGNED_INDEX_PRESENCE_CENSUS.md). G10/G11/G14/G15/G16/G17 remain OPEN in full scope; no new gate. Deadline Dec28 23:59 PST.
+
 S237 exact native 4/4, installed protected actor readback 8/8. Existing relay pin corrected to verified S237 and root acknowledged three Cycle 1 children: SOURCE no due/no GET, PRE/PREPARE partial roster reconciliation. S238 preserves exact non-sensitive reason categories across bounded scans and adds guarded existing-pin maintenance; exact native CI and installed pin refresh pending. Actual C2 candidate bytes verified, not signed. No new gates, all six full-scope gates remain OPEN; no new credentials, no bypass. [S238 checkpoint](../checkpoints-progress/2026-12-25/2026-12-25_S238_RELAY_PIN_AND_ROSTER_RECONCILIATION.md). Deadline Dec28 23:59 PST.
 
 # S237 — current finite closure handoff (December 25 PST)

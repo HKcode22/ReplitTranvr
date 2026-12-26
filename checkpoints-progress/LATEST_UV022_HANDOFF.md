@@ -1,3 +1,7 @@
+# S239 — restricted signed-index presence census (December 25 PST)
+
+S238 protected PREPARE 51870928315 and PRE 51870928387 both reported `DAY_INDEX_NOT_PUBLISHED|HELD_DOMAIN`, with exact day not in the redacted report. S239 adds one branch-only manual protected read-only existing PRIVATE_READER census of signed index and claim presence, no publication, replay, new secret or paid work. Focused local tests 52/52 and governance verifier pass. Exact-head CI and actual protected census pending; S237/S238 accepted pin/role receipts remain historical. All six full-scope G10/G11/G14/G15/G16/G17 remain open. [S239 checkpoint](2026-12-25/2026-12-25_S239_SIGNED_INDEX_PRESENCE_CENSUS.md).
+
 # S238 — current finite closure handoff (December 25 PST)
 
 S237 exact native 4/4, installed protected actor readback 8/8. Existing relay pin corrected to verified S237 and root acknowledged three Cycle 1 children: SOURCE no due/no GET, PRE/PREPARE partial roster reconciliation. S238 preserves exact non-sensitive reason categories across bounded scans and adds guarded existing-pin maintenance; exact native CI and installed pin refresh pending. Actual C2 candidate bytes verified, not signed. No new gates, all six full-scope gates remain OPEN; no new credentials, no bypass. [S238 checkpoint](2026-12-25/2026-12-25_S238_RELAY_PIN_AND_ROSTER_RECONCILIATION.md). Deadline Dec28 23:59 PST.

@@ -35,6 +35,51 @@ concurrency:
   group: uv022-clean-branch-readonly-probe-${{ github.ref }}-${{ inputs.confirm }}
   cancel-in-progress: false
 jobs:
+  protected-signed-index-inventory-readonly:
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_SIGNED_INDEX_INVENTORY_NO_PAID' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      UV022_SIGNED_INDEX_INVENTORY_CONFIRM: ${{ inputs.confirm }}
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify branch and read-only census contract without credentials
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-signed-index-inventory.test.mjs
+      - name: Observe existing signed-index and claim presence with restricted reader only
+        shell: bash
+        env:
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-signed-index-inventory.mjs --read-only
+
   clean-branch-readonly-probe:
     if: >-
       ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
