@@ -1,0 +1,161 @@
+// Agency bookings pushed by API: validation, change handling and the private store.
+// The agency sends its own booking id (and, if it wants them echoed back to its
+// CRM, the record locator and its CRM client id) plus the flight segments.
+// Traveler names, emails, phones, tickets and payment details are refused:
+// the agency's CRM already has them and matches on its own ids.
+import { createHmac } from 'node:crypto';
+import { readPrivateJson, updatePrivateJson, writePrivateJson, canonicalUtc, plainObject } from './private-file.mjs';
+import { validAgencyId } from './api-keys.mjs';
+import { readMailboxTrips } from '../booking/mailbox/intake.mjs';
+
+export const SOURCES = ['travelport', 'sabre', 'amadeus', 'concur', 'email', 'manual', 'other'];
+const SEGMENT_FIELDS = ['carrier', 'flightNumber', 'date', 'origin', 'dest', 'departureLocal', 'arrivalLocal'];
+const BOOKING_FIELDS = ['bookingId', 'recordLocator', 'clientId', 'source', 'status', 'revision', 'segments'];
+const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+const LOCATOR = /^[A-Z0-9]{5,8}$/;
+const CLOCK = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+const IATA = /^[A-Z]{3}$/;
+const MAX_BOOKINGS = 2000, MAX_HISTORY = 20, MAX_WATCH = 200;
+const EMPTY = () => ({ schema: 'travnr-agency-bookings-v1', bookings: [] });
+
+export class BookingInputError extends Error {
+  constructor(code) { super(code); this.code = code; }
+}
+const bad = code => { throw new BookingInputError(code); };
+
+function validDate(s) {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s + 'T00:00:00Z');
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+export function checkSegment(f) {
+  if (!plainObject(f) || Object.keys(f).some(k => !SEGMENT_FIELDS.includes(k)) || !SEGMENT_FIELDS.every(k => typeof f[k] === 'string'))
+    bad('SEGMENT_FIELDS');
+  const s = Object.fromEntries(SEGMENT_FIELDS.map(k => [k, f[k].trim().toUpperCase()]));
+  s.flightNumber = s.flightNumber.replace(/^0+(?=\d)/, '');
+  if (!/^[A-Z0-9]{2,3}$/.test(s.carrier) || !/^[0-9]{1,4}$/.test(s.flightNumber) || Number(s.flightNumber) === 0 ||
+      !validDate(s.date) || !IATA.test(s.origin) || !IATA.test(s.dest) || s.origin === s.dest ||
+      !CLOCK.test(s.departureLocal) || !CLOCK.test(s.arrivalLocal)) bad('SEGMENT_VALUES');
+  return s;
+}
+
+/** Validates an agency's booking body. Throws BookingInputError with a short code. */
+export function checkBookingInput(body) {
+  if (!plainObject(body)) bad('BODY');
+  if (Object.keys(body).some(k => !BOOKING_FIELDS.includes(k))) bad('UNSUPPORTED_FIELD');
+  if (typeof body.bookingId !== 'string' || !ID.test(body.bookingId)) bad('BOOKING_ID');
+  const recordLocator = body.recordLocator ?? null;
+  if (recordLocator !== null && (typeof recordLocator !== 'string' || !LOCATOR.test(recordLocator))) bad('RECORD_LOCATOR');
+  const clientId = body.clientId ?? null;
+  if (clientId !== null && (typeof clientId !== 'string' || !ID.test(clientId))) bad('CLIENT_ID');
+  const source = body.source ?? 'other';
+  if (!SOURCES.includes(source)) bad('SOURCE');
+  const status = body.status ?? 'confirmed';
+  if (!['confirmed', 'cancelled'].includes(status)) bad('STATUS');
+  const revision = body.revision ?? null;
+  if (revision !== null && (!Number.isSafeInteger(revision) || revision < 1)) bad('REVISION');
+  let segments = [];
+  if (status === 'confirmed') {
+    if (!Array.isArray(body.segments) || body.segments.length < 1 || body.segments.length > 12) bad('SEGMENTS');
+    segments = body.segments.map(checkSegment);
+    const keys = segments.map(s => `${s.carrier}${s.flightNumber} ${s.date} ${s.origin}`);
+    if (new Set(keys).size !== keys.length) bad('DUPLICATE_SEGMENT');
+    segments.sort((a, b) => (a.date + a.departureLocal).localeCompare(b.date + b.departureLocal));
+  } else if (body.segments !== undefined && (!Array.isArray(body.segments) || body.segments.length)) bad('SEGMENTS');
+  return { bookingId: body.bookingId, recordLocator, clientId, source, status, revision, segments };
+}
+
+export function tripIdFor(idKey, agencyId, bookingId) {
+  if (typeof idKey !== 'string' || idKey.length < 32) throw Error('PILOT_INTEGRATION_ID_KEY must be at least 32 characters');
+  return createHmac('sha256', idKey).update(`travnr-agency-booking-v1\n${agencyId}\n${bookingId}`).digest('hex').slice(0, 24);
+}
+
+function checkStore(data) {
+  if (!plainObject(data) || data.schema !== 'travnr-agency-bookings-v1' || !Array.isArray(data.bookings) || data.bookings.length > MAX_BOOKINGS)
+    throw Error('Unsupported agency bookings file');
+  for (const b of data.bookings) {
+    if (!plainObject(b) || !validAgencyId(b.agencyId) || !ID.test(b.bookingId) || !/^[0-9a-f]{24}$/.test(b.tripId) ||
+        !['confirmed', 'cancelled'].includes(b.status) || !SOURCES.includes(b.source) || !Number.isSafeInteger(b.revision) ||
+        !canonicalUtc(b.receivedUtc) || !canonicalUtc(b.updatedUtc) || !Array.isArray(b.segments) || !Array.isArray(b.history))
+      throw Error('Malformed agency booking record');
+    b.segments.forEach(checkSegment);
+  }
+  const keys = data.bookings.map(b => `${b.agencyId}\n${b.bookingId}`);
+  if (new Set(keys).size !== keys.length || new Set(data.bookings.map(b => b.tripId)).size !== keys.length)
+    throw Error('Duplicate agency booking identity');
+  return data;
+}
+
+const segKey = s => SEGMENT_FIELDS.map(k => s[k]).join('|');
+function segmentChanges(before, after) {
+  const a = new Set(before.map(segKey)), b = new Set(after.map(segKey));
+  return { added: after.filter(s => !a.has(segKey(s))), removed: before.filter(s => !b.has(segKey(s))) };
+}
+
+/**
+ * Creates, updates or cancels one booking. Returns
+ * {change: created|updated|cancelled|unchanged|stale, booking, added, removed}.
+ * A revision lower than the one held is refused as stale (out-of-order delivery).
+ * Without revisions, the latest delivery wins.
+ */
+export function upsertBooking(path, { agencyId, idKey, input, now = new Date() }) {
+  const b = checkBookingInput(input);
+  const at = now.toISOString();
+  const tripId = tripIdFor(idKey, agencyId, b.bookingId);
+  return updatePrivateJson(path, EMPTY, checkStore, data => {
+    const i = data.bookings.findIndex(x => x.agencyId === agencyId && x.bookingId === b.bookingId);
+    const old = i >= 0 ? data.bookings[i] : null;
+    if (!old && b.status === 'cancelled') return { result: { change: 'unknown_cancel', booking: null } };
+    if (old && b.revision !== null && b.revision < old.revision) return { result: { change: 'stale', booking: old } };
+    const revision = b.revision ?? (old ? old.revision + 1 : 1);
+    const segments = b.status === 'cancelled' ? old.segments : b.segments;
+    const { added, removed } = old ? segmentChanges(old.segments, segments) : { added: segments, removed: [] };
+    let change = !old ? 'created' : b.status === 'cancelled' ? (old.status === 'cancelled' ? 'unchanged' : 'cancelled')
+      : (old.status === 'cancelled' || added.length || removed.length ||
+         old.recordLocator !== b.recordLocator || old.clientId !== b.clientId || old.source !== b.source) ? 'updated' : 'unchanged';
+    if (old && b.revision !== null && b.revision === old.revision && change !== 'unchanged') return { result: { change: 'stale', booking: old } };
+    if (change === 'unchanged') return { result: { change, booking: old, added: [], removed: [] } };
+    const record = {
+      agencyId, bookingId: b.bookingId, tripId, recordLocator: b.status === 'cancelled' ? old.recordLocator : b.recordLocator,
+      clientId: b.status === 'cancelled' ? old.clientId : b.clientId, source: b.source, status: b.status, revision, segments,
+      receivedUtc: old?.receivedUtc ?? at, updatedUtc: at,
+      history: [...(old?.history ?? []), { revision, at, change }].slice(-MAX_HISTORY),
+    };
+    const bookings = [...data.bookings];
+    if (old) bookings[i] = record; else bookings.push(record);
+    return { next: { ...data, bookings }, result: { change, booking: record, added, removed } };
+  });
+}
+
+export function readBookings(path) { return checkStore(readPrivateJson(path, EMPTY)).bookings; }
+export function findBooking(path, agencyId, bookingId) {
+  return readBookings(path).find(b => b.agencyId === agencyId && b.bookingId === bookingId) ?? null;
+}
+export function bookingByTripId(path, tripId) { return readBookings(path).find(b => b.tripId === tripId) ?? null; }
+
+/** What the agency gets back about its own booking: no internal secrets. */
+export function publicBooking(b) {
+  return b && { bookingId: b.bookingId, recordLocator: b.recordLocator, clientId: b.clientId, source: b.source, status: b.status,
+    revision: b.revision, segments: b.segments, receivedUtc: b.receivedUtc, updatedUtc: b.updatedUtc };
+}
+
+/**
+ * Writes the live feed's schedule-only watchlist (the legacy LIVE_WATCHLIST format:
+ * {trips:[{id, flights}]}, no schema key) from confirmed API bookings, optionally
+ * merged with the mailbox reader's trips. Trips whose last flight is more than
+ * two days old are left out, so the 200-trip limit is spent on upcoming travel.
+ */
+export function writeWatchlist(path, { bookingsPath, mailboxTripsPath = null, today = new Date() }) {
+  const cutoff = new Date(today.getTime() - 2 * 86_400_000).toISOString().slice(0, 10);
+  const trips = readBookings(bookingsPath).filter(b => b.status === 'confirmed')
+    .map(b => ({ id: b.tripId, flights: b.segments.map(s => Object.fromEntries(SEGMENT_FIELDS.map(k => [k, s[k]]))) }));
+  if (mailboxTripsPath) for (const t of readMailboxTrips(mailboxTripsPath))
+    trips.push({ id: t.id, flights: t.flights.map(f => Object.fromEntries(SEGMENT_FIELDS.map(k => [k, f[k]]))) });
+  const upcoming = trips.filter(t => t.flights.some(f => f.date >= cutoff))
+    .sort((a, b) => a.flights[0].date.localeCompare(b.flights[0].date));
+  if (new Set(upcoming.map(t => t.id)).size !== upcoming.length) throw Error('Duplicate trip identity across booking sources');
+  const kept = upcoming.slice(0, MAX_WATCH);
+  writePrivateJson(path, { trips: kept });
+  return { written: kept.length, leftOut: upcoming.length - kept.length };
+}
