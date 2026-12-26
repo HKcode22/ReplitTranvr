@@ -646,3 +646,44 @@ test('grade receipt carries the frozen model digest instead of current runtime m
  const [g]=await readJsonl(store,'grades/2026-12-22.jsonl');
  assert.equal(g.modelVersion,bound.modelVersion);assert.equal(g.modelArtifactSetSha256,bound.modelArtifactSetSha256);
 });
+
+
+test('append-before-done crash restores exact original grade without duplicate or refetch',async()=>{
+ const store=memoryStore(),r={...matchedRecord,modelVersion:'v2'};
+ await store.write('scores/2026-12-22.jsonl',JSON.stringify(r)+'\n');
+ await writeJson(store,'boards/2026-12-22/STL-1.json',{legs:[matchedLeg]});
+ const make=()=>createFeed({adb:{configured:true},store,now:()=>T+6*H,readTrips:()=>[],env:{},fetch:async()=>{throw Error('no network')}});
+ const write=store.write.bind(store);
+ store.write=async(p,v)=>{if(p==='grading/done.json')throw Error('simulated completion pointer crash');return write(p,v)};
+ await assert.rejects(()=>make().gradeAll(),/completion pointer crash/);
+ const original=await store.read('grades/2026-12-22.jsonl');
+ assert.ok(original);assert.equal((await readJsonl(store,'grades/2026-12-22.jsonl')).length,1);
+ store.write=write;await make().gradeAll();
+ assert.equal(await store.read('grades/2026-12-22.jsonl'),original);
+ assert.equal((await readJson(store,'grading/done.json'))[r.hash],'graded');
+ const summary=await readJson(store,'grades/summary.json');
+ assert.equal(summary.rawGradeRecords,1);assert.equal(summary.heldGradeReceiptHashes,0);
+ assert.equal(summary.byHorizon[2].cancel.count,1);
+});
+test('conflicting retained grade or forged completion pointer cannot confer an observed outcome',async()=>{
+ const store=memoryStore(),r={...matchedRecord,modelVersion:'v2'};
+ await store.write('scores/2026-12-22.jsonl',JSON.stringify(r)+'\n');
+ await writeJson(store,'boards/2026-12-22/STL-1.json',{legs:[matchedLeg]});
+ const grade={...r,gradedAt:T+6*H,outcome:{cancel:0,material:0,dot:0}};
+ const original=[grade,{...grade,outcome:{cancel:1,material:1,dot:1}}].map(JSON.stringify).join('\n')+'\n';
+ await store.write('grades/2026-12-22.jsonl',original);
+ const make=()=>createFeed({adb:{configured:true},store,now:()=>T+6*H,readTrips:()=>[],env:{},fetch:async()=>{throw Error('no network')}});
+ await make().gradeAll();
+ assert.equal(await store.read('grades/2026-12-22.jsonl'),original);
+ assert.equal(Object.hasOwn(await readJson(store,'grading/done.json'),r.hash),false);
+ let summary=await readJson(store,'grades/summary.json');
+ assert.equal(summary.rawGradeRecords,2);assert.equal(summary.heldGradeReceiptHashes,1);
+ assert.equal(summary.frozenOutcomeCoverage.byHorizon[2].gradedFlightHorizons,0);
+ assert.equal(summary.byHorizon[2].cancel,null);
+ store.files.delete('grades/2026-12-22.jsonl');
+ await writeJson(store,'grading/done.json',{[r.hash]:'graded'});
+ await make().gradeAll();summary=await readJson(store,'grades/summary.json');
+ assert.equal(summary.heldGradeReceiptHashes,1);
+ assert.equal(summary.frozenOutcomeCoverage.byHorizon[2].gradedFlightHorizons,0);
+ assert.equal((await readJson(store,'grading/done.json'))[r.hash],'graded');
+});

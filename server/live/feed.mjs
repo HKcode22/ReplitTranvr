@@ -18,6 +18,7 @@ import { gradeRows, frozenOutcomeCoverage, conflictingFrozenHashes } from './gra
 import { frozenReviewCapacity } from './frozen-review-capacity.mjs';
 import { sourceReceiptFor } from './source-receipt-link.mjs';
 import { verifyBoardScheduleWitness } from './board-schedule-witness.mjs';
+import {recoverGradeReceipts} from './grade-receipt-recovery.mjs';
 
 const HALVES = [['00:00', '11:59', 0], ['12:00', '23:59', 720]];
 const LOOKAHEAD_H = 26, KEEP_AFTER_H = 12;
@@ -672,7 +673,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
 
   /** Grades frozen scores whose flights now have an outcome in the log. */
   async function gradeAll(T, report, { deferCensor = false } = {}) {
-    const graded = await readJson(store, 'grading/done.json', {});
+    const priorGraded = await readJson(store, 'grading/done.json', {});
     const pending = await readJson(store, 'grading/pending.json', {});
     const files = (await store.list('scores/')).filter(f => f.endsWith('.jsonl'));
     const rows = [];
@@ -680,7 +681,19 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const validRecoveryRows=rows.filter(r=>frozenRecoveryDate(r)!==null);
     // Reconcile globally before any outcome matching, recovery or grade mutation.
     const hashConflicts=conflictingFrozenHashes(rows);
-    const open = validRecoveryRows.filter(r => !hashConflicts.has(r.hash) && !graded[r.hash]);
+    // A process may stop after appending the grade but before writing done.json.
+    // Restore only a matching original grade pointer; never append it twice.
+    const all=[];
+    for(const p of (await store.list('grades/')).filter(x=>x.endsWith('.jsonl')))all.push(...await readJsonl(store,p));
+    const recovery=recoverGradeReceipts(rows,all,priorGraded,T,hashConflicts);
+    const graded=recovery.statuses;
+    if(recovery.recovered.length)report.recoveredGradePointers=(report.recoveredGradePointers??0)+recovery.recovered.length;
+    // Same hash repeated byte-identically is not a second grade authority.
+    const open = [...new Map(validRecoveryRows.filter(r=>!recovery.held.has(r.hash)&&!Object.hasOwn(graded,r.hash)).map(r=>[r.hash,r])).values()];
+    for(const hash of recovery.recovered){
+      const row=rows.find(r=>r.hash===hash);
+      if(row)delete pending[row.flightKey];
+    }
     const qualified=new Set(),identities=new Map(),identityConflicts=new Set();
     for(const r of open) {
       const i=frozenRecoveryIdentity(r);
@@ -733,12 +746,14 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     // no new outcome arrived. Otherwise new pending flights disappear from
     // the denominator until an unrelated grade/censor changes. Rebuild even
     // on an all-closed pass to repair a stale or missing derived summary.
-    const all=[];
-    for(const f of (await store.list('grades/')).filter(x=>x.endsWith('.jsonl'))) all.push(...(await readJsonl(store,f)));
+    all.push(...newGrades);
+    const coverageStatuses=Object.assign(Object.create(null),graded);
+    for(const hash of recovery.held)delete coverageStatuses[hash];
     const summary={
-      ...gradeRows(all,{quarantinedFrozenHashes:hashConflicts}),frozenOutcomeCoverage:frozenOutcomeCoverage(rows,graded),
+      ...gradeRows(all,{quarantinedFrozenHashes:recovery.held}),frozenOutcomeCoverage:frozenOutcomeCoverage(rows,coverageStatuses),
+      heldGradeReceiptHashes:recovery.held.size,
       invalidFrozenRecoveryRows:rows.length-validRecoveryRows.length,
-      frozenReviewCapacity:frozenReviewCapacity(rows,all,graded)
+      frozenReviewCapacity:frozenReviewCapacity(rows,all,coverageStatuses)
     };
     await writeJson(store, 'grading/done.json', graded);
     await writeJson(store, 'grading/pending.json', pending);

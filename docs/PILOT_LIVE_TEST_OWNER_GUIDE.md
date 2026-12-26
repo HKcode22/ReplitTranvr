@@ -72,3 +72,7 @@ New frozen records now bind the SHA-256 artifact inventory of the bytes actually
 ## Original airport-board schedule witness
 
 When a due prediction uses an airport board rather than the direct flight endpoint, the filesystem feed now attempts byte-level readback of the already retained relevant board originals. A matching operating flight, route and exact departure/arrival schedule can be recorded as targetBoardScheduleOriginalResponse. This is a local schedule witness, not provenance for all merged fields, provider authentication or independent outcome truth. Missing or invalid originals remain unqualified and count as gaps; no extra paid request. Native successor CI pending.
+
+## Grade receipt restart safety
+
+Existing local grades are inspected before recovery. A matching retained grade can restore a missing completion pointer after a crash without another append. Conflicting receipts and completion pointers with no original grade are held out of derived outcome coverage and metrics; original status and history are preserved. Native successor verification pending. This is local receipt consistency, not independent truth.
