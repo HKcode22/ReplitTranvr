@@ -16,10 +16,23 @@ test("G17 only exact identical prior contracts can refresh code pin",()=>{
  assert.equal(verify().roles,15);assert.equal(verify().paidGo,false);
  const changed=structuredClone(x.fresh);changed.roles.WITNESS.functions[0].bodySha256="e".repeat(64);
  assert.throws(()=>verify(changed),/MATERIAL_CONTRACT_DRIFT/);
- assert.throws(()=>verify({...x.fresh,sourceLimits:{...x.fresh.sourceLimits,rightsNotAfterUtc:"2027-01-01T00:00:00.000Z"}}),/MATERIAL_CONTRACT_DRIFT/);
+ assert.throws(()=>verify({...x.fresh,sourceLimits:{...x.fresh.sourceLimits,rightsNotAfterUtc:"2027-01-01T00:00:00.000Z"}}),/RIGHTS_REBASE_SCOPE/);
  assert.throws(()=>verify(x.fresh,{...x.e,providerCalls:1}),/EVIDENCE_SCOPE/);
  assert.throws(()=>verify(x.fresh,{...x.e,actorEvidence:{...x.e.actorEvidence,WITNESS:{reviewCandidateUsable:false}}}),/ACTOR_EVIDENCE/);
  assert.throws(()=>verify(x.fresh,x.e,Date.parse("2026-12-27T04:00:00Z")),/EXPIRED_EXISTING_SCOPE/);
  assert.throws(()=>compareRoleRefresh(x.raw,Buffer.from(JSON.stringify(x.fresh)),x.e,next,{...x.accepted,planSha256:"0".repeat(64)},now),/BASELINE_PIN/);
 });
 test("G17 owner identical refresh shell syntax",()=>assert.equal(spawnSync("bash",["-n","scripts/uv022-owner-identical-role-refresh.sh"]).status,0));
+
+test("S275 the only permitted contract change is the exact pinned rights-end rebase (Cycle 1 end to Cycle 2 end)",()=>{
+ const x=mk(),to="2027-02-14T06:00:00.000Z",from="2026-12-27T04:00:00.000Z";
+ const accepted={...x.accepted,rightsRebase:{from,to}};
+ const fresh={...x.fresh,sourceLimits:{...x.fresh.sourceLimits,rightsNotAfterUtc:to}},e={...x.e,sourceAccessNotAfter:to};
+ const run=(f,ev,acc=accepted)=>compareRoleRefresh(x.raw,Buffer.from(JSON.stringify(f)),ev,next,acc,now);
+ assert.equal(run(fresh,e).roles,15);
+ // other end dates, no pin, or any other drift riding along are refused
+ assert.throws(()=>run({...fresh,sourceLimits:{rightsNotAfterUtc:"2027-02-14T06:00:01.000Z"}},{...e,sourceAccessNotAfter:"2027-02-14T06:00:01.000Z"}),/RIGHTS_REBASE_SCOPE/);
+ assert.throws(()=>run(fresh,e,x.accepted),/RIGHTS_REBASE_SCOPE/);
+ const drift=structuredClone(fresh);drift.roles.WITNESS.functions[0].bodySha256="e".repeat(64);
+ assert.throws(()=>run(drift,e),/MATERIAL_CONTRACT_DRIFT/);
+});

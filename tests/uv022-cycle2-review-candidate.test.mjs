@@ -58,3 +58,16 @@ test("G11-5 predecessor tail flag: true only with a real, non-future reading at 
  assert.throws(()=>run({observedAtUtc:"nope",activeAuthorityUntilUtc:end}),/TAIL_SHAPE/);
  assert.throws(()=>run({observedAtUtc:past}),/TAIL_SHAPE/);
 });
+
+test("S275 owner-abandoned Cycle 1: tail verifies only with a disabled-authority read and a prior declaration",()=>{
+ const run=t=>buildActualCycleTwoReviewCandidate(process.cwd(),undefined,undefined,undefined,undefined,t);
+ const end="2026-12-27T04:00:00.000Z",now=new Date(Date.now()-1000).toISOString(),decl="2026-12-26T00:00:00.000Z";
+ const base={observedAtUtc:now,activeAuthorityUntilUtc:end};
+ if(Date.now()<Date.parse(end)){
+  assert.equal(run(base).receipt.predecessorAuthorityTailVerified,false);
+  assert.equal(run({...base,cycle1AuthorityEnabledRead:false,ownerAbandonmentDeclaredAtUtc:decl}).receipt.predecessorAuthorityTailVerified,true);
+  assert.equal(run({...base,cycle1AuthorityEnabledRead:true,ownerAbandonmentDeclaredAtUtc:decl}).receipt.predecessorAuthorityTailVerified,false);
+  assert.equal(run({...base,ownerAbandonmentDeclaredAtUtc:decl}).receipt.predecessorAuthorityTailVerified,false);
+  assert.equal(run({...base,cycle1AuthorityEnabledRead:false,ownerAbandonmentDeclaredAtUtc:new Date(Date.now()+3600000).toISOString()}).receipt.predecessorAuthorityTailVerified,false);
+ }
+});

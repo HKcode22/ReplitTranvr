@@ -302,8 +302,13 @@ node scripts/uv022-owner-cycle2-final-assemble.mjs <UNITS> /tmp/uv022-c2-signed.
 
 All five flags must read true. Paste the last output back. Paid GO stays false throughout.
 
+## 14. Autonomy audit (S275)
+
+Daily operation is autonomous once enabled: the clock relay ticks about every 10 minutes and dispatches due work. Per-cycle owner steps (every 31 days): signed Cycle package, rollover. Defects found and fixed: (1) hard-coded Cycle 1 rights end in the role plan (would break all refreshes after 2026-12-27T04:00Z and leave Cycle 2 without a window) now Cycle 2 end; (2) tail rule waived for abandoned Cycle 1. Still open: relay Cron lease ends 2026-12-30T08:00Z (renew); relay pin must equal branch head, so freeze commits at go-live or every commit pauses UV022 children.
+
 ## 11. Changelog
 
+- 2026-12-26 S275: Cycle 1 abandoned, tail rule amended, rights window moved to Cycle 2, autonomy audit.
 - 2026-12-26 S274: go-live rule recorded, G11-6 one-command assembler built.
 - 2026-12-26 S273b: G17-2 and G17-5 closed; G17-3 moved to D-6.
 - 2026-12-26 S273: G14-2 inventory and G15-3 assembler done.

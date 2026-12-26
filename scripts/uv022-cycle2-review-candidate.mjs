@@ -69,6 +69,14 @@ export function buildActualCycleTwoReviewCandidate(root=process.cwd(),witnessAtt
   const end=Date.parse(geometry.cycle1LastServiceEndUtc),seen=Date.parse(predecessorTail.observedAtUtc);
   need(seen<=Date.now()+60000,"PREDECESSOR_TAIL_FUTURE_READING");
   predecessorAuthorityTailVerified=seen>=end&&Date.parse(predecessorTail.activeAuthorityUntilUtc)>=end;
+  // S275 owner amendment: Cycle 1 abandoned by owner decision. The tail is
+  // also satisfied when the owner's declaration is dated at or before this
+  // reading AND the predecessor authority row was actually read as disabled
+  // (no overlapping authority can exist). Never inferred, never defaulted.
+  if(!predecessorAuthorityTailVerified&&predecessorTail.cycle1AuthorityEnabledRead===false&&iso(predecessorTail.ownerAbandonmentDeclaredAtUtc)){
+   const d=Date.parse(predecessorTail.ownerAbandonmentDeclaredAtUtc);
+   predecessorAuthorityTailVerified=d<=seen;
+  }
  }
  const manifestDraft={schema:"travnr.phase6b.cycle2.unsigned-study-manifest-draft.v1",status:"REVIEW_ONLY",calendarDraftSha256:digest(calendarDraft),configDraftSha256:digest(configDraft),frameSha256:frame.frameSha256,geometrySha256:seed.frozenGeometrySha256,rightsApproved,quotaVerified:currentQuotaVerified,predecessorAuthorityTailVerified,independentSeedWitnessVerified,witnessFingerprintSha256,paidGo:false};
  // calendarSigned reflects a real signature over the exact calendar draft

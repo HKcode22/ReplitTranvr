@@ -19,7 +19,11 @@ const h=x=>createHash("sha256").update(x).digest("hex");
 const freeze=x=>Object.freeze(x);
 const SRC="V39_P5_SOURCE_DATABASE_URL",READER="P6_PRIVATE_READER_DATABASE_URL",
  PRE="P5_V39_PRE_DATABASE_URL",FRAGMENT="P6_PHASE7_PRE_READBACK_DATABASE_URL";
-export const sourceEndUtc="2026-12-27T04:00:00.000Z";
+// S275: Cycle 1 was abandoned by owner decision; the SOURCE rights window is now
+// Cycle 2's last service end (2027-02-14T06:00Z = last conservativeEndUtc of the
+// 31 reviewed days). Previously 2026-12-27T04:00Z (Cycle 1 end), after which every
+// refresh and lane check would have failed.
+export const sourceEndUtc="2027-02-14T06:00:00.000Z";
 export const scopeSpecs=freeze({
  SOURCE_WRITE:freeze({actor:"SOURCE",url:SRC,functions:["clean.read_phase5_source_live_admission_v39","clean.prearm_phase5_fids_github_query_v39","clean.reserve_phase5_fids_physical_get_v39"],tables:["clean.phase5_fids_allowed_query_v39","clean.phase5_fids_physical_attempt_v39","clean.fids_query_response","clean.phase5_fids_original_binding_v39"]}),
  DAY_READER:freeze({actor:"PRIVATE_READER",url:READER,functions:[],tables:["phase6_private.signed_run_day_index_revision_v39","phase6_private.frozen_native_packet_v39","phase6_private.signed_run_day_epoch_claim_v39"]}),

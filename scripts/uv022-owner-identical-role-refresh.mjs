@@ -9,13 +9,17 @@ import {pathToFileURL} from "node:url";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
 const need=(v,c)=>{if(!v)throw Error("UV022_ROLE_REFRESH_"+c)};
-export const baseline=Object.freeze({code:"88d866d03f00a450c9f1e66660bafb2c14bcf163",run:"51861786958",planSha256:"4c226c87dd916e52a376bed24c6a2c1e6cadb68db6cf27aeda740c235270a2e5",acceptedReadbackRun:"51863003090"});
+export const baseline=Object.freeze({code:"88d866d03f00a450c9f1e66660bafb2c14bcf163",run:"51861786958",planSha256:"4c226c87dd916e52a376bed24c6a2c1e6cadb68db6cf27aeda740c235270a2e5",acceptedReadbackRun:"51863003090",rightsRebase:Object.freeze({from:"2026-12-27T04:00:00.000Z",to:"2027-02-14T06:00:00.000Z"})});
 export function compareRoleRefresh(oldBytes,newBytes,evidence,expectedCode,accepted=baseline,now=Date.now()){
  need(Buffer.isBuffer(oldBytes)&&Buffer.isBuffer(newBytes)&&oldBytes.length<=262144&&newBytes.length<=262144&&hash(oldBytes)===accepted.planSha256&&sha(expectedCode)&&sha(accepted.code),"BASELINE_PIN");
  const old=JSON.parse(oldBytes),fresh=JSON.parse(newBytes);
  need(old.schema==="v39.uv022.protected-role-plan.v1"&&fresh.schema===old.schema&&old.reviewedCodeSha===accepted.code&&fresh.reviewedCodeSha===expectedCode,"CODE_SCOPE");
  need(Object.keys(old).sort().join("|")==="reviewedCodeSha|roles|schema|sourceLimits"&&Object.keys(fresh).sort().join("|")===Object.keys(old).sort().join("|")&&Object.keys(old.roles).length===15&&Object.keys(fresh.roles).length===15,"PLAN_SCOPE");
- need(old.roles.WITNESS?.actor==="WITNESS"&&isDeepStrictEqual({...fresh,reviewedCodeSha:accepted.code},old),"MATERIAL_CONTRACT_DRIFT");
+ // S275: the ONLY permitted difference besides the code SHA is the SOURCE rights end moving from
+ // the abandoned Cycle 1 end to Cycle 2's end (exact values pinned in baseline.rightsRebase).
+ const r=accepted.rightsRebase,oldEnd=old.sourceLimits?.rightsNotAfterUtc,newEnd=fresh.sourceLimits?.rightsNotAfterUtc;
+ need(newEnd===oldEnd||(r&&oldEnd===r.from&&newEnd===r.to),"RIGHTS_REBASE_SCOPE");
+ need(old.roles.WITNESS?.actor==="WITNESS"&&isDeepStrictEqual({...fresh,reviewedCodeSha:accepted.code,sourceLimits:{...fresh.sourceLimits,rightsNotAfterUtc:oldEnd}},old),"MATERIAL_CONTRACT_DRIFT");
  need(evidence?.schema==="uv022.role-plan-candidate-review-evidence.v1"&&evidence.releaseSha===expectedCode&&evidence.reviewCandidateUsable===true&&evidence.lanes?.all===true&&evidence.providerCalls===0&&evidence.databaseWrites===0&&evidence.ownerApprovalGranted===false&&evidence.independentCatalogReviewerApproval===false&&evidence.secretValuesPrinted===false&&evidence.sourceAccessNotAfter===fresh.sourceLimits.rightsNotAfterUtc,"EVIDENCE_SCOPE");
  need(isDeepStrictEqual(Object.keys(evidence.actorEvidence??{}).sort(),Object.keys(fresh.roles).sort())&&Object.values(evidence.actorEvidence).every(x=>x.reviewCandidateUsable===true),"ACTOR_EVIDENCE");
  need(Number.isFinite(Date.parse(fresh.sourceLimits.rightsNotAfterUtc))&&Number.isFinite(now)&&Date.parse(fresh.sourceLimits.rightsNotAfterUtc)>now,"EXPIRED_EXISTING_SCOPE");

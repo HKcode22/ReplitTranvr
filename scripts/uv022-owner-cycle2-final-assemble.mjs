@@ -18,6 +18,8 @@ const units=Number(process.argv[2]);
 if(!Number.isInteger(units)){console.error("usage: <apiUnitsRemaining> [signer-output.json]");process.exit(2)}
 const geometry=JSON.parse(readFileSync(root+"/config/phase6b/cycle-02/unsigned-date-geometry.json","utf8"));
 const tail={observedAtUtc:new Date().toISOString(),activeAuthorityUntilUtc:geometry.cycle1LastServiceEndUtc};
+// Owner amendment S275 (Cycle 1 abandoned): pass the value you read from the table, e.g. CYCLE1_ENABLED=f
+if(process.env.CYCLE1_ENABLED==="f"){tail.cycle1AuthorityEnabledRead=false;tail.ownerAbandonmentDeclaredAtUtc="2026-12-26T00:00:00.000Z";}
 let cal;
 if(process.argv[3]){
  const {calendarDraftSha256,manifestSha256}=JSON.parse(readFileSync("/tmp/uv022-c2-final-digests.json","utf8"));

@@ -1,3 +1,11 @@
+## S275 — Cycle 1 abandoned by owner; Cycle 2 rights window; tail rule amended (December 26 PST)
+
+**Owner direction (chat, Dec 26 PST, Hamza Ahmed Khan, owner):** Cycle 1 failed and its scientific preservation is already lost; do not wait for its clock; override and simplify. Controlling over earlier wording.
+
+1. **Tail rule.** `predecessorAuthorityTailVerified` is true when EITHER the real clock is at or after Cycle 1's last service end (2026-12-27T04:00Z) OR the owner has declared Cycle 1 abandoned (dated 2026-12-26) AND the Cycle 1 authorization row has actually been read as `enabled = false`. Never inferred or defaulted. Paid GO unaffected.
+2. **SOURCE rights window.** The role-plan constant `sourceEndUtc` was the Cycle 1 end (2026-12-27T04:00Z); after it, all role-plan refreshes and SOURCE/PRE lane checks would fail and Cycle 2 would have no window. It is now Cycle 2's last service end, 2027-02-14T06:00Z (the last of the 31 reviewed days' `conservativeEndUtc`). The identical-contract refresh verifier accepts exactly this one pinned change and refuses any other difference.
+3. **Autonomy finding.** The pipeline was single-cycle by construction. Cycle boundaries need one owner step each (signed package, rollover); daily operation is driven by the clock relay (ticking about every 10 minutes). Relay Cron backup lease ends 2026-12-30T08:00Z and needs renewal.
+
 ## S272 — Phase 5B simplification and finite gate closure (December 26 PST)
 
 **Owner direction (chat, Dec 26 PST):** the gates exist only to finish pre-deployment remaining work; the owner may amend them; the work has become indefinite after about five weeks and must be simplified and finished. This amendment is controlling over earlier wording where they differ. It weakens no guard on paid, rights, budget, STOP, one-use or retention behavior.
