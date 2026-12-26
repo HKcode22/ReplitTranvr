@@ -52,4 +52,13 @@ class CatboostResearchContract(unittest.TestCase):
   with self.assertRaises(ValueError):review(days,list(range(8)),[0,.9]*4,p,p)
   a=review(days,list(range(8)),[0]*8,p,p)
   self.assertTrue(all(x['nodeRecall'] is None and x['catboostRecall'] is None for x in a))
+ def test_paired_blocks_require_real_canonical_service_dates(self):
+  days=[f'2024-03-{i+1:02d}' for i in range(8)]
+  y=[0,1]*4;p=[.2,.8]*4
+  for bad in ['2024-02-30','2024-3-08','20240308','not-a-date',None,float('nan')]:
+   with self.subTest(bad=bad):
+    with self.assertRaisesRegex(ValueError,'invalid service date block'):
+     paired_day_ci(days[:-1]+[bad],y,p,p)
+  leap=days[:-1]+['2024-02-29']
+  self.assertEqual(paired_day_ci(leap,y,p,p)['dateBlocks'],8)
 if __name__=='__main__':unittest.main()

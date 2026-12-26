@@ -5,6 +5,7 @@ No model promotion, live flight alerts, new provider or traveler data.
 """
 import argparse,hashlib,json
 from collections import defaultdict
+from datetime import date as civil_date
 from pathlib import Path
 import numpy as np
 from catboost import CatBoostClassifier
@@ -97,6 +98,12 @@ def paired_day_ci(dates,y,node,cat,replicates=320):
  dates=np.asarray(dates)
  require(dates.shape==y.shape and type(replicates) is int and replicates>0,
          "paired date blocks unmatched or invalid replicates")
+ # A malformed value must not create an apparent independent service day.
+ for value in dates:
+  require(isinstance(value,str),"invalid service date block")
+  try: parsed=civil_date.fromisoformat(value)
+  except ValueError: raise ValueError("CATBOOST_COHORT_REFUSED: invalid service date block") from None
+  require(parsed.isoformat()==value,"invalid service date block")
  # Do not let zip silently truncate a candidate or date vector.
  blocks=defaultdict(lambda:[0,0.0])
  for date,t,p,q in zip(dates,y,node,cat):
