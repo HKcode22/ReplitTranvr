@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync,writeFileSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {captureCurrentFaa,verifyCurrentFaa} from '../scripts/capture-current-faa-originals.mjs';
+import {inspectAdvisoryDetailOriginal} from '../server/live/faa.mjs';
 const url='https://www.fly.faa.gov/adv/adv_list?whichAdvisories=ATCSCC&advisoryCategory=All&date=2026-12-25';
 const clock=()=>Date.parse('2026-12-25T23:00:00Z');
 const collect=async(_,{fetch})=>{await fetch(url);return {complete:true,pagesFetched:0,failed:0,truncated:false,events:[],plans:[]}};
@@ -96,5 +97,33 @@ test('legacy non-UTF8 FAA HTML is retained byte-exactly with explicit non-author
   forged.attempts[0].textEncoding='utf-8';
   writeFileSync(path,JSON.stringify(forged));
   assert.throws(()=>verifyCurrentFaa(dir),/FAA_RECEIPT_ENCODING_REFUSED/);
+ }finally{rmSync(root,{recursive:true,force:true})}
+});
+
+test('detail classification distinguishes valid identity, header gap and wrong advisory identity',()=>{
+ const html='<pre>ADVZY 1 KATL 12/25/2026 GROUND STOP\nSIGNATURE:\n25/12/25 23:00</pre>';
+ assert.equal(inspectAdvisoryDetailOriginal(html,'2026-12-25',1),'IDENTITY_MATCH');
+ assert.equal(inspectAdvisoryDetailOriginal(html,'2026-12-24',1),'DAY_MISMATCH');
+ assert.equal(inspectAdvisoryDetailOriginal(html,'2026-12-25',2),'NUMBER_MISMATCH');
+ assert.equal(inspectAdvisoryDetailOriginal('<html>No advisory</html>','2026-12-25',1),'HEADER_UNQUALIFIED');
+ assert.equal(inspectAdvisoryDetailOriginal('<pre>ADVZY 1 KATL 12/25/2026 GROUND STOP</pre>','2026-12-25',1),'SIGNATURE_OR_DATE_UNQUALIFIED');
+ assert.throws(()=>inspectAdvisoryDetailOriginal(html,'not-a-day',1),/FAA_DETAIL_DIAGNOSTIC_SCOPE/);
+});
+test('FAA retained detail gap summary is derived from original bytes and refuses count tampering',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'pilot-faa-detail-'));
+ try{
+  const dir=join(root,'source'),detail='https://www.fly.faa.gov/adv/adv_otherdis?adv_date=20261225&advn=1';
+  const report=await captureCurrentFaa(dir,{clock,
+   transport:async()=>new Response('<html>unqualified detail</html>'),
+   collect:async(_,{fetch})=>{
+    await fetch(detail);
+    return {complete:false,pagesFetched:1,failed:1,truncated:false,events:[],plans:[]};
+   }});
+  assert.deepEqual(report.parser.detailIdentityCounts,{HEADER_UNQUALIFIED:1});
+  assert.deepEqual(verifyCurrentFaa(dir).parser.detailIdentityCounts,{HEADER_UNQUALIFIED:1});
+  const path=join(dir,'manifest.json'),forged=JSON.parse(readFileSync(path,'utf8'));
+  forged.parser.detailIdentityCounts={IDENTITY_MATCH:1};
+  writeFileSync(path,JSON.stringify(forged));
+  assert.throws(()=>verifyCurrentFaa(dir),/FAA_AGGREGATE_REFUSED/);
  }finally{rmSync(root,{recursive:true,force:true})}
 });

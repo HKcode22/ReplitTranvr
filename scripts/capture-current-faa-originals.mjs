@@ -4,7 +4,7 @@ import {mkdirSync,writeFileSync,readFileSync,lstatSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
-import {fetchAdvisories} from '../server/live/faa.mjs';
+import {fetchAdvisories,inspectAdvisoryDetailOriginal} from '../server/live/faa.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const MAX_BYTES=512*1024,MAX_REQUESTS=32;
 const utc=t=>new Date(t).toISOString();
@@ -86,6 +86,23 @@ export async function captureCurrentFaa(dir,{transport=globalThis.fetch,clock=Da
  // A timeout may leave a transport promise in flight. Snapshot completed
  // attempts only; mark unfinished requests explicitly, never certify coverage.
  const stable=attempts.map(a=>({...a,finishedUtc:a.finishedUtc??null}));
+ // Classify every retained detail original from its exact bytes. The
+ // aggregate makes partial FAA parser failures inspectable without storing
+ // advisory content in a GitHub progress report or relaxing identity guards.
+ const detailIdentity={};
+ for(const a of stable){
+  if(a.status!=='ORIGINAL_RETAINED')continue;
+  const u=new URL(a.url);
+  if(u.pathname!=='/adv/adv_otherdis')continue;
+  const date=u.searchParams.get('adv_date');
+  const expectedDay=date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8);
+  const original=readFileSync(join(root,a.bodyFile));
+  const encoding=a.textEncoding==='windows-1252-fallback'?'windows-1252':'utf-8';
+  const html=new TextDecoder(encoding,{fatal:true}).decode(original);
+  const state=inspectAdvisoryDetailOriginal(html,expectedDay,Number(u.searchParams.get('advn')));
+  detailIdentity[state]=(detailIdentity[state]??0)+1;
+ }
+ const detailIdentityCounts=Object.fromEntries(Object.entries(detailIdentity).sort());
  const incomplete=stable.some(a=>a.status!=='ORIGINAL_RETAINED');
  const failureCounts=Object.fromEntries([...new Set(stable.filter(a=>a.status!=='ORIGINAL_RETAINED')
   .map(a=>a.errorCode??'UNFINISHED'))].sort().map(code=>[code,stable.filter(a=>a.status!=='ORIGINAL_RETAINED'&&
@@ -96,6 +113,7 @@ export async function captureCurrentFaa(dir,{transport=globalThis.fetch,clock=Da
   originalBytes:stable.reduce((s,a)=>s+a.originalBytes,0),
   failureCounts,
   parser:{complete:parsed.complete&&!incomplete,pagesFetched:parsed.pagesFetched,failed:parsed.failed,truncated:parsed.truncated,
+   detailIdentityCounts,
    eventRows:parsed.events.length,planRows:parsed.plans.length,
    futureSignatureRows:[...parsed.events,...parsed.plans].filter(x=>!Number.isFinite(x.sig)||x.sig>finished).length},
   actualFlights:0,modelInferencePerformed:false,paidProviderCalls:0,customerReady:false,
@@ -111,7 +129,7 @@ export function verifyCurrentFaa(dir){
     !Number.isFinite(Date.parse(m.startedUtc))||!Number.isFinite(Date.parse(m.finishedUtc))||m.finishedUtc<m.startedUtc||
     m.actualFlights!==0||m.modelInferencePerformed!==false||m.paidProviderCalls!==0||m.customerReady!==false||
     m.sourceRightsCommercialVerified!==false||m.independentlyAuthenticatedProvider!==false)throw Error('FAA_MANIFEST_REFUSED');
- let count=0,bytes=0;const failureCounts={};
+ let count=0,bytes=0;const failureCounts={},detailIdentity={};
  for(const [i,a] of m.attempts.entries()){
   scoped(a.url);
   if(a.request!==i+1||!Number.isFinite(Date.parse(a.startedUtc))||a.startedUtc<m.startedUtc||
@@ -132,6 +150,15 @@ export function verifyCurrentFaa(dir){
     actualEncoding='windows-1252-fallback';
    }
    if(a.textEncoding!==actualEncoding)throw Error('FAA_RECEIPT_ENCODING_REFUSED');
+   const u=new URL(a.url);
+   if(u.pathname==='/adv/adv_otherdis'){
+    const date=u.searchParams.get('adv_date');
+    const day=date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8);
+    const enc=actualEncoding==='windows-1252-fallback'?'windows-1252':'utf-8';
+    const state=inspectAdvisoryDetailOriginal(new TextDecoder(enc,{fatal:true}).decode(b),
+      day,Number(u.searchParams.get('advn')));
+    detailIdentity[state]=(detailIdentity[state]??0)+1;
+   }
    count++;bytes+=b.length;
   }else if(a.status!=='SOURCE_UNAVAILABLE'||a.bodyFile!==null||a.bodySha256!==null||a.originalBytes!==0)throw Error('FAA_MISSING_SOURCE_REFUSED');
   if(a.status==='SOURCE_UNAVAILABLE'){
@@ -145,6 +172,7 @@ export function verifyCurrentFaa(dir){
  }
  if(count!==m.retainedOriginals||bytes!==m.originalBytes||
     JSON.stringify(Object.fromEntries(Object.entries(failureCounts).sort()))!==JSON.stringify(m.failureCounts)||
+    JSON.stringify(Object.fromEntries(Object.entries(detailIdentity).sort()))!==JSON.stringify(m.parser.detailIdentityCounts)||
     (m.parser.complete&&(count!==m.requests||m.parser.failed!==0||m.parser.truncated!==false)))throw Error('FAA_AGGREGATE_REFUSED');
  return m;
 }

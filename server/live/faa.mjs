@@ -157,6 +157,22 @@ function advisoryIdentity(raw){
  if(new Date(sig).toISOString().slice(0,10)!==new Date(headerClock).toISOString().slice(0,10))return null;
  return {number:Number(h[1]),day:new Date(headerClock).toISOString().slice(0,10),sig};
 }
+/** Source-only classification of a retained HTML detail original.
+ * Returns bounded aggregate categories, not an identity for a live flight.
+ * Keeps the source parser's existing fail-closed identity contract unchanged.
+ */
+export function inspectAdvisoryDetailOriginal(html,expectedDay,expectedNumber){
+ if(typeof html!=='string'||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(expectedDay)||
+    !Number.isSafeInteger(expectedNumber)||expectedNumber<0||expectedNumber>999)
+   throw Error('FAA_DETAIL_DIAGNOSTIC_SCOPE');
+ const lines=advisoryLines(html);
+ if(!HDR.exec(lines[0]??''))return 'HEADER_UNQUALIFIED';
+ const id=advisoryIdentity(lines);
+ if(!id)return 'SIGNATURE_OR_DATE_UNQUALIFIED';
+ if(id.day!==expectedDay)return 'DAY_MISMATCH';
+ if(id.number!==expectedNumber)return 'NUMBER_MISMATCH';
+ return 'IDENTITY_MATCH';
+}
 function qualifiedList(html,day){
  const plain=unescape(html.replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ');
  if(!plain.toUpperCase().includes('ATCSCC ADVISORIES FOR '+day))return null;
