@@ -1,0 +1,137 @@
+// 8-day shadow experiment helpers: data retention, flight picking, supervisor decisions, backup, calibration.
+// Offline and SYNTHETIC: no AeroDataBox key, no network, no Object Storage.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, chmodSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { planRetention, applyRetention, redactGradeRow } from '../server/live/retention.mjs';
+import { pickDepartures, watchlistTrip, mergeWatchlist } from '../server/live/sample.mjs';
+import { classifyCycle, deadLease, clearDeadLease, unitsSpent, estimateUnits, experimentSettings, backupOnce, restoreIfEmpty, acquireSupervisorLock } from '../server/live/experiment.mjs';
+import { calibrationReport } from '../server/live/experiment-report.mjs';
+import { loadWatchlist } from '../server/live/feed.mjs';
+import { legsFromBoard } from '../server/live/normalize.mjs';
+import { fakeAdb, FAKE_NOW } from '../server/live/fake-sources.mjs';
+
+const DAY = 86_400_000;
+const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'travnr-exp-')); chmodSync(d, 0o700); return d; };
+const put = (root, rel, text) => { mkdirSync(join(root, rel, '..'), { recursive: true }); writeFileSync(join(root, rel), text); };
+
+test('retention: AeroDataBox answers go before they are 7 days old; scores, grades and ledger stay', () => {
+  const root = tmp();
+  const now = Date.parse('2026-12-26T12:00:00Z');
+  put(root, 'boards/2026-12-19/STL-0.json', '{}');   // aged from Dec 18: 8.5 days, goes
+  put(root, 'boards/2026-12-21/STL-0.json', '{}');   // aged from Dec 20: 6.5 days, goes (margin day)
+  put(root, 'boards/2026-12-22/STL-0.json', '{}');   // 5.5 days, stays
+  put(root, 'planes/2026-12-10/N1.json', '{}');
+  put(root, 'history/WN1-2026-12-12.json', JSON.stringify({ pulledAt: now - 9 * DAY }));
+  put(root, 'history/WN1-2026-12-25.json', JSON.stringify({ pulledAt: now - 1 * DAY }));
+  put(root, 'cache/aircraft/N1.json', JSON.stringify({ at: now - 8 * DAY }));
+  put(root, 'provider-originals/receipt-a/receipt.json', JSON.stringify({ receivedAtUtc: new Date(now - 7.5 * DAY).toISOString() }));
+  put(root, 'provider-originals/receipt-b/receipt.json', JSON.stringify({ receivedAtUtc: new Date(now - 1 * DAY).toISOString() }));
+  for (const keep of ['scores/2026-12-01.jsonl', 'ledger/units-2026-12-01.json', 'frozen/x.json', 'cache/faa-pages.json', 'cache/nws/STL.json'])
+    put(root, keep, '{}\n');
+  put(root, 'grades/2026-12-10.jsonl', JSON.stringify({ hash: 'h', gradedAt: now - 9 * DAY, outcome: { dot: 1, cancel: 0, material: 0, depDelayMin: 22, arrDelayMin: 31 } }) + '\n');
+  const plan = planRetention(root, { now, days: 6 }).map(p => p.path).sort();
+  assert.deepEqual(plan, ['boards/2026-12-19', 'boards/2026-12-21', 'cache/aircraft/N1.json', 'history/WN1-2026-12-12.json', 'planes/2026-12-10', 'provider-originals/receipt-a'].sort());
+  const r = applyRetention(root, { now, days: 6 });
+  assert.equal(r.deleted, 6); assert.equal(r.gradeRowsRedacted, 1);
+  for (const p of plan) assert.ok(!existsSync(join(root, p)), p);
+  for (const keep of ['boards/2026-12-22/STL-0.json', 'provider-originals/receipt-b', 'scores/2026-12-01.jsonl', 'ledger/units-2026-12-01.json', 'frozen/x.json', 'cache/faa-pages.json', 'cache/nws/STL.json'])
+    assert.ok(existsSync(join(root, keep)), keep);
+  const g = JSON.parse(readFileSync(join(root, 'grades/2026-12-10.jsonl'), 'utf8'));
+  assert.deepEqual(g.outcome, { dot: 1, cancel: 0, material: 0 }); assert.equal(g.minutesRedacted, true);
+  assert.ok(readFileSync(join(root, 'retention', 'log-2026-12-26.jsonl'), 'utf8').includes('boards/2026-12-19'));
+  assert.equal(redactGradeRow({ gradedAt: now, outcome: { dot: 0, depDelayMin: 3 } }, now - DAY).outcome.depDelayMin, 3);
+});
+
+test('flight picking: evenly spread, supported, far enough ahead, in the format the feed reads', async () => {
+  const { adb } = fakeAdb({ now: FAKE_NOW - 2 * DAY });
+  const legs = legsFromBoard(await adb.board('STL'), { airport: 'STL', seenAt: FAKE_NOW - 2 * DAY });
+  const picks = pickDepartures(legs, { airport: 'STL', date: '2026-12-22', count: 5, now: FAKE_NOW - 2 * DAY, supported: l => l.dest !== 'MDW' });
+  assert.equal(picks.length, 5);
+  assert.ok(picks.every(l => l.dest !== 'MDW' && !l.cancelled));
+  assert.ok(picks.at(-1).schedDep - picks[0].schedDep > 8 * 3_600_000);   // spread over the day
+  assert.equal(pickDepartures(legs, { airport: 'STL', date: '2026-12-22', count: 5, now: FAKE_NOW }).length < legs.length, true);
+  const trips = picks.map(watchlistTrip);
+  assert.match(trips[0].id, /^[0-9a-f]{24}$/);
+  const root = tmp();
+  const file = join(root, 'watchlist.json');
+  writeFileSync(file, JSON.stringify(mergeWatchlist(null, trips, { keepAfter: FAKE_NOW })), { mode: 0o600 });
+  const watch = await loadWatchlist({ readTrips: null, watchlistFile: file });
+  assert.equal(watch.length, 5);
+  assert.equal(watch[0].f.origin, 'STL');
+  const merged = mergeWatchlist({ trips: [{ id: 'a'.repeat(24), flights: [{ ...trips[0].flights[0], date: '2026-12-01' }] }] }, trips, { keepAfter: FAKE_NOW });
+  assert.equal(merged.trips.length, 5);   // the old flight is dropped
+});
+
+test('supervisor: sorts feed cycles into continue, wait, stop', () => {
+  assert.equal(classifyCycle({ exitCode: 0, errors: [] }), 'ok');
+  assert.equal(classifyCycle({ exitCode: 1, errors: ['WN1234 2026-12-22: not found on the board or by flight number', 'final pull X: timeout'] }), 'soft');
+  assert.equal(classifyCycle({ exitCode: 1, errors: ['AA10 2026-12-22: Daily AeroDataBox cap of 1200 units reached'] }), 'budget');
+  assert.equal(classifyCycle({ exitCode: 1, errors: ['FAA advisories: fetch failed'] }), 'hard');
+  assert.equal(classifyCycle({ exitCode: 2, stderr: 'PILOT_LIVE_PAID_NOT_AUTHORIZED: research-only' }), 'fatal');
+  assert.equal(classifyCycle({ exitCode: 2, stderr: 'PILOT_FEED_LEASE_HELD: a pilot feed may already be active' }), 'lease');
+});
+
+test('supervisor: a feed lock is cleared only when its process is gone', () => {
+  const root = tmp();
+  const lock = join(root, '.pilot-feed-exclusive.lock');
+  writeFileSync(lock, JSON.stringify({ pid: process.pid, startedAt: new Date(Date.now() - 600_000).toISOString() }));
+  assert.equal(deadLease(root), null);   // this test process is alive
+  writeFileSync(lock, JSON.stringify({ pid: 2 ** 22 + 12345, startedAt: new Date(Date.now() - 600_000).toISOString() }));
+  assert.ok(deadLease(root));
+  writeFileSync(lock, JSON.stringify({ pid: 2 ** 22 + 12345, startedAt: new Date().toISOString() }));
+  assert.equal(deadLease(root), null);   // too new to judge
+  writeFileSync(lock, JSON.stringify({ pid: 2 ** 22 + 12345, startedAt: new Date(Date.now() - 600_000).toISOString() }));
+  assert.ok(clearDeadLease(root)); assert.ok(!existsSync(lock));
+  const release = acquireSupervisorLock(root);
+  assert.throws(() => acquireSupervisorLock(root), /EXPERIMENT_SUPERVISOR_RUNNING/);
+  release();
+});
+
+test('budget: ledger totals, estimates and settings', () => {
+  const root = tmp();
+  put(root, 'ledger/units-2026-12-25.json', JSON.stringify({ units: 300 }));
+  put(root, 'ledger/units-2026-12-26.json', JSON.stringify({ units: 120 }));
+  assert.deepEqual(unitsSpent(root, '2026-12-26'), { total: 120, byDay: { '2026-12-26': 120 } });
+  assert.equal(unitsSpent(root).total, 420);
+  const e = estimateUnits({ airports: ['STL', 'ORD'], perAirportPerDay: 10, days: 8 });
+  assert.deepEqual(e, { flightsPerDay: 20, perDay: 1064, total: 8512 });
+  const s = experimentSettings({ LIVE_EXPERIMENT_AIRPORTS: 'stl, den', AERODATABOX_EXPERIMENT_UNIT_CAP: '5000' });
+  assert.deepEqual(s.airports, ['STL', 'DEN']); assert.equal(s.experimentUnitCap, 5000); assert.equal(s.backup, 'none');
+  assert.throws(() => experimentSettings({ LIVE_EXPERIMENT_AIRPORTS: 'ST1' }));
+});
+
+test('backup: only kept records go to the bucket, and come back after a wiped disk', async () => {
+  const root = tmp();
+  put(root, 'scores/2026-12-26.jsonl', '{"hash":"a"}\n');
+  put(root, 'ledger/units-2026-12-26.json', '{"units":5}');
+  put(root, 'boards/2026-12-26/STL-0.json', '{"legs":[]}');
+  put(root, 'provider-originals/receipt-a/body.bin', 'raw');
+  const bucket = new Map();
+  const client = { put: async (k, t) => bucket.set(k, t), get: async k => bucket.get(k) ?? null, list: async () => [...bucket.keys()] };
+  assert.equal((await backupOnce(root, client)).uploaded, 2);
+  assert.deepEqual([...bucket.keys()].sort(), ['ledger/units-2026-12-26.json', 'scores/2026-12-26.jsonl']);
+  assert.equal((await backupOnce(root, client)).uploaded, 0);   // unchanged files are not sent again
+  const fresh = tmp();
+  assert.equal((await restoreIfEmpty(fresh, client)).restored, 2);
+  assert.equal(readFileSync(join(fresh, 'scores/2026-12-26.jsonl'), 'utf8'), '{"hash":"a"}\n');
+  assert.equal((await restoreIfEmpty(fresh, client)).skipped, 'local data present');
+});
+
+test('accuracy readout: calibration bands, alert levels and false warnings', () => {
+  const rows = [];
+  for (let i = 0; i < 40; i++) {
+    const p = i < 10 ? 0.85 : 0.15;
+    rows.push({ flightKey: `F${i}`, horizon: 2, score: { dot: p, material: p / 2, cancel: 0.02 }, outcome: { dot: i < 8 || i === 20 ? 1 : 0, material: i < 3 ? 1 : 0, cancel: 0 } });
+  }
+  rows.push({ ...rows[0] });   // duplicate counted once
+  const c = calibrationReport(rows).byHorizon[2];
+  assert.equal(c.flights, 40);
+  const bands = c.heads.dot.bands;
+  assert.deepEqual(bands.map(b => [b.band, b.flights]), [['10-20%', 30], ['80-90%', 10]]);
+  assert.ok(Math.abs(bands[1].observedRate - 0.8) < 1e-9);
+  assert.equal(c.levels.act.flights, 10); assert.equal(c.levels.act.falseWarnings, 2);
+  assert.match(c.note, /first look/);
+});
