@@ -2121,5 +2121,17 @@ const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BA
   finally{await c.end();await q("ALTER TABLE clean.adb_phase6_authorization OWNER TO postgres");await q("REVOKE CREATE ON SCHEMA clean FROM neondb_owner")}
   for(const role of [roleSource,rolePost,writerRole,readerRole])assert.equal(await n("SELECT (has_table_privilege($1,'clean.adb_phase6_authorization','UPDATE') OR has_table_privilege($1,'clean.adb_phase6_authorization','INSERT') OR has_table_privilege($1,'clean.adb_phase6_authorization','DELETE'))::int",[role]),0);
  }
+ // S248 combined successor migration bundle: the first real execution of
+ // all five G11/G14/G16 candidate builders together, in one transaction,
+ // under the same non-superuser owner identity the rollover component
+ // requires. Rollback-only; no production installation.
+ {const {compileDisabledSuccessorMigration}=await import("../scripts/uv022-successor-migration-bundle.mjs");
+  const {probeSuccessorMigrationBundle}=await import("./successor-migration-bundle-pg16.mjs");
+  await q("GRANT CREATE ON SCHEMA clean TO neondb_owner");
+  await q("ALTER TABLE clean.adb_phase6_authorization OWNER TO neondb_owner");
+  const c=new pg.Client({...config,user:"neondb_owner",password});
+  try{await c.connect();await probeSuccessorMigrationBundle({client:c,assert,compile:compileDisabledSuccessorMigration,c1:{manifestSha256:manifest,calendarSha256:cal},c2:{manifestSha256:hash("fixture bundle successor manifest"),calendarSha256:hash("fixture bundle successor calendar")},hash})}
+  finally{await c.end();await q("ALTER TABLE clean.adb_phase6_authorization OWNER TO postgres");await q("REVOKE CREATE ON SCHEMA clean FROM neondb_owner")}
+ }
  console.log("UV022_AUTHENTIC_B0062_V0078_V0079_V0080_V0082_V0083_V0103_V0104_V0107_V0129_PG16_55_OVERDUE_RECOVERY_ONE_SOURCE_ONE_POST_EXACT_ORIGINAL_AND_MEMBERS_NO_PROVIDER");
 }finally{await Promise.all(pools.map(p=>p.end()));await admin.end();}
