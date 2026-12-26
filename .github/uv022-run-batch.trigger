@@ -1,1 +1,1 @@
-G10 exact reviewed-byte owner assembly; offline only
+G10 exact detached issuer bridge; offline only
