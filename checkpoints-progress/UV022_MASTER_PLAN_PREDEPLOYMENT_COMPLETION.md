@@ -403,3 +403,18 @@ Everything else (live timing proof, Phase 7 readiness, standing authorization fo
 - 2026-12-26 S271b: G15-2, G16-2 confirmed already built; G14-2 partial.
 - 2026-12-26 S271: G11-5 code done, G17-1 audit done.
 - 2026-12-26 MP-1 created at owner direction; section 4 amendment pending GOV-1.
+
+## 20. Governance-to-code audit (S283, December 26) and the open label decision
+
+**Scope:** precedence, status matrix, scientific goal, Amendment E, Packet A/B, Phase 5B/6B newest sections and the adopted target were read against `server/collection` and `scripts`, with a reachability trace from the workflows. The long tier registers and the full f.8 text were searched, not read line by line.
+
+**Matches the documents:** 16 feature names with explicit missingness; review lead comes from a hash-pinned policy per horizon; chronological train days 1–20, validation 21–25, test sealed; only a one-bit conditional label is stored and `physicalGateOutVerified` stays false.
+
+**Does not yet match:**
+1. **Label may be unlearnable.** The adopted target is `provider_schedule_revision_abs_ge_15_min`, which compares `scheduledTime` only. Amendment D1 section 2 warns revisions "may be very rare"; the one recorded measurement had 0 positive of 36. A delay shown in `revisedTime` does not count.
+2. **Amendment E's primary target (actual gate-out delay in minutes) cannot be produced** from the current source. Nothing in the code can create it. Models from this data must be described as schedule-revision models.
+3. **Label side not installed** (section 19, item 1).
+4. **Freshness check is built and not wired** (section 19, item 4).
+5. **Minor:** `policy.mjs` keeps a fixed 900-second review floor and a 180-second default execution window. Both are stricter or historical values, not looser ones; left unchanged because signed behaviour depends on them.
+
+**Decision needed before Cycle 2 collects:** measure first with `scripts/uv022-owner-label-prevalence-readonly.sql` (read-only, counts only). If `revised_differs_15m` is far above `scheduled_time_moved_15m`, add a second, separately named binary label from `revisedTime`. It would be a provider-reported estimate (Amendment E Tier C), never an actual delay. The existing label stays unchanged. This is a prospective change to the target and packet schema, so it needs the owner's explicit yes and a rights review of the extra bit before any code writes it.

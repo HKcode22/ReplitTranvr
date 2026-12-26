@@ -28,6 +28,8 @@ Read [status](DOCUMENT_STATUS_MATRIX.md) and [precedence, including the scope-sp
 
 ## The one FINAL remaining-work register — S110
 
+**December 26:** The owner retired all G gates on December 26, 2026 (section S282 of [the closure document](UV022_FINAL_PREDEPLOYMENT_CLOSURE.md)). Every G-gate list below this line is history, not outstanding work. What must be true before Cycle 2 collects is in [section 19 of the master plan](../checkpoints-progress/UV022_MASTER_PLAN_PREDEPLOYMENT_COMPLETION.md). Retiring a gate did not verify anything; rights, STOP, budget, restricted roles, no-replay and signed calendars are unchanged.
+
 **[UV022 FINAL PREDEPLOYMENT CLOSURE](UV022_FINAL_PREDEPLOYMENT_CLOSURE.md)** is the **single current gate list**: G01–G13 under the five known P0 workstreams, with independently recorded CLOSED evidence and a no-reopen policy. It explicitly separates current original-Cycle-1 admission from later full POST/Cycle-2 continuity, engineering tests from protected runtime and future prospective science. Consult it **first before inventing new work, repeating an already verified approval, or claiming all engineering finished**. The tier registers stay authoritative for historical F/W/H/I/T/C/S evidence; the handoff and board link to this gate list rather than establish competing checklists.
 
 ## Current predeployment closure and evidence

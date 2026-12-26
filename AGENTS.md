@@ -1,3 +1,7 @@
+## December 26, 2026 PST — G gates retired
+
+The owner retired all G gates on December 26, 2026 (section S282 of [the closure document](CURRENT_GOVERNANCE/UV022_FINAL_PREDEPLOYMENT_CLOSURE.md)). Every G-gate list below this line is history, not outstanding work. What must be true before Cycle 2 collects is in [section 19 of the master plan](checkpoints-progress/UV022_MASTER_PLAN_PREDEPLOYMENT_COMPLETION.md). Retiring a gate did not verify anything; rights, STOP, budget, restricted roles, no-replay and signed calendars are unchanged.
+
 ## December 25, 2026 PST — owner controlling instruction: G gates are predeployment ONLY
 
 G01–G17 are the finite outstanding predeployment architectural, operational, scientific-method, implementation, testing and protected commissioning requirements. **Actual POST observations, actual Packet B scientific yield, scientific adequacy and actual model/evaluation results are not G10 requirements or requirements of ANY G gate.** Track these as separate postdeployment Phase 6B/7B Stage C operational and scientific evidence, never as open G subitems, G acceptance prerequisites, or new gates. Individual future eligible route reviews and actual observations happen when due; do not require advance reviews of every future route, a real paid GET, actual future PRE/POST groups, yield, sample sufficiency, measured model performance, or C3 observations to establish software deployment readiness.
