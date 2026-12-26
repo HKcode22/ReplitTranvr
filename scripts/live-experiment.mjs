@@ -178,6 +178,12 @@ while (!stopping) {
   if (now >= pauseUntil && (spent.byDay[today()] ?? 0) < cfg.dailyUnitCap) {
     try {
       if (now - state.lastSampleAt > 20 * 3_600_000) { const n = await sampleFlights(); state.lastSampleAt = now; say(`watchlist: ${n} new flights`); }
+      if (stopping) break;
+      if (Date.now() >= state.endsAt) {
+        state.finishedAt = Date.now();
+        state.stopReason = 'time';
+        break;
+      }
       const before = readJson(join(cfg.dataDir, 'status', 'last-cycle.json'), null);
       const r = await runFeedCycle();
       const last = readJson(join(cfg.dataDir, 'status', 'last-cycle.json'), null);
@@ -223,8 +229,12 @@ save();
 try{applyRetention(cfg.dataDir,{days:cfg.retentionDays});}
 catch(e){state.lastRetentionError=e.message;state.stopReason='final retention failure';process.exitCode=1;}
 save();
-if(backup&&!state.lastRetentionError){
+if(backup&&!state.lastRetentionError&&!state.lastBackupError){
   try{await backupOnce(cfg.dataDir,backup);}
   catch(e){state.lastBackupError=e.message;state.stopReason='final backup failure';process.exitCode=1;save();}
+}
+// A terminal refusal is a failed run for the deployment supervisor.
+if (state.stopReason && !['time', 'experiment cap'].includes(state.stopReason)) {
+  process.exitCode = 1;
 }
 say('supervisor stopped:', state.stopReason ?? 'requested');
