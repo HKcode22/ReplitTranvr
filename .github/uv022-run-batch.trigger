@@ -1,1 +1,1 @@
-G10 no-due readiness preflight; offline only
+S243 registered POST readiness path; exact offline only

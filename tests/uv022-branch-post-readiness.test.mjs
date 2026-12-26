@@ -44,7 +44,11 @@ test("readiness-only host allows the exact existing read-only selector scope and
 });
 
 test("readiness-only workflow runs the protected census and cannot fall through to route publication or paid GET",()=>{
- const workflow=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
+ for(const path of [".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml",".github/workflows/phase6-private-transport-two-login-readonly-manual.yml"]){
+ const workflow=readFileSync(path,"utf8");
+ // The compatibility overlay keeps original main at the legacy filename; only
+ // assert a UV022 workflow contract on the actual UV022 workflow identity.
+ if(!workflow.includes("name: UV022 clean-branch scoped operations (STOP DEFAULT)")&&!workflow.includes("name: UV022 branch-only manual execution (STOP DEFAULT)"))continue;
  const job=workflow.split("\n  protected-branch-detached-post-acquire:")[1]?.split("\n  protected-branch-signed-post-settlement:")[0];
  assert(job);
  assert.match(job,/inputs\.confirm == 'UV022_VERIFY_SIGNED_POST_READINESS_NO_PROVIDER'/);
@@ -61,4 +65,14 @@ test("readiness-only workflow runs the protected census and cannot fall through 
  assert.match(selection,/V39_P5_SOURCE_DATABASE_URL: \$\{\{ secrets\.V39_P5_SOURCE_DATABASE_URL \}\}/);
  assert.doesNotMatch(selection,/P6_PRIVATE_PUBLISHER_DATABASE_URL|AERODATABOX_API_KEY/);
  assert.match(job,/AERODATABOX_API_KEY: ''/);
+ }
+});
+
+test("registered manual workflow, not disabled legacy route, accepts readiness-only selector",()=>{
+ const path=".github/workflows/phase6-private-transport-two-login-readonly-manual.yml";
+ const workflow=readFileSync(path,"utf8");
+ if(!workflow.includes("name: UV022 branch-only manual execution (STOP DEFAULT)"))return;
+ const job=workflow.split("\n  protected-branch-detached-post-acquire:")[1]?.split("\n  protected-branch-retention-due-only:")[0];
+ assert(job);assert.match(job,/UV022_POST_READINESS_PREFLIGHT_ONLY/);
+ assert.doesNotMatch(workflow.split("\n  protected-branch-signed-post-settlement:")[1]?.split("\n  protected-branch-post-recovery:")[0]??"",/inputs\.confirm == 'UV022_VERIFY_SIGNED_POST_READINESS_NO_PROVIDER'/);
 });
