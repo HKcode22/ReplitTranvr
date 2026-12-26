@@ -139,6 +139,12 @@ test("F029/F042 S014 S039: real FIDS schedule field, signed fractional arithmeti
  const onlyMovement=postRow(1,0,{departure:{airport:{icao:"WSSS"},revisedTime:{utc:new Date(T+900000).toISOString()}}});
  assert.equal(postDraft([onlyMovement],[[1,{}]])[0].status,"UNKNOWN_POST_SCHEDULE");
 });
+test("S284 Amendment E: a cancelled service is a separate outcome, never a zero schedule revision",()=>{
+ for(const status of ["Canceled","Cancelled","CanceledUncertain"])
+  assert.equal(postDraft([postRow(1,0,{status})],[[1,{}]])[0].status,"CANCELLATION_SEPARATE_OUTCOME");
+ for(const status of ["Departed","Delayed","Diverted",undefined])
+  assert.equal(postDraft([postRow(1,0,{status})],[[1,{}]])[0].status,"OBSERVED_CONDITIONAL_TARGET_DRAFT");
+});
 test("F029/F033 S024: real T6 cutoff and fixed T+2h watermark, no late POST, false historical replay or early assessment",()=>{
  const row=postRow(1,0),one=[[1,{}]];
  assert.equal(postDraft([row],one,{availableMs:W,observedMs:W})[0].status,"OBSERVED_CONDITIONAL_TARGET_DRAFT");

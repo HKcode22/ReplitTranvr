@@ -120,6 +120,7 @@ function conditionalRoute(row,origin){
  if(!/^[A-Z]{4}$/.test(origin)||actualOrigin!==origin||!destination||destination===origin||!flight)return null;
  return {key:JSON.stringify([flight,origin,destination]),fromRequest};
 }
+const cancelledStatus=x=>typeof x==="string"&&/^cancell?ed( ?uncertain)?$/i.test(x.trim());
 const knownOutOfScope=row=>row?.isCargo===true||row?.isPrivate===true||row?.isGeneralAviation===true||row?.isCharter===true;
 function readFidsDepartures(body,frame,receipt,members){
  body=copyBoundedSourceBytes(body,frames.has(frame)?frame.maxBodyBytes:0);
@@ -227,8 +228,11 @@ export function draftConditionalPostMembers(body,frame,receipt,members){
   if(matched.length!==1||serviceClaims.get(key)!==1)return hold("HOLD_POST_MEMBER_AMBIGUOUS");
   const row=matched[0].row;
   if(!absentId(row.id)||knownOutOfScope(row))return hold("HOLD_POST_IDENTITY_OR_SCOPE");
+  // Amendment E: cancellation is a separate outcome. A cancelled service
+  // keeps its old scheduled time, so it must never become "not revised".
+  if(cancelledStatus(row.status))return hold("CANCELLATION_SEPARATE_OUTCOME");
   // The comparator is scheduledTime, NEVER revisedTime, runwayTime or
-  // physical gate-out. Keep cancellation/status a separate outcome.
+  // physical gate-out.
   const scheduled=explicitUtc(row.departure?.scheduledTime?.utc);
   if(scheduled===null)return hold("UNKNOWN_POST_SCHEDULE");
   const delta=scheduled-m.asOfScheduledDepartureMs;

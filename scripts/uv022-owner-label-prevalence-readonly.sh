@@ -1,6 +1,10 @@
--- Read-only aggregate: how often would each delay definition be positive?
--- Reads only unexpired originals (kept 24h). Prints counts, never flight data.
--- No provider call. No write. Safe to run more than once.
+#!/usr/bin/env bash
+# Read-only aggregate: how often would each delay definition be positive?
+# Reads only unexpired originals (kept 24h). Prints counts, never flight data.
+# No provider call. No write. Safe to run more than once.
+set -euo pipefail
+: "${DATABASE_URL:?DATABASE_URL is not set}"
+psql "$DATABASE_URL" -X -x -q -f - <<'SQL'
 \set ON_ERROR_STOP on
 BEGIN TRANSACTION READ ONLY;
 WITH originals AS (
@@ -36,3 +40,4 @@ SELECT count(*) AS flights,
   count(*) FILTER (WHERE last_status ILIKE 'cancel%') AS cancelled
 FROM flight;
 ROLLBACK;
+SQL
