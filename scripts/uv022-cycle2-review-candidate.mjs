@@ -13,13 +13,23 @@ const need=(x,c)=>{if(!x)throw Error("UV022_C2_REVIEW_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const other=["FIDS_RETRY_UNIT_BUDGET","VALIDATION_UNIT_BUDGET","OUTCOME_REST_UNIT_BUDGET","HISTORY_BOOTSTRAP_UNIT_BUDGET","DIAGNOSTIC_UNIT_BUDGET"];
 const read=(root,p)=>JSON.parse(readFileSync(join(root,p),"utf8"));
-export function buildActualCycleTwoReviewCandidate(root=process.cwd(),witnessAttestation=undefined){
+export function buildActualCycleTwoReviewCandidate(root=process.cwd(),witnessAttestation=undefined,rightsReviewSha256=undefined){
  const geometry=read(root,"config/phase6b/cycle-02/unsigned-date-geometry.json"),frame=read(root,"checkpoints-progress/2026-12-25/S223_CYCLE2_OWNER_FRAME_READBACK.json"),seed=read(root,"config/phase6b/cycle-02/prospective-seed-REVIEW_ONLY.json");
  const originalBytes=readFileSync(join(root,"config/phase6b/cycle-01/phase6-source-day-01.json"));
  const originalBlob=createHash("sha1").update(Buffer.from("blob "+originalBytes.length+"\0")).update(originalBytes).digest("hex");
  need(originalBlob==="b8f8c82c47a47ef58d376cb516d9a3a7cac1dc59","ORIGINAL_PLAN_PIN");
  const original=JSON.parse(originalBytes.toString("utf8"));
  need(seed.schema==="travnr.phase6b.cycle2.prospective-seed-proposal.v1"&&seed.status==="PROPOSED_NOT_INDEPENDENTLY_WITNESSED_NO_GO"&&seed.frozenGeometrySha256===digest(geometry)&&seed.frameSha256===frame.frameSha256&&sha(seed.crossoverSeed)&&seed.independentSeedWitnessVerified===false&&seed.selectedUsingOutcomeOrCost===false&&seed.paidGo===false&&Number.isFinite(Date.parse(seed.asOfUtc))&&Date.parse(seed.asOfUtc)>=Date.parse(frame.observedAtUtc),"SEED_SCOPE");
+ // rightsApproved reuses the real, owner-confirmed provider rights review
+ // (the same document S254 confirmed as the final basis for G10) only if
+ // the caller supplies its exact current digest and it matches on disk.
+ // This never decides on its own that the review covers Cycle 2's usage.
+ let rightsApproved=false;
+ if(rightsReviewSha256!==undefined){
+  need(sha(rightsReviewSha256),"RIGHTS_REVIEW_DIGEST_SHAPE");
+  const rightsBytes=readFileSync(join(root,"CURRENT_GOVERNANCE/REFERENCE/PROVIDER_RIGHTS_REVIEW.md"));
+  rightsApproved=hash(rightsBytes)===rightsReviewSha256;
+ }
  let independentSeedWitnessVerified=false,witnessFingerprintSha256=null;
  if(witnessAttestation!==undefined){
   const w=verifyIndependentSeedWitness({seed,geometrySha256:seed.frozenGeometrySha256,frameSha256:seed.frameSha256,witnessPublicKeyPem:witnessAttestation.witnessPublicKeyPem,witnessSignatureBase64:witnessAttestation.witnessSignatureBase64,excludedSignerFingerprints:witnessAttestation.excludedSignerFingerprints});
@@ -37,7 +47,7 @@ export function buildActualCycleTwoReviewCandidate(root=process.cwd(),witnessAtt
  const calendarDays=envelope.days.map(d=>({runDayIndex:d.runDayIndex,startUtc:d.startUtc,timeClass:d.utcSlot,utcSlot:d.utcSlot.slice(0,2),partition:d.partition,windowShape:d.windowShape,pairId:d.pairId===null?null:"pair_00"+d.pairId.slice(5),crossoverPeriod:d.crossoverPeriod,pairRole:d.pairRole,drawType:d.crossoverPeriod===2?"PAIR_REPLAY":"NEW_TEMPLATE",pairAirportSet:d.pairedAirportCandidates===null?null:Object.fromEntries(Object.entries(d.pairedAirportCandidates).map(([k,icao])=>[k,{icao}]))}));
  const calendarDraft={schema:"travnr.phase6b.cycle2.unsigned-calendar-draft.v1",status:"REVIEW_ONLY",seed,calendarDays};
  const configDraft={schema:"travnr.phase6b.cycle2.historical-config-draft.v1",status:"REVIEW_ONLY",timingBasis,costAssumptions:sensitivity.assumptions,providerRangeEvidenceSha256:original.reviewedSegmentedSource.reviewedProviderRangeEvidenceSha256,frameSha256:frame.frameSha256};
- const manifestDraft={schema:"travnr.phase6b.cycle2.unsigned-study-manifest-draft.v1",status:"REVIEW_ONLY",calendarDraftSha256:digest(calendarDraft),configDraftSha256:digest(configDraft),frameSha256:frame.frameSha256,geometrySha256:seed.frozenGeometrySha256,rightsApproved:false,quotaVerified:false,predecessorAuthorityTailVerified:false,independentSeedWitnessVerified,witnessFingerprintSha256,paidGo:false};
+ const manifestDraft={schema:"travnr.phase6b.cycle2.unsigned-study-manifest-draft.v1",status:"REVIEW_ONLY",calendarDraftSha256:digest(calendarDraft),configDraftSha256:digest(configDraft),frameSha256:frame.frameSha256,geometrySha256:seed.frozenGeometrySha256,rightsApproved,quotaVerified:false,predecessorAuthorityTailVerified:false,independentSeedWitnessVerified,witnessFingerprintSha256,paidGo:false};
  const restOtherByUtcDate=selected.privateDailyRows.map(({chargeDayUtc,categories})=>({chargeDayUtc,dailyRestCeilingUnits:1900,categories:Object.fromEntries(other.map(k=>[k,categories[k]]))}));
  const explicitOtherOnlyChargeDates=selected.privateDailyRows.filter(r=>r.categories.FIDS_BASE_UNITS+r.categories.FIDS_SPLIT_UNITS===0).map(r=>r.chargeDayUtc);
  const slotBudgetInput={schema:"v39.phase5.prelaunch-slot-budget-input.v1",manifestSha256:digest(manifestDraft),calendarSha256:digest(calendarDraft),configSha256:digest(configDraft),frameSha256:frame.frameSha256,providerRangeEvidenceSha256:configDraft.providerRangeEvidenceSha256,timingEvidenceSha256:timing.timingEvidenceSha256,providerMaxRangeMinutes:240,refreshEveryMinutes:15,physicalGetsPerRefreshUpperBound:1,getLeadSeconds:900,apiUnitsPerPhysicalGet:2,cycleRestCeilingUnits:49468,protectedRestFloorUnits:1000,asOfUtc:seed.asOfUtc,calendarDays,restOtherByUtcDate,explicitOtherOnlyChargeDates};
@@ -56,7 +66,7 @@ export function buildActualCycleTwoReviewCandidate(root=process.cwd(),witnessAtt
   }
  }
  need(result.files.length===31&&result.totalPlannedQueries===6144&&Object.values(horizonCounts).every(n=>n===2048)&&result.costEnvelopeSha256===budget.prelaunchEnvelopeSha256&&result.phase6PaidGo===false&&result.ordinaryAirportSelectionsCreated===0,"NATIVE_PLAN_COUNTS");
- const receipt={status:"ACTUAL_CYCLE2_UNSIGNED_NATIVE_REVIEW_CANDIDATE_NO_GO",parentDays:31,splits:{train:20,validation:5,test:6},templates:6144,horizonCounts,selectedOrderMask:mask,firstRequestUtc:new Date(earliest).toISOString(),historicalBudgetUnits:selected.totalUnits,peakDayUnits:selected.peakDayUnits,chargeDates:selected.chargeDates,ordinaryAirportSelectionsCreated:0,independentSeedWitnessVerified,witnessFingerprintSha256,predecessorAuthorityTailVerified:false,providerRightsVerified:false,currentQuotaVerified:false,calendarSigned:false,paidGo:false,providerCalls:0,databaseWrites:0};
+ const receipt={status:"ACTUAL_CYCLE2_UNSIGNED_NATIVE_REVIEW_CANDIDATE_NO_GO",parentDays:31,splits:{train:20,validation:5,test:6},templates:6144,horizonCounts,selectedOrderMask:mask,firstRequestUtc:new Date(earliest).toISOString(),historicalBudgetUnits:selected.totalUnits,peakDayUnits:selected.peakDayUnits,chargeDates:selected.chargeDates,ordinaryAirportSelectionsCreated:0,independentSeedWitnessVerified,witnessFingerprintSha256,predecessorAuthorityTailVerified:false,providerRightsVerified:rightsApproved,currentQuotaVerified:false,calendarSigned:false,paidGo:false,providerCalls:0,databaseWrites:0};
  return {receipt,manifestDraft,calendarDraft,configDraft,stage,envelope,timing,budget,files:result.files};
 }
 const manifestName="UNSIGNED_REVIEW_MANIFEST.json";
