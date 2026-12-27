@@ -1,142 +1,173 @@
-# UV022: remaining work to go live (opened 2026-12-26, S286)
+# UV022: remaining work before go-live (updated 2026-12-26, S289)
 
 This is the single list of what is left. It replaces section 19 of the master plan and every G/D list.
-An item is DONE only when its "proof" column has been produced. Update the state here, nowhere else.
+Change the state here and nowhere else. An item is DONE only when its proof exists.
 
-**Target (owner, 2026-12-26):** Cycle 2 collects on its signed dates. No date move.
-First airport draw due **2026-12-31T00:00Z (Dec 30, 16:00 Pacific)**. First provider request
-2026-12-31T23:45Z. Cycles 3, 4, 5 and later must then run without daily owner commands.
+**Target (owner):** Cycle 2 collects on its signed dates, with no date move. Cycles 3, 4, 5 and later
+must then run without daily owner commands.
 
-## 1. Why this list exists (re-audited, confirmed)
+**Status:** Cycle 2 cannot collect yet. The draw, calendar staging, switch-on and turnover steps are
+built. The job that prepares and publishes each day's source queries (P-4) and the package it signs
+(P-6) are not on this branch. Without them no flight data is collected.
 
-Commit `e76c1278d` (2026-12-14, "UV022 clean collector restart") deleted 4,188 files and kept
-governance plus an offline policy core. The collecting side was rebuilt afterwards. The producing
-side was not. UV022 therefore has no code that stages a calendar, draws airports, prepares a day's
-queries or publishes a signed day. During Cycle 1 those ran from `main` (schedules, last week of
-collection: day prepare/publish 116 runs, early draw 18, later enrollment 116, T24 witness 115, lease
-watchdog 117, bounded PRE tick 116, upcoming-queue dispatcher 116).
+## 1. Dates that cannot move
 
-Size today: `main` server 550 files, UV022 server 48. Most of the difference is pilot and gate code
-that is not needed. The producer core that is needed is **61 files, about 18,000 lines**.
-
-## 2. Rules for this work
-
-- **Nothing about a particular cycle goes in code or in database constraints.** Dates, hashes, cycle
-  number, unit caps and airport pairs come from the signed cycle package. No `cycle IN (1,2)`.
-- Every production change has a written reverse step, is rehearsed on a disposable PostgreSQL 16
-  first, and runs only after the owner's yes in chat.
-- Port `main`'s tested producer. Do not rewrite it. Keep file names so each port can be diffed
-  against `main` 7c17d960b.
-- One database, the existing GitHub Actions, the existing relay clock. No new service or provider.
-- `main` does not move.
-
-## 3. Design decision: how cycles share the tables
-
-Calendar, draw, day-claim and day-index rows are keyed by run day 1..31, so Cycle 1 rows block
-Cycle 2. The unapplied candidate (`uv022-successor-migration-bundle.mjs`) adds a column limited to
-cycles 1 and 2 and writes both cycles' hashes into table constraints. **Superseded.**
-
-Replacement, "cycle turnover": in one transaction, move the finished cycle's day-keyed rows into an
-insert-only history table labelled by its manifest hash, then stage the next cycle into the empty
-tables. No table shape changes, any number of cycles, existing queries unchanged, and reversible by
-moving the rows back. Signed payload bytes are not copied into history, so no retention period is
-extended. Flight data tables are already keyed by manifest and are not touched.
-
-## 4. Work items
-
-| ID | Work | Proof needed | State |
-|---|---|---|---|
-| P-1 | Port the producer libraries (61 files) into UV022 | imports resolve, unit tests pass | DONE (S286): 60 files unchanged from `main` plus a refusing `server/db.ts`; all import; 29 `main` suites, 283 tests pass, 30 PG tests skipped (`npm run test:producer`) |
-| P-2 | Early airport draw job on UV022 | PG16: draws for day 1, refuses a redraw | BUILT (S288): `scripts/uv022-cycle-draw.mjs`, one job in the branch workflow, started by the relay wake; off switch `UV022_DRAW_INTENT_DISABLED=1`. Left: read back one production run |
-| P-3 | Calendar and budget staging from the signed cycle package | PG16: 31 days staged from the Cycle 2 package bytes | BUILT (S288): `scripts/uv022-cycle-stage.mjs`, `config/phase6b/cycle-02/stage-settings.json`; CI stages two synthetic cycles; Cycle 2 package compiles to its signed manifest. Left: production login check, production run (owner yes) |
-| P-4 | Day prepare and signed publication job | PG16: a day is prepared, published and read by the UV022 SOURCE consumer | TODO |
-| P-5 | Cycle turnover command (section 3), with reverse | PG16: Cycle 1 shelved, Cycle 2 staged, reversed, staged again | BUILT (S287): `scripts/uv022-cycle-turnover.mjs`; turnover and exact restore pass on `main`'s real schema in CI. Left: install and run in production (owner yes), and staging the real Cycle 2 package (P-3) |
-| P-6 | Cycle package generator: day plans, daily policy, signing policy, trust, secret values, all from one signed input | same input gives same bytes; no date or hash typed by hand | TODO |
-| P-10 | **Switch the staged cycle on** (authorization `enabled`). `main`'s enable step is tied to one old commit and an approval ledger, and is not on UV022. Nothing draws or collects until this exists | PG16: staged cycle enabled, refused without approval, reversible | TODO, next |
-| P-7 | T24 witness job (T-24h horizon is not commissioned on UV022) | PG16: T24 fragment witnessed | TODO |
-| P-8 | Stuck-task recovery (`main` lease watchdog) or proof UV022 already covers it | fault test: killed worker's task is finished or marked lost | TODO |
-| P-9 | Coordinator dispatches draw, prepare/publish and witness on the relay clock | a relay tick starts each job with no owner command | TODO |
-| S-1 | Packet B policy set bound to the Cycle 2 manifest (PRE job refuses another) | PRE runtime accepts it | TODO |
-| S-2 | POST values: reviewed route, settlement scope, policy review, association policy, recovery references | preflight passes; POST settles a rehearsal flight | TODO |
-| S-3 | POST automatic dispatch, and PRE attestation on time | label produced for a rehearsal flight | TODO |
-| S-4 | Standalone later-horizon waiver: decide, or T-6h/T-90m without a T24 witness is lost | named test both ways | TODO |
-| A-1 | Cycle 3 onward: standing authorization applies turnover and package generation (AUTO-1c to 1f) | PG16 rehearsal of cycle N to N+1 with no new code | TODO, after first Cycle 2 day |
-| O-1 | Freshness alert and stall alert armed | a deliberately stopped collector raises an alert | TODO |
-| O-2 | Full rehearsal: draw, prepare, publish, SOURCE (mock provider), PRE, POST, label, expiry | one flight ends with features and a label after raw data expired | TODO |
-
-Hard-coded values (owner rule, section 2). Removed: the budget stage's "no earlier cycle" assumption.
-`main`'s one-off Day 1 late registration was closed in S287 and then restored unchanged at the owner's
-request: it is dormant. Test data for the producer tests lives under `tests-producer/fixtures/`.
-Still to check in P-2 to P-6: fixed airport-pair selection hashes in the crossover and geometry
-libraries, and date literals left unreachable behind the closed gate.
-
-### Hard-coded audit of `server/`, `scripts/`, workflows (2026-12-26, pattern scan of dates, hashes, ids, day numbers, folders)
-
-| Found | Effect | State |
+| UTC | Pacific | What |
 |---|---|---|
-| Runtime day-plan folder fixed to `cycle-01` | Cycle 2 refused | fixed (`cabfe5f`) |
-| Budget stage required globally empty tables | only the first cycle could ever stage | fixed |
-| `main`'s dated Day 1 exception | none: its checks require one past cycle's dates, so it cannot fire again | restored unchanged (owner, 2026-12-26); test proves later clocks and calendars are refused |
-| Access end `2027-02-14` typed into code | Cycle 3 would stop | fixed: variable `UV022_SOURCE_ACCESS_NOT_AFTER_UTC`; database role expiry still needs the owner at Cycle 3 |
-| `uv022-primary-cycle-intent-scheduler.mjs` is Cycle 1 only | none: no workflow runs it | owner to decide on removal |
-| Cycles `1 or 2` candidate migration scripts | none: never applied; superseded by turnover | owner to decide on removal |
-| Cycle 2 package generator reads `cycle-02` and one checkpoint | no Cycle 3 package | P-6 |
-| Calendar writer required exactly 3 pairs control-first, 2 alternative-first (Cycle 1's direction) | Cycle 2 (2 and 3) refused | fixed (S288): 3/2 either way. The package generator (P-6) must keep 3/2 |
-| Cost writer and its readback counted every cycle's ledger rows | second cycle refused | fixed (S288): counted per manifest |
-| Draw washout had no window end for an airport last picked in an earlier cycle | Cycle 2 Day 1 refused | fixed (S288): 6 h upper bound; an unmatched pick inside a cycle is still refused |
-| Airport-pair selection hash pinned in four libraries | changing the study's airports needs a code change | kept: it is the frozen study design |
-| Commit and file-content pins, seed-beacon chain id | integrity checks | kept on purpose |
+| 2026-12-27 04:00 | Dec 26 20:00 | Cycle 1 ends |
+| 2026-12-27 09:23 | Dec 27 01:23 | Relay lease renewal job runs (read it back) |
+| 2026-12-29 00:00 | Dec 28 16:00 | Wake window opens: scheduled lanes start running for Cycle 2 |
+| 2026-12-30 00:00 | Dec 29 16:00 | First airport draw may run |
+| 2026-12-30 08:00 | Dec 30 00:00 | Current relay leases end unless renewed |
+| 2026-12-31 00:00 | **Dec 30 16:00** | **Signed deadline for the first draw** |
+| 2026-12-31 23:10 | Dec 31 15:10 | Calendar staging and switch-on are refused after this |
+| 2026-12-31 23:45 | Dec 31 15:45 | First provider request |
+| 2027-01-02 00:00 | Jan 1 16:00 | First service day |
 
-Not covered by the scan: numeric limits (31 days, daily units) that also sit in database constraints.
+## 2. Producer and automation
 
-## 5. Past failures that must have a test before go-live
+| ID | Work | State | Left |
+|---|---|---|---|
+| P-1 | Producer libraries from `main` | DONE | 60 files unchanged, 29 `main` test suites pass |
+| P-2 | Airport draw job, started by the relay | BUILT | one production run read back. Off switch: variable `UV022_DRAW_INTENT_DISABLED=1` |
+| P-3 | 31-day calendar and cost ceilings from the cycle package | BUILT | production login check and run |
+| P-5 | Cycle turnover, with check and restore, run from the workflow | BUILT (S289) | production run |
+| P-10 | Switch a staged cycle on and off | BUILT (S289) | owner signature, production run |
+| **P-4** | **Day preparation and signed publication** | **TODO, next** | runner, job and tests; section 3 |
+| **P-6** | **Package generator: day plans, daily policy, signing policy, trust, secret values** | **TODO, next** | needed by P-4; today it only builds Cycle 2's calendar |
+| P-7 | T24 witness job | TODO | without it the T-24h sample is missing |
+| P-8 | Recovery of a task whose worker died | TODO | `main`'s lease watchdog, or proof UV022 covers it |
+| P-9 | Relay starts prepare/publish and witness on its clock | TODO | depends on P-4 |
+
+## 3. What P-4 and P-6 need (read from `main`, 2026-12-26)
+
+- `main`'s runner `v39_phase6_nonpaid_source_day_github_runtime_v39.mjs` is 779 lines, much of it
+  Day 1 and Day 8 one-off exceptions. Do not copy it. Write a short runner over the two libraries
+  already here: `phase6DurableDailySourcePreparationRuntime_v39.ts` and
+  `phase6StoredSourceDayPublicationRuntime_v39.mjs`.
+- Three libraries it imports are not on this branch: `phase6ConditionalStandaloneTransition_v39.mjs`,
+  `phase6NativePreFeaturePolicy_v39.mjs`, `phase6StoredSourceRuntimeTrust_v39.mjs`. The third is
+  needed. Check whether the first two apply to Cycle 2 before bringing them.
+- The reviewer keys, policy and database secrets exist in the repository. The `V39_P5_*` pins hold
+  earlier values and must be replaced from the Cycle 2 package.
+- The daily policy lists 31 day-plan digests and pins the code commit, so every release needs a new
+  policy. That is a chain effect: generate it in the release step, never by hand.
+
+## 4. Scientific
+
+| ID | Work | State |
+|---|---|---|
+| S-1 | Packet B policy set bound to the Cycle 2 manifest (the PRE job refuses another) | TODO, owner approval |
+| S-2 | POST values: reviewed route, settlement scope, policy review, association policy, recovery references | TODO, owner approval |
+| S-3 | POST automatic dispatch, and PRE attestation on time | TODO |
+| S-4 | Later-horizon waiver: without a T24 witness, are T-6h and T-90m kept? | TODO, owner approval |
+
+## 5. Engineering, architecture, operations
+
+| ID | Work | State |
+|---|---|---|
+| A-1 | Cycle 3 onward: standing authorization runs turnover, packaging, staging and switch-on | TODO, after Cycle 2's first day |
+| O-1 | Freshness and stall alerts | TODO |
+| O-2 | Full rehearsal with a mock provider: draw, prepare, publish, SOURCE, PRE, POST, label, expiry | TODO |
+
+Past failures that each need a test before go-live:
 
 | Recorded failure | Test |
 |---|---|
-| Dec 8: 182 timely source bindings, **zero** cutoff-safe PRE | O-2 asserts a PRE fragment committed before cutoff at each horizon |
-| Dec 13: 1,428 slots elapsed unreserved | P-9 fault test: missed ticks, slow job, restart; report every lost slot by name |
-| Dec 13: 103 PRE fragments, **zero** complete bundles or outcomes | O-2 asserts a settled POST label joined to its PRE fragment |
-| Raw data expired before anything durable existed | O-2 expires raw data and rereads the fragment and label |
-| Cancelled flights labelled "not delayed" (fixed S284) | existing test |
+| Dec 8: 182 timely source bindings, zero cutoff-safe PRE | O-2 asserts a PRE fragment before cutoff at each horizon |
+| Dec 13: 1,428 slots elapsed unreserved | P-9 fault test: missed ticks, slow job, restart; every lost slot reported by name |
+| Dec 13: 103 PRE fragments, zero complete bundles or outcomes | O-2 asserts a settled POST label joined to its PRE fragment |
+| Raw data expired before anything durable existed | O-2 expires raw data and rereads fragment and label |
+| Cancelled flights labelled "not delayed" | fixed (S284), has a test |
 | No signed day published, collection stopped quietly | O-1 |
 | Relay pin differs from branch head, everything defers quietly | O-1 |
-| Cron lease expiry stops the clock (fixed S276) | existing test |
+| Cron lease expiry stops the clock | fixed (S276), has a test |
 
-## 6. What only the owner can do
+## 6. Production steps for Cycle 2 (after the last code change and release)
 
-| When | Action |
-|---|---|
-| After the last code change and release, ideally Dec 29 before 16:00 Pacific | Say yes to the production turnover, then calendar staging, cost staging and switching the cycle on |
-| Planned Dec 28 | Approve the content of S-1, S-2 and S-4 (I draft it) |
-| If a package step needs the calendar signing key | Run one signing command |
+Run from the workflow `phase6-private-transport-two-login-readonly-manual.yml`, confirm
+`UV022_CYCLE_STAGE_NO_PROVIDER`. Writes run only on the released commit.
 
-The staged record stores the release commit and the readback refuses a different one, so staging comes
-after the last code change. The first draw can run from Dec 29 16:00 Pacific once the cycle is on; the
-signed deadline is Dec 30 16:00 Pacific.
+| Step | `stage_mode` | Writes | Needs |
+|---|---|---|---|
+| 1 | `check-logins`, `preview`, `check-turnover`, `check-enable` | nothing | nothing |
+| 2 | `turnover` | moves Cycle 1 rows to history | owner yes, manifest digest from `check-turnover` |
+| 3 | `calendar`, then `readback-calendar` | 31 days, disabled | owner yes, stage digest from `preview` |
+| 4 | `cost`, then `readback` | cost ceilings, disabled | owner yes, both digests |
+| 5 | `check-enable` | nothing | must report `readyExceptSignature: true` |
+| 6 | `enable` | switches Cycle 2 on | owner yes, stage digest, owner calendar signature |
+
+Reverse: `disable` (needs nothing, stops new draws). To bring Cycle 1's rows back, turn Cycle 2 over
+first, then `turnover-restore` with Cycle 1's manifest digest. No step calls the provider.
+
+The signature the owner made on Dec 26 (S266) was over the same calendar and manifest. To produce the
+line for step 6, on the machine that holds the key:
+
+```bash
+node scripts/uv022-owner-calendar-approve.mjs config/phase6b/cycle-02/stage-settings.json /tmp/uv022-calendar-signer.pem
+```
+
+If that key file is gone, make a new key, put its fingerprint in the settings file and release once.
 
 ## 7. Plan by day (Pacific)
 
-- **Dec 26:** this list, P-1, P-2, P-3, P-5.
-- **Dec 27:** P-10, P-4, P-6, P-9. Confirm the relay lease renewal (below).
+- **Dec 26:** P-1, P-2, P-3, P-5, P-10 built.
+- **Dec 27:** P-4, P-6, P-9. Read back the lease renewal.
 - **Dec 28:** owner approvals, P-7, P-8, S-1 to S-4.
-- **Dec 29:** O-1, O-2, fix what it finds, release, freeze the branch, turnover, staging, switch on.
-- **Dec 29 after 16:00 to Dec 30 16:00:** the first draw runs and is read back.
+- **Dec 29:** O-1, O-2, fix what they find, release, freeze the branch, then section 6.
+- **Dec 29 16:00 to Dec 30 16:00:** the first draw runs and is read back.
 
-If the draw, day preparation and source collection are ready but POST or T24 is not, those three
-still start on time and the missing lane is reported, not hidden.
+If draw, day preparation and source collection are ready but POST or T24 is not, those three still
+start on time and the missing lane is reported.
 
-**Relay lease.** Both managed Cron leases end **2026-12-30T08:00Z**, before the first draw. The relay's
-daily `cron-lease-rolling.yml` (09:23 UTC, armed, ceiling 2027-02-21) should renew them to
-2027-01-13. Manual dry runs on Dec 26 say it would; no real renewal has run yet. Read back the Dec 27
-scheduled run.
+## 8. Hard-coded values
 
-## 8. Not verified yet
+Rule: nothing about a particular cycle goes in code or database constraints. Every production change
+has a written reverse step.
 
-Which migrations and Cycle 1 rows production actually holds; whether the two staging logins and the
-draw login still work (their secrets exist, dated November); whether production grants let the draw
-login read the authorization row.
+| Found | State |
+|---|---|
+| Day-plan folder fixed to `cycle-01` | fixed |
+| Budget stage required globally empty tables | fixed |
+| Calendar writer accepted only Cycle 1's pair-order direction | fixed: 3 and 2 either way |
+| Cost writer and readback counted every cycle's rows | fixed: per manifest |
+| Draw washout had no window end for an airport picked in an earlier cycle | fixed |
+| Scheduled lanes ran, and failed, between cycles | fixed: the window comes from each cycle's settings |
+| Database login names typed in 13 files | fixed: one list |
+| Study design digests typed in five files | fixed: one module |
+| `main` base commit typed six times in CI | fixed: once |
+| Access end date | variable `UV022_SOURCE_ACCESS_NOT_AFTER_UTC` |
+| A staged cycle was tied to the commit that staged it | fixed: later steps reuse the staged commit |
+| Cycle 2 package generator reads `cycle-02` paths | TODO with P-6 |
+| `post-custody-census` installed SQL body names one login | kept: changing it means reinstalling the database function |
+| Unchanged `v39_*` copies from `main`, blob and function pins, seed beacon id | kept: integrity checks |
+| `main`'s dated Day 1 exception | kept (owner's request); it cannot fire again |
+| 31 days and daily unit limits, also in database constraints | kept: study design |
 
-## 9. Later, not part of UV022
+Old candidate scripts (`uv022-successor-migration-bundle.mjs`, the cycle `1 or 2` candidates and the
+Cycle 1 scheduler) are not run by any workflow. They stay until the owner decides.
 
-FAA and BTS data for Phase 7B (owner, 2026-12-26). UV022 keeps records joinable by flight, airport
-and UTC time; nothing else is built for it now.
+## 9. Why this list exists
+
+Commit `e76c1278d` (2026-12-14, "UV022 clean collector restart") deleted 4,188 files and kept
+governance plus an offline policy core. The collecting side was rebuilt afterwards; the producing side
+was not. During Cycle 1 the producing jobs ran from `main`. `main` has 550 server files, mostly pilot
+and gate code that is not needed. The producer core is 61 files, now on this branch.
+
+## 10. Design: how cycles share tables
+
+Calendar, draw and day-claim rows are keyed by run day 1 to 31. Turnover moves the finished cycle's
+rows into insert-only history labelled by its manifest, and the next cycle is staged into the empty
+tables. No table changes shape, any number of cycles works, and restore moves the rows back. Signed
+payload bytes are never copied into history. Flight data is keyed by manifest and is not touched.
+
+## 11. Not verified
+
+- Which rows production holds, whether the guard reads back correctly there, and whether open
+  incidents would block switch-on. Step 1 of section 6 answers these without writing.
+- Whether the staging and draw logins still work (secrets dated November).
+- A real relay lease renewal: only manual dry runs have run.
+
+## 12. Later, not UV022
+
+FAA and BTS data for Phase 7B. UV022 keeps records joinable by flight, airport and UTC time.
