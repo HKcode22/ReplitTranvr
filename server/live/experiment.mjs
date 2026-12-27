@@ -45,9 +45,10 @@ export function experimentSettings(env = process.env) {
  */
 export function estimateUnits({ airports, perAirportPerDay, days, nationalFeed = false, horizonsOnly = false }) {
   const flights = airports.length * perAirportPerDay;
-  // Dec 27: scoring only at 24/6/2 h is about 30 units a flight (3 x flight status and plane legs,
-  // 18 for the 29-day history in 14-day pieces, 2 at grading); the national feed adds about 240 a day.
-  const perDay = flights * (horizonsOnly ? 30 : 48) + airports.length * 52 + (nationalFeed ? 240 : 0);
+  // Dec 27: scoring only at 24/6/2 h is about 38 units a flight (3 x flight status and plane legs,
+  // 18 for the 29-day history in 14-day pieces, up to 8 for the inbound origin's board, 2 at grading);
+  // the national feed adds about 240 a day.
+  const perDay = flights * (horizonsOnly ? 38 : 48) + airports.length * 52 + (nationalFeed ? 240 : 0);
   return { flightsPerDay: flights, perDay, total: Math.ceil(perDay * days) };
 }
 
