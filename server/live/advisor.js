@@ -3,10 +3,11 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const when=ms=>new Date(ms).toLocaleString([], {weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const LABEL={act:'Act now',watch:'Watch',normal:'Normal',unscored:'Not scored'};
-let alerts=[],current=null,reviewed=null,reviewEpoch=0,loadEpoch=0;
-const TICKET={validatingCarrier:'',ticketStock:null,issueDate:'',fareBrand:'',cabin:'economy',ticketType:'published',totalPaidUsd:null,merchantOfRecord:'unknown'};
+let alerts=[],current=null,reviewed=null,context=null,selectedSegments=[],reviewEpoch=0,loadEpoch=0;
+const TICKET={validatingCarrier:'',ticketStock:null,issueDate:'',fareBrand:'',cabin:'',ticketType:'unknown',totalPaidUsd:null,merchantOfRecord:'unknown'};
 const OPTIONS=[];
 const OPT_FIELDS=['carrier','flight','date','origin','dest','dep','arr','price','seats'];
+const TICKET_FIELDS=['carrier','stock','date','cabin','type','merchant','brand','price'];
 
 const reviewable=a=>Boolean(a?.rulesCheck&&['act','watch'].includes(a.level)&&
   typeof a.rulesCheck.scheduleBinding==='string'&&/^[a-f0-9]{64}$/.test(a.rulesCheck.scheduleBinding)&&Number.isSafeInteger(a.scoredAt));
@@ -17,11 +18,51 @@ const uniqueAlert=id=>{
 const sameReview=(a,b)=>reviewable(a)&&reviewable(b)&&a.id===b.id&&a.scoredAt===b.scoredAt&&
   a.rulesCheck.scheduleBinding===b.rulesCheck.scheduleBinding;
 function clearReview(){
-  reviewEpoch++;current=null;reviewed=null;$('check').hidden=true;$('ticket').value='';$('options').value='';$('client').value='';
+  reviewEpoch++;current=null;reviewed=null;context=null;selectedSegments=[];$('check').hidden=true;$('ticket').value='';$('options').value='';$('client').value='';
   for(const k of OPT_FIELDS)$('opt-'+k).value='';$('option-message').textContent='';
+  for(const k of TICKET_FIELDS)$('ticket-'+k).value=['type','merchant'].includes(k)?'unknown':'';
+  $('ticket-message').textContent='';$('ticket-segments').innerHTML='';$('scope-message').textContent='';
   $('check-flight').textContent='';$('result').textContent='';$('run').disabled=false;
 }
 function invalidateReview(){reviewEpoch++;reviewed=null;$('result').textContent='';$('run').disabled=false;renderAlerts();}
+function applyTicket(){
+ if(!reviewable(current))return;
+ const read=k=>$('ticket-'+k).value.trim(),carrier=read('carrier').toUpperCase(),stock=read('stock'),date=read('date'),
+  cabin=read('cabin'),type=read('type'),merchant=read('merchant'),brand=read('brand'),price=read('price');
+ const d=Date.parse(date+'T00:00:00Z');
+ if(!/^[A-Z0-9]{2}$/.test(carrier)||(stock&&!/^\d{3}$/.test(stock))||!Number.isFinite(d)||new Date(d).toISOString().slice(0,10)!==date||
+ !['economy','premium_economy','business','first'].includes(cabin)||!['unknown','published','corporate_negotiated','award','group','companion'].includes(type)||
+ !['unknown','agency','airline'].includes(merchant)||brand.length>40||/[@\d]{6,}/.test(brand)||(price!==''&&(!Number.isFinite(Number(price))||Number(price)<0||Number(price)>=100000))){
+  $('ticket-message').textContent='Enter valid carrier, issue date, recorded cabin and optional ticket facts. Never enter a full ticket number.';return;
+ }
+ $('ticket').value=JSON.stringify({validatingCarrier:carrier,ticketStock:stock||null,issueDate:date,cabin,ticketType:type,merchantOfRecord:merchant,fareBrand:brand||null,totalPaidUsd:price===''?null:Number(price)},null,1);
+ invalidateReview();$('ticket-message').textContent='Ticket facts entered; verify them in your GDS.';
+}
+function snapshotMatches(s,a){return s?.alertId===a.id&&s.scoredAt===a.scoredAt&&s.scheduleBinding===a.rulesCheck.scheduleBinding;}
+function setTicketSegment(index,checked){
+ if(!context||!context.segments.some(s=>s.index===index)||index===context.affectedFlight)return;
+ selectedSegments=checked?[...new Set([...selectedSegments,index])].sort((a,b)=>a-b):selectedSegments.filter(i=>i!==index);
+ invalidateReview();$('scope-message').textContent='Ticket scope changed; run the rules check again.';
+}
+async function loadContext(){
+ if(!reviewable(current))return;
+ invalidateReview();const selected=current,epoch=reviewEpoch;
+ context=null;selectedSegments=[];$('ticket-segments').innerHTML='';
+ $('scope-message').textContent='Loading current schedule…';
+ try{
+  const r=await fetch('/api/review-context',{method:'POST',headers:{'Content-Type':'application/json','X-Travnr-Local':'1'},
+   body:JSON.stringify({alertId:selected.id,expectedScheduleBinding:selected.rulesCheck.scheduleBinding,expectedScoredAt:selected.scoredAt})});
+  const j=await r.json();if(epoch!==reviewEpoch||!sameReview(selected,current))return;
+  if(!r.ok||!snapshotMatches(j.reviewSnapshot,selected)||j.ticketMembershipVerified!==false||j.bookingActionAuthorized!==false||
+    !Array.isArray(j.segments)||j.segments.length<1||j.segments.length>12||!Number.isInteger(j.affectedFlight)||
+    j.segments.some((s,i)=>s.index!==i)||!j.segments.some(s=>s.index===j.affectedFlight))throw Error('Unqualified itinerary');
+  context=j;selectedSegments=[j.affectedFlight];
+  const box=$('ticket-segments');
+  box.innerHTML=j.segments.map(s=>'<label class="segment-check"><input type="checkbox" data-ticket-segment="'+s.index+'" '+(s.index===j.affectedFlight?'checked disabled':'')+'> '+esc(s.carrier)+esc(s.flightNumber)+' · '+esc(s.origin)+'–'+esc(s.dest)+' · '+esc(s.date)+' '+esc(s.departureLocal)+' local'+(s.index===j.affectedFlight?' (affected)':'')+'</label>').join('');
+  for(const cb of box.querySelectorAll('[data-ticket-segment]'))cb.addEventListener('change',()=>setTicketSegment(Number(cb.dataset.ticketSegment),cb.checked));
+  $('scope-message').textContent='Schedule only; select additional flights only after checking the same ticket.';
+ }catch{if(epoch===reviewEpoch)$('scope-message').textContent='Itinerary unavailable or changed; only affected flight included.';}
+}
 function addOption(){
  if(!reviewable(current))return;
  const read=k=>$('opt-'+k).value.trim(),carrier=read('carrier').toUpperCase(),flightNumber=read('flight'),date=read('date'),origin=read('origin').toUpperCase(),dest=read('dest').toUpperCase(),departureLocal=read('dep'),arrivalLocal=read('arr');
@@ -92,7 +133,7 @@ async function run(){
   const selected=current,epoch=reviewEpoch;
   $('run').disabled=true;$('result').textContent='Checking…';
   try{
-  const r=await fetch('/api/rules-check',{method:'POST',headers:{'Content-Type':'application/json','X-Travnr-Local':'1'},body:JSON.stringify({alertId:selected.id,expectedScheduleBinding:selected.rulesCheck.scheduleBinding,expectedScoredAt:selected.scoredAt,client:$('client').value.trim()||null,ticket,options})});
+  const r=await fetch('/api/rules-check',{method:'POST',headers:{'Content-Type':'application/json','X-Travnr-Local':'1'},body:JSON.stringify({alertId:selected.id,expectedScheduleBinding:selected.rulesCheck.scheduleBinding,expectedScoredAt:selected.scoredAt,client:$('client').value.trim()||null,ticket,options,...(context?{sameTicketFlights:selectedSegments}: {})})});
   const j=await r.json();
   if(epoch!==reviewEpoch||!sameReview(selected,current))return;
   if(r.status===409||r.status===404){clearReview();renderAlerts();$('review-notice').textContent='Alert or itinerary changed. Refresh and reopen the current flight.';return;}
@@ -100,6 +141,7 @@ async function run(){
   const snapshot=j.reviewSnapshot;
   if(snapshot?.alertId!==selected.id||snapshot.scoredAt!==selected.scoredAt||snapshot.scheduleBinding!==selected.rulesCheck.scheduleBinding||
      j.inventoryVerified!==false||j.bookingActionAuthorized!==false||!Array.isArray(j.rebookingOptions)||j.rebookingOptions.some(o=>o.inventoryVerified!==false||o.bookable!==false||o.actionAuthorized!==false)){throw Error('Unverified review response');}
+  if(context&&(j.ticketMembershipVerified!==false||JSON.stringify(j.sameTicketFlights)!==JSON.stringify(selectedSegments)))throw Error('Ticket scope changed');
   const res=j.result;
   reviewed={alert:selected,options:j.rebookingOptions};
   $('result').innerHTML=`<p class="muted">Rules engine ${esc(j.engineVersion)}: ${esc(j.status)}. No booking action authorized.</p>`+
@@ -110,6 +152,7 @@ async function run(){
 }
 $('run').addEventListener('click',run);$('close').addEventListener('click',()=>{clearReview();renderAlerts();});
 $('add-option').addEventListener('click',addOption);
+$('apply-ticket').addEventListener('click',applyTicket);$('load-context').addEventListener('click',loadContext);
 for(const k of ['ticket','options','client'])$(k).addEventListener('input',invalidateReview);
 const refresh=()=>load().catch(()=>{clearReview();renderAlerts();$('review-notice').textContent='Unable to refresh alerts; verify current airline status before review.';});
 refresh();setInterval(refresh,60000);

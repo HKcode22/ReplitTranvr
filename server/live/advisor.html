@@ -19,7 +19,29 @@
     <p id="check-flight"></p>
     <p class="note">The alert supplies a predicted disruption with unknown cause. Enter only ticket facts and alternatives found in your authorized GDS. No names, record locators, full ticket numbers or traveler details. Nothing is booked or changed.</p>
     <label>Client policy (for example washu, or blank)<input id="client" autocomplete="off"></label>
-    <label>Ticket (JSON)<textarea id="ticket" rows="6" spellcheck="false"></textarea></label>
+    <fieldset class="option-editor">
+      <legend>Ticket facts from authorized GDS</legend>
+      <div class="option-grid">
+        <label>Validating carrier<input id="ticket-carrier" maxlength="2" autocomplete="off"></label>
+        <label>Ticket stock (first 3 digits only)<input id="ticket-stock" maxlength="3" inputmode="numeric" autocomplete="off"></label>
+        <label>Issue date<input id="ticket-date" type="date"></label>
+        <label>Cabin<select id="ticket-cabin"><option value="">Choose recorded cabin</option><option value="economy">Economy</option><option value="premium_economy">Premium economy</option><option value="business">Business</option><option value="first">First</option></select></label>
+        <label>Ticket type<select id="ticket-type"><option value="unknown">Unknown</option><option value="published">Published</option><option value="corporate_negotiated">Corporate negotiated</option><option value="award">Award</option><option value="group">Group</option><option value="companion">Companion</option></select></label>
+        <label>Merchant of record<select id="ticket-merchant"><option value="unknown">Unknown</option><option value="airline">Airline</option><option value="agency">Agency</option></select></label>
+        <label>Fare brand (optional)<input id="ticket-brand" maxlength="40" autocomplete="off"></label>
+        <label>Original price USD (optional)<input id="ticket-price" type="number" min="0" max="99999" step="0.01"></label>
+      </div>
+      <button id="apply-ticket" type="button" class="quiet">Use entered ticket facts</button>
+      <p id="ticket-message" role="status"></p>
+    </fieldset>
+    <label>Ticket (editable JSON for advanced fields)<textarea id="ticket" rows="6" spellcheck="false"></textarea></label>
+    <fieldset class="option-editor">
+      <legend>Flights on this same ticket</legend>
+      <p class="muted">Only the affected flight is assumed by default. Verify additional same-ticket segments in your GDS.</p>
+      <button id="load-context" type="button" class="quiet">Load itinerary segments</button>
+      <div id="ticket-segments"></div>
+      <p id="scope-message" role="status"></p>
+    </fieldset>
     <fieldset class="option-editor">
       <legend>Add an alternative from Travelport or Sabre</legend>
       <div class="option-grid">

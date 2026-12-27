@@ -15,3 +15,5 @@ input,textarea{display:block;width:100%;font:13px ui-monospace,Menlo,monospace;p
 .opt{border-top:1px solid var(--line);padding:8px 0}#status{color:var(--muted);font-size:13px;margin-top:24px}
 
 .option-editor{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:14px 0}.option-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:0 12px}.option-grid label{margin:6px 0}.reviewed-options{border-top:1px solid var(--line);margin-top:10px}.reviewed-options h3{font-size:15px;margin:10px 0}#option-message{min-height:1em;color:var(--muted)}
+
+select{display:block;width:100%;font:inherit;padding:6px;border:1px solid var(--line);border-radius:6px;margin-top:4px}.segment-check{display:flex;align-items:center;gap:8px}.segment-check input{width:auto;margin:0}#ticket-message,#scope-message{color:var(--muted);min-height:1em}

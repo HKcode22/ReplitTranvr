@@ -14,7 +14,7 @@ import { verifyChain } from './live/scoring.mjs';
 import { LEVELS, researchOnlyAdvisorCard, advisorReadbackCard } from './live/alerts.mjs';
 import { readTrips } from './booking/store.mjs';
 import {resolveAdvisorTrip} from './booking/advisor-trip-lookup.mjs';
-import {matchesAdvisorSchedule,matchesAdvisorReview,uniqueAdvisorAlert,parseAdvisorReviewBody} from './booking/advisor-schedule-binding.mjs';
+import {matchesAdvisorSchedule,matchesAdvisorReview,uniqueAdvisorAlert,parseAdvisorReviewBody,advisorReviewContext,advisorTicketScope} from './booking/advisor-schedule-binding.mjs';
 import { rulesCheck, ENGINE_VERSION } from './booking/rules-engine.mjs';
 import { publicResult } from './booking/rules-routes.mjs';
 import { advisorRebookingOptions } from './booking/advisor-options.mjs';
@@ -67,7 +67,7 @@ const server = createServer(async (req, res) => {
         grades: await readJson(store, 'grades/summary.json', null), chain: await verifyChain(store), rulesEngine: ENGINE_VERSION });
       return;
     }
-    if (req.method === 'POST' && url === '/api/rules-check') {
+    if (req.method === 'POST' && ['/api/rules-check','/api/review-context'].includes(url)) {
       if (req.headers['x-travnr-local'] !== '1' || String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase()!=='application/json') { json(res, 403, { error: 'Same-page JSON request required' }); return; }
       let size = 0; const chunks = [];
       for await (const c of req) { size += c.length; if (size > 65536) throw Error('Request exceeds 64 KiB'); chunks.push(c); }
@@ -84,18 +84,26 @@ const server = createServer(async (req, res) => {
       });
       if (!trip) { json(res, 404, { error: 'Trip is not in the private booking index' }); return; }
       if (!matchesAdvisorSchedule(alert,trip)) { json(res, 409, { error: 'Itinerary changed or alert lacks exact schedule binding; refresh the watched flight before checking ticket rules' }); return; }
+      const context=advisorReviewContext(alert,trip);
+      if(!context){json(res,409,{error:'Itinerary changed; reopen review'});return;}
+      if(url==='/api/review-context'){
+        if(Object.keys(body).some(k=>!['alertId','expectedScheduleBinding','expectedScoredAt'].includes(k))){json(res,400,{error:'Context accepts only the displayed alert snapshot'});return;}
+        json(res,200,context);return;
+      }
+      const sameTicketFlights=advisorTicketScope(context,body.sameTicketFlights);
+      if(!sameTicketFlights){json(res,422,{error:'Select distinct itinerary segments including the affected flight'});return;}
       // Harden the actual private POST boundary as well. A cached alert's
       // prior weather/FAA hint or poisoned confirmed status cannot silently
       // become booking-policy authority, even on a legacy score snapshot.
       const checkedAlert = researchOnlyAdvisorCard(alert);
-      const check = { ...checkedAlert.rulesCheck.check, ticket: body.ticket, client: body.client || null, agency: body.agency || 'travelplex', options: body.options };
+      const check = { ...checkedAlert.rulesCheck.check, sameTicketFlights, ticket: body.ticket, client: body.client || null, agency: body.agency || 'travelplex', options: body.options };
       const out = rulesCheck(trip, check);
       if (!out.ok) { json(res, 422, { error: 'Check refused', details: ['Verify the permitted ticket, option and client fields. Do not enter traveler identifiers.'] }); return; }
       const safeResult=publicResult(out.result);
       json(res,200,{status:out.status,engineVersion:ENGINE_VERSION,result:safeResult,
         reviewSnapshot:{alertId:alert.id,scoredAt:alert.scoredAt,scheduleBinding:alert.rulesCheck.scheduleBinding},
         rebookingOptions:advisorRebookingOptions(safeResult,check.options),
-        inventoryVerified:false,bookingActionAuthorized:false});
+        sameTicketFlights,ticketMembershipVerified:false,inventoryVerified:false,bookingActionAuthorized:false});
       return;
     }
     json(res, 404, { error: 'Not found' });
