@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { mergeLegs, legSeenBy } from './normalize.mjs';
 import { localDate, localMinutes } from './util.mjs';
+import { readOrFetchAirport } from './airport-record.mjs';
 
 const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
@@ -82,23 +83,9 @@ export function mergeWatchlist(old, added, { keepAfter, max = 200 }) {
 // no origin country or time zone, fails the US-domestic check, and the pick is
 // empty. These helpers give the sampler the same airport facts the feed uses.
 
-/** Same shape and cache file as the feed's airport(): cache/airports/<IATA>.json. 1 unit on a cache miss. */
-export async function cachedAirport(store, adb, iata, { readJson, writeJson }) {
-  const p = `cache/airports/${iata}.json`;
-  let a = await readJson(store, p);
-  if (!a) {
-    const r = await adb.airport(iata);
-    if (!r) throw Error(`Unknown airport ${iata}`);
-    if (r.iata != null && (typeof r.iata !== 'string' || r.iata.trim().toUpperCase() !== iata))
-      throw Error(`Airport response identity conflicts with requested ${iata}`);
-    const country = typeof r.countryCode === 'string' ? r.countryCode.trim().toUpperCase() : null;
-    const verified = /^[A-Z]{2}$/.test(country ?? '');
-    a = { iata, icao: r.icao ?? null, tz: r.timeZone,
-      country: verified ? country : null, countryVerified: verified,
-      loc: r.location ? { lat: r.location.lat, lon: r.location.lon } : null };
-    await writeJson(store, p, a);
-  }
-  return { ...a, country: a.countryVerified === true ? a.country : null };
+/** Same reader and cache files as the feed's airport() (airport-record.mjs). 1 unit on a cache miss. */
+export function cachedAirport(store, adb, iata, io) {
+  return readOrFetchAirport(store, adb, iata, io);
 }
 
 /** Opposite airports on departure rows that carry no country code, busiest first. */
