@@ -50,6 +50,7 @@ const modes=Object.freeze({
  PRE_ATTESTATION:"UV022_RUN_SIGNED_DETACHED_PRE_ATTESTATION_NO_PROVIDER",
  DRAW:"UV022_DRAW_DUE_DAY_AIRPORTS_NO_PROVIDER",
  SOURCE_DAY:"UV022_PUBLISH_DUE_DAY_SOURCE_NO_PROVIDER",
+ LATER_RECORDS:"UV022_PRODUCE_SIGNED_LATER_RECORDS_NO_PROVIDER",
  BUDGET:"UV022_AUDIT_PROVIDER_QUOTA_FREE"
 });
 export function protectedBranchWakeHostApproved(e,code){
@@ -94,6 +95,8 @@ export function selectIndependentBranchWakeModes(e,code){
    // Free quota check, about every six hours; runs with or without a cycle.
    ...(e.UV022_BUDGET_AUDIT_DUE==="1"?[Object.freeze({lane:"BUDGET",confirm:modes.BUDGET})]:[]),
    Object.freeze({lane:"SOURCE_BATCH",confirm:modes.SOURCE_BATCH}),
+   // Records for T-6h and T-90m, from source responses already bought.
+   ...(e.UV022_LATER_RECORDS_INTENT_DISABLED==="1"?[]:[Object.freeze({lane:"LATER_RECORDS",confirm:modes.LATER_RECORDS})]),
    Object.freeze({lane:"PREPARE",confirm:modes.PREPARE}),
    Object.freeze({lane:"PRE",confirm:modes.PRE}),
    ...(e.UV022_PRE_ATTESTATION_INTENT_ENABLED==="1"?[Object.freeze({lane:"PRE_ATTESTATION",confirm:modes.PRE_ATTESTATION})]:[]),
@@ -139,7 +142,7 @@ const result=(status,selected=0,acknowledged=0,unknown=0,children=[])=>Object.fr
 });
 export function branchWakeExitCode(r){
  if(r?.paidGo!==false||r.providerCalls!==0||r.databaseWrites!==0||
-   !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>8||
+   !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>9||
    !Number.isSafeInteger(r.acknowledged)||r.acknowledged<0||
    !Number.isSafeInteger(r.unknown)||r.unknown<0||
    r.acknowledged+r.unknown!==r.selected||!Array.isArray(r.children)||
@@ -152,7 +155,7 @@ export function branchWakeExitCode(r){
 }
 // Jobs that collect for a running cycle. POST lanes are not listed: outcomes of
 // flights already collected are settled whether or not a cycle is running.
-const CYCLE_LANES=Object.freeze(["DRAW","SOURCE_DAY","SOURCE_BATCH","PREPARE","PRE","PRE_ATTESTATION"]);
+const CYCLE_LANES=Object.freeze(["DRAW","SOURCE_DAY","SOURCE_BATCH","LATER_RECORDS","PREPARE","PRE","PRE_ATTESTATION"]);
 export async function dispatchIndependentBranchWake(e,code,{fetcher=fetch,window={open:true}}={}){
  need(protectedBranchWakeHostApproved(e,code)&&typeof fetcher==="function","HOST_NO_GO");
  const choose=()=>selectIndependentBranchWakeModes(e,code).filter(x=>window.open!==false||!CYCLE_LANES.includes(x.lane));
@@ -163,7 +166,7 @@ export async function dispatchIndependentBranchWake(e,code,{fetcher=fetch,window
  const keys=["GITHUB_ACTIONS","GITHUB_REPOSITORY","GITHUB_REF","GITHUB_WORKFLOW_REF",
   "GITHUB_JOB","GITHUB_EVENT_NAME","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID",
   "GITHUB_SHA","UV022_BRANCH_WAKE_CONFIRM","UV022_BRANCH_WAKE_INTENT_ONLY","UV022_BRANCH_WAKE_DISPATCH_TOKEN",
-  "ADB_AUTO_COLLECT","NODE_TLS_REJECT_UNAUTHORIZED","V39_PHASE6_PROCESS_ARMED","UV022_POST_LIFECYCLE_INTENT_ENABLED","UV022_POST_SETTLEMENT_INTENT_ENABLED","UV022_PRE_ATTESTATION_INTENT_ENABLED","UV022_DRAW_INTENT_DISABLED","UV022_SOURCE_DAY_INTENT_DISABLED","UV022_WAKE_WINDOW_GATE_DISABLED",
+  "ADB_AUTO_COLLECT","NODE_TLS_REJECT_UNAUTHORIZED","V39_PHASE6_PROCESS_ARMED","UV022_POST_LIFECYCLE_INTENT_ENABLED","UV022_POST_SETTLEMENT_INTENT_ENABLED","UV022_PRE_ATTESTATION_INTENT_ENABLED","UV022_DRAW_INTENT_DISABLED","UV022_SOURCE_DAY_INTENT_DISABLED","UV022_LATER_RECORDS_INTENT_DISABLED","UV022_WAKE_WINDOW_GATE_DISABLED",
   "V39_PHASE5_FREEZE_SIGNED","V39_PHASE5_SOURCE_RIGHTS_APPROVED",
   "P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","V39_P5_APPROVED_CODE_SHA",
   "V39_P5_SOURCE_OWNER_APPROVED","V39_P5_SEVEN_REST_BUDGET_SIGNED",

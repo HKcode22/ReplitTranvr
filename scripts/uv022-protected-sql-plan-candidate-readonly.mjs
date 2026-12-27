@@ -4,7 +4,7 @@ import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identit
 // Review candidate before installation; never print credential URL or signed trust.
 import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
-import {mkdirSync,writeFileSync} from "node:fs";
+import {mkdirSync,readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {createRestrictedRolePool,inspectRestrictedContracts,productionActors} from "../server/collection/roles.mjs";
 import {loadProtectedRolePlan} from "../server/collection/protected-runtime.mjs";
@@ -111,10 +111,18 @@ function login(url,actor,trust){
   return user;
  }catch{fail("FRAGMENT_LOGIN")}
 }
+// How long a stored source response stays readable. A reviewed setting, not a
+// code constant: the writer needs that response at each flight's cutoff, which
+// is up to about 2.25 hours after the request. The rights review allows 23 hours.
+export function reviewedSourceAccessSeconds(read=readFileSync){
+ const v=JSON.parse(read(new URL("../config/phase6b/pre-capture.json",import.meta.url),"utf8")).sourceAccessSeconds;
+ if(!Number.isSafeInteger(v)||v<1||v>82800)throw new Error("HOLD_UV022_SOURCE_ACCESS_SECONDS_INVALID");
+ return v;
+}
 export function sourceLimits(trust){
  if(!trust||!sha(trust.manifestSha256)||!sha(trust.rightsSha256))fail("SOURCE_PIN");
  return freeze({manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,
-  timeoutMs:15000,maxBodyBytes:4194304,maxRows:1000,sourceAccessSeconds:3600,
+  timeoutMs:15000,maxBodyBytes:4194304,maxRows:1000,sourceAccessSeconds:reviewedSourceAccessSeconds(),
   rightsNotAfterUtc:sourceEndUtc,pacingHeadroomSeconds:15});
 }
 const fnSql=String.raw`

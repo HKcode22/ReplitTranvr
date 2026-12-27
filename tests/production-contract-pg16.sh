@@ -35,6 +35,12 @@ test "$(git hash-object "$p7/p7_pre_fragment_storage_candidate_NOT_FOR_INSTALL.s
 "${D[@]}" -d neondb -f .uv022-contracts/migrations/staged/V0116__phase7_conditional_schedule_settlement_v39.sql >/dev/null
 # Same existing exact restricted storage actors shared by both LOCAL tests.
 "${D[@]}" -d neondb -c "CREATE ROLE phase7_bundle_writer_prod20261120 LOGIN PASSWORD 'uv022_bundle_fixture_only' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS; CREATE ROLE phase7_bundle_reader_prod20261120 LOGIN PASSWORD 'uv022_bundle_fixture_only' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS; GRANT USAGE ON SCHEMA phase7_private TO phase7_bundle_writer_prod20261120,phase7_bundle_reader_prod20261120; GRANT INSERT ON phase7_private.derived_release_bundle_v39 TO phase7_bundle_writer_prod20261120; GRANT SELECT ON phase7_private.derived_release_bundle_v39 TO phase7_bundle_reader_prod20261120" >/dev/null
+# The end-to-end T-6h run needs this same database and roles, but not the two
+# contract suites below; it runs as its own job.
+if test "${UV022_PG16_ONLY:-}" = later-chain; then
+  node --import tsx tests/later-chain-pg16.mjs
+  exit 0
+fi
 node tests/production-contract-pg16.mjs
 node tests/packet-storage-pg16.mjs
 # Exact reviewed research-expiry functions and separate LOCAL fixture roles.

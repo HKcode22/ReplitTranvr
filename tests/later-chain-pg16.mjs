@@ -1,0 +1,280 @@
+// One cycle's T-6h path from end to end on a disposable PostgreSQL 16 with the
+// historical SQL: a signed source response, then the producer job's two stages,
+// enrollment and the PRE writer, exactly as the protected jobs call them.
+// Synthetic keys, rules, airports and flights. No network, no provider call.
+import assert from "node:assert/strict";
+import {createHash,generateKeyPairSync,sign} from "node:crypto";
+import {setTimeout as sleep} from "node:timers/promises";
+import {EventEmitter} from "node:events";
+import {Readable} from "node:stream";
+import {readFileSync,readdirSync} from "node:fs";
+import pg from "pg";
+import {readProductionSignedSourceChild,createProductionLaterPreLanes} from "../server/collection/signed-day.mjs";
+import {runProtectedStoredSourceChild} from "../server/collection/protected-runtime.mjs";
+import {researchDigest,loadPacketBPolicy} from "../server/collection/packet.mjs";
+import {preservationRow,installPreservationRow} from "../server/collection/preservation-row.mjs";
+import {loadLaterInputs,runLaterStage,stageEnvironment} from "../scripts/uv022-branch-later-runtime.mjs";
+import {runEnrollmentPasses,originalReviewedLaterScope} from "../scripts/uv022-prepare-runtime.mjs";
+import {runPrePasses,reviewedNativePreProofArchive} from "../scripts/uv022-branch-pre-runtime.mjs";
+import {contract,profile,setup,h} from "./packet-fixture.mjs";
+
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
+const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
+const admin=new pg.Pool({...config,user:"postgres",password:process.env.PGPASSWORD,max:2});
+const pools=[];
+const H=x=>x.repeat(64),hash=x=>createHash("sha256").update(x).digest("hex"),iso=x=>new Date(x).toISOString(),day=x=>iso(x).slice(0,10);
+const q=async(sql,args=[])=>admin.query(sql,args);
+const row=async(sql,args=[])=>(await q(sql,args)).rows[0];
+const n=async(sql,args=[])=>Number(Object.values(await row(sql,args))[0]);
+const dbNow=async()=>(await row("SELECT clock_timestamp() t")).t.getTime();
+const password="uv022_contract_fixture_only";
+const step=name=>console.log("UV022_LATER_CHAIN",name);
+async function makeRole(role,login=role){
+ if(login!==role)await q("CREATE ROLE "+role+" NOLOGIN NOINHERIT");
+ await q("CREATE ROLE "+login+" LOGIN PASSWORD '"+password+"' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE");
+ if(login!==role)await q("GRANT "+role+" TO "+login+" WITH SET TRUE, INHERIT FALSE, ADMIN FALSE");
+ await q("GRANT USAGE ON SCHEMA clean TO "+role);
+ return scopedPool(role,login);
+}
+function scopedPool(role,login){
+ const pool=new pg.Pool({...config,user:login,password,max:2});pools.push(pool);
+ return {connect:async()=>{const c=await pool.connect();try{if(login!==role)await c.query("SET ROLE "+role);return c}catch(e){c.release(true);throw e}}};
+}
+const staged=".uv022-contracts/migrations/staged";
+const migration=v=>{const files=readdirSync(staged).filter(x=>x.startsWith(v+"__"));assert.equal(files.length,1);return readFileSync(staged+"/"+files[0],"utf8")};
+
+// The historical enrollment and queue migrations, owned by a non-superuser.
+async function installEnrollment(){
+ for(const v of ["V0081","V0111","V0087","V0088"])await q(migration(v));
+ await q("CREATE ROLE phase5_fids_pre_writer_prod_20261107 NOLOGIN NOINHERIT");
+ await q("CREATE ROLE phase5_p30_pre_login_20261107 LOGIN PASSWORD '"+password+"' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS");
+ await q("GRANT phase5_fids_pre_writer_prod_20261107 TO phase5_p30_pre_login_20261107 WITH SET TRUE, INHERIT FALSE, ADMIN FALSE");
+ await q("GRANT USAGE ON SCHEMA clean TO phase5_fids_pre_writer_prod_20261107");
+ await q("CREATE ROLE phase5_cd_ci_owner LOGIN PASSWORD '"+password+"' CREATEROLE NOINHERIT NOSUPERUSER NOCREATEDB NOBYPASSRLS");
+ await q("ALTER SCHEMA clean OWNER TO phase5_cd_ci_owner");
+ await q("ALTER TABLE clean.phase5_cd_pre_task_v39 OWNER TO phase5_cd_ci_owner");
+ await q("ALTER TABLE clean.phase5_cd_pre_admission_receipt_v39 OWNER TO phase5_cd_ci_owner");
+ await q("GRANT TRIGGER ON clean.flight_snapshots TO phase5_cd_ci_owner");
+ for(const sig of ["phase5_cd_claim_due_v39(text,integer,integer)","phase5_cd_mark_write_started_v39(bigint,text,bigint)","phase5_cd_ack_verified_v39(bigint,text,bigint,bigint,text)","phase5_cd_reap_once_v39(integer)","phase5_cd_admit_stage14_pre_v39(bigint,text,bigint,text,text,text,timestamptz,integer,text)"])
+  await q("ALTER FUNCTION clean."+sig+" OWNER TO phase5_cd_ci_owner");
+ await q("GRANT SELECT ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_fids_original_binding_v39,clean.fids_query_response,clean.flight_population,clean.flight_snapshots TO phase5_cd_ci_owner WITH GRANT OPTION");
+ await q("GRANT SELECT(snapshot_id,flight_instance_id,population_query_id,fids_response_hash,source_query_digest,rights_review_sha256,selected_t_native_utc,selected_t_version,t24_cutoff_utc,frame_hash,config_hash,post_pre_commit_db_observed_at_utc) ON clean.phase5_t24_postcommit_witness_v39 TO phase5_cd_ci_owner WITH GRANT OPTION");
+ await q("GRANT USAGE ON SEQUENCE clean.phase5_cd_pre_task_v39_task_id_seq TO phase5_cd_ci_owner WITH GRANT OPTION");
+ const owner=new pg.Client({...config,user:"phase5_cd_ci_owner",password});
+ await owner.connect();try{for(const v of ["V0089","V0090","V0092","V0091","V0100","V0112","V0114"])await owner.query(migration(v))}finally{await owner.end()}
+}
+async function installPrivateStore(){
+ await q("CREATE ROLE neondb_owner LOGIN PASSWORD '"+password+"' CREATEROLE NOINHERIT NOSUPERUSER NOCREATEDB NOBYPASSRLS");
+ await q("GRANT CREATE ON DATABASE neondb TO neondb_owner");
+ await q("GRANT USAGE,CREATE ON SCHEMA clean TO neondb_owner");
+ await q("GRANT SELECT,UPDATE ON clean.adb_phase6_authorization TO neondb_owner");
+ await q("GRANT SELECT ON clean.adb_incident_stop,clean.adb_collection_meta TO neondb_owner");
+ const owner=new pg.Client({...config,user:"neondb_owner",password});await owner.connect();
+ try{for(const v of ["V0094","V0095","V0097","V0098","V0099","V0101","V0105","V0106","V0108"])await owner.query(migration(v))}finally{await owner.end()}
+ await q("REVOKE CREATE ON SCHEMA clean FROM neondb_owner");
+ const login="phase6_private_reader_login_uv022_fixture",group="phase6_private_frozen_reader_v39";
+ const publisherLogin="phase6_private_publisher_login_uv022_fixture",publisherGroup="phase6_private_frozen_publisher_v39";
+ for(const [l,g] of [[login,group],[publisherLogin,publisherGroup]]){
+  await q("CREATE ROLE "+l+" LOGIN PASSWORD '"+password+"' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS");
+  await q("GRANT "+g+" TO "+l+" WITH SET TRUE, INHERIT FALSE, ADMIN FALSE");
+ }
+ return {reader:scopedPool(group,login),readerLogin:login,publisher:scopedPool(publisherGroup,publisherLogin),publisherLogin};
+}
+
+try{
+ assert.equal(Math.floor(Number((await row("SELECT current_setting('server_version_num') v")).v)/10000),16);
+ const sourcePool=await makeRole("phase5_fids_source_prod_20261107","phase5_p5_source_login_20261108");
+ const prepare=await makeRole("phase5_fids_prepare_prod_20261107","phase5_p30_prepare_login_20261107");
+ const roleSource="phase5_fids_source_prod_20261107";
+ await installEnrollment();
+ const store=await installPrivateStore();
+ await q(readFileSync("migrations/staged/V0130__phase5_http_non200_receipt_v39.sql","utf8"));
+ await q("GRANT EXECUTE ON FUNCTION clean.record_phase5_http_non200_v39(text,text,text,integer) TO "+roleSource);
+ await q("GRANT EXECUTE ON FUNCTION clean.read_phase5_http_non200_v39(text,text,text),clean.read_phase5_detached_reservation_proof_v39(text,text,text,text,text,text,text,text,timestamptz,timestamptz),clean.read_phase5_source_live_admission_v39(text,text,text,text) TO "+roleSource);
+ await q("GRANT SELECT ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_fids_github_prearm_v39 TO "+roleSource);
+ await q("GRANT EXECUTE ON FUNCTION clean.prearm_phase5_fids_github_query_v39(text,text,text,text,text,text) TO "+roleSource);
+ await q("GRANT SELECT,INSERT ON clean.fids_query_response,clean.flight_population,clean.phase5_fids_original_binding_v39 TO "+roleSource);
+ await q("GRANT USAGE ON SEQUENCE clean.flight_population_id_seq TO "+roleSource);
+ await q("GRANT EXECUTE ON FUNCTION clean.reserve_phase5_fids_physical_get_v39(text,text,text,text,text,text) TO "+roleSource);
+
+ // The historical ledger blacks out around UTC midnight, and this run lasts
+ // about twenty minutes on the real database clock. Wait it out, never shift it.
+ let now=await dbNow();
+ const midnight=Date.parse(day(now)+"T00:00:00.000Z")+86400000;
+ if(midnight-now<30*60000){await sleep(midnight-now+1000);now=await dbNow()}
+
+ // A T-6h source query whose flights reach their cutoffs about 8 minutes (a
+ // flight with its own leg id) and 18 minutes (a conditional one) from now.
+ const start=Math.floor(now/1000)*1000-1000,end=start+60000;
+ const service=Math.ceil((now+21600000+7.5*60000)/60000)*60000,cutoffNative=service-21600000,cutoffConditional=cutoffNative+10*60000;
+ const manifest=h("manifest"),rights=h("rights"),cal=H("b"),cfg=hash("fixture config"),frame=hash("fixture frame"),draw=H("e"),provider=H("1"),release=H("2"),category=H("3"),price=H("4"),grid=H("5"),range=H("6"),run="12345678910",query=hash("fixture query"),code="9".repeat(40);
+ const local=ms=>iso(ms+8*3600000).slice(0,16);
+ await q("INSERT INTO clean.adb_phase6_authorization(authorization_id,manifest_sha256,calendar_hash,config_hash,code_sha,schema_version,phase6_start_date,alert_cap_per_parent_day,unsettled_burst_margin_credits,protected_alert_floor,enabled,predecessor_evidence_ids) VALUES('UV022-CHAIN',$1,$2,$3,$4,'v39',$5,1900,10,1000,true,'[\"synthetic-uv022\"]'::jsonb)",[manifest,cal,cfg,code,day(now)]);
+ await q("INSERT INTO clean.adb_phase6_calendar_day(run_day_index,budget_day_id,calendar_hash,config_hash,date_utc,utc_slot,time_class,window_shape,evaluation_partition,draw_type,slot_regions,anchor_icao,frozen_draw_seed,scheduled_start_utc,active_duration_minutes,frame_hash) VALUES(1,'P6D01',$1,$2,$3,'CI','CI','4h','CI','NEW_TEMPLATE',$4::jsonb,'WSSS','uv022-ci',$5,240,$6)",[cal,cfg,day(service),JSON.stringify({HUB:"ASIA",MID_A:"MIDDLE_EAST",MID_B:"SOUTH_AMERICA",REGIONAL:"NORTH_AMERICA"}),iso(service),frame]);
+ for(const [slot,airport,region] of [["HUB","WSSS","ASIA"],["MID_A","OMAA","MIDDLE_EAST"],["MID_B","SKBO","SOUTH_AMERICA"],["REGIONAL","KGPT","NORTH_AMERICA"]]){
+  await q("INSERT INTO clean.adb_sampling_draw(run_day_index,slot_id,target_region,draw_type,selected_icao,frozen_draw_seed,adaptive_state_hash,probability_vector,airport_layer_design_probability,selected_at_utc) VALUES(1,$1,$2,'NEW_TEMPLATE',$3,'uv022-ci',$4,$5::jsonb,$6,$7)",[slot,region,airport,slot==="REGIONAL"?H("9"):null,slot==="REGIONAL"?JSON.stringify([{icao:airport,probability:1,drawScore:1}]):null,slot==="REGIONAL"?1:null,iso(now-7200000)]);
+ }
+ await q("INSERT INTO clean.phase5_fids_cycle_budget_v39(manifest_sha256,cycle_api_ceiling,other_category_reserved_units,protected_api_floor_units) VALUES($1,2000,4,1000)",[manifest]);
+ await q("INSERT INTO clean.phase5_fids_day_budget_v39(manifest_sha256,run_day_index,budget_day_utc,calendar_hash,config_hash,frame_hash,early_draw_sha256,daily_api_ceiling,daily_other_reserved_units) VALUES($1,1,$2,$3,$4,$5,$6,20,4)",[manifest,day(service),cal,cfg,frame,draw]);
+ await q("INSERT INTO clean.phase5_fids_utc_charge_budget_v39(manifest_sha256,charge_day_utc,daily_api_ceiling,daily_other_reserved_units) VALUES($1,$2,20,4)",[manifest,day(now)]);
+ await q("INSERT INTO clean.phase5_fids_seven_rest_release_v39(manifest_sha256,reviewed_source_request_grid_sha256,reviewed_provider_range_sha256,verified_provider_max_range_minutes,reviewed_category_budget_sha256) VALUES($1,$2,$3,240,$4)",[manifest,grid,range,category]);
+ for(const cat of ["FIDS_BASE_UNITS","FIDS_SPLIT_UNITS","FIDS_RETRY_UNIT_BUDGET","VALIDATION_UNIT_BUDGET","OUTCOME_REST_UNIT_BUDGET","HISTORY_BOOTSTRAP_UNIT_BUDGET","DIAGNOSTIC_UNIT_BUDGET"]){
+  const units=["FIDS_BASE_UNITS","OUTCOME_REST_UNIT_BUDGET"].includes(cat)?4:0;
+  await q("INSERT INTO clean.phase5_fids_cycle_rest_category_cap_v39(manifest_sha256,category,ceiling_units) VALUES($1,$2,$3)",[manifest,cat,units]);
+  await q("INSERT INTO clean.phase5_fids_utc_rest_category_budget_v39(manifest_sha256,charge_day_utc,category,planned_units) VALUES($1,$2,$3,$4)",[manifest,day(now),cat,units]);
+ }
+ await q("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc,state) VALUES($1,$2,1,'UV022-CHAIN-T6','HUB','T-6h','WSSS',$3,$4,$5,$6,'00000',$7,$8,$9,$10,'Asia/Singapore','1.15.4','v39',$11,$12,$13,$14,'PREPARED')",[query,manifest,draw,release,rights,provider,iso(service),iso(service+14400000),local(service),local(service+14400000),iso(start),day(now),iso(end),iso(cutoffNative)]);
+ await q("INSERT INTO clean.phase5_fids_exact_query_partition_v39(query_digest,manifest_sha256,segment_index,partition_index,window_shape,rest_category,reviewed_provider_range_sha256) VALUES($1,$2,1,1,'4h','FIDS_BASE_UNITS',$3)",[query,manifest,range]);
+ step("CYCLE_ROWS_READY");
+
+ // The signed day: the source query packet, its registry and index revision 1.
+ const keys=Object.fromEntries(["day","query","later","lane","proof","post"].map(k=>[k,generateKeyPairSync("ed25519")]));
+ const fp=k=>hash(keys[k].publicKey.export({type:"spki",format:"der"})),pem=k=>keys[k].publicKey.export({type:"spki",format:"pem"}).toString();
+ const secretKey=k=>Buffer.from(keys[k].privateKey.export({type:"pkcs8",format:"pem"})).toString("base64");
+ const stable={independentStudyTrustPinsApproved:true,expectedReaderSessionLogin:store.readerLogin,reviewedCodeSha:code,manifestSha256:manifest,calendarSha256:cal,releaseSha256:release,rightsSha256:rights,dayReviewerFingerprintSha256:fp("day"),dayReviewerPublicKeyPem:pem("day"),queryReviewerFingerprintSha256:fp("query"),queryReviewerPublicKeyPem:pem("query")};
+ const wire=(review,k)=>Buffer.from(JSON.stringify({review,signatureBase64:sign(null,Buffer.from(review.audience+":v1\n"+JSON.stringify(review)),keys[k].privateKey).toString("base64")}));
+ const registryPath="data-collection/phase5/frozen/source_day01_registry_chain.json",packetPath="data-collection/phase5/frozen/sourceq_day01_chain.json";
+ const limits={timeoutMs:5000,maxBodyBytes:100000,maxRows:100,sourceAccessSeconds:82800,rightsNotAfterUtc:iso(now+48*3600000)};
+ const packet={schema:"v39.phase5.github-source-one-query-template.v2",manifestSha256:manifest,queryDigestSha256:query,plan:{acquisition:{runDayIndex:1,slot:"HUB",horizon:"T-6h",icao:"WSSS",queryKey:"UV022-CHAIN-T6",apiUnitsPerAttempt:2,maxAttempts:1,providerQueryDirection:"Departure",serviceWindowStartUtc:iso(service),serviceWindowEndUtc:iso(service+14400000),scheduledRequestUtc:iso(start),earliestPlannedCutoffUtc:iso(cutoffNative),plannedAirportSelectionUtc:iso(now-7200000),physicalChargeDayUtc:day(now),maxResponseAndPersistSeconds:120},day:{runDayIndex:1,scheduledStartUtc:iso(service)},sourcePartition:{schema:"v39.phase5.amendment-c.source-segment-partition.v1",reviewedProviderRangeEvidenceSha256:range,verifiedProviderMaxRangeMinutes:240,windowShape:"4h",segmentIndex:1,partitionIndex:1},expectedEarlyDrawSha256:draw,reviewedReleaseSha256:release,reviewedProviderRightsSha256:rights,openapiSha256:provider,independentlyApprovedSourceAndRetention:true,githubOnlyOwnerApproved:true,localFrom:local(service),localTo:local(service+14400000),ianaTimezone:"Asia/Singapore",providerApiVersion:"1.15.4",fidsProtocolVersion:"v39",conditionalService:{protocolSha256:H("0"),cohortStartUtc:iso(service),effectiveUtc:iso(now-86400000),reviewedConditionalServiceScope:true}}};
+ const packetBytes=Buffer.from(JSON.stringify(packet)),registryBytes=Buffer.from(JSON.stringify({schema:"v39.phase5.signed-per-day-source-batch-readonly.v1",manifestSha256:manifest,runDayIndex:1,entries:[{filePath:packetPath,expectedPacketSha256:hash(packetBytes),expectedQueryDigestSha256:query}]}));
+ const expiry=iso(now+6*3600000),valid=iso(now+3*3600000),registryEvidence=H("a"),queryEvidence=H("d");
+ const queryReview={schema:"v39.phase6.external-source-post-review-ed25519.v1",audience:"HKcode22/ReplitTranvr:PHASE6_PRIVATE_SOURCE_POST_REVIEW",kind:"SOURCE_QUERY_PACKET",logicalPath:packetPath,contentSha256:hash(packetBytes),reviewedCodeSha:code,manifestSha256:manifest,rightsSha256:rights,runDayIndex:1,shardIndex:1,externalReviewEvidenceSha256:queryEvidence,reviewedAtUtc:iso(now-240000),retentionNotAfterUtc:expiry,validUntilUtc:valid,reviewerPublicKeyFingerprintSha256:fp("query")};
+ const insertPacket=(path,kind,bytes,evidence,reviewed,committed,reviewWire)=>q("INSERT INTO phase6_private.frozen_native_packet_v39(logical_path,run_day_index,shard_index,kind,content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,committed_at_utc,review_wire_bytes) VALUES($1,1,1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",[path,kind,hash(bytes),code,manifest,rights,evidence,iso(reviewed),expiry,bytes,iso(committed),reviewWire]);
+ await insertPacket(packetPath,"SOURCE_QUERY_PACKET",packetBytes,queryEvidence,now-240000,now-230000,wire(queryReview,"query"));
+ await insertPacket(registryPath,"SOURCE_DAY_REGISTRY",registryBytes,registryEvidence,now-220000,now-210000,null);
+ const route={lane:"SOURCE",runDayIndex:1,shardIndex:1,filePath:registryPath,fileSha256:hash(registryBytes),publishedAtUtc:iso(now-200000),notBeforeUtc:iso(start-120000),hardLatestUtc:iso(end),reviewEvidenceSha256:registryEvidence,sourceRegistryFilePath:null,sourceRegistrySha256:null};
+ const indexBytes=Buffer.from(JSON.stringify({schema:"v39.phase6.run-day-scoped-append-only-index.v1",runDayIndex:1,revision:1,previousIndexSha256:null,manifestSha256:manifest,calendarSha256:cal,reviewedCodeSha:code,reviewedReleaseSha256:release,reviewedRightsSha256:rights,entries:[route]}));
+ const indexReview={schema:"v39.phase6.day-epoch-index-external-review-ed25519.v1",audience:"HKcode22/ReplitTranvr:PHASE6_DAY_EPOCH_INDEX_EXTERNAL_REVIEW",runDayIndex:1,indexRevision:1,indexSha256:hash(indexBytes),previousIndexSha256:null,reviewedCodeSha:code,manifestSha256:manifest,calendarSha256:cal,releaseSha256:release,rightsSha256:rights,externalReviewEvidenceSha256:H("c"),reviewedAtUtc:iso(now-99000),validUntilUtc:valid,retentionNotAfterUtc:expiry,reviewerPublicKeyFingerprintSha256:fp("day")};
+ {const c=await store.publisher.connect();
+  try{await c.query("INSERT INTO phase6_private.signed_run_day_index_revision_v39(run_day_index,revision,previous_index_sha256,content_sha256,reviewed_code_sha,manifest_sha256,calendar_sha256,release_sha256,rights_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) VALUES(1,1,null,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",[hash(indexBytes),code,manifest,cal,release,rights,H("c"),indexReview.reviewedAtUtc,expiry,indexBytes,wire(indexReview,"day")])}
+  finally{c.release(true)}}
+ const signedInput={pool:store.reader,trust:stable,runDayIndex:1,indexRevision:1,indexSha256:hash(indexBytes),routingIntentSha256:H("7"),queryDigestSha256:query,scope:{providerContractSha256:provider,rangeEvidenceSha256:range,conditionalProtocolSha256:H("0"),githubRunId:run,maxRangeMinutes:240,limits}};
+
+ // The source response, collected by the real protected child. HTTP is a
+ // fixture; one flight has a provider leg id and one does not.
+ const departure=(id,number,at)=>({...(id===null?{}:{id}),number,status:"Expected",codeshareStatus:"IsOperator",isCargo:false,isPrivate:false,isCharter:false,
+  departure:{airport:{icao:"WSSS"},scheduledTime:{utc:iso(at)}},arrival:{airport:{icao:"OMAA"},scheduledTime:{utc:iso(at+7*3600000)}},airline:{icao:"SIA",iata:"SQ"}});
+ const body=Buffer.from(JSON.stringify({departures:[departure("native1","SQ 123",service),departure(null,"SQ 789",service+10*60000)]}));
+ let requests=0;
+ const requestImpl=(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{requests++;const response=Readable.from([body]);response.statusCode=200;response.headers={};callback(response)};return req};
+ assert.equal((await readProductionSignedSourceChild(signedInput)).status,"SIGNED_SOURCE_CHILD_BOUND_NO_GO");
+ const ports={get:name=>({SOURCE_WRITE:sourcePool,HTTP_RECEIPT_READER:{connect:sourcePool.connect},DAY_READER:store.reader})[name],expectedLogin:name=>name==="DAY_READER"?store.readerLogin:"phase5_p5_source_login_20261108",commission:async()=>true};
+ const collected=await runProtectedStoredSourceChild({ports,reader:signedInput,credential:"fixture-only",pacingHeadroomSeconds:5,signal:new AbortController().signal,requestImpl});
+ assert.equal(collected.status,"ORIGINAL_BOUND_ENROLLMENT_PENDING");assert.equal(collected.memberCount,2);assert.equal(requests,1);
+ step("SOURCE_RESPONSE_STORED");
+
+ // The cycle's field rules: flight identifiers are link-only, the rest of the
+ // flight fields become coarse buckets.
+ const arrival={name:"arrival_delta",bucketCount:4,fieldClass:"approved_derived",transformEvidenceSha256:h("arrival_delta"),nonReconstructable:true};
+ const chainContract={...contract,features:[...contract.features,arrival]};
+ const chainProfile={...profile,fields:[{sourceField:"scheduled_arrival_utc",outputField:"arrival_delta",role:"feature",kind:"frozen_native_t_delta_bucket",boundaries:[60,180,360],categories:null,bucketCount:4,transformEvidenceSha256:h("arrival_delta"),nonReconstructable:true},...profile.fields]};
+ const linked=["origin_icao","destination_icao","operating_carrier"];
+ const base=setup(chainContract,chainProfile);
+ const dispositions=base.dispositions.map(d=>{
+  const transform=chainProfile.fields.find(f=>f.sourceField===d.field&&f.role==="feature");
+  if(transform)return {field:d.field,disposition:"REVIEWED_DERIVED_BUCKET",outputField:transform.outputField,reviewSha256:transform.transformEvidenceSha256};
+  return {...d,disposition:linked.includes(d.field)?"PURPOSE_BOUND_REFERENCE_LANE":"INDEPENDENT_SOURCE_EXACT_LANE"};
+ });
+ const rules=setup(chainContract,chainProfile,dispositions),reviewSha256=researchDigest(rules.review);
+ loadPacketBPolicy(rules,reviewSha256);
+ const linkPolicy={schema:"v39.phase7.pre-reference-link-purpose-policy.v1",termsReviewSha256:chainProfile.termsReviewSha256,independentPurposeReviewSha256:h("purpose"),scope:"SINGLE_ORIGINAL_MEMBER_LINK_ONLY",allowSubstituteCompilation:false,allowPerFlightTrainingLink:false,
+  fields:linked.map(field=>({field,purpose:"link",kind:"airport_icao",fieldReviewSha256:dispositions.find(d=>d.field===field).reviewSha256}))};
+ const b64=x=>Buffer.from(typeof x==="string"?x:JSON.stringify(x)).toString("base64");
+
+ // The signed daily calendar, with the later-review settings the job reads.
+ const dayPlans=Array.from({length:31},(_,i)=>{
+  const at=i===0?now:now+i*86400000;
+  return Buffer.from(JSON.stringify({schema:"v39.phase6.reviewed-future-day-source-plan.v1",runDayIndex:i+1,templates:Array.from({length:12},()=>({runDayIndex:i+1,horizon:"T-6h",scheduledRequestUtc:iso(at-3600000),earliestPlannedCutoffUtc:iso(at+3600000),serviceWindowEndUtc:iso(at+10*3600000)}))}));
+ });
+ const content=h("content"),standalone=H("2"),conditional=H("0");
+ const dailyPolicy=Buffer.from(JSON.stringify({schema:"v39.phase6.delegated-daily-source-review-policy.v1",delegatedDailyPacketProductionApproved:true,approvedCodeSha:code,manifestSha256:manifest,calendarSha256:cal,releaseSha256:release,rightsSha256:rights,
+  validFromUtc:iso(now-86400000),validUntilUtc:iso(now+40*86400000),dayPlanSha256s:dayPlans.map((b,i)=>({runDayIndex:i+1,sha256:hash(b)})),
+  nativeLaterReview:{approved:true,privatePublicationApproved:true,laterReviewerFingerprintSha256:fp("later"),laterReviewerPublicKeyPem:pem("later"),standaloneNoT24ProtocolSha256:standalone,frameSha256:frame,configSha256:cfg,runAndRetentionEvidenceSha256:h("run"),
+   selectedTConfig:{version:"v1",artifactHash:h("time"),semanticsEvidenceSha256:h("time"),verifiedProviderNativeSchedule:true,milestone:"departure.scheduledTime.utc"},
+   maximumPopulationStalenessSeconds:10800,maximumPrivateRetentionHours:168,proofReviewLeadSecondsByHorizon:{"T-24h":900,"T-6h":300,"T-90m":300},validFromUtc:iso(now-86400000),validUntilUtc:iso(now+40*86400000)},
+  conditionalPreFeatureReview:{schema:"v39.phase5.conditional-pre-feature-review-policy.v1",approved:true,rightsSha256:rights,protocolSha256:conditional,externalContentUseReviewSha256:content}}));
+ const env={GITHUB_SHA:code,P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:b64(stable),
+  V39_P5_MANIFEST_SHA256:manifest,V39_P5_RELEASE_SHA256:release,V39_P5_RIGHTS_SHA256:rights,
+  P6_PHASE7_PRE_POLICY_BASE64:b64({...rules,reviewSha256}),P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256:reviewSha256,
+  P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64:b64(pem("proof")),P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256:fp("proof"),
+  P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64:b64(pem("lane")),P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256:fp("lane"),
+  P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256:fp("post"),
+  P6_PHASE7_PRE_REFERENCE_LINK_POLICY_BASE64:b64(linkPolicy),P6_PHASE7_PRE_REFERENCE_LINK_POLICY_SHA256:hash(JSON.stringify(linkPolicy)),
+  P6_NONPAID_DAILY_POLICY_BASE64:b64(dailyPolicy.toString("utf8")),P6_NONPAID_DAILY_POLICY_SHA256:hash(dailyPolicy),
+  P5_CD_GH_STANDALONE_LATER_APPROVED:"1",P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256:standalone,P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:conditional,
+  P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64:secretKey("day"),P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64:secretKey("lane"),
+  P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64:secretKey("proof")};
+
+ // This cycle's preservation row, through the same code the stage job runs.
+ const added=await installPreservationRow(admin,preservationRow({storedPolicyBase64:env.P6_PHASE7_PRE_POLICY_BASE64,manifestSha256:manifest,
+  firstStartUtc:iso(now),lastStartUtc:iso(now+86400000),publication:{validDaysBeforeFirstStart:1,validDaysAfterLastStart:1}}));
+ assert.deepEqual(added,{status:"MATCH",inserted:true});
+
+ const sourceReadTrust={manifestSha256:manifest,rightsSha256:rights,releaseSha256:release,providerContractSha256:provider,conditionalProtocolSha256:conditional,limits};
+ const stagePools={reader:store.reader,source:sourcePool,publisher:store.publisher};
+ const stageRun=stage=>runLaterStage({stage,pools:stagePools,sourceReadTrust,assertCommissioned:async()=>true,signal:new AbortController().signal,
+  inputs:{...loadLaterInputs(stageEnvironment(env,stage),code,{builtAt:iso(now-86400000),stage}),publisherLogin:store.publisherLogin}});
+ const records=await stageRun("records");
+ console.log(JSON.stringify(records));
+ assert.equal(records.ok,true);assert.equal(records.packets.published,2);assert.equal(records.receipts.stored,2);
+ step("PACKETS_AND_RECEIPTS_PUBLISHED");
+ const proofs=await stageRun("proofs");
+ console.log(JSON.stringify(proofs));
+ assert.equal(proofs.ok,true);assert.equal(proofs.proofs.stored,2);
+ step("PROOFS_PUBLISHED");
+ const again=await stageRun("records"),proofsAgain=await stageRun("proofs");
+ assert.equal(again.packets.published,0);assert.equal(again.receipts.due,0);assert.equal(proofsAgain.proofs.due,0);
+ for(const report of [records,proofs,again])for(const value of ["WSSS","OMAA","SIA","SQ 123","native1"])assert.ok(!JSON.stringify(report).includes(value),"a source value reached the log");
+ step("SECOND_RUN_ADDS_NOTHING");
+
+ // Enrollment, as the protected PREPARE job calls it.
+ const calendar={policyBytes:dailyPolicy,policySha256:hash(dailyPolicy),dayPlans};
+ const conditionalPreScope={protocolSha256:conditional,externalContentUseReviewSha256:content};
+ const scope=originalReviewedLaterScope(stable,{independentlyApprovedStandaloneProtocolSha256:standalone,conditionalPreScope});
+ const signal=new AbortController().signal;
+ const {PREPARE}=createProductionLaterPreLanes({readerPool:store.reader,preparePool:prepare,trust:stable,scope,calendar,assertEnrollmentCommissioned:async()=>true,signal,prepareIntervalMs:1000},["PREPARE"]);
+ const enrolled=await runEnrollmentPasses(()=>PREPARE.tick(),signal);
+ console.log(JSON.stringify({status:enrolled.status,newlyRegistered:enrolled.newlyRegistered,rejected:enrolled.rejected}));
+ assert.equal(enrolled.status,"ENROLLMENT_TICK_COMPLETE");assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39"),2);
+ step("BOTH_FLIGHTS_ENROLLED");
+
+ // The PRE writer, as the protected PRE job calls it, with its two roles.
+ const preRole="phase5_fids_pre_writer_prod_20261107",preLogin="phase5_p30_pre_login_20261107",p7Role="phase7_pre_reader_prod20261120",p7Login="phase7_pre_reader_uv022_fixture";
+ await q("GRANT SELECT,INSERT ON clean.flight_snapshots TO "+preRole);
+ await q("GRANT SELECT ON clean.flight_population TO "+preRole);
+ await q("GRANT USAGE ON SEQUENCE clean.flight_snapshots_id_seq TO "+preRole);
+ await q("GRANT USAGE ON SCHEMA phase7_private TO "+preRole);
+ await q("GRANT EXECUTE ON FUNCTION phase7_private.persist_bound_pre_fragment_v39(text,text,bigint,uuid,uuid,text,text,text,text,bytea,text,timestamptz,timestamptz,integer,timestamptz) TO "+preRole);
+ await q("CREATE ROLE "+p7Role+" NOLOGIN NOINHERIT");
+ await q("CREATE ROLE "+p7Login+" LOGIN PASSWORD '"+password+"' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS");
+ await q("GRANT "+p7Role+" TO "+p7Login+" WITH SET TRUE, INHERIT FALSE, ADMIN FALSE");
+ await q("GRANT USAGE ON SCHEMA phase7_private TO "+p7Role);
+ await q("GRANT SELECT ON phase7_private.pre_fragment_v39 TO "+p7Role);
+ const prePool=scopedPool(preRole,preLogin),fragmentReader=scopedPool(p7Role,p7Login);
+ const job=loadLaterInputs(stageEnvironment(env,"proofs"),code,{builtAt:iso(now-86400000),stage:"proofs"});
+ const fieldProofTrust={policy:{...rules,reviewSha256},policySha256:reviewSha256,reviewerPublicKeyPem:pem("proof"),reviewerFingerprintSha256:fp("proof")};
+ const fieldProofArchive=reviewedNativePreProofArchive(env,stable,{policyBytes:dailyPolicy},fieldProofTrust);
+ assert.equal(fieldProofArchive.authorityFingerprintSha256,job.archive.authorityFingerprintSha256);
+ const preOnce=async()=>{
+  const {PRE}=createProductionLaterPreLanes({readerPool:store.reader,prePool,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,trust:stable,scope,calendar,
+   fieldProofTrust,fieldProofArchive,sourceReadTrust,signal,assertPreCommissioned:async()=>true,livePreAdmission:async()=>true,preIntervalMs:1000,owner:"uv022-chain",claimLimit:2,leaseSeconds:120},["PRE"]);
+  const passes=[];
+  await runPrePasses(()=>PRE.tick(),signal,r=>passes.push(r));
+  for(const r of passes)console.log(JSON.stringify({status:r.status,claimed:r.claimed,verified:r.verified,outcomes:r.outcomes}));
+  return passes.reduce((sum,r)=>sum+(r.verified??0),0);
+ };
+ assert.equal(await preOnce(),0,"nothing is due yet");
+ for(const [name,cutoff,total] of [["LEG_ID_FLIGHT",cutoffNative,1],["CONDITIONAL_FLIGHT",cutoffConditional,2]]){
+  const wait=cutoff-170000-await dbNow();
+  if(wait>0)await sleep(wait);
+  assert.equal(await preOnce(),1,name+" was not preserved before its cutoff");
+  assert.equal(await n("SELECT count(*) FROM phase7_private.pre_fragment_v39"),total);
+  step("PRESERVED_"+name);
+ }
+ assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots WHERE prediction_state='PRE_DEPARTURE' AND created_at<prediction_cutoff_utc"),2);
+ const kept=(await q("SELECT convert_from(packet_bytes,'UTF8') AS body FROM phase7_private.pre_fragment_v39")).rows.map(r=>r.body).join("\n");
+ for(const value of ["WSSS","OMAA","SIA","SQ 123","SQ 789","native1",iso(service).slice(0,16)])assert.ok(!kept.includes(value),"a source value was kept: "+value);
+ step("PASS_NO_SOURCE_VALUE_IN_THE_KEPT_RECORDS");
+}finally{
+ await Promise.allSettled([...pools,admin].map(p=>p.end()));
+}

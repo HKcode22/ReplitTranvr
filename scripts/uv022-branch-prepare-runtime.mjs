@@ -9,6 +9,7 @@ import {pathToFileURL} from "node:url";
 import {protectedBranchLaterEnrollmentHostApproved,
  runUv022CurrentLaterEnrollment,uv022PrepareExitCode,safeLaterWorkerRefusal} from "./uv022-prepare-runtime.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
+import {nativeStandaloneLaterProtocol} from "./uv022-standalone-approval.mjs";
 
 const refuse=code=>{throw Error("UV022_BRANCH_PREPARE_"+code)};
 const sha40=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
@@ -84,13 +85,19 @@ export async function runProtectedBranchCurrentEnrollment(env=process.env,{readO
   "P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64","P6_PRIVATE_READER_DATABASE_URL",
   "P5_V39_PREPARE_DATABASE_URL","P6_NONPAID_DAILY_POLICY_BASE64",
   "P6_NONPAID_DAILY_POLICY_SHA256","P6_PRIVATE_T24_ENROLL_ENABLED",
-  "P5_CD_GH_T24_PREPARE_APPROVED","P5_CD_GH_T24_WITNESS_APPROVED","P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256","NODE_TLS_REJECT_UNAUTHORIZED"];
+  "P5_CD_GH_T24_PREPARE_APPROVED","P5_CD_GH_T24_WITNESS_APPROVED","P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256",
+  "P5_CD_GH_STANDALONE_LATER_APPROVED","P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256","NODE_TLS_REJECT_UNAUTHORIZED"];
  const pinned=keys.map(k=>env[k]);
  const original=loadOriginalSignedDayPlans(env,readOriginal);
  if(!protectedBranchLaterEnrollmentHostApproved(env)||
   keys.some((k,i)=>env[k]!==pinned[i]))refuse("SCOPE_DRIFT");
+ // The separately reviewed approval for later records made without a T-24h
+ // observation. The PRE job already honours it; without it here every such
+ // packet is refused at enrollment.
+ const standalone=nativeStandaloneLaterProtocol(env);
  const ctx={trust:scope.trust,readerUrl:scope.readerUrl,runDayIndices:[],
   scoped:{gate:{stop:false,approvedCodeSha:code,
+   ...(standalone?{independentlyApprovedStandaloneProtocolSha256:standalone}:{}),
    manifestSha256:scope.manifestSha256,rightsSha256:scope.rightsSha256},
    databaseUrl:scope.prepareUrl},
   calendar:{dayPlans:original}};

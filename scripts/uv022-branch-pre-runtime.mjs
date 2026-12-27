@@ -16,6 +16,7 @@ import {workerReceiptConcern,unresolvedWorkerStatus} from "../server/collection/
 import {loadUv022EnrollmentCalendar,originalReviewedLaterScope,safeLaterWorkerRefusal,selectBranchT24Enrollment,selectBranchConditionalPreScope} from "./uv022-prepare-runtime.mjs";
 import {loadOriginalSignedDayPlans} from "./uv022-branch-prepare-runtime.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
+import {nativeStandaloneLaterProtocol} from "./uv022-standalone-approval.mjs";
 
 const REF="refs/heads/phase6b/uv022-clean-restart";
 const WORKFLOW="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+REF;
@@ -116,19 +117,7 @@ export function parseReviewedNativePrePolicy(e,trust){
   reviewerPublicKeyPem:pem,reviewerFingerprintSha256:e.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256});
 }
 // Reuse the existing separately reviewed optional standalone-later waiver.
-// An unconfigured T24-witness-independent signed packet is not rejected
-// globally; the original per-permit review and cutoff must still match.
-export function nativeStandaloneLaterProtocol(e){
- const flag=e?.P5_CD_GH_STANDALONE_LATER_APPROVED;
- const pin=e?.P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256;
- // A disabled optional peer can carry an obsolete pin. Ignore it:
- // it never grants standalone authority and cannot hold valid separately
- // reviewed paired or base PRE. Only an explicitly ARMED standalone
- // option with missing/wrong pin is an actual scope-integrity violation.
- if(flag===undefined||flag===""||flag==="0")return null;
- need(flag==="1"&&sha64(pin),"STANDALONE_SCOPE");
- return pin;
-}
+export {nativeStandaloneLaterProtocol};
 // The signer and the publisher remain independent, and only their
 // already-reviewed PUBLIC key and current signed calendar identities enter
 // this native PRE process. The field proof may be inline or stored later in
@@ -182,6 +171,25 @@ export function nativePreExitCode(r){
  return ["PRE_TICK_COMPLETE","NO_DUE_WORK"].includes(r?.status)&&
   r?.providerCalls!==undefined&&r.providerCalls===0&&
   !workerReceiptConcern(r)&&!unresolvedWorkerStatus(r.status)?0:2;
+}
+// One pass reads three groups of due records and claims at most two from each,
+// and a new process would start again at a time-chosen group. Keep passing in
+// this process, where the rotation continues, while there is work and time.
+const prePassContinues=new Set(["NO_DUE_WORK","PRE_TICK_COMPLETE","PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED",
+ "PRE_PROOF_SELECTION_HELD","PRE_SELECTION_PARTIAL_RECONCILIATION_REQUIRED","PRE_ROSTER_PARTIAL_RECONCILIATION_REQUIRED"]);
+export async function runPrePasses(tick,signal,report,{maxPasses=8,budgetMs=150000,now=Date.now}={}){
+ const started=now();let result,held,passes=0,wanted=1;
+ while(passes<maxPasses&&!signal.aborted&&now()-started<budgetMs){
+  result=await tick();passes++;
+  report(result,passes);
+  if(!["PRE_TICK_COMPLETE","NO_DUE_WORK"].includes(result?.status))held??=result;
+  // A lost claim or write acknowledgement is never followed by another pass.
+  if(!prePassContinues.has(result?.status)||Object.keys(result.outcomes??{}).some(k=>k.includes("NO_REPLAY")))break;
+  if(passes===1&&result.rosterDeferredShards>0)
+   wanted=Math.min(maxPasses,1+Math.ceil(result.rosterDeferredShards/3));
+  if(!(result.claimed>0)&&passes>=wanted)break;
+ }
+ return held??result??{status:"PRE_STOPPED",providerCalls:0};
 }
 export async function runProtectedBranchNativePre(env=process.env,{readOriginal}={}){
  need(env===process.env,"PROTECTED_PROCESS");
@@ -277,7 +285,9 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
    preIntervalMs:1000,owner:"uv022-gh-"+env.GITHUB_RUN_ID,
    claimLimit:2,leaseSeconds:120,...witnessOptions
   },["PRE"]).PRE;
-  const rawResult=await lane.tick();
+  const rawResult=await runPrePasses(()=>lane.tick(),ctrl.signal,(r,pass)=>{
+   console.log(JSON.stringify({pass,...summarizeRuntimeResult("PRE",r)}));
+  });
   if(t24ExecutionConfiguration==="T24_EXECUTION_REVIEW_CONFIGURED"&&rawResult.t24Configuration!=="T24_CONFIGURED")t24ExecutionConfiguration="T24_EXECUTION_CONFIGURATION_HELD";
   const result=summarizeRuntimeResult("PRE",rawResult);
   need(stable(),"POST_TICK_SCOPE_DRIFT_NO_REPLAY");
