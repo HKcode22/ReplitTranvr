@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {memoryStore,writeJson,appendJsonl} from '../server/live/store.mjs';
+import {freeze,OFFICIAL_SHADOW_POLICY,OFFICIAL_SHADOW_ARTIFACT_SHA256} from '../server/live/scoring.mjs';
+import {readExperimentEvidence} from '../server/live/experiment-evidence.mjs';
+const dep=Date.parse('2026-12-27T18:00:00Z'),at=dep+3600000;
+const binding={policy:OFFICIAL_SHADOW_POLICY,artifactSetSha256:OFFICIAL_SHADOW_ARTIFACT_SHA256};
+const score={dot:.7,cancel:.2,material:.4,abstain:false,outOfSupport:[]};
+async function fixture(){
+ const store=memoryStore();
+ await writeJson(store,'experiment/state.json',{modelBinding:binding});
+ const frozen=await freeze(store,{flightKey:'fictional-flight',horizon:2,scoredAt:dep-7200000,departure:dep,
+ modelVersion:binding.policy,modelArtifactSetSha256:binding.artifactSetSha256,score,
+ input:{origin:'STL',dest:'ORD',flight:'AA100',carrier:'AA'}});
+ const grade={hash:frozen.hash,flightKey:frozen.flightKey,horizon:2,departure:dep,scoredAt:frozen.scoredAt,
+ modelVersion:binding.policy,modelArtifactSetSha256:binding.artifactSetSha256,score,outcome:{dot:1,cancel:0,material:1},gradedAt:at};
+ return {store,frozen,grade};
+}
+test('verified report joins actual frozen bytes, includes pending denominator and does not persist pointer repair',async()=>{
+ const {store,frozen,grade}=await fixture();
+ await appendJsonl(store,'grades/2026-12-27.jsonl',[grade]);
+ await freeze(store,{flightKey:'pending-flight',horizon:2,scoredAt:dep-7200000,departure:dep,modelVersion:binding.policy,modelArtifactSetSha256:binding.artifactSetSha256,score,input:{origin:'STL',dest:'ORD',flight:'AA101',carrier:'AA'}});
+ const prior=new Map(store.files);
+ const r=await readExperimentEvidence(store,{at});
+ assert.equal(r.evidence.chain.count,2);assert.equal(r.evidence.admittedGradeRecords,1);
+ assert.equal(r.evidence.readOnlyRecoveredGradePointers,1);
+ assert.equal(r.frozenOutcomeCoverage.byHorizon[2].frozenFlightHorizons,2);
+ assert.equal(r.frozenOutcomeCoverage.byHorizon[2].pendingOutcome,1);
+ assert.equal(r.summary.byHorizon[2].material.positives,1);
+ assert.deepEqual(store.files,prior);assert.equal(r.customerReady,false);
+});
+test('orphan grades, mismatched scores, contradictory labels and stale cached summaries cannot contribute accuracy',async()=>{
+ const {store,frozen,grade}=await fixture();
+ await appendJsonl(store,'grades/2026-12-27.jsonl',[{...grade,hash:'e'.repeat(64)},{...grade,score:{...score,cancel:.9}}, {...grade,hash:null}]);
+ await writeJson(store,'grades/summary.json',{gradedFlights:9999});
+ const r=await readExperimentEvidence(store,{at});
+ assert.equal(r.evidence.admittedGradeRecords,0);assert.equal(r.evidence.orphanGradeRecords,1);
+ assert.equal(r.evidence.missingOrMalformedGradeHashRecords,1);
+ assert.equal(r.summary.gradedFlights,0);
+ const other=await fixture();
+ await appendJsonl(other.store,'grades/2026-12-27.jsonl',[{...other.grade,outcome:{cancel:1,dot:0,material:1}}]);
+ assert.equal((await readExperimentEvidence(other.store,{at})).evidence.admittedGradeRecords,0);
+});
+test('tampered frozen chain refuses report; mismatched experiment binding withholds pooled metrics',async()=>{
+ const {store,frozen,grade}=await fixture();
+ await appendJsonl(store,'grades/2026-12-27.jsonl',[grade]);
+ await writeJson(store,'experiment/state.json',{modelBinding:{...binding,policy:'old-v2'}});
+ const r=await readExperimentEvidence(store,{at});
+ assert.equal(r.summary,null);assert.equal(r.calibration,null);
+ const path='scores/2026-12-27.jsonl';
+ await store.write(path,JSON.stringify({...frozen,score:{...score,cancel:.9}})+'\n');
+ await assert.rejects(()=>readExperimentEvidence(store,{at}),/chain failed/);
+});
+test('empty new store reports no actual results and no writes',async()=>{
+ const store=memoryStore(),r=await readExperimentEvidence(store,{at});
+ assert.equal(r.evidence.chain.count,0);assert.equal(r.summary,null);
+ assert.equal(store.files.size,0);
+});

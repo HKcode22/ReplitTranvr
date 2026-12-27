@@ -13,8 +13,8 @@ import { experimentSettings, estimateUnits, unitsSpent, classifyCycle, clearDead
   storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, objectStorageClient, backupOnce, auditBackupSnapshot, restoreIfEmpty } from '../server/live/experiment.mjs';
 import { planRetention, applyRetention } from '../server/live/retention.mjs';
 import { pickDepartures, watchlistTrip, mergeWatchlist } from '../server/live/sample.mjs';
-import { conflictingFrozenHashes } from '../server/live/grading.mjs';
-import { calibrationReport } from '../server/live/experiment-report.mjs';
+import { readExperimentEvidence } from '../server/live/experiment-evidence.mjs';
+import { fsStore } from '../server/live/store.mjs';
 import { MODEL_DIR,loadModel,loadedModelIdentity,officialShadowBinding,bindExperimentModel,assertShadowBinding } from '../server/live/scoring.mjs';
 import { outOfSupport } from '../server/ml/combined/combined-model.mjs';
 
@@ -81,16 +81,15 @@ if (mode === '--check') {
 }
 
 if (mode === '--report') {
-  const rows = [];
-  const dir = join(cfg.dataDir, 'grades');
-  if (existsSync(dir)) for (const f of readdirSync(dir).filter(x => x.endsWith('.jsonl')).sort())
-    for (const l of readFileSync(join(dir, f), 'utf8').split('\n').filter(Boolean)) rows.push(JSON.parse(l));
-  const frozen=[];
-  const scoreDir=join(cfg.dataDir,'scores');
-  if(existsSync(scoreDir))for(const f of readdirSync(scoreDir).filter(x=>x.endsWith('.jsonl')).sort())
-    for(const l of readFileSync(join(scoreDir,f),'utf8').split('\n').filter(Boolean))frozen.push(JSON.parse(l));
-  console.log(JSON.stringify({ experiment: readJson(join(cfg.dataDir, 'experiment', 'state.json'), null),
-    summary: readJson(join(cfg.dataDir, 'grades', 'summary.json'), null), calibration: calibrationReport(rows,{quarantinedFrozenHashes:conflictingFrozenHashes(frozen)}) }, null, 2));
+  // Read the exact bytes of the frozen chain once. Never trust a cached grade
+  // summary or report a mismatched grade as an independently observed outcome.
+  try {
+    const result=await readExperimentEvidence(fsStore(cfg.dataDir),{at:Date.now()});
+    console.log(JSON.stringify(result,null,2));
+  } catch(e) {
+    console.error('EXPERIMENT_REPORT_REFUSED:',e.message);
+    process.exit(2);
+  }
   process.exit(0);
 }
 

@@ -1,0 +1,94 @@
+// Read-only experiment evidence report. No provider calls, writes or live
+// qualification. Capture bytes once and verify exactly the rows being graded.
+import {memoryStore,readJson} from './store.mjs';
+import {verifyChain} from './scoring.mjs';
+import {recoverGradeReceipts} from './grade-receipt-recovery.mjs';
+import {gradeRows,conflictingFrozenHashes,frozenOutcomeCoverage,modelArtifactIdentity} from './grading.mjs';
+import {frozenReviewCapacity} from './frozen-review-capacity.mjs';
+import {calibrationReport} from './experiment-report.mjs';
+const sha=/^[a-f0-9]{64}$/;
+const H=[24,6,2],HEADS=['dot','cancel','material'];
+const fail=m=>{throw Error('PILOT_EXPERIMENT_EVIDENCE_REFUSED: '+m);};
+const parse=raw=>raw===null?null:JSON.parse(raw);
+function rows(raw){
+ if(typeof raw!=='string')fail('missing listed evidence file');
+ return raw.split('\n').filter(x=>x.trim()).map(x=>JSON.parse(x));
+}
+export async function readExperimentEvidence(store,{at=Date.now()}={}){
+ if(!Number.isSafeInteger(at)||at<=0)fail('invalid readback clock');
+ // Check the captured head both before and after copying. An in-progress
+ // append can be retried later, never repaired by this report.
+ const firstHead=await store.read('scores/head.json');
+ const snap=memoryStore(),frozen=[],grades=[];
+ const frozenFiles=(await store.list('scores/')).filter(p=>/^scores\/\d{4}-\d{2}-\d{2}\.jsonl$/.test(p)).sort();
+ for(const path of frozenFiles){
+  const raw=await store.read(path);
+  frozen.push(...rows(raw));await snap.write(path,raw);
+ }
+ const finalHead=await store.read('scores/head.json');
+ if(firstHead!==finalHead)fail('frozen head changed during readback; retry after current cycle');
+ if(finalHead!==null)await snap.write('scores/head.json',finalHead);
+ if(frozen.length&&finalHead===null)fail('frozen rows exist without a committed head');
+ const chain=await verifyChain(snap);
+ if(!chain.ok||chain.count!==frozen.length)fail('frozen chain failed exact-byte verification');
+ const seen=new Set();
+ for(const s of frozen){
+  if(!s||!sha.test(s.hash??'')||seen.has(s.hash)||typeof s.flightKey!=='string'||!s.flightKey||
+     !H.includes(s.horizon)||!Number.isSafeInteger(s.scoredAt)||!Number.isSafeInteger(s.departure)||
+     s.scoredAt>=s.departure||s.scoredAt>at)fail('invalid or repeated frozen identity');
+  seen.add(s.hash);
+ }
+ // Same exact snapshot of grade bytes and pointer. Catch a concurrent append,
+ // censor or grade-pointer change; do not publish an inconsistent report.
+ const firstDone=await store.read('grading/done.json');
+ const files=(await store.list('grades/')).filter(p=>/^grades\/\d{4}-\d{2}-\d{2}\.jsonl$/.test(p)).sort();
+ for(const path of files)grades.push(...rows(await store.read(path)));
+ const finalDone=await store.read('grading/done.json');
+ if(firstDone!==finalDone||await store.read('scores/head.json')!==finalHead)fail('evidence changed during report; retry after current cycle');
+ const done=parse(finalDone)??{};
+ if(!done||typeof done!=='object'||Array.isArray(done)||Object.values(done).some(v=>!['graded','no-outcome'].includes(v)))fail('invalid grade status file');
+ const hashConflicts=conflictingFrozenHashes(frozen);
+ const validGradeHash=g=>g&&typeof g.hash==='string'&&sha.test(g.hash);
+ const candidates=grades.filter(validGradeHash);
+ const recovery=recoverGradeReceipts(frozen,candidates,done,at,hashConflicts);
+ const held=new Set(recovery.held);
+ for(const g of candidates){
+  // A known cancellation cannot be a known negative on either encompassing
+  // disruption label. Unknown labels remain unknown.
+  if(g.outcome?.cancel===1&&(g.outcome.dot===0||g.outcome.material===0))held.add(g.hash);
+ }
+ const admitted=candidates.filter(g=>seen.has(g.hash)&&!held.has(g.hash));
+ const statuses=Object.create(null);
+ for(const [hash,status] of Object.entries(recovery.coverageStatuses))if(seen.has(hash)&&!held.has(hash))statuses[hash]=status;
+ const experiment=await readJson(store,'experiment/state.json',null);
+ const binding=experiment?.modelBinding??null;
+ const validBinding=typeof binding?.policy==='string'&&binding.policy.length>0&&sha.test(binding.artifactSetSha256??'');
+ const official=frozen.filter(s=>validBinding&&s.modelVersion===binding.policy&&modelArtifactIdentity(s)===binding.artifactSetSha256);
+ const officialHashes=new Set(official.map(s=>s.hash));
+ const officialGrades=admitted.filter(g=>officialHashes.has(g.hash));
+ const partitions=new Map();
+ for(const s of frozen){
+  const key=JSON.stringify([s.modelVersion??null,modelArtifactIdentity(s)]);
+  partitions.set(key,(partitions.get(key)??0)+1);
+ }
+ const stateMatch=validBinding&&official.length===frozen.length;
+ return {
+  schema:'travnr-pilot-experiment-verified-readback-v1',experiment,
+  evidence:{chain,rawGradeRecords:grades.length,admittedGradeRecords:admitted.length,
+   missingOrMalformedGradeHashRecords:grades.length-candidates.length,
+   orphanGradeRecords:candidates.filter(g=>!seen.has(g.hash)).length,
+   heldGradeHashes:held.size,readOnlyRecoveredGradePointers:recovery.recovered.filter(h=>!held.has(h)).length,
+   unmatchedStatusPointers:Object.keys(done).filter(h=>!seen.has(h)).length,
+   boundExperimentModel:validBinding?binding:null,allFrozenRowsMatchExperimentBinding:stateMatch,
+   partitions:[...partitions].map(([key,frozenRows])=>{const [modelVersion,artifactSetSha256]=JSON.parse(key);return {modelVersion,artifactSetSha256,frozenRows};})},
+  // No aggregate across versions is advertised as the experiment's result.
+  summary:stateMatch?gradeRows(officialGrades):null,
+  calibration:stateMatch?calibrationReport(officialGrades):null,
+  frozenOutcomeCoverage:frozenOutcomeCoverage(frozen,statuses),
+  frozenReviewCapacity:frozenReviewCapacity(frozen,admitted,statuses),
+  officialBoundFrozenOutcomeCoverage:validBinding?frozenOutcomeCoverage(official,statuses):null,
+  officialBoundGradeRecords:officialGrades.length,
+  independentOutcomeTruthVerified:false,allEligibleFlightCoverage:null,customerReady:false,
+  note:stateMatch?'Descriptive outcomes from locally joined grade receipts only; frozen denominator excludes never-frozen flights.':'Experiment model missing or mismatched: pooled accuracy withheld. Inspect partitions and frozen coverage.'
+ };
+}
