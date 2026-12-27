@@ -6,7 +6,7 @@ import {resolve} from 'node:path';
 const T='HKcode22/ReplitTranvr',R='HKcode22/TravnrClockRelay',B='phase6b/uv022-clean-restart';
 const MAIN='7c17d960b1188ae5ef48dc0cb3021007d9402016';
 const PIN='TRAVNR_UV022_APPROVED_BRANCH_SHA';
-const ciJobs=['regression','pg16-disposable','pg16-authentic-sql-contracts','complete-main-offline'];
+const ciJobs=['regression','pg16-disposable','pg16-authentic-sql-contracts','complete-main-offline','pg16-day-publication'];
 const scopes=['lane:SOURCE','lane:PREPARE','lane:PRE','pre:T-24h','lane:POST_ACQUIRE','science:POST_REVIEW_ISSUE','science:POST_REVIEW_PUBLISH','science:POST_SETTLE'];
 const relayModes={TRAVNR_RELAY_MODE:'MULTI_LANE',TRAVNR_RELAY_ROLLING_ROUTE:'INDEPENDENT_WAKE',TRAVNR_RELAY_ROLLING_ENABLED:'1',TRAVNR_UV022_CUTOVER_ENABLED:'1',TRAVNR_UV022_LEGACY_ROUTES_PAUSED:'1',TRAVNR_TARGET_FORWARD_ENV_READY:'1',TRAVNR_APPROVED_TARGET_MAIN_SHA:MAIN,TRAVNR_RELAY_FULL_RETENTION_APPROVED:'1'};
 const workflowState={418997269:'active',420741885:'active',417935834:'disabled_manually',413126485:'disabled_manually',413002093:'disabled_manually'};
@@ -47,7 +47,7 @@ export async function refreshRelayPin({code,oldPin,offlineRun,auditRun,apply=fal
  const newest=history.filter(r=>r.head_sha===code&&r.status==='completed').sort((a,b)=>b.id-a.id)[0];
  need(String(newest?.id)===offlineRun&&successful(newest),'LATEST_EXACT_OFFLINE_CI');
  const offline=await run(offlineRun),ci=await jobs(offlineRun);
- need(successful(offline)&&offline.workflow_id===454313106&&offline.head_sha===code&&offline.head_branch===B&&Array.isArray(ci)&&ci.length===4&&ciJobs.every(name=>ci.filter(j=>j.name===name&&successful(j)).length===1),'EXACT_OFFLINE_CI');
+ need(successful(offline)&&offline.workflow_id===454313106&&offline.head_sha===code&&offline.head_branch===B&&Array.isArray(ci)&&ci.length===ciJobs.length&&ciJobs.every(name=>ci.filter(j=>j.name===name&&successful(j)).length===1),'EXACT_OFFLINE_CI');
  const audit=await run(auditRun),auditJobs=await jobs(auditRun);
  need(successful(audit)&&audit.workflow_id===418997269&&audit.event==='workflow_dispatch'&&audit.run_attempt===1&&audit.head_branch===B&&audit.head_sha===code&&Array.isArray(auditJobs),'EXACT_PROTECTED_AUDIT');
  const a=auditJobs.filter(j=>j.name==='protected-branch-existing-actors-readonly'&&successful(j));

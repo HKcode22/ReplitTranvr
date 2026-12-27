@@ -5,7 +5,7 @@ import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
 const branch="phase6b/uv022-clean-restart",sha=/^[a-f0-9]{40}$/;
 const names=new Set(["UV022 offline regression","UV022 focused offline CI"]);
-const requiredJobs=Object.freeze(["regression","pg16-disposable","pg16-authentic-sql-contracts","complete-main-offline"]);
+const requiredJobs=Object.freeze(["regression","pg16-disposable","pg16-authentic-sql-contracts","complete-main-offline","pg16-day-publication"]);
 const repoUrl="https://api.github.com/repos/HKcode22/ReplitTranvr/actions";
 const states=new Set(["queued","pending","requested","waiting","in_progress","completed"]);
 const conclusions=new Set(["success","failure","cancelled","skipped","timed_out","action_required","neutral",null]);

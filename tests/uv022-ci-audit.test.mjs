@@ -77,7 +77,7 @@ test("S011: later exact-head regression failure overrides previous green for tha
 });
 
 
-const jobNames=["regression","pg16-disposable","pg16-authentic-sql-contracts","complete-main-offline"];
+const jobNames=["regression","pg16-disposable","pg16-authentic-sql-contracts","complete-main-offline","pg16-day-publication"];
 const jobSet=(runId=12,headSha=a)=>({total_count:4,jobs:jobNames.map((name,i)=>({
  id:100+i,run_id:runId,head_sha:headSha,name,status:"completed",conclusion:"success"
 }))});
@@ -85,7 +85,7 @@ test("C009/S011: exact workflow success requires all four actual job receipts",(
  const runs=[run(12,a,"completed","success")],jobs=jobSet();
  const x=summarizeUv022CiRuns(runs,{headSha:a,jobEvidence:jobs});
  assert.equal(x.status,"EXACT_HEAD_ALL_OBSERVED_SUCCESS");
- assert.equal(x.jobEvidence.complete,true);assert.equal(x.jobEvidence.jobs.length,4);
+ assert.equal(x.jobEvidence.complete,true);assert.equal(x.jobEvidence.jobs.length,5);
  assert.match(x.jobEvidence.jobs[0].url,/runs\/12\/job\/100$/);
  for(const change of [
   j=>j.jobs.pop(),j=>j.jobs[0].head_sha=b,j=>j.jobs[0].run_id=13,
@@ -105,6 +105,6 @@ test("C009: job retrieval is an exact read-only run request",async()=>{
  }});
  assert.match(url,/actions\/runs\/12\/jobs\?per_page=100$/);
  assert.equal(opts.method,"GET");assert.equal(opts.redirect,"error");
- assert.equal(result.jobs.length,4);
+ assert.equal(result.jobs.length,5);
  await assert.rejects(()=>fetchUv022CiJobsOnce(-1),/JOB_SCOPE/);
 });

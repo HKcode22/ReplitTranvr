@@ -47,7 +47,7 @@ const PACKAGE_SOURCES={
    {witnessPublicKeyPem:w.witnessPublicKeyPem,witnessSignatureBase64:w.signatureBase64,excludedSignerFingerprints:w.excludedSignerFingerprints},
    rights,undefined,settings.apiUnitsRemainingAtReview);
   need(x.receipt.independentSeedWitnessVerified===true&&x.receipt.providerRightsVerified===true,"SEED_WITNESS_OR_RIGHTS_NOT_VERIFIED");
-  return {base:x.stage,crossoverSeed:JSON.parse(read(settings.seed)).crossoverSeed};
+  return {base:x.stage,files:x.files,crossoverSeed:JSON.parse(read(settings.seed)).crossoverSeed};
  }
 };
 
@@ -56,13 +56,13 @@ export function buildStage({root,settingsPath,codeSha40}){
  const settings=JSON.parse(read(settingsPath));
  const source=PACKAGE_SOURCES[settings.packageSource];
  need(source,"UNKNOWN_PACKAGE_SOURCE");
- const {base,crossoverSeed}=source(root,settings,read);
+ const {base,crossoverSeed,files}=source(root,settings,read);
  const input=completeCycleStageInput({base,geometry:JSON.parse(read(settings.geometry)),
   pairSelectionBytes:read(settings.pairSelection),crossoverSeed,settings,codeSha40});
  const stageSha256=digest(input);
  const costSha256=buildP5V0082UnknownAirportSevenCostOnlyDraft({schema:"v39.phase5.v0082-cost-only-from-slot-input.v1",
   slotBudgetInput:input.slotBudgetInput,expectedReviewerSlotEnvelopeSha256:input.expectedSignedSlotEnvelopeSha256}).costOnlyCategoryDraftSha256;
- return {settings,input,stageSha256,costSha256};
+ return {settings,input,stageSha256,costSha256,files};
 }
 
 // The writers take these review statements. They are true for a commit only

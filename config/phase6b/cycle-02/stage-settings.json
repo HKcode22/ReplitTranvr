@@ -10,7 +10,18 @@
   "providerRights": "CURRENT_GOVERNANCE/REFERENCE/PROVIDER_RIGHTS_REVIEW.md",
   "geometry": "config/phase6b/cycle-02/unsigned-date-geometry.json",
   "pairSelection": "config/phase6b/pairs/owner-corrected-five-pair-selection.json",
-  "calendarSignerFingerprintSha256": "36cd0bb1aa0f6b7b73c19737db709b1111caf9ffac1b562bb64522a13b600617",
+  "calendarSignerFingerprintSha256": "83d7b8fb2ea4d6aeb37296a7f09ef756adb3b6ea79ec81f010149c239582801e",
+  "publication": {
+    "providerApiVersion": "1.15.4.0",
+    "fidsProtocolVersion": "v3.9-f.8",
+    "maxQueriesPerDay": 384,
+    "dailyRestCeilingUnits": 1900,
+    "maximumReviewRetentionHours": 168,
+    "minimumPreparationLeadMinutes": 30,
+    "maximumPreparationLookaheadMinutes": 2880,
+    "validDaysBeforeFirstStart": 10,
+    "validDaysAfterLastStart": 7
+  },
   "budgetDayIdPrefix": "p5-f8-",
   "alertSafety": {
     "unsettledBurstMarginCredits": 50,

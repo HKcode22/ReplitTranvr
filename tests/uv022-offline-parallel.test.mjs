@@ -21,7 +21,7 @@ test("S009/S011: source/PG16/authentic-main/complete-main CI are independent fau
   t.skip("offline workflow is correctly absent from additive main overlay");
   return;
  }
- const expected=["regression","pg16-disposable","pg16-authentic-sql-contracts","complete-main-offline"];
+ const expected=["regression","pg16-disposable","pg16-authentic-sql-contracts","complete-main-offline","pg16-day-publication"];
  const jobs=workflow.split("\njobs:\n")[1];
  assert.ok(jobs,"workflow must contain a jobs section");
  const names=[...jobs.matchAll(/^  ([a-z0-9-]+):\s*$/gm)].map(x=>x[1]);

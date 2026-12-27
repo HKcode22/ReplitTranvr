@@ -660,6 +660,7 @@ jobs:
       UV022_POST_SETTLEMENT_INTENT_ENABLED: ${{ vars.UV022_POST_SETTLEMENT_INTENT_ENABLED }}
       UV022_PRE_ATTESTATION_INTENT_ENABLED: ${{ vars.UV022_PRE_ATTESTATION_INTENT_ENABLED }}
       UV022_DRAW_INTENT_DISABLED: ${{ vars.UV022_DRAW_INTENT_DISABLED }}
+      UV022_SOURCE_DAY_INTENT_DISABLED: ${{ vars.UV022_SOURCE_DAY_INTENT_DISABLED }}
       UV022_WAKE_WINDOW_GATE_DISABLED: ${{ vars.UV022_WAKE_WINDOW_GATE_DISABLED }}
       ADB_AUTO_COLLECT: '0'
       AERODATABOX_API_KEY: ''
@@ -1700,6 +1701,100 @@ jobs:
           set -Eeuo pipefail
           set +x
           node --import tsx scripts/uv022-cycle-draw.mjs
+
+  protected-branch-day-publication:
+    # Prepares, signs and publishes the source queries of one drawn day, ahead
+    # of its first request. No provider credential, no paid request. Dispatched
+    # by the existing relay wake; exits cleanly when no day is due.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_PUBLISH_DUE_DAY_SOURCE_NO_PROVIDER' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      DATABASE_URL: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - name: Prepare and publish the next due day, at most one
+        env:
+          UV022_RELEASE_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          P5_V39_PREPARE_DATABASE_URL: ${{ secrets.P5_V39_PREPARE_DATABASE_URL }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P6_PRIVATE_PUBLISHER_DATABASE_URL: ${{ secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL }}
+          P6_NONPAID_DAILY_POLICY_BASE64: ${{ secrets.P6_NONPAID_DAILY_POLICY_BASE64 }}
+          P6_NONPAID_DAILY_POLICY_SHA256: ${{ secrets.P6_NONPAID_DAILY_POLICY_SHA256 }}
+          P6_NONPAID_SIGNING_POLICY_BASE64: ${{ secrets.P6_NONPAID_SIGNING_POLICY_BASE64 }}
+          P6_NONPAID_SIGNING_POLICY_SHA256: ${{ secrets.P6_NONPAID_SIGNING_POLICY_SHA256 }}
+          P6_NONPAID_TRANSPORT_TRUST_BASE64: ${{ secrets.P6_NONPAID_TRANSPORT_TRUST_BASE64 }}
+          P6_NONPAID_TRANSPORT_TRUST_SHA256: ${{ secrets.P6_NONPAID_TRANSPORT_TRUST_SHA256 }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64: ${{ secrets.P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64 }}
+          P6_NONPAID_QUERY_REVIEWER_PRIVATE_KEY_BASE64: ${{ secrets.P6_NONPAID_QUERY_REVIEWER_PRIVATE_KEY_BASE64 }}
+          P6_NONPAID_REGISTRY_REVIEWER_PRIVATE_KEY_BASE64: ${{ secrets.P6_NONPAID_REGISTRY_REVIEWER_PRIVATE_KEY_BASE64 }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node --import tsx scripts/uv022-day-publication.mjs publish
+
+  protected-branch-cycle-package:
+    # Writes the preparation package of the staged cycle as a reviewable
+    # artifact (digests, public keys, role names, airport timezones). Reads the
+    # database; stores nothing.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_BUILD_CYCLE_PACKAGE_NO_PROVIDER' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      ADB_AUTO_COLLECT: '0'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - name: Build the package from the staged rows
+        env:
+          UV022_STAGE_SETTINGS: ${{ inputs.stage_settings }}
+          UV022_RELEASE_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          V39_P5_EARLY_DRAW_DATABASE_URL: ${{ secrets.V39_P5_EARLY_DRAW_DATABASE_URL }}
+          V39_P5_EARLY_DRAW_EFFECTIVE_ROLE: ${{ secrets.V39_P5_EARLY_DRAW_EFFECTIVE_ROLE }}
+          V39_P5_PROVIDER_CONTRACT_SHA256: ${{ secrets.V39_P5_PROVIDER_CONTRACT_SHA256 }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P6_PRIVATE_PUBLISHER_DATABASE_URL: ${{ secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL }}
+          P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64: ${{ secrets.P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64 }}
+          P6_NONPAID_QUERY_REVIEWER_PRIVATE_KEY_BASE64: ${{ secrets.P6_NONPAID_QUERY_REVIEWER_PRIVATE_KEY_BASE64 }}
+          P6_NONPAID_REGISTRY_REVIEWER_PRIVATE_KEY_BASE64: ${{ secrets.P6_NONPAID_REGISTRY_REVIEWER_PRIVATE_KEY_BASE64 }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node --import tsx scripts/uv022-cycle-package.mjs "$UV022_STAGE_SETTINGS" "$RUNNER_TEMP/uv022-cycle-package"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: uv022-cycle-package-${{ github.sha }}
+          path: ${{ runner.temp }}/uv022-cycle-package
+          if-no-files-found: error
+          retention-days: 7
 
   protected-branch-cycle-stage:
     # Stages one cycle's calendar and cost ceilings, disabled and unpaid. A

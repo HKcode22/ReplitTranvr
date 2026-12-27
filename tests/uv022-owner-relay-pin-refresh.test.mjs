@@ -16,7 +16,7 @@ function setup(){
  for(const [n,state] of Object.entries({418997269:'active',420741885:'active',417935834:'disabled_manually',413126485:'disabled_manually',413002093:'disabled_manually'}))put(T+'/actions/workflows/'+n,{state});
  const good={status:'completed',conclusion:'success'},r={...good,head_sha:code,head_branch:branch};
  put(T+'/actions/workflows/454313106/runs?branch='+branch+'&per_page=100',{workflow_runs:[{...r,id:12345}]});
- put(T+'/actions/runs/12345',{...r,workflow_id:454313106});put(T+'/actions/runs/12345/jobs?per_page=100',{jobs:['regression','pg16-disposable','pg16-authentic-sql-contracts','complete-main-offline'].map(name=>({...good,name}))});
+ put(T+'/actions/runs/12345',{...r,workflow_id:454313106});put(T+'/actions/runs/12345/jobs?per_page=100',{jobs:['regression','pg16-disposable','pg16-authentic-sql-contracts','complete-main-offline','pg16-day-publication'].map(name=>({...good,name}))});
  put(T+'/actions/runs/12346',{...r,workflow_id:418997269,event:'workflow_dispatch',run_attempt:1,created_at:'2026-12-25T00:00:00Z'});put(T+'/actions/runs/12346/jobs?per_page=100',{jobs:[{...good,name:'protected-branch-existing-actors-readonly',id:12347},{name:'provider',conclusion:'skipped'}]});
  put(T+'/environments/phase6-protected-runtime/secrets?per_page=100',{secrets:['UV022_APPROVED_SOURCE_CODE_SHA','UV022_APPROVED_PRE_CODE_SHA','UV022_PROTECTED_ROLE_PLAN_BASE64','UV022_PROTECTED_ROLE_PLAN_SHA256'].map(name=>({name,updated_at:'2026-12-24T23:59:00Z'}))});
  const api={get:p=>{assert(map.has(p),p);return structuredClone(map.get(p))},log:p=>{assert.equal(p,T+'/actions/jobs/12347/logs');return log},patch:(p,b)=>{assert(map.has(p),'no creation');writes.push([p,b]);put(p,{value:b.value})}};

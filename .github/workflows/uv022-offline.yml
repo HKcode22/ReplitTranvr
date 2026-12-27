@@ -537,3 +537,108 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 6
+
+  pg16-day-publication:
+    # Proves, on a disposable PostgreSQL 16 with the authentic prior SQL, that a
+    # drawn day is prepared, signed, published and read back. "library" is
+    # main's own test; "branch-runner" drives scripts/uv022-day-publication.mjs.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ADB_AUTO_COLLECT: '0'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      V39_PHASE6_PROCESS_ARMED: '0'
+      V39_PHASE6_OWNER_APPROVED: '0'
+      V39_P5_SOURCE_OWNER_APPROVED: '0'
+      V39_P5_V0082_ATOMIC_PG16: '1'
+      P6_SOURCE_SIGNER_PIPELINE_DISPOSABLE_ONLY: '1'
+      P6_TEST_BUDGET_RELEASE_MODE: COST_UPPER_BOUND
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable'
+      V39_DATABASE_RUNTIME_URL: 'postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable'
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: neondb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d neondb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.UV022_MAIN_BASE_SHA }}
+          path: .uv022-main
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Add branch-only files to the disposable main checkout
+        run: |
+          set -Eeuo pipefail
+          while IFS= read -r p; do
+            test -e ".uv022-main/$p" && continue
+            mkdir -p ".uv022-main/$(dirname "$p")"
+            cp -p "$p" ".uv022-main/$p"
+          done < <(git ls-files server/collection scripts config/phase6b CURRENT_GOVERNANCE)
+          node tests/day-publication-pg16-variant.mjs .uv022-main/tests/uv022_day_publication_pg16.test.ts
+      - run: npm ci --include=dev --no-audit --no-fund
+        working-directory: .uv022-main
+      - name: Install authentic SQL and the private transport on the disposable database
+        working-directory: .uv022-main
+        run: |
+          set -Eeuo pipefail
+          test "$DATABASE_URL" = 'postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable'
+          npx tsx scripts/apply_boot_migrations_v39.ts
+          for sql in \
+            V0079__phase5_fids_31day_physical_attempt_and_original_binding_v39.sql \
+            V0080__phase5_bind_actual_github_run_id_before_fids_get_v39.sql \
+            V0082__phase5_seven_rest_categories_exposed_partition_hold_v39.sql \
+            V0093__phase5_v0082_typed_cost_only_upper_bound_inert_v39.sql \
+            V0109__phase6_prospective_draw_parent_budget_binding_v39.sql \
+            V0110__phase6_exact_day1_fixed_later_source_clock_exception_v39.sql
+          do
+            psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "migrations/staged/$sql"
+          done
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE neondb_owner LOGIN CREATEROLE PASSWORD 'ci-only-source-owner'"
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c 'ALTER DATABASE neondb OWNER TO neondb_owner'
+          LOCAL='postgresql://neondb_owner:ci-only-source-owner@localhost:5432/neondb?sslmode=disable'
+          for sql in \
+            V0094__phase6_private_frozen_packet_transport_inert_v39.sql \
+            V0095__phase6_private_source_query_post_packet_kind_scope_inert_v39.sql \
+            V0097__phase6_private_run_day_epoch_index_inert_v39.sql \
+            V0098__phase6_atomic_private_review_wire_transport_inert_v39.sql \
+            V0099__phase6_private_daily_prepare_review_packet_inert_v39.sql
+          do
+            psql "$LOCAL" -X -v ON_ERROR_STOP=1 -f "migrations/staged/$sql"
+          done
+          psql "$LOCAL" -X -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE phase6_private_publisher_login_ci_pipeline LOGIN NOINHERIT PASSWORD 'ci-only-source-publisher'" \
+            -c "CREATE ROLE phase6_private_reader_login_ci_pipeline LOGIN NOINHERIT PASSWORD 'ci-only-source-reader'" \
+            -c 'GRANT phase6_private_frozen_publisher_v39 TO phase6_private_publisher_login_ci_pipeline WITH INHERIT FALSE, SET TRUE' \
+            -c 'GRANT phase6_private_frozen_reader_v39 TO phase6_private_reader_login_ci_pipeline WITH INHERIT FALSE, SET TRUE'
+      - name: Keep an untouched copy of the installed database
+        run: psql 'postgresql://postgres:postgres@localhost:5432/postgres' -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE pristine TEMPLATE neondb OWNER neondb_owner'
+      - name: Prepare, sign, publish and read back one drawn day (library test from main)
+        working-directory: .uv022-main
+        run: npx vitest run tests/phase5_stage9_v0082_atomic_segmented_pg16_v39.test.ts
+      - name: Start again from the untouched copy
+        run: |
+          set -Eeuo pipefail
+          admin='postgresql://postgres:postgres@localhost:5432/postgres'
+          psql "$admin" -X -v ON_ERROR_STOP=1 -c 'DROP DATABASE neondb WITH (FORCE)'
+          psql "$admin" -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE neondb TEMPLATE pristine OWNER neondb_owner'
+          psql "$admin" -X -v ON_ERROR_STOP=1 -c 'DROP ROLE phase5_fids_prepare_ci_atomic01'
+      - name: The branch day runner does the same from stored values alone
+        working-directory: .uv022-main
+        run: npx vitest run tests/uv022_day_publication_pg16.test.ts
