@@ -405,6 +405,14 @@ jobs:
         env:
           UV022_TURNOVER_PG_URL: 'postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable'
         run: node --test tests/cycle-turnover-pg16.mjs
+      - name: Stage two successive cycles with the restricted logins (branch code, real schema)
+        env:
+          UV022_STAGE_PG_URL: 'postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable'
+          UV022_STAGE_MIGRATIONS_DIR: '.uv022-main/migrations/staged'
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --import tsx tests/cycle-stage-pg16.mjs
       - name: Existing native signed PRE and POST archive real PG16 verification
         working-directory: .uv022-main
         env:

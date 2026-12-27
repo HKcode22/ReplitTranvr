@@ -1,0 +1,26 @@
+{
+  "schema": "travnr.uv022.cycle-stage-settings.v1",
+  "cycle": 2,
+  "signedManifestSha256": "271b98b9384d73249f37f2f9e8b872ab6864ec8f12eaabaf5a86857d8b3944db",
+  "packageSource": "cycle2-review-candidate",
+  "apiUnitsRemainingAtReview": 57995,
+  "seedWitness": "checkpoints-progress/2026-12-26/2026-12-26_S261_G11_FIRST_OWNER_SIGNED_SEED_WITNESS.json",
+  "seed": "config/phase6b/cycle-02/prospective-seed-REVIEW_ONLY.json",
+  "providerRights": "CURRENT_GOVERNANCE/REFERENCE/PROVIDER_RIGHTS_REVIEW.md",
+  "geometry": "config/phase6b/cycle-02/unsigned-date-geometry.json",
+  "pairSelection": "config/phase6b/pairs/owner-corrected-five-pair-selection.json",
+  "budgetDayIdPrefix": "p5-f8-",
+  "alertSafety": {
+    "unsettledBurstMarginCredits": 50,
+    "protectedAlertFloorCredits": 1000,
+    "alertRunSpendCeilingCredits": 680,
+    "dailySoftStopMarginCredits": 150,
+    "productionReconcileToleranceCredits": 0,
+    "startAdmissionToleranceSeconds": 120,
+    "safetyWatchdogPollMs": 5000,
+    "settlementInitialWaitSeconds": 30,
+    "settlementPollIntervalSeconds": 10,
+    "settlementStableReadCount": 3,
+    "settlementTimeoutSeconds": 600
+  }
+}

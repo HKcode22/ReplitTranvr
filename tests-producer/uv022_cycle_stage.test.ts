@@ -1,0 +1,59 @@
+/** Offline: the committed Cycle 2 package must produce a stageable calendar,
+ * and the runner must refuse anything that is not exactly what was approved. */
+import {readFileSync} from "node:fs";
+import {resolve} from "node:path";
+import {describe,it,expect} from "vitest";
+import {completeCycleStageInput} from "../server/collection/cycle-stage-input.mjs";
+import {admitDatabaseUrl,admitStageEnvironment,buildStage,checkStage,runCycleStage} from "../scripts/uv022-cycle-stage.mjs";
+
+const root=resolve(__dirname,"..");
+const settingsPath="config/phase6b/cycle-02/stage-settings.json";
+const code="0".repeat(40);
+
+describe("UV022 cycle staging",()=>{
+ const stage=buildStage({root,settingsPath,codeSha40:code});
+
+ it("builds the signed Cycle 2 package into a calendar both stage compilers accept",()=>{
+  const {packet}=checkStage(stage);
+  expect(stage.input.manifestSha256).toBe(stage.settings.signedManifestSha256);
+  expect(packet.knownPairedAirportDays).toBe(10);
+  expect(packet.unknownOrdinaryAirportDays).toBe(21);
+  expect(packet.budget.cycleRestCeilingUnits).toBeLessThanOrEqual(50000);
+  expect(new Set(stage.input.calendarDays.map((d:any)=>d.frozenDrawSeed)).size).toBe(31);
+  expect(stage.input.calendarDays[0].budgetDayId).toBe("p5-f8-20270102-01");
+ });
+
+ it("is deterministic: the same committed files give the same two digests",()=>{
+  const again=buildStage({root,settingsPath,codeSha40:code});
+  expect([again.stageSha256,again.costSha256]).toEqual([stage.stageSha256,stage.costSha256]);
+ });
+
+ it("refuses a different manifest or different pair-airport bytes",()=>{
+  const settings=stage.settings;
+  const geometry=JSON.parse(readFileSync(resolve(root,settings.geometry),"utf8"));
+  const pairSelectionBytes=readFileSync(resolve(root,settings.pairSelection));
+  const base={...stage.input};
+  const args={base,geometry,pairSelectionBytes,crossoverSeed:"a".repeat(64),settings,codeSha40:code};
+  expect(()=>completeCycleStageInput({...args,settings:{...settings,signedManifestSha256:"b".repeat(64)}})).toThrow("NOT_THE_SIGNED_MANIFEST");
+  expect(()=>completeCycleStageInput({...args,pairSelectionBytes:Buffer.concat([pairSelectionBytes,Buffer.from("\n")])})).toThrow("PAIR_SELECTION_NOT_THE_SIGNED_BASIS");
+ });
+
+ it("commits only the released code and the approved digest, with no provider key",async()=>{
+  expect(()=>admitStageEnvironment({},"calendar")).toThrow("CODE_IS_NOT_THE_APPROVED_RELEASE");
+  expect(()=>admitStageEnvironment({AERODATABOX_API_KEY:"x"},"preview")).toThrow("PROVIDER_KEY_PRESENT");
+  const released={UV022_STAGE_MODE:"calendar",UV022_STAGE_CODE_SHA:code,UV022_RELEASE_CODE_SHA:code};
+  await expect(runCycleStage(released,{root,settingsPath,codeSha40:code})).rejects.toThrow("STAGE_DIGEST_NOT_APPROVED");
+  await expect(runCycleStage({...released,UV022_STAGE_MODE:"cost",UV022_APPROVED_STAGE_SHA256:stage.stageSha256},
+   {root,settingsPath,codeSha40:code})).rejects.toThrow("COST_DIGEST_NOT_APPROVED");
+ });
+
+ it("accepts only the right TLS login for each step",()=>{
+  const role="phase5_b0062_prelaunch_stage_prod20261113";
+  const url="postgresql://"+role+":p@ep-x.neon.tech/neondb?sslmode=require";
+  expect(admitDatabaseUrl(url,role)).toBe(url);
+  expect(()=>admitDatabaseUrl(url,"another_login")).toThrow("WRONG_LOGIN_FOR_THIS_STEP");
+  expect(()=>admitDatabaseUrl(url,null)).toThrow("READBACK_NEEDS_A_DIFFERENT_LOGIN");
+  expect(()=>admitDatabaseUrl(url.replace("sslmode=require","sslmode=disable"),role)).toThrow("DATABASE_URL_NOT_TLS_NEONDB");
+  expect(()=>admitDatabaseUrl(undefined,role)).toThrow("DATABASE_URL_MISSING");
+ });
+});

@@ -1,0 +1,130 @@
+// Real schema, disposable localhost PostgreSQL only:
+//   node --import tsx tests/cycle-stage-pg16.mjs
+// Stages one synthetic future cycle with the two restricted logins, turns it
+// over, then stages the next one with no code change.
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
+import {join} from "node:path";
+import pg from "pg";
+import {completeCycleStageInput,gitBlobSha1} from "../server/collection/cycle-stage-input.mjs";
+import {checkStage} from "../scripts/uv022-cycle-stage.mjs";
+import {P5_TWO_STAGE_ROLES,verifyP5TwoStageOneLiveSession} from "../scripts/v39_phase5_two_stage_logins_independent_live_readonly_once.mjs";
+import {INSTALL_SQL,turnOverCycle} from "../scripts/uv022-cycle-turnover.mjs";
+import {proposeP5RealCorrectedPairDateGeometry} from "../server/lib/disruption/phase5CorrectedPairDateGeometryProposal_v39.ts";
+import {buildP5PrelaunchSlotBudgetEnvelope} from "../server/lib/disruption/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
+import {commitP5InertB0062UtcStageOnce} from "../server/lib/disruption/phase5B0062InertCalendarUtcBudgetStage_v39.mjs";
+import {buildP5V0082UnknownAirportSevenCostOnlyDraft} from "../server/lib/disruption/phase5V0082UnknownAirportSevenCostOnlyDraft_v39.mjs";
+import {commitP5V0093CostOnlySevenRestOnce} from "../server/lib/disruption/phase5V0093CostOnlySevenRestFreezeWriter_v39.mjs";
+import {inspectP5B0062IndependentCalendarStage,inspectP5V0093IndependentExactPostStage} from "../server/lib/disruption/phase5V0093IndependentPostStageReadback_v39.mjs";
+
+const url=process.env.UV022_STAGE_PG_URL;
+assert.ok(url&&["localhost","127.0.0.1"].includes(new URL(url).hostname),"disposable localhost database only");
+const migrations=process.env.UV022_STAGE_MIGRATIONS_DIR??"migrations/staged";
+const root=new URL("..",import.meta.url).pathname;
+const H=3600000,D=86400000,SLOTS=["HUB","MID_A","MID_B","REGIONAL"];
+const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
+const pairBytes=readFileSync(join(root,"config/phase6b/pairs/owner-corrected-five-pair-selection.json"));
+const settingsFile=JSON.parse(readFileSync(join(root,"config/phase6b/cycle-02/stage-settings.json"),"utf8"));
+
+function syntheticCycle(cycle,firstRunDateUtc){
+ const g=proposeP5RealCorrectedPairDateGeometry({ownerCorrectedReadback:JSON.parse(pairBytes),firstRunDateUtc});
+ const geometry={...g,firstRunDateUtc,basisOwnerPairBlobSha:gitBlobSha1(pairBytes)};
+ const sha=label=>digest({synthetic:cycle,label});
+ const manifestSha256=sha("manifest"),calendarSha256=sha("calendar"),configSha256=sha("config"),frameSha256=sha("frame");
+ const calendarDays=g.days.map((d,i)=>{
+  // Pairs 1-3 run the alternative first: the direction Cycle 2 drew.
+  const n=d.pairId===null?0:Number(d.pairId.slice(5));
+  const role=n===0?null:(d.crossoverPeriod===1)===(n<=3)?"alternative":"control";
+  return {runDayIndex:i+1,startUtc:d.conservativeStartUtc,utcSlot:d.utcSlot.slice(0,2),timeClass:d.utcSlot,
+   windowShape:role==="alternative"?(n<=3?"2x2h":"up-to-6h"):"4h",partition:i<20?"train":i<25?"validation":"test",
+   pairId:n===0?null:"pair_00"+n,crossoverPeriod:d.crossoverPeriod,pairRole:role,
+   drawType:d.crossoverPeriod===2?"PAIR_REPLAY":"NEW_TEMPLATE",
+   pairAirportSet:n===0?null:Object.fromEntries(SLOTS.map(s=>[s,{icao:d.airportsIfKnown[s]}]))};
+ });
+ const chargeDates=new Set();
+ for(const day of calendarDays){
+  const s=Date.parse(day.startUtc);
+  const segments=day.windowShape==="2x2h"?[[s,s+2*H],[s+3*H,s+5*H]]:[[s,s+(day.windowShape==="up-to-6h"?6:4)*H]];
+  for(const [start,end] of segments)for(let part=start;part<end;part+=4*H)for(const offset of [24*H,6*H,1.5*H])
+   for(let t=part-offset-120000;t<Math.min(part+4*H,end)-offset-120000;t+=2*H)chargeDates.add(new Date(t).toISOString().slice(0,10));
+ }
+ const slotBudgetInput={schema:"v39.phase5.prelaunch-slot-budget-input.v1",manifestSha256,calendarSha256,configSha256,frameSha256,
+  providerRangeEvidenceSha256:sha("range"),timingEvidenceSha256:sha("timing"),asOfUtc:new Date(Date.now()-D).toISOString(),
+  providerMaxRangeMinutes:240,refreshEveryMinutes:120,physicalGetsPerRefreshUpperBound:1,getLeadSeconds:120,apiUnitsPerPhysicalGet:2,
+  cycleRestCeilingUnits:50000,protectedRestFloorUnits:1000,
+  calendarDays:calendarDays.map(d=>({runDayIndex:d.runDayIndex,startUtc:d.startUtc,windowShape:d.windowShape,utcSlot:d.utcSlot,partition:d.partition})),
+  restOtherByUtcDate:[...chargeDates].sort().map(chargeDayUtc=>({chargeDayUtc,dailyRestCeilingUnits:1900,
+   categories:Object.fromEntries(["FIDS_RETRY_UNIT_BUDGET","VALIDATION_UNIT_BUDGET","OUTCOME_REST_UNIT_BUDGET","HISTORY_BOOTSTRAP_UNIT_BUDGET","DIAGNOSTIC_UNIT_BUDGET"].map(k=>[k,0]))}))};
+ const base={manifestSha256,calendarSha256,configSha256,frameSha256,calendarDays,slotBudgetInput,
+  expectedSignedSlotEnvelopeSha256:buildP5PrelaunchSlotBudgetEnvelope(slotBudgetInput).prelaunchEnvelopeSha256};
+ const input=completeCycleStageInput({base,geometry,pairSelectionBytes:pairBytes,crossoverSeed:sha("seed"),
+  settings:{...settingsFile,cycle,signedManifestSha256:manifestSha256},codeSha40:"f".repeat(40)});
+ const stage={input,stageSha256:digest(input),costSha256:buildP5V0082UnknownAirportSevenCostOnlyDraft({
+  schema:"v39.phase5.v0082-cost-only-from-slot-input.v1",slotBudgetInput,expectedReviewerSlotEnvelopeSha256:base.expectedSignedSlotEnvelopeSha256}).costOnlyCategoryDraftSha256};
+ return {...stage,...checkStage(stage)};
+}
+
+const admin=new pg.Client({connectionString:url});
+await admin.connect();
+const pools=[];
+try{
+ const version=Number((await admin.query("SELECT current_setting('server_version_num') v")).rows[0].v);
+ const has=async(table,column)=>(await admin.query("SELECT 1 FROM information_schema.columns WHERE table_schema='clean' AND table_name=$1"+
+  (column?" AND column_name=$2":"")+" LIMIT 1",column?[table,column]:[table])).rows.length===1;
+ // V0082/V0093 and the cost writer need PostgreSQL 16; CI runs 16.
+ const full=version>=160000;
+ if(full&&!await has("phase5_fids_seven_rest_release_v39"))
+  await admin.query(readFileSync(join(migrations,"V0082__phase5_seven_rest_categories_exposed_partition_hold_v39.sql"),"utf8"));
+ if(full&&!await has("phase5_fids_seven_rest_release_v39","budget_release_mode"))
+  await admin.query(readFileSync(join(migrations,"V0093__phase5_v0082_typed_cost_only_upper_bound_inert_v39.sql"),"utf8"));
+ // Exactly the privileges the two production logins hold.
+ for(const spec of P5_TWO_STAGE_ROLES){
+  await admin.query(`DO $$BEGIN IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='${spec.role}') THEN CREATE ROLE ${spec.role} LOGIN NOINHERIT PASSWORD 'ci-only-stage'; END IF; END$$`);
+  await admin.query(`GRANT USAGE ON SCHEMA clean TO ${spec.role}`);
+  await admin.query(`REVOKE ALL ON ALL TABLES IN SCHEMA clean FROM ${spec.role}`);
+  await admin.query(`GRANT SELECT ON ${spec.read.map(t=>"clean."+t).join(",")} TO ${spec.role}`);
+  await admin.query(`GRANT INSERT ON ${spec.insert.map(t=>"clean."+t).join(",")} TO ${spec.role}`);
+ }
+ const login=spec=>{const u=new URL(url);u.username=spec.role;u.password="ci-only-stage";
+  const p=new pg.Pool({connectionString:u.href,max:1});pools.push(p);return p;};
+ const [calendarRole,costRole]=P5_TWO_STAGE_ROLES;
+ const calendarPool=login(calendarRole),costPool=login(costRole);
+ const reader=new pg.Pool({connectionString:url,max:1,options:"-c default_transaction_read_only=on"});pools.push(reader);
+ if(full){
+  await verifyP5TwoStageOneLiveSession(calendarPool,calendarRole);
+  await verifyP5TwoStageOneLiveSession(costPool,costRole);
+ }
+ // Start from a database with no staged cycle (disposable database).
+ await admin.query("DELETE FROM clean.adb_sampling_draw");
+ await admin.query("DELETE FROM clean.adb_phase6_calendar_day");
+ await admin.query("DELETE FROM clean.adb_phase6_authorization");
+
+ const dateAfter=days=>new Date(Date.now()+days*D).toISOString().slice(0,10);
+ const stageBoth=async s=>{
+  await commitP5InertB0062UtcStageOnce(calendarPool,s.input,s.review);
+  if(!full)return;
+  await inspectP5B0062IndependentCalendarStage(reader,s.input,s.review,costRole.role);
+  await commitP5V0093CostOnlySevenRestOnce(costPool,s.input,s.review,s.freeze);
+  const out=await inspectP5V0093IndependentExactPostStage(reader,s.input,s.review,s.freeze);
+  assert.equal(out.status,"INDEPENDENT_EXACT_B0062_V0093_POST_STAGE_READONLY_MATCH_NO_GO");
+ };
+ const first=syntheticCycle(8,dateAfter(30));
+ await stageBoth(first);
+ await assert.rejects(commitP5InertB0062UtcStageOnce(calendarPool,first.input,first.review),/REFUSED_P5_/,"a second stage is refused");
+
+ await admin.query(INSTALL_SQL);
+ await turnOverCycle(admin,{manifestSha256:first.input.manifestSha256,calendarSha256:first.input.calendarSha256,
+  apply:true,abandonUnfinished:true});
+
+ const second=syntheticCycle(9,dateAfter(90));
+ await stageBoth(second);
+ const rows=(await admin.query("SELECT manifest_sha256 FROM clean.adb_phase6_authorization")).rows;
+ assert.deepEqual(rows.map(r=>r.manifest_sha256),[second.input.manifestSha256]);
+ const days=(await admin.query("SELECT COUNT(*)::int n,COUNT(*) FILTER (WHERE calendar_hash=$1)::int mine FROM clean.adb_phase6_calendar_day",[second.input.calendarSha256])).rows[0];
+ assert.deepEqual(days,{n:31,mine:31});
+ console.log("CYCLE_STAGE_PG_PASS "+(full?"calendar, cost and readbacks for two successive cycles":"calendar only: PostgreSQL below 16"));
+}finally{
+ for(const p of pools)await p.end().catch(()=>{});
+ await admin.end();
+}

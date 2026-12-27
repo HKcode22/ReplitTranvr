@@ -159,7 +159,9 @@ function parseDayRows(p){
    }
   }
  }
- if(controlFirst!==3||alternativeFirst!==2||split!==3||six!==2)
+ // f.8 §8.7: the seed randomizes order within each pair, balanced as closely as
+ // five pairs allow. Either 3/2 direction is balanced; 4/1 and 5/0 are not.
+ if(Math.min(controlFirst,alternativeFirst)!==2||split!==3||six!==2)
   hold("TREATMENT_ORDER_OR_CROSSOVER_SHAPE_UNBALANCED");
  return {knownPairedAirportDays:10,unknownOrdinaryAirportDays:21};
 }
