@@ -259,6 +259,14 @@ export const BACKUP_DIRS = ['scores', 'frozen', 'grades', 'grading', 'alerts', '
 export function namesUnderPrefix(objects, prefix) {
   return objects.map(o => String(o?.name ?? o?.key ?? o)).filter(n => n.startsWith(prefix)).map(n => n.slice(prefix.length));
 }
+/** The Repl's default Object Storage bucket id from the local Replit sidecar, or null. For logs only. */
+export async function defaultBucketId() {
+  try {
+    const r = await fetch('http://127.0.0.1:1106/object-storage/default-bucket', { signal: AbortSignal.timeout(3000) });
+    const j = r.ok ? await r.json() : null;
+    return typeof j?.bucketId === 'string' ? j.bucketId : null;
+  } catch { return null; }
+}
 export async function objectStorageClient(prefix = process.env.LIVE_OBJECT_PREFIX || 'travnr-live-experiment/') {
   let mod;
   try { mod = await import('@replit/object-storage'); }

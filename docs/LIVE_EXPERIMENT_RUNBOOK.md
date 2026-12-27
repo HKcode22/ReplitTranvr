@@ -269,3 +269,7 @@ Changes:
 - In a Replit deployment, the restore-review and backup-audit refusals now hold instead of exiting. The process logs the
   reason once, logs `EXPERIMENT_HOLD` every hour, makes no paid call, and waits for a fix and a republish. Outside a
   deployment they still exit with code 2.
+- `--run` logs `backup target: {prefix, prefixFromEnv, bucketId, dataDir, dataDirFromEnv}` before any restore, and the
+  restore line repeats the prefix. `--check` reports the same prefix and bucket. `prefixFromEnv: false` means the process
+  did not see `LIVE_OBJECT_PREFIX` and used the default `travnr-live-experiment/`, which holds an earlier run's 7 objects.
+  A held process exits on SIGTERM.
