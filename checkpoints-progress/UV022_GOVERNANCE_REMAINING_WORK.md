@@ -1,4 +1,4 @@
-# UV022: what the governing documents still require (updated 2026-12-27, S294)
+# UV022: what the governing documents still require (updated 2026-12-27, S295)
 
 Read this first. It lists each governing requirement, its real state and what is left.
 Day-by-day go-live steps stay in [UV022_REMAINING_WORK_TO_GO_LIVE.md](UV022_REMAINING_WORK_TO_GO_LIVE.md).
@@ -42,12 +42,13 @@ exists yet.
 |---|---|---|---|
 | A-1 | Airport draw starts by itself | BUILT, one production run | first real draw |
 | A-2 | Day is prepared and published by itself | BUILT, ran with nothing due | first real day |
-| A-3 | Workers keep up with cutoffs | BUILT (S294): source asks ahead; enrollment and PRE keep watching | production proof |
+| A-3 | Workers keep up with cutoffs | BUILT (S294): source asks ahead; enrollment and PRE keep watching. Watch sessions ran in production with nothing due (S295) | proof with due flights and requests |
 | A-4 | Durable queue, leases, no duplicate paid request | BUILT | load test at 1, 2, 4, 8, 16 lanes |
 | A-5 | Watchdog: notice a missed wake or dead worker and recover its task | MISSING | build |
 | A-6 | Alerts to you on stall, failure or low budget | PARTLY: a failed GitHub run emails you | stall and missed-wake alerts |
-| A-7 | Provider budget checked automatically | BUILT (S294), free call every 6 hours | first production read |
+| A-7 | Provider budget checked automatically | PROVEN (S295, one manual run): 57,995 of 60,000 units left, schedule covered | first scheduled run |
 | A-8 | Cycle 3, 4, 5 start without daily commands | MISSING | standing authorization runs turnover, packaging, staging |
+| A-10 | The relay's own timer keeps running | current lease ends Dec 30 08:00 UTC; daily renewal job due | read back a real renewal before Dec 30. Read-only relay audits failed on Dec 27 00:06 and 06:36 UTC, cause not established |
 | A-9 | No cycle facts written into code | BUILT for draw, days and timing | recheck when A-8 is built |
 
 ## Governance records
