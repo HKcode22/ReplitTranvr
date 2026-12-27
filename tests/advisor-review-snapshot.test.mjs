@@ -32,7 +32,7 @@ function browser(){
  };
  const source=readFileSync(new URL('../server/live/advisor.js',import.meta.url),'utf8');
  const api=runInNewContext(source.replace('refresh();setInterval(refresh,60000);','')+
-  '\n;({load,openCheck,run,clearReview})',{document:{getElementById:get},fetch});
+  '\n;({load,openCheck,run,clearReview,addOption})',{document:{getElementById:get},fetch});
  return {api,get,pending,setRoster:v=>{roster=v}};
 }
 test('advisor browser clears prior booking draft, submits viewed snapshot and ignores late response',async()=>{
@@ -88,4 +88,18 @@ test('accepted rebooking options appear only on the exact current alert and are 
  assert.doesNotMatch(b.get('alerts').innerHTML,/<script>unsafe/);
  b.setRoster([card('a',101),card('b',200,'b'.repeat(64))]);await b.api.load();
  assert.doesNotMatch(b.get('alerts').innerHTML,/OPTION-TEST/);
+});
+
+test('quick entry accepts actual valid flight and never invents quote or seats',async()=>{
+ const b=browser();await b.api.load();b.api.openCheck('a');
+ const vals={carrier:'aa',flight:'123',date:'2026-12-28',origin:'stl',dest:'ord',dep:'07:00',arr:'08:05',price:'',seats:''};
+ for(const [k,v] of Object.entries(vals))b.get('opt-'+k).value=v;
+ b.api.addOption();
+ const added=JSON.parse(b.get('options').value).filter(o=>o.segments?.[0]?.flightNumber==='123');
+ assert.equal(added.length,1);
+ assert.equal(added[0].priceUsd,null);assert.equal(added[0].seatsAvailable,null);
+ assert.deepEqual(added[0].segments,[{carrier:'AA',flightNumber:'123',date:'2026-12-28',origin:'STL',dest:'ORD',departureLocal:'07:00',arrivalLocal:'08:05'}]);
+ const saved=b.get('options').value;
+ for(const [k,v] of Object.entries({...vals,date:'2026-02-30'}))b.get('opt-'+k).value=v;
+ b.api.addOption();assert.equal(b.get('options').value,saved);assert.match(b.get('option-message').textContent,/valid complete flight/);
 });

@@ -25,9 +25,9 @@ function invalidateReview(){reviewEpoch++;reviewed=null;$('result').textContent=
 function addOption(){
  if(!reviewable(current))return;
  const read=k=>$('opt-'+k).value.trim(),carrier=read('carrier').toUpperCase(),flightNumber=read('flight'),date=read('date'),origin=read('origin').toUpperCase(),dest=read('dest').toUpperCase(),departureLocal=read('dep'),arrivalLocal=read('arr');
- const day=Date.parse(date+'T00:00:00Z'),clock=/^(?:[01]\\d|2[0-3]):[0-5]\\d$/;
+ const day=Date.parse(date+'T00:00:00Z'),clock=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
  const price=read('price'),seats=read('seats');
- if(!/^[A-Z0-9]{2}$/.test(carrier)||!/^\\d{1,4}$/.test(flightNumber)||Number(flightNumber)===0||!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==date||! /^[A-Z]{3}$/.test(origin)||! /^[A-Z]{3}$/.test(dest)||origin===dest||!clock.test(departureLocal)||!clock.test(arrivalLocal)||
+ if(!/^[A-Z0-9]{2}$/.test(carrier)||!/^\d{1,4}$/.test(flightNumber)||Number(flightNumber)===0||!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==date||! /^[A-Z]{3}$/.test(origin)||! /^[A-Z]{3}$/.test(dest)||origin===dest||!clock.test(departureLocal)||!clock.test(arrivalLocal)||
     (price!==''&&(!Number.isFinite(Number(price))||Number(price)<0||Number(price)>=100000))||(seats!==''&&(!Number.isSafeInteger(Number(seats))||Number(seats)<0))){$('option-message').textContent='Enter a valid complete flight and optional nonnegative quote/seat count.';return;}
  let opts;try{opts=JSON.parse($('options').value)}catch{$('option-message').textContent='Repair alternatives JSON first.';return;}
  if(!Array.isArray(opts)||opts.length>=10){$('option-message').textContent='Up to ten alternatives allowed.';return;}
@@ -111,5 +111,5 @@ async function run(){
 $('run').addEventListener('click',run);$('close').addEventListener('click',()=>{clearReview();renderAlerts();});
 $('add-option').addEventListener('click',addOption);
 for(const k of ['ticket','options','client'])$(k).addEventListener('input',invalidateReview);
-const refresh=()=>load().catch(()=>{clearReview();$('review-notice').textContent='Unable to refresh alerts; verify current airline status before review.';});
+const refresh=()=>load().catch(()=>{clearReview();renderAlerts();$('review-notice').textContent='Unable to refresh alerts; verify current airline status before review.';});
 refresh();setInterval(refresh,60000);

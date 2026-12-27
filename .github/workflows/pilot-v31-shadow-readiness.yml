@@ -1,0 +1,83 @@
+name: Pilot V3.1 shadow readiness (no paid calls)
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'server/live/**'
+      - 'server/booking/**'
+      - 'scripts/live-feed.mjs'
+      - 'scripts/live-experiment.mjs'
+      - 'scripts/read-booking-mailbox.mjs'
+      - 'tests/advisor-review-snapshot.test.mjs'
+      - 'tests/live-v3-1-cutover.test.mjs'
+      - '.github/workflows/pilot-v31-shadow-readiness.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  zero-paid-readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PILOT_LIVE_PAID_AUTHORIZED: 'NO'
+      PILOT_ADB_ORIGINAL_RETENTION_AUTHORIZED: 'NO'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_PROVIDER: rapidapi
+      ALERT_EMAIL_MODE: shadow
+      LIVE_BACKUP: none
+      PILOT_REAL_MAILBOX_AUTHORIZED: 'no'
+      MAILBOX_IMAP_USER: agency@travnr.com
+      MAILBOX_IMAP_PASSWORD: ''
+      BOOKING_IMPORT_KEY: ''
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Actual saved-weight dry run and refusal with no authorization
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIVE_DATA_DIR="$RUNNER_TEMP/v31-no-paid"
+          mkdir -p evidence
+          node scripts/live-feed.mjs --dry-run > evidence/dry-run.log
+          set +e
+          node scripts/live-experiment.mjs --check > evidence/readiness.json
+          a=$?
+          node scripts/live-experiment.mjs --run > evidence/run-refusal.log 2>&1
+          b=$?
+          node scripts/read-booking-mailbox.mjs check-config > evidence/mailbox-config.json
+          c=$?
+          set -e
+          test "$a" = 1
+          test "$b" = 2
+          test "$c" = 1
+          test ! -e "$LIVE_DATA_DIR"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const raw=readFileSync('evidence/dry-run.log','utf8');
+          const d=JSON.parse(raw.slice(raw.indexOf('{\n')));
+          const c=JSON.parse(readFileSync('evidence/readiness.json','utf8'));
+          const m=JSON.parse(readFileSync('evidence/mailbox-config.json','utf8'));
+          const hash='49789cc5ebad6a09615bade42c827d027a36c8e653d807d41b17fd11f7593693';
+          assert.equal(d.passed,true);assert.equal(d.paidCalls,0);assert.equal(d.realFlightRows,0);
+          assert.equal(d.report.frozen,1);assert.equal(d.chain.ok,true);
+          assert.equal(d.report.scoringPolicy,'travnr-combined-v3.1-faa-plan');
+          assert.equal(d.model.artifactSetSha256,hash);
+          assert.equal(c.ready,false);assert.equal(c.model.binding.policy,d.report.scoringPolicy);
+          assert.equal(c.model.binding.artifactSetSha256,hash);
+          assert.equal(c.secrets.paidLock,false);assert.equal(c.secrets.retentionLock,false);
+          assert.equal(c.model.qualifiedLivePrediction,false);
+          assert.equal(m.ready,false);assert.equal(m.mailboxAccessed,false);
+          assert.equal(m.mailbox,'agency@travnr.com');
+          assert.match(readFileSync('evidence/run-refusal.log','utf8'),/EXPERIMENT_NOT_READY/);
+          const report={status:'PASS_NO_PAID_SHADOW_READINESS',policy:d.report.scoringPolicy,artifactSetSha256:hash,frozen:d.report.frozen,paidCalls:0,realFlightRows:0,chainOk:true,unauthorizedRunRefused:true,mailboxAccessed:false,customerReady:false};
+          console.log(JSON.stringify(report));writeFileSync('evidence/report.json',JSON.stringify(report,null,2)+'\n');
+          JS
+      - name: Focused model and advisor integration regression
+        run: node --test tests/live-v3-1-cutover.test.mjs tests/advisor-review-snapshot.test.mjs tests/advisor-options.test.mjs tests/booking-mailbox.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-v31-no-paid-readiness
+          path: evidence/report.json
