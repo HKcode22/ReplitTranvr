@@ -2,8 +2,8 @@
 // and day, spread evenly across the day, operated by airlines and routes the model was trained on.
 // Output is the schedule-only watchlist format the feed already reads (LIVE_WATCHLIST): no traveler data.
 import { createHash } from 'node:crypto';
-import { mergeLegs, legSeenBy } from './normalize.mjs';
-import { localDate, localMinutes } from './util.mjs';
+import { mergeLegs, legSeenBy, legFromAdb, isDomestic, boardResponseScopeQualified } from './normalize.mjs';
+import { localDate, localMinutes, parseAdbTime } from './util.mjs';
 import { readOrFetchAirport } from './airport-record.mjs';
 
 const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -114,4 +114,51 @@ export function nextSampleAfterEmpty(retry, now, { delayMin = 30, max = 6 } = {}
   const day = new Date(now).toISOString().slice(0, 10);
   const tries = retry && retry.day === day && Number.isSafeInteger(retry.tries) ? retry.tries + 1 : 1;
   return { day, tries, nextAt: tries >= max ? Date.parse(day + 'T00:00:00Z') + 86_400_000 : now + delayMin * 60_000 };
+}
+
+// ---- Dec 27 (third look): name the reason every departure row is dropped.
+// Mirrors legsFromBoard row by row and counts the first rule each row fails, so the log
+// says why a full board gives 0 legs. Counts and field names only, no flight values.
+
+const shapeOf = v => v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v;
+/** Top-level keys and value types of an object, e.g. "country:object,iata:string". */
+export function shapeKeys(o) {
+  return o && typeof o === 'object' ? Object.keys(o).sort().map(k => `${k}:${shapeOf(o[k])}`).join(',') : shapeOf(o);
+}
+
+export function dropReasons(board, { airport, known = {} }) {
+  const self = known[airport] ?? { iata: airport };
+  const reasons = {}, originCountries = {}, destCountries = {};
+  const bump = (m, k) => { m[k] = (m[k] ?? 0) + 1; };
+  for (const f of board?.departures ?? []) {
+    if (!boardResponseScopeQualified({ departures: [f], arrivals: [] }, airport, {})) { bump(reasons, 'wrong airport scope'); continue; }
+    const movement = f.departure ?? f.movement ?? {};
+    const supplied = movement.airport ?? f.movement?.airport ?? {};
+    const g = { ...f, departure: { ...movement, airport: { ...self, ...supplied, iata: airport } } };
+    const leg = legFromAdb(g, { seenAt: 0, known });
+    if (!leg) {
+      const arr = g.arrival ?? {};
+      const destIata = arr.airport?.iata ?? known[arr.airport?.iata]?.iata;
+      bump(reasons, f.isCargo ? 'cargo'
+        : !destIata ? 'no destination code'
+        : parseAdbTime(g.departure.scheduledTime) === null ? 'departure time unreadable'
+        : 'flight number unreadable');
+      continue;
+    }
+    if (!isDomestic(leg)) {
+      bump(reasons, 'not US-domestic');
+      bump(originCountries, String(leg.originCountry)); bump(destCountries, String(leg.destCountry));
+      continue;
+    }
+    bump(reasons, 'read');
+  }
+  return { reasons, originCountries, destCountries,
+    origin: { country: self.country ?? null, countryVerified: self.countryVerified ?? null, tz: self.tz ?? null },
+    firstRow: board?.departures?.[0] ? {
+      row: shapeKeys(board.departures[0]),
+      departure: shapeKeys(board.departures[0].departure),
+      departureAirport: shapeKeys(board.departures[0].departure?.airport),
+      scheduledTime: shapeKeys(board.departures[0].departure?.scheduledTime),
+      arrivalAirport: shapeKeys(board.departures[0].arrival?.airport),
+    } : null };
 }

@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { experimentSettings, estimateUnits, unitsSpent, classifyCycle, clearDeadLease, deadLease, acquireSupervisorLock,
   storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, objectStorageClient, backupOnce, auditBackupSnapshot, restoreIfEmpty } from '../server/live/experiment.mjs';
 import { planRetention, applyRetention } from '../server/live/retention.mjs';
-import { pickDepartures, watchlistTrip, mergeWatchlist, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty } from '../server/live/sample.mjs';
+import { pickDepartures, watchlistTrip, mergeWatchlist, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
 import { readExperimentEvidence } from '../server/live/experiment-evidence.mjs';
 import { fsStore } from '../server/live/store.mjs';
 import { MODEL_DIR,loadModel,loadedModelIdentity,officialShadowBinding,bindExperimentModel,assertShadowBinding } from '../server/live/scoring.mjs';
@@ -162,7 +162,9 @@ async function sampleFlights() {
     let lookups = 0;
     lastSampleRead = { departures: 0, legs: 0 };
     for (const apt of cfg.airports) {
-      known[apt] = await cachedAirport(store, adb, apt, io);
+      // Dec 27: ask again if the saved record for a sample airport has no verified country, and log the answer's shape.
+      known[apt] = await cachedAirport(store, adb, apt, { ...io, refreshUnverified: true,
+        onFetch: (i, r) => say(`airport ${i} answer shape:`, JSON.stringify({ keys: shapeKeys(r), country: shapeKeys(r?.country) })) });
       const boards = [];
       for (const [from, to] of [['00:00', '11:59'], ['12:00', '23:59']]) {
         const r = await adb.board(apt, `${date}T${from}`, `${date}T${to}`);
@@ -178,6 +180,7 @@ async function sampleFlights() {
       say(`board ${apt} ${date}:`, JSON.stringify({ ...boardCensus(all), airportLookups: lookups }));
       const legs = boards.flatMap(([r, seenAt]) => legsFromBoard(r, { airport: apt, seenAt, known }));
       lastSampleRead.departures += all.departures.length; lastSampleRead.legs += legs.length;
+      say(`board ${apt} ${date} rows:`, JSON.stringify(dropReasons(all, { airport: apt, known })));
       const picks = pickDepartures(legs, { airport: apt, date, count: cfg.perAirportPerDay, now:Date.now(),
         supported: l => outOfSupport(bundle, { carrier: l.carrier, origin: l.origin, dest: l.dest }).length === 0 });
       added.push(...picks.map(watchlistTrip));
