@@ -221,3 +221,22 @@ a verified old entry is reused, an old entry with no `countryVerified` flag stay
 
 When the boards send departures but the picker reads none, the supervisor logs `EXPERIMENT_SAMPLE_UNREADABLE` and makes
 no more sample retries until the next UTC day, since a retry cannot fix a format problem.
+
+## Dec 27 2026, third look: full boards, still 0 legs
+
+After PR 1111 the run logged ORD 1,223 departures (1,221 with a destination country) and `picked 0 of 0 legs`, then
+`EXPERIMENT_SAMPLE_UNREADABLE`. `legsFromBoard` itself returned nothing. An end-to-end test with a documented row and
+an airport answer that carries `country: {code}` reads every row, so the remaining suspect is the sample airport's own
+saved record (no verified country), for example an old `cache/airports/ORD.json` without a `countryVerified` flag, which
+the feed treats as unknown and never asks again.
+
+Changes:
+- The sampler asks once more for its own sample airports when their saved record has no verified country (old file or
+  `.v2`), writes the answer to the `.v2` file, and logs the answer's field names (`airport ORD answer shape: ...`).
+  The feed keeps Hamza's rule: it never re-asks for an old unflagged entry.
+- Each sample logs `board <IATA> <date> rows: {...}`: how many rows were read and the first rule each other row failed
+  (wrong airport scope, cargo, no destination code, departure time unreadable, flight number unreadable, not
+  US-domestic with the origin and destination country values seen), the sample airport's saved country, and the field
+  names of the first row. Counts and field names only.
+- `scripts/live-sample-probe.mjs ORD` runs the same reading once from the Shell: about 3 units, nothing kept on disk,
+  refuses unless `PILOT_LIVE_PAID_AUTHORIZED=YES`.

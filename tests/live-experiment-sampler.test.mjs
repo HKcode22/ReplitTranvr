@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { legsFromBoard } from '../server/live/normalize.mjs';
-import { pickDepartures, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty } from '../server/live/sample.mjs';
+import { pickDepartures, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
 import { memoryStore, readJson, writeJson } from '../server/live/store.mjs';
 import { airportRecord, providerAirportCountry } from '../server/live/airport-record.mjs';
 
@@ -100,4 +100,44 @@ test('a stale unverified entry from the old reader is left alone and not read', 
   for (const f of b.departures) { f.arrival.airport.iata = 'DEN'; }
   const legs = legsFromBoard(b, { airport: 'ORD', seenAt: NOW, known: { ORD: a } });
   assert.equal(legs.length, 16);
+});
+
+test('drop reasons name why each row is not read', async () => {
+  const b = board();
+  const good = { STL: await cachedAirport(memoryStore(), fakeAdb(), 'STL', io) };
+  assert.deepEqual(dropReasons(b, { airport: 'STL', known: good }).reasons, { read: 16 });
+  const unverified = { STL: { iata: 'STL', icao: 'KSTL', tz: 'America/Chicago', country: null, countryVerified: false, loc: null } };
+  const r = dropReasons(b, { airport: 'STL', known: unverified });
+  assert.deepEqual(r.reasons, { 'not US-domestic': 16 });
+  assert.deepEqual(r.originCountries, { null: 16 });
+  assert.deepEqual(r.origin, { country: null, countryVerified: false, tz: 'America/Chicago' });
+  assert.equal(r.firstRow.departureAirport, 'undefined');
+  assert.match(r.firstRow.arrivalAirport, /countryCode:string/);
+  const bad = board(); bad.departures[0].departure.scheduledTime = { utc: 'soon' }; bad.departures[1].number = 'not a flight';
+  assert.deepEqual(dropReasons(bad, { airport: 'STL', known: good }).reasons, { 'departure time unreadable': 1, 'flight number unreadable': 1, read: 14 });
+  assert.equal(shapeKeys({ b: 1, a: { x: 1 } }), 'a:object,b:number');
+});
+
+test('the sampler asks again for its own airport when the saved record is unverified', async () => {
+  const store = memoryStore();
+  await writeJson(store, 'cache/airports/ORD.v2.json', { iata: 'ORD', icao: 'KORD', tz: 'America/Chicago', country: null, countryVerified: false, loc: null });
+  const seen = [];
+  const adb = { async airport() { return ORD_REAL; } };
+  assert.equal((await cachedAirport(store, adb, 'ORD', io)).country, null);          // feed path: no re-ask
+  const a = await cachedAirport(store, adb, 'ORD', { ...io, refreshUnverified: true, onFetch: (i, r) => seen.push([i, shapeKeys(r?.country)]) });
+  assert.equal(a.country, 'US');
+  assert.deepEqual(seen, [['ORD', 'code:string,name:string']]);
+});
+
+test('an old unflagged entry stays unknown for the feed but the sampler asks once', async () => {
+  const store = memoryStore();
+  await writeJson(store, 'cache/airports/ORD.json', { iata: 'ORD', icao: 'KORD', tz: 'America/Chicago', country: 'US', loc: null });
+  let calls = 0;
+  const adb = { async airport() { calls++; return ORD_REAL; } };
+  assert.equal((await cachedAirport(store, adb, 'ORD', io)).country, null);
+  assert.equal(calls, 0);
+  assert.equal((await cachedAirport(store, adb, 'ORD', { ...io, refreshUnverified: true })).country, 'US');
+  assert.equal(calls, 1);
+  assert.equal((await readJson(store, 'cache/airports/ORD.json')).countryVerified, undefined);   // old bytes kept
+  assert.equal((await cachedAirport(store, adb, 'ORD', io)).country, 'US');                         // feed now reads .v2
 });

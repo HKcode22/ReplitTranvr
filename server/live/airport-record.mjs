@@ -41,13 +41,18 @@ const asRead = a => ({ ...a, country: a.countryVerified === true ? a.country : n
  * 3. Otherwise, including an old entry marked countryVerified:false by the countryCode-only
  *    reader, ask the provider once (1 unit) and write the .v2 file. The old file is not touched.
  */
-export async function readOrFetchAirport(store, adb, iata, { readJson, writeJson, onFetch } = {}) {
+export async function readOrFetchAirport(store, adb, iata, { readJson, writeJson, onFetch, refreshUnverified = false } = {}) {
   const current = await readJson(store, airportCachePath(iata));
-  if (current) return asRead(current);
-  const legacy = await readJson(store, legacyCachePath(iata));
-  if (legacy && legacy.countryVerified !== false) return asRead(legacy);
-  const a = airportRecord(await adb.airport(iata), iata);
-  onFetch?.(iata);
+  // refreshUnverified (sampler only, for its own sample airports): an unverified entry is asked again.
+  if (current && !(refreshUnverified && current.countryVerified !== true)) return asRead(current);
+  const legacy = current ? null : await readJson(store, legacyCachePath(iata));
+  // An unflagged old entry (the inferred-US era) stays unknown for the feed and is never
+  // re-fetched there. refreshUnverified lets the sampler ask once for its own sample airports;
+  // the answer goes to the .v2 file and the old file keeps its bytes.
+  if (legacy && legacy.countryVerified !== false && !(refreshUnverified && legacy.countryVerified !== true)) return asRead(legacy);
+  const raw = await adb.airport(iata);
+  onFetch?.(iata, raw);
+  const a = airportRecord(raw, iata);
   await writeJson(store, airportCachePath(iata), a);
   return asRead(a);
 }
