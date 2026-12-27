@@ -144,7 +144,7 @@ export function score(bundle, input, hoursLeft, fixedH) {
   const qualifiedInput = {...input, extra};
   const s = scoreCombined(bundle, qualifiedInput, fixedH ?? hoursLeft);
   return { ...s, modelVersion: 'travnr-combined-v3.1-faa-plan',
-    faaPlanStatus: 'UNKNOWN_POSTING_CLOCK',
+    faaPlanStatus: 'UNKNOWN_POSTING_CLOCK', qualifiedInput,
     coverage: inputCoverage(bundle, qualifiedInput, s.horizonHours),
     coverageByHead: inputCoverageByHead(bundle, qualifiedInput, s.horizonHours) };
 }

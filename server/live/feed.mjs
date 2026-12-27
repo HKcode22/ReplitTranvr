@@ -549,7 +549,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
               modelArtifactSetSha256:modelIdentity.artifactSetSha256,
               faaPlanStatus: fs.faaPlanStatus,
               score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },
-              coverage: fs.coverage, coverageByHead: fs.coverageByHead, missing, input });
+              coverage: fs.coverage, coverageByHead: fs.coverageByHead, missing, input: fs.qualifiedInput });
             frozenRows.horizons.push(due);
             await writeJson(store, `frozen/${a.trip.id}-${a.flightIndex}-${a.f.date}.json`, frozenRows);
             immutableWriteStarted = false;
@@ -559,7 +559,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           }
         }
         const missed = missedHorizons(leadAtCapture, frozenRows.horizons);
-        const alert = buildAlert({ trip: a.trip, flightIndex: a.flightIndex, leg, score: s, input, missing, scoredAt: now(), frozen: frozenRows.horizons });
+        const alert = buildAlert({ trip: a.trip, flightIndex: a.flightIndex, leg, score: s, input: s.qualifiedInput, missing, scoredAt: now(), frozen: frozenRows.horizons });
         alert.missedHorizons = missed;
         const prev = alerts[key];
         const sends = deliveries(prev, alert, { mode: cfg.emailMode, now: T });
