@@ -1,6 +1,6 @@
 {
   "schema": "travnr-matched-research-scorecard-v1",
-  "updatedUtc": "2026-12-27T00:10:37.141Z",
+  "updatedUtc": "2026-12-27T00:26:49.685Z",
   "studies": [
     {
       "id": "schedule-support-2026-12-26",
@@ -80,8 +80,8 @@
     },
     {
       "id": "destination-network-2026-12-24",
-      "title": "Combined destination METAR and peer FAA",
-      "source": "Official BTS, archived IEM METAR, preserved FAA",
+      "title": "Legacy destination METAR and peer FAA (before ambiguity correction)",
+      "source": "Official BTS, archived IEM METAR, preserved FAA; historical comparison superseded for source integrity by correction below",
       "runId": 51564060023,
       "jobId": 159366106950,
       "artifactId": 17760379239,
@@ -151,6 +151,82 @@
             "captures": 1380
           },
           "decision": "PRESERVE_RESEARCH_CHALLENGER"
+        }
+      }
+    },
+    {
+      "id": "corrected-destination-network-2026-12-24",
+      "title": "Corrected combined destination weather and FAA — source ambiguity audit",
+      "source": "Same official BTS/IEM/FAA cohort; ambiguous origin FAA planning level and age quarantined",
+      "runId": 51586621069,
+      "jobId": 159441505042,
+      "artifactId": 17772700191,
+      "codeSha": "e2ac2cfd84b89e2ff5ceeeacb5b1fccb8625ea90",
+      "readback": "PREVIOUS_DOCUMENTED_ARTIFACT_READBACK_ROUNDED_METRICS",
+      "modelFits": 8,
+      "train": 104438,
+      "calibration": 26126,
+      "development": 51878,
+      "days": 59,
+      "reviewSlots": 5215,
+      "unknownOutcomes": 0,
+      "trainMonths": [
+        "2025-01",
+        "2025-04",
+        "2025-07",
+        "2025-10"
+      ],
+      "calibrationMonths": [
+        "2026-01"
+      ],
+      "developmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "targets": {
+        "cancellation": {
+          "events": 1124,
+          "baseline": {
+            "label": "57 legacy slope",
+            "features": 57,
+            "brier": 0.019778,
+            "auc": 0.808162,
+            "ap": 0.164908,
+            "ece": 0.014755,
+            "captures": 348
+          },
+          "challenger": {
+            "label": "57 corrected slope",
+            "features": 57,
+            "brier": 0.020162,
+            "auc": 0.801075,
+            "ap": 0.15485,
+            "ece": 0.017322,
+            "captures": 356
+          },
+          "decision": "SOURCE_CORRECTION_REQUIRED_NO_PROMOTION"
+        },
+        "material_60": {
+          "events": 5584,
+          "baseline": {
+            "label": "69 legacy slope",
+            "features": 69,
+            "brier": 0.081381,
+            "auc": 0.738877,
+            "ap": 0.377558,
+            "ece": 0.020199,
+            "captures": 1380
+          },
+          "challenger": {
+            "label": "69 corrected slope",
+            "features": 69,
+            "brier": 0.081376,
+            "auc": 0.737559,
+            "ap": 0.376566,
+            "ece": 0.016126,
+            "captures": 1364
+          },
+          "decision": "SOURCE_CORRECTION_REQUIRED_NO_PROMOTION"
         }
       }
     }

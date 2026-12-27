@@ -7,7 +7,7 @@ const integer=(v,min=0)=>Number.isSafeInteger(v)&&v>=min;
 const p=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1;
 const text=(v,n=180)=>typeof v==='string'&&v.length>0&&v.length<=n;
 const flags=['customerReady','independentHoldoutEvaluated','liveForecast','modelPromotionAllowed'];
-const decisions=new Set(['NO_PROMOTION_CAPTURE_DECREASED','PRESERVE_RESEARCH_CHALLENGER','PRESERVE_BASELINE_RESEARCH_CHALLENGER']);
+const decisions=new Set(['NO_PROMOTION_CAPTURE_DECREASED','PRESERVE_RESEARCH_CHALLENGER','PRESERVE_BASELINE_RESEARCH_CHALLENGER','SOURCE_CORRECTION_REQUIRED_NO_PROMOTION']);
 const studyKeys=['id','title','source','runId','jobId','artifactId','codeSha','readback','modelFits','train','calibration','development','days','reviewSlots','unknownOutcomes','trainMonths','calibrationMonths','developmentMonths','targets'];
 const variantKeys=['label','features','brier','auc','ap','ece','captures'];
 function monthList(v){return Array.isArray(v)&&v.length>0&&v.every(x=>typeof x==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(x))&&new Set(v).size===v.length}
@@ -57,7 +57,7 @@ const count=n=>n.toLocaleString('en-US');
 const dec=n=>n.toFixed(6);
 const pct=n=>(100*n).toFixed(2)+'%';
 const sign=n=>n>0?'+'+n:String(n);
-const decisionLabel={NO_PROMOTION_CAPTURE_DECREASED:'Keep baseline; capture decreased',PRESERVE_RESEARCH_CHALLENGER:'Preserve research challenger; not deployed',PRESERVE_BASELINE_RESEARCH_CHALLENGER:'Preserve baseline research candidate; mixed results'};
+const decisionLabel={NO_PROMOTION_CAPTURE_DECREASED:'Keep baseline; capture decreased',PRESERVE_RESEARCH_CHALLENGER:'Preserve research challenger; not deployed',PRESERVE_BASELINE_RESEARCH_CHALLENGER:'Preserve baseline research candidate; mixed results',SOURCE_CORRECTION_REQUIRED_NO_PROMOTION:'Source integrity correction required; corrected candidate research only'};
 const targetLabel={cancellation:'Cancellation',material_60:'Cancellation or departure delay ≥60 min'};
 export function renderMatchedResearchScorecard(data=loadMatchedResearchScorecard()){
  // The loader validates strictly; only fixed allowlisted aggregate fields are rendered.

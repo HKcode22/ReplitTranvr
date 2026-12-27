@@ -32,3 +32,12 @@ test('rendered aggregate evidence safely escapes metadata and does not label liv
  assert.match(html,/924 \/ 5,584/);assert.match(html,/Preserve research challenger; not deployed/);
  assert.match(html,/Artifact|artifact/);assert.match(html,/historical|exposed/i);
 });
+
+test('published FAA correction supersedes ambiguous inputs even with mixed metrics',()=>{
+ const x=loadMatchedResearchScorecard(),s=x.studies.find(v=>v.id==='corrected-destination-network-2026-12-24');
+ assert.equal(s.targets.cancellation.delta.captures,8);
+ assert.equal(s.targets.material_60.delta.captures,-16);
+ assert.equal(s.targets.material_60.decision,'SOURCE_CORRECTION_REQUIRED_NO_PROMOTION');
+ assert.equal(s.targets.material_60.challenger.brier,.081376);
+ assert.match(renderMatchedResearchScorecard(x),/Source integrity correction required/);
+});
