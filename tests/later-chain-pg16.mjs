@@ -148,7 +148,7 @@ try{
  {const c=await store.publisher.connect();
   try{await c.query("INSERT INTO phase6_private.signed_run_day_index_revision_v39(run_day_index,revision,previous_index_sha256,content_sha256,reviewed_code_sha,manifest_sha256,calendar_sha256,release_sha256,rights_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) VALUES(1,1,null,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",[hash(indexBytes),code,manifest,cal,release,rights,H("c"),indexReview.reviewedAtUtc,expiry,indexBytes,wire(indexReview,"day")])}
   finally{c.release(true)}}
- const signedInput={pool:store.reader,trust:stable,runDayIndex:1,indexRevision:1,indexSha256:hash(indexBytes),routingIntentSha256:H("7"),queryDigestSha256:query,scope:{providerContractSha256:provider,rangeEvidenceSha256:range,conditionalProtocolSha256:H("0"),githubRunId:run,maxRangeMinutes:240,limits}};
+ const signedInput={pool:store.reader,trust:stable,runDayIndex:1,indexRevision:1,indexSha256:hash(indexBytes),routingIntentSha256:hash(JSON.stringify(["phase6-reviewed-shard-handoff-v39",route.lane,route.runDayIndex,route.shardIndex,route.filePath,route.fileSha256,route.sourceRegistryFilePath,route.sourceRegistrySha256,route.notBeforeUtc,route.hardLatestUtc])),queryDigestSha256:query,scope:{providerContractSha256:provider,rangeEvidenceSha256:range,conditionalProtocolSha256:H("0"),githubRunId:run,maxRangeMinutes:240,limits}};
 
  // The source response, collected by the real protected child. HTTP is a
  // fixture; one flight has a provider leg id and one does not.
