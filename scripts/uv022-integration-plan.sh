@@ -1150,7 +1150,7 @@ fi
 paths=()
 while IFS= read -r p; do
   paths+=("$p")
-done < <(git -C "$ROOT" ls-tree -r --name-only "$CANDIDATE" -- server/collection tests scripts migrations config/phase6b/cycle-01 config/phase6b/cycle-02 config/phase6b/pairs checkpoints-progress/2026-12-25/S223_CYCLE2_OWNER_FRAME_READBACK.json checkpoints-progress/2026-12-26/2026-12-26_S261_G11_FIRST_OWNER_SIGNED_SEED_WITNESS.json GOVERNANCE.md CURRENT_GOVERNANCE)
+done < <(git -C "$ROOT" ls-tree -r --name-only "$CANDIDATE" -- server/collection tests scripts migrations config/phase6b/cycle-01 config/phase6b/cycle-02 config/phase6b/dispatch-timing.json config/phase6b/pairs checkpoints-progress/2026-12-25/S223_CYCLE2_OWNER_FRAME_READBACK.json checkpoints-progress/2026-12-26/2026-12-26_S261_G11_FIRST_OWNER_SIGNED_SEED_WITNESS.json GOVERNANCE.md CURRENT_GOVERNANCE)
 added=()
 for p in "${paths[@]}"; do
   case "$p" in

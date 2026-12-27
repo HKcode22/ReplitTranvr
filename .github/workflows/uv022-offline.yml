@@ -207,7 +207,7 @@ jobs:
           test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = 0:0:0
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git -C .uv022-main rev-parse HEAD)" = "$UV022_MAIN_BASE_SHA"
-          mapfile -t source_paths < <(git ls-tree -r --name-only HEAD -- server/collection tests scripts migrations config/phase6b/cycle-01 config/phase6b/cycle-02 config/phase6b/pairs checkpoints-progress/2026-12-25/S223_CYCLE2_OWNER_FRAME_READBACK.json checkpoints-progress/2026-12-26/2026-12-26_S261_G11_FIRST_OWNER_SIGNED_SEED_WITNESS.json GOVERNANCE.md CURRENT_GOVERNANCE)
+          mapfile -t source_paths < <(git ls-tree -r --name-only HEAD -- server/collection tests scripts migrations config/phase6b/cycle-01 config/phase6b/cycle-02 config/phase6b/dispatch-timing.json config/phase6b/pairs checkpoints-progress/2026-12-25/S223_CYCLE2_OWNER_FRAME_READBACK.json checkpoints-progress/2026-12-26/2026-12-26_S261_G11_FIRST_OWNER_SIGNED_SEED_WITNESS.json GOVERNANCE.md CURRENT_GOVERNANCE)
           added=()
           test_paths=()
           for p in "${source_paths[@]}"; do
