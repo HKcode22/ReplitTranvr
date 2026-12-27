@@ -36,7 +36,8 @@ function airportInfo(a, fallback) {
     iata: x.iata ?? fallback?.iata ?? null,
     icao: x.icao ?? fallback?.icao ?? null,
     tz: x.timeZone ?? fallback?.tz ?? null,
-    country: x.countryCode ?? fallback?.country ?? null,
+    // Dec 27: live AeroDataBox board rows send lowercase country codes ("us"); compare in uppercase.
+    country: typeof x.countryCode === 'string' && x.countryCode.trim() ? x.countryCode.trim().toUpperCase() : (fallback?.country ?? null),
     loc: x.location && Number.isFinite(x.location.lat) ? { lat: x.location.lat, lon: x.location.lon } : (fallback?.loc ?? null),
   };
 }

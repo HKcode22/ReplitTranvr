@@ -240,3 +240,11 @@ Changes:
   names of the first row. Counts and field names only.
 - `scripts/live-sample-probe.mjs ORD` runs the same reading once from the Shell: about 3 units, nothing kept on disk,
   refuses unless `PILOT_LIVE_PAID_AUTHORIZED=YES`.
+
+## Dec 27 2026, cause found: lowercase country codes
+
+The Shell probe on ORD showed the sample airport verified (`country: "US"`) and the drop counts by destination country
+all in lowercase (`"jp"`, `"gb"`, `"pr"`, ...). Live board rows send `arrival.airport.countryCode` in lowercase, and
+`airportInfo` in `normalize.mjs` copied it as sent, so the US-domestic check (`=== 'US'`) failed on every row. `airportInfo`
+now trims and uppercases the code. Test: lowercase `"us"` board rows read end to end through `legsFromBoard`, `dropReasons`
+and `pickDepartures`.

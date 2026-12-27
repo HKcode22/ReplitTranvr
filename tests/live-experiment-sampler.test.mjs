@@ -141,3 +141,19 @@ test('an old unflagged entry stays unknown for the feed but the sampler asks onc
   assert.equal((await readJson(store, 'cache/airports/ORD.json')).countryVerified, undefined);   // old bytes kept
   assert.equal((await cachedAirport(store, adb, 'ORD', io)).country, 'US');                         // feed now reads .v2
 });
+
+// Shape seen on the live ORD board (Dec 27): no departure airport, lowercase destination country codes.
+test('lowercase destination country codes from the live board read as US domestic, end to end', async () => {
+  const b = board();
+  for (const f of b.departures) f.arrival.airport = { countryCode: 'us', iata: f.arrival.airport.iata, icao: f.arrival.airport.icao,
+    location: { lat: 39.8617, lon: -104.6731 }, name: f.arrival.airport.name, timeZone: 'America/Denver' };
+  b.departures[0].arrival.airport.countryCode = 'jp';
+  const known = { STL: await cachedAirport(memoryStore(), fakeAdb(), 'STL', io) };
+  const legs = legsFromBoard(b, { airport: 'STL', seenAt: NOW, known });
+  assert.equal(legs.length, 15);
+  assert.ok(legs.every(l => l.originCountry === 'US' && l.destCountry === 'US'));
+  const r = dropReasons(b, { airport: 'STL', known });
+  assert.deepEqual(r.reasons, { read: 15, 'not US-domestic': 1 });
+  assert.deepEqual(r.destCountries, { JP: 1 });
+  assert.equal(pickDepartures(legs, { airport: 'STL', date: '2026-12-28', count: 10, now: NOW }).length, 10);
+});
