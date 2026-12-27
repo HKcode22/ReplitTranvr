@@ -11,11 +11,11 @@ released and ran once in production with nothing due. The preservation review fo
 re-issued for Cycle 2 (S-1); the preserved record itself has not yet been written in production.
 The T-6h/T-90m preservation and enrollment jobs admit Cycle 2 in production (nothing due).
 
-**Owner decisions that block collection:**
-1. Switch Cycle 2 on (section 6, step 7). Without it no airport is drawn. Deadline Dec 30 16:00 Pacific.
-2. Arm paid requests. The paid source job needs the secret `V39_P5_APPROVED_CODE_SHA` to equal the
-   release; it still holds a value from Nov 24, so no paid request can be sent. First request is due
-   Dec 31 15:45 Pacific. Every later release has to move this pin too.
+**Switching Cycle 2 on is the real go decision** (section 6, step 7; deadline Dec 30 16:00 Pacific).
+Without it no airport is drawn. With it, assume paid requests start by themselves from Dec 31 15:45
+Pacific: the paid job's code pin (`UV022_APPROVED_SOURCE_CODE_SHA`) is moved by every release, and
+the arm secrets were set for Cycle 1 (`V39_PHASE6_PROCESS_ARMED`, last set Dec 8). Secret values
+cannot be read back. To load and switch on without spending, set that arm secret to 0 first.
 
 Still missing: the T24 witness, settled outcome labels (S-2, S-3), recovery, alerts and a full
 mock-provider rehearsal. UV022 is not yet proven end to end.
