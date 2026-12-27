@@ -104,3 +104,7 @@ carry plans signed later.
 On the parity rows, nulling the plan inputs moves scores by 0.001 to 0.014 (rank match
 0.97 to 0.99). This change leaves the policy as Hamza set it. Turning plan inputs on
 for the live feed only, with the posting-clock check, is a call for Hamza.
+
+## Independent reliability review (Dec 27)
+
+The packaging scripts explicitly generate V2 and V3 parity fixtures from **October 2026**, after the manifest's September calibration month. These medians are not training-set medians. They were selected and checked on the same small fixture archive, potentially repeated across heads. The fixed constants do not use a new flight's outcome, but this does not establish generalization. Treat the change as a shadow candidate; evaluate the stored paired predictions (`scoreWithoutDefaults` versus filled score) against the exact same later grade. Do not treat a fixture drift check as accuracy. The unchanged artifact hash and policy name do not uniquely identify pre/post imputation behavior. The verified read-only experiment report now separates them and withholds pooled metrics when mixed. Existing scoring and runtime are not changed by this review. FAA plan quarantine remains in place. Inbound FAA lookup fetches current and prior UTC day only; completeness for that fetch is not proof of a full 24h notice window at an earlier inbound cutoff. A live-only original-source review and a separately versioned policy are needed before changing those predictors. No automatic backup resume or fresh-prefix spend reset approved.

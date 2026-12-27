@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {memoryStore,writeJson,appendJsonl} from '../server/live/store.mjs';
-import {freeze,OFFICIAL_SHADOW_POLICY,OFFICIAL_SHADOW_ARTIFACT_SHA256} from '../server/live/scoring.mjs';
+import {freeze,OFFICIAL_SHADOW_POLICY,OFFICIAL_SHADOW_ARTIFACT_SHA256,LIVE_UNKNOWN_INPUT_DEFAULTS} from '../server/live/scoring.mjs';
 import {readExperimentEvidence,frozenShadowInputCoverage} from '../server/live/experiment-evidence.mjs';
 const dep=Date.parse('2026-12-27T18:00:00Z'),at=dep+3600000;
 const binding={policy:OFFICIAL_SHADOW_POLICY,artifactSetSha256:OFFICIAL_SHADOW_ARTIFACT_SHA256};
@@ -74,4 +74,34 @@ test('frozen input census preserves zeros and unknown, separates per-head explic
  assert.equal(r.byHorizon[24].numericalInbound,null);
  assert.equal(r.byHorizon[6].planFields.z_o_plan.finiteShare,null);
  assert.equal(r.sourceReceiptQualificationEstablished,false);
+});
+
+test('same artifact but changed input policy cannot silently pool; compare preserved scores against same known outcome',async()=>{
+ const {store,grade}=await fixture();
+ await appendJsonl(store,'grades/2026-12-27.jsonl',[grade]);
+ const raw={dot:.9,cancel:.7,material:.8};
+ const row=await freeze(store,{flightKey:'median-flight',horizon:2,scoredAt:dep-7200000,departure:dep,
+  modelVersion:binding.policy,modelArtifactSetSha256:binding.artifactSetSha256,score,
+  unknownInputPolicy:'parity-row-median-v1',defaultedInputs:['z_tail30_rate'],scoreWithoutDefaults:raw,
+  input:{origin:'STL',dest:'ORD',flight:'AA101',carrier:'AA',extra:{z_tail30_rate:LIVE_UNKNOWN_INPUT_DEFAULTS.z_tail30_rate}}});
+ await appendJsonl(store,'grades/2026-12-27.jsonl',[{...grade,hash:row.hash,flightKey:row.flightKey}]);
+ const r=await readExperimentEvidence(store,{at});
+ assert.equal(r.summary,null);assert.equal(r.calibration,null);assert.equal(r.frozenReviewCapacity,null);
+ assert.equal(r.frozenInputPolicyComparison.mixedPolicy,true);
+ const m=r.frozenInputPolicyComparison.partitions.find(p=>p.policy==='parity-row-median-v1');
+ assert.equal(m.byHorizon[2].defaultedRecords,1);
+ assert.equal(m.byHorizon[2].pairedOutcomeMetrics.cancel.matchedKnownOutcomes,1);
+ assert.ok(Math.abs(m.byHorizon[2].pairedOutcomeMetrics.cancel.pairedBrierDifference+.45)<1e-10);
+ assert.equal(m.byHorizon[2].pairedOutcomeMetrics.cancel.positives,0);
+});
+test('malformed claimed median record withholds pooled scores, not a real observation',async()=>{
+ const {store,grade}=await fixture();
+ const row=await freeze(store,{flightKey:'bad-policy',horizon:2,scoredAt:dep-7200000,departure:dep,
+  modelVersion:binding.policy,modelArtifactSetSha256:binding.artifactSetSha256,score,
+  unknownInputPolicy:'parity-row-median-v1',defaultedInputs:['z_tail30_rate'],scoreWithoutDefaults:score,
+  input:{extra:{z_tail30_rate:999}}});
+ await appendJsonl(store,'grades/2026-12-27.jsonl',[{...grade,hash:row.hash,flightKey:row.flightKey}]);
+ const r=await readExperimentEvidence(store,{at});
+ assert.equal(r.summary,null);
+ assert.ok(r.frozenInputPolicyComparison.partitions.some(p=>p.policy==='UNKNOWN_OR_INVALID'&&p.summary===null));
 });

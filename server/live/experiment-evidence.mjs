@@ -1,9 +1,9 @@
 // Read-only experiment evidence report. No provider calls, writes or live
 // qualification. Capture bytes once and verify exactly the rows being graded.
 import {memoryStore,readJson} from './store.mjs';
-import {verifyChain} from './scoring.mjs';
+import {verifyChain,LIVE_UNKNOWN_INPUT_DEFAULTS} from './scoring.mjs';
 import {recoverGradeReceipts} from './grade-receipt-recovery.mjs';
-import {gradeRows,conflictingFrozenHashes,frozenOutcomeCoverage,modelArtifactIdentity} from './grading.mjs';
+import {gradeRows,admitGradeRows,conflictingFrozenHashes,frozenOutcomeCoverage,modelArtifactIdentity} from './grading.mjs';
 import {frozenReviewCapacity} from './frozen-review-capacity.mjs';
 import {calibrationReport} from './experiment-report.mjs';
 import {levelOf} from './alerts.mjs';
@@ -50,6 +50,63 @@ export function frozenShadowInputCoverage(frozen){
  }
  return {denominator:'RAW_FROZEN_RECORDS_NOT_ALL_ENROLLED_FLIGHTS',byHorizon,
   sourceReceiptQualificationEstablished:false,customerReady:false};
+}
+
+// The same model weights may be used with different input policies. An
+// untagged historical row cannot prove when a runtime update was deployed.
+const MEDIAN_POLICY='parity-row-median-v1';
+const validP=p=>typeof p==='number'&&Number.isFinite(p)&&p>=0&&p<=1;
+function inputPolicy(row){
+ if(row.unknownInputPolicy===undefined&&row.defaultedInputs===undefined&&row.scoreWithoutDefaults===undefined)return 'LEGACY_UNTAGGED';
+ if(row.unknownInputPolicy!==MEDIAN_POLICY||!Array.isArray(row.defaultedInputs)||
+    new Set(row.defaultedInputs).size!==row.defaultedInputs.length||
+    row.defaultedInputs.some(k=>typeof k!=='string'||!Object.hasOwn(LIVE_UNKNOWN_INPUT_DEFAULTS,k)||
+       row.input?.extra?.[k]!==LIVE_UNKNOWN_INPUT_DEFAULTS[k])||
+    !HEADS.every(k=>validP(row.scoreWithoutDefaults?.[k])))return 'UNKNOWN_OR_INVALID';
+ if(!row.defaultedInputs.length&&!HEADS.every(k=>row.score?.[k]===row.scoreWithoutDefaults[k]))return 'UNKNOWN_OR_INVALID';
+ return MEDIAN_POLICY;
+}
+export function frozenInputPolicyComparison(frozen,grades,statuses){
+ const groups=new Map();
+ for(const row of frozen){
+  const policy=inputPolicy(row);
+  const key=JSON.stringify([row.modelVersion??null,modelArtifactIdentity(row),policy]);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(row);
+ }
+ const dedup=admitGradeRows(grades).admitted;
+ const byHash=new Map(dedup.map(g=>[g.hash,g]));
+ const partitions=[...groups].map(([key,rs])=>{
+  const [modelVersion,artifactSetSha256,policy]=JSON.parse(key),hs=new Set(rs.map(r=>r.hash));
+  const gs=dedup.filter(g=>hs.has(g.hash));
+  const byHorizon={};
+  for(const h of H){
+   const rows=rs.filter(r=>r.horizon===h);
+   const metrics={};
+   for(const head of HEADS){
+    let n=0,positive=0,filledLoss=0,rawLoss=0,filledMean=0,rawMean=0;
+    for(const row of rows){
+     const g=byHash.get(row.hash),y=g?.outcome?.[head],a=row.score?.[head],b=row.scoreWithoutDefaults?.[head];
+     if(policy!==MEDIAN_POLICY||row.score?.abstain||!(y===0||y===1)||!validP(a)||!validP(b))continue;
+     n++;positive+=y;filledLoss+=(a-y)**2;rawLoss+=(b-y)**2;filledMean+=a;rawMean+=b;
+    }
+    metrics[head]={matchedKnownOutcomes:n,positives:positive,medianBrier:n?filledLoss/n:null,
+     withoutDefaultsBrier:n?rawLoss/n:null,pairedBrierDifference:n?(filledLoss-rawLoss)/n:null,
+     medianMean:n?filledMean/n:null,withoutDefaultsMean:n?rawMean/n:null};
+   }
+   const defaultCounts={};
+   for(const r of rows)if(policy===MEDIAN_POLICY)for(const k of r.defaultedInputs)defaultCounts[k]=(defaultCounts[k]??0)+1;
+   byHorizon[h]={frozenRecords:rows.length,defaultedRecords:policy===MEDIAN_POLICY?rows.filter(r=>r.defaultedInputs.length>0).length:null,
+    defaultedFieldCounts:defaultCounts,pairedOutcomeMetrics:metrics};
+  }
+  return {modelVersion,artifactSetSha256,policy,frozenRecords:rs.length,byHorizon,
+   summary:policy==='UNKNOWN_OR_INVALID'?null:gradeRows(gs),
+   calibration:policy==='UNKNOWN_OR_INVALID'?null:calibrationReport(gs),
+   reviewCapacity:policy==='UNKNOWN_OR_INVALID'?null:frozenReviewCapacity(rs,gs,statuses)};
+ });
+ return {partitions,singleRecordedPolicy:partitions.length===1&&partitions[0].policy!=='UNKNOWN_OR_INVALID',
+  mixedPolicy:partitions.length>1,independentOutcomeTruthVerified:false,
+  pairedComparisonIsSameFrozenFlightAndLabel:true,prospectiveModelPromotionAllowed:false};
 }
 
 export async function readExperimentEvidence(store,{at=Date.now()}={}){
@@ -109,7 +166,9 @@ export async function readExperimentEvidence(store,{at=Date.now()}={}){
   const key=JSON.stringify([s.modelVersion??null,modelArtifactIdentity(s)]);
   partitions.set(key,(partitions.get(key)??0)+1);
  }
+ const policyComparison=frozenInputPolicyComparison(official,officialGrades,statuses);
  const stateMatch=validBinding&&official.length===frozen.length;
+ const poolAllowed=stateMatch&&(frozen.length===0||policyComparison.singleRecordedPolicy);
  return {
   schema:'travnr-pilot-experiment-verified-readback-v1',experiment,
   evidence:{chain,rawGradeRecords:grades.length,admittedGradeRecords:admitted.length,
@@ -120,14 +179,15 @@ export async function readExperimentEvidence(store,{at=Date.now()}={}){
    boundExperimentModel:validBinding?binding:null,allFrozenRowsMatchExperimentBinding:stateMatch,
    partitions:[...partitions].map(([key,frozenRows])=>{const [modelVersion,artifactSetSha256]=JSON.parse(key);return {modelVersion,artifactSetSha256,frozenRows};})},
   // No aggregate across versions is advertised as the experiment's result.
-  summary:stateMatch?gradeRows(officialGrades):null,
-  calibration:stateMatch?calibrationReport(officialGrades):null,
+  summary:poolAllowed?gradeRows(officialGrades):null,
+  calibration:poolAllowed?calibrationReport(officialGrades):null,
+  frozenInputPolicyComparison:policyComparison,
   frozenOutcomeCoverage:frozenOutcomeCoverage(frozen,statuses),
-  frozenReviewCapacity:frozenReviewCapacity(frozen,admitted,statuses),
+  frozenReviewCapacity:poolAllowed?frozenReviewCapacity(frozen,admitted,statuses):null,
   officialBoundFrozenOutcomeCoverage:validBinding?frozenOutcomeCoverage(official,statuses):null,
   officialBoundGradeRecords:officialGrades.length,
   officialFrozenInputCoverage:validBinding?frozenShadowInputCoverage(official):null,
   independentOutcomeTruthVerified:false,allEligibleFlightCoverage:null,customerReady:false,
-  note:stateMatch?'Descriptive outcomes from locally joined grade receipts only; frozen denominator excludes never-frozen flights.':'Experiment model missing or mismatched: pooled accuracy withheld. Inspect partitions and frozen coverage.'
+  note:poolAllowed?'Descriptive outcomes from locally joined grade receipts only; frozen denominator excludes never-frozen flights. Untagged legacy policy is not proof of deployment identity.':'Model or input-policy identity mixed, missing or invalid: pooled accuracy withheld. Inspect separate partitions.'
  };
 }

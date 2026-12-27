@@ -165,8 +165,9 @@ export function inputCoverageByHead(bundle, input, H) {
  * saw them missing in training, so a null pushes the 2 h and 6 h scores far up for every
  * flight (6 h DOT mean 0.78 vs 0.25 on the saved parity rows, rank correlation 0.57).
  * When live has no value, use the median of the 360 saved parity rows instead
- * (6 h DOT mean 0.24, rank correlation 0.92). The values are constants from training-era
- * rows: they hold no information about the flight being scored, so nothing leaks.
+ * (6 h DOT mean 0.24, rank correlation 0.92). The constants come from the October 2026 parity fixture archive, not the
+ * full training set. They do not use a new flight's outcome; generalization
+ * and leakage-free selection are not established by this fixture replay.
  * A real live value always wins. The score names every input it defaulted and keeps
  * the score without defaults, so the two can be compared. Coverage counts stay honest:
  * they are computed before the defaults go in. z_model (a category code) and
