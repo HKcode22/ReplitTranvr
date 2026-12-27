@@ -157,6 +157,38 @@ export function inputCoverageByHead(bundle, input, H) {
   return result;
 }
 
+/**
+ * Dec 27 parity fix. These inputs come from a national feed (carrier network-wide
+ * record, the plane's own 30-day record, its type's 60-day record) or from weeks of our
+ * own log (route padding, busier-than-usual, yesterday's airport record, taxi time).
+ * Live, they stay unknown for most or all of the experiment. The saved models almost never
+ * saw them missing in training, so a null pushes the 2 h and 6 h scores far up for every
+ * flight (6 h DOT mean 0.78 vs 0.25 on the saved parity rows, rank correlation 0.57).
+ * When live has no value, use the median of the 360 saved parity rows instead
+ * (6 h DOT mean 0.24, rank correlation 0.92). The values are constants from training-era
+ * rows: they hold no information about the flight being scored, so nothing leaks.
+ * A real live value always wins. The score names every input it defaulted and keeps
+ * the score without defaults, so the two can be compared. Coverage counts stay honest:
+ * they are computed before the defaults go in. z_model (a category code) and
+ * z_ftyp_type60 (often missing in training) are left unknown.
+ */
+export const LIVE_UNKNOWN_INPUT_DEFAULTS = Object.freeze({
+  z_car_d1_rate: 0.1956591159105301, z_car_d1_canc: 0.002076356206089258,
+  z_car_d3_rate: 0.20569279789924622, z_car_d3_canc: 0.0030643243808299303,
+  z_car_day_vs_typ: 1.0163395404815674,
+  z_tail30_rate: 0.19512194395065308, z_tail30_canc: 0.001923076924867928,
+  z_tail30_n: 4.905274868011475, z_tail7_rate: 0.1764705926179886,
+  z_type60_rate: 0.2465602457523346, z_type60_canc: 0.004169718828052282,
+  z_pad: 5.90679931640625, z_pad_ratio: 1.0400444269180298,
+  z_org_hour_vs_typ: 1.0574712753295898, z_dst_arrhour_vs_typ: 1,
+  z_org_day_vs_typ: 1.0163170099258423,
+  z_org_d1_rate: 0.17721518874168396, z_org_d1_canc: 0.0023255813866853714,
+  z_dst_d1_rate: 0.1875, z_dst_d1_canc: 0.0028235295321792364,
+  z_orgcar_d1_rate: 0.17518247663974762, z_orgcar_d1_canc: 0.005769230891019106,
+  z_org_taxiout30: 18.1259708404541,
+});
+export const LIVE_UNKNOWN_INPUT_POLICY = 'parity-row-median-v1';
+
 /** Research only: keep historical legacy DOT coverage, add all-head visibility. */
 export function score(bundle, input, hoursLeft, fixedH) {
   const identity=loadedModelIdentity(bundle);
@@ -165,11 +197,18 @@ export function score(bundle, input, hoursLeft, fixedH) {
   // custody. Unknown is NaN in the saved encoder, never a no-plan numeric zero.
   const extra={...input.extra};
   for(const key of ['z_o_plan','z_d_plan','z_in_o_plan'])extra[key]=null;
-  const qualifiedInput={...input,extra};
+  const unknownInput={...input,extra};
+  const defaultedInputs=[],filled={...extra};
+  for(const [key,value] of Object.entries(LIVE_UNKNOWN_INPUT_DEFAULTS))
+    if(!Number.isFinite(filled[key])){filled[key]=value;defaultedInputs.push(key);}
+  const qualifiedInput={...input,extra:filled};
   const s=scoreCombined(bundle,qualifiedInput,fixedH??hoursLeft);
+  const raw=defaultedInputs.length?scoreCombined(bundle,unknownInput,s.horizonHours):s;
   return {...s,modelVersion:OFFICIAL_SHADOW_POLICY,faaPlanStatus:'UNKNOWN_POSTING_CLOCK',qualifiedInput,
-    coverage:inputCoverage(bundle,qualifiedInput,s.horizonHours),
-    coverageByHead:inputCoverageByHead(bundle,qualifiedInput,s.horizonHours)};
+    unknownInputPolicy:LIVE_UNKNOWN_INPUT_POLICY,defaultedInputs,
+    scoreWithoutDefaults:{dot:raw.dot,cancel:raw.cancel,material:raw.material},
+    coverage:inputCoverage(bundle,unknownInput,s.horizonHours),
+    coverageByHead:inputCoverageByHead(bundle,unknownInput,s.horizonHours)};
 }
 
 

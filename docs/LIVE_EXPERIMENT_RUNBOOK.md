@@ -273,3 +273,12 @@ Changes:
   restore line repeats the prefix. `--check` reports the same prefix and bucket. `prefixFromEnv: false` means the process
   did not see `LIVE_OBJECT_PREFIX` and used the default `travnr-live-experiment/`, which holds an earlier run's 7 objects.
   A held process exits on SIGTERM.
+
+## Dec 27: live scoring parity
+
+- Inputs live cannot know (national feed, weeks of our own log) now take saved parity-row
+  medians instead of null. Before, 2 h and 6 h scores ran far high on every flight. See
+  docs/LIVE_SCORING_PARITY.md.
+- v3 inbound origin FAA inputs are filled live at the inbound's own cutoff.
+- Frozen rows carry `unknownInputPolicy`, `defaultedInputs` and `scoreWithoutDefaults`.
+- `--check` reports `inboundOriginFaa` and `unknownInputPolicy` under `model`.

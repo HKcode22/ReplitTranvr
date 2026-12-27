@@ -537,6 +537,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
               qualifiedLivePrediction: false, modelVersion: fs.modelVersion,
               modelArtifactSetSha256:modelIdentity.artifactSetSha256,
               faaPlanStatus:fs.faaPlanStatus,
+              unknownInputPolicy:fs.unknownInputPolicy,defaultedInputs:fs.defaultedInputs,scoreWithoutDefaults:fs.scoreWithoutDefaults,
               score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },
               coverage:fs.coverage,coverageByHead:fs.coverageByHead,missing:[...new Set([...missing,'FAA plan posting chronology unknown'])],input:fs.qualifiedInput });
             frozenRows.horizons.push(due);

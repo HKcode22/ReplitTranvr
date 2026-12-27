@@ -15,7 +15,7 @@ import { planRetention, applyRetention } from '../server/live/retention.mjs';
 import { pickDepartures, watchlistTrip, mergeWatchlist, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
 import { readExperimentEvidence } from '../server/live/experiment-evidence.mjs';
 import { fsStore } from '../server/live/store.mjs';
-import { MODEL_DIR,loadModel,loadedModelIdentity,officialShadowBinding,bindExperimentModel,assertShadowBinding } from '../server/live/scoring.mjs';
+import { MODEL_DIR,loadModel,loadedModelIdentity,officialShadowBinding,bindExperimentModel,assertShadowBinding,LIVE_UNKNOWN_INPUT_POLICY } from '../server/live/scoring.mjs';
 import { outOfSupport } from '../server/ml/combined/combined-model.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -58,7 +58,8 @@ if (mode === '--check') {
   try{
     const bundle=loadModel(),binding=officialShadowBinding(bundle);
     model={scored:'models/combined/v3',identity:loadedModelIdentity(bundle),binding,qualifiedLivePrediction:false,
-      faaPlanStatus:'UNKNOWN_POSTING_CLOCK',inboundParity:'PARTIAL_SOURCE_QUALIFIED_FIELDS_ONLY'};
+      faaPlanStatus:'UNKNOWN_POSTING_CLOCK',inboundParity:'PARTIAL_SOURCE_QUALIFIED_FIELDS_ONLY',
+      inboundOriginFaa:'LIVE_AT_INBOUND_CUTOFF',unknownInputPolicy:LIVE_UNKNOWN_INPUT_POLICY};
     bindExperimentModel(readExperimentState(cfg),binding,{existing:existsSync(join(cfg.dataDir,'experiment','state.json'))});
   }catch(e){problems.push(e.message);}
   if (cfg.backup === 'replit' && !backup.reachable) problems.push('Object Storage backup is on but not reachable: ' + backup.error);
