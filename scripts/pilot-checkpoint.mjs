@@ -30,7 +30,7 @@ const report={dateUtc:new Date().toISOString(),project:name,branch,head,
    expectedPort:8800,healthCheckCommand:'npm run preview:check',operatorPreviewIsNotCustomerPortal:true},
  evidence:{canonicalTierCount:entries.length,counts,remainingOpenCount:open.length,
   namedBlockers:open.filter(x=>x.status==='BLOCKED').map(x=>x.id),
-  latestKnownCheckpoint:'checkpoints/README.md',actualCiMustBeCheckedAtExactHead:true},
+  latestKnownCheckpoint:'checkpoints-progress/LATEST_PILOT_HANDOFF.md',actualCiMustBeCheckedAtExactHead:true},
  scope:{pilotOnly:true,paidCollection:false,productionDeploymentChanged:false}};
 console.log(JSON.stringify(report,null,2));
 if(branch!=='pilot'||name!=='travnr-independent-pilot'||!expected||!tracked){

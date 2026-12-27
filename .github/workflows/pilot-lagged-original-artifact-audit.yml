@@ -1,0 +1,57 @@
+name: Pilot — independently audit finished original BTS four-LightGBM aggregate
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-lagged-original-artifact-audit.yml'
+      - 'docs/PILOT_LAGGED_120D_ORIGINAL_SOURCE_VERIFIED_RESULTS_2026_12_22.md'
+      - 'scripts/audit_pilot_lagged_history_aggregate.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  original-lagged-four-fit-readback:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch original 21-month four-fit result without original per-flight rows or weights
+        uses: actions/download-artifact@v4
+        with:
+          name: travnr-pilot-lagged-history-4fit-original-aggregate
+          run-id: 51270270816
+          github-token: ${{ github.token }}
+          repository: HKcode22/ReplitTranvr
+          path: original-aggregate
+      - name: Pin bytes and independently audit actual fitted cohort, no promotion
+        run: |
+          test "$(sha256sum original-aggregate/report.json | cut -d ' ' -f 1)" = "8ece801063575f3e0d9ae0a76d6f66997c128a8fb94aebdc6185f027cf209a53"
+          python scripts/audit_pilot_lagged_history_aggregate.py original-aggregate/report.json \
+            --source-sha 32237381cf1885644b1bbdac7ed0517737ec76b0 \
+            --sha256 8ece801063575f3e0d9ae0a76d6f66997c128a8fb94aebdc6185f027cf209a53 > independently-audited-lagged-results.json
+          python - <<'PY'
+          import json
+          r=json.load(open('independently-audited-lagged-results.json'))
+          assert r['status']=='ORIGINAL_BTS_LAGGED_FOUR_FIT_AGGREGATE_VERIFIED_NO_PROMOTION'
+          assert r['originalCodeSha']=='32237381cf1885644b1bbdac7ed0517737ec76b0'
+          assert r['fitCount']==4 and r['customerReady'] is False and r['sourceReceiptsQualified'] is False
+          for head,expected in {'cancellation':(-67,1126,1059),'material_60':(-21,5350,5329)}.items():
+              h=r['heads'][head]
+              assert (h['10PctCatchChange'],h['10PctSamePoolKnownCaptureBaseline'],h['10PctSamePoolKnownCaptureChallenger'])==expected
+              assert h['rawBrierChallengerMinusBaseline']>0 and h['rawAucChallengerMinusBaseline']<0
+              assert h['rawAveragePrecisionChallengerMinusBaseline']<0
+              assert h['calibrationQualifiedForDeployment'] is False
+          print('PILOT_GENUINE_ORIGINAL_21MONTH_FOUR_FITS_NEGATIVE_CHALLENGER_INDEPENDENTLY_VERIFIED')
+          PY
+          cat independently-audited-lagged-results.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-genuine-bts-four-fit-independent-summary-no-promotion
+          path: independently-audited-lagged-results.json
+          retention-days: 30
+          if-no-files-found: error

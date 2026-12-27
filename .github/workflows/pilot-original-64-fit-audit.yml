@@ -1,0 +1,24 @@
+name: Pilot — audit original 64-fit public BTS/FAA/TAF aggregate without source calls
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/audit_pilot_weekly_64_artifact.py'
+      - 'scripts/test_audit_pilot_weekly_64_artifact.py'
+      - '.github/workflows/pilot-original-64-fit-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  original-64-source-free-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Source-free 64-candidate integrity and corruption regression
+        run: |
+          python -m py_compile scripts/audit_pilot_weekly_64_artifact.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_weekly_64_artifact.py -v

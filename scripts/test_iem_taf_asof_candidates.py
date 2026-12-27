@@ -66,6 +66,31 @@ class TAFTests(unittest.TestCase):
   self.assertEqual(select(overlay_groups,'KSTL',dep,120)['status'],
                    'ACTIVE_TEMPORARY_OR_PROBABILITY_OVERLAY_UNRESOLVED')
 
+ def test_unbounded_temporary_or_probability_overlays_fail_closed(self):
+  issue='2026-04-01 15:00'
+  dep=datetime(2026,4,1,23,tzinfo=timezone.utc)
+  # Without the overlay, an explicitly bounded prevailing forecast is usable.
+  prev=row(issue,'2026-04-01 15:00',end='2026-04-02 05:00')
+  base,_=archive(data(prev))
+  self.assertEqual(select(base,'KSTL',dep,360)['status'],
+                   'HISTORICAL_ISSUE_TIME_AND_SEGMENT_PROXY_ONLY')
+  pid='202604011500-KL-TAF'
+  for kind in ('Temporary','Probability 30'):
+   original,_=archive(data(prev+row(issue,'2026-04-01 22:00',
+                                     kind,pid,end='')))
+   idx=index_archive_issues(original)
+   for selector in (select(original,'KSTL',dep,360),
+                    select(original,'KSTL',dep,360,issued_index=idx)):
+    self.assertEqual(selector['status'],
+                     'UNBOUNDED_TEMPORARY_OR_PROBABILITY_OVERLAY_UNRESOLVED')
+    self.assertEqual(selector['overlayKinds'],[kind])
+    self.assertFalse(selector['sourceReceiptProven'])
+  # When an uncertain overlay starts after the target time it cannot be active.
+  future,_=archive(data(prev+row(issue,'2026-04-02 02:00',
+                                  'Temporary',pid,end='')))
+  self.assertEqual(select(future,'KSTL',dep,360)['status'],
+                   'HISTORICAL_ISSUE_TIME_AND_SEGMENT_PROXY_ONLY')
+
  def test_unknown_columns_and_outside_source_are_rejected(self):
   with self.assertRaises(ValueError):archive(data('').replace(b'product_id',b'PASSENGER_ID'))
   with self.assertRaises(ValueError):select({},'KSTL',datetime(2026,4,1,23,tzinfo=timezone.utc),105)

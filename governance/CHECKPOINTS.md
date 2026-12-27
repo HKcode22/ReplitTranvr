@@ -1,4 +1,288 @@
-> **Current progress reporting moved:** [Timestamped checkpoints/ folder](../checkpoints/README.md). This 77k-character file is preserved as an older consolidated evidence history; **new engineering progress must create a separate dated Markdown file**. [Actual CI source/run links](ML_CI_EVIDENCE.md).
+> **Current progress reporting:** [Timestamped checkpoints-progress folder](../checkpoints-progress/README.md). This file preserves the earlier consolidated evidence history; every substantive engineering commit adds its own dated report. [Actual CI source/run links](ML_CI_EVIDENCE.md).
+
+## December 26 UTC — FAA source receipt and T24 coverage readback
+
+[51872525110](https://github.com/HKcode22/ReplitTranvr/actions/runs/51872525110) — `0bf5606b03ddb33e31ac3e87c9010aa696481a58` SUCCESS as a bounded source job. Artifact 17882357841 independently SHA-256 verified; six HTTP 200 attempts failed before body retention, zero originals/rows, parser incomplete.
+
+[51840024204](https://github.com/HKcode22/ReplitTranvr/actions/runs/51840024204) — `cc202bd50186d9fa804797efd45cb9c70a9c8c71` SUCCESS; actual T24 study artifact 17870311135 ZIP SHA matched GitHub digest. Coverage HOLD, zero full fits; T1440 calibration support 14 against fixed floor 100.
+
+Detailed source and readiness record: [December 26 FAA receipt and T24 hold](../docs/PILOT_CURRENT_FAA_SOURCE_AND_T24_HOLD_2026_12_26.md).
+
+## December 25 Pacific — exact itinerary acceptance and T90 measured results
+
+[51772420419](https://github.com/HKcode22/ReplitTranvr/actions/runs/51772420419) — `4f018d560dd351def46d8e52950479a6b18bb44c` SUCCESS 832 native tests, new ordered itinerary binding regression, 515 reports.
+
+[51772420437](https://github.com/HKcode22/ReplitTranvr/actions/runs/51772420437) — `4f018d560dd351def46d8e52950479a6b18bb44c` SUCCESS Internal synthetic booking import regression success.
+
+[51772420602](https://github.com/HKcode22/ReplitTranvr/actions/runs/51772420602) — `4f018d560dd351def46d8e52950479a6b18bb44c` SUCCESS Combined-team internal integration success.
+
+[51772420457](https://github.com/HKcode22/ReplitTranvr/actions/runs/51772420457) — `4f018d560dd351def46d8e52950479a6b18bb44c` SUCCESS Registered historical product preview success.
+
+[51772420426](https://github.com/HKcode22/ReplitTranvr/actions/runs/51772420426) — `4f018d560dd351def46d8e52950479a6b18bb44c` SUCCESS Immutable evidence trace success.
+
+[51771433741](https://github.com/HKcode22/ReplitTranvr/actions/runs/51771433741) — `bb04c1723385e8caa74bda105ea9e912c81eae83` SUCCESS Eight actual full fits with exact T120 comparator reproduction; independently verified artifact 17843845906; mixed result, no promotion.
+
+## December 25 Pacific — NWS SPC exact native acceptance
+
+[51771854466](https://github.com/HKcode22/ReplitTranvr/actions/runs/51771854466) — `e38b8b76dc42816916c30fce2c3d257c50e5cec2` SUCCESS 831 native tests, three new NWS cases, 514 reports, no failures/skips.
+
+[51771854424](https://github.com/HKcode22/ReplitTranvr/actions/runs/51771854424) — `e38b8b76dc42816916c30fce2c3d257c50e5cec2` SUCCESS Combined-team internal integration success.
+
+[51771854396](https://github.com/HKcode22/ReplitTranvr/actions/runs/51771854396) — `e38b8b76dc42816916c30fce2c3d257c50e5cec2` SUCCESS Registered historical product preview success.
+
+[51771854441](https://github.com/HKcode22/ReplitTranvr/actions/runs/51771854441) — `e38b8b76dc42816916c30fce2c3d257c50e5cec2` SUCCESS Immutable evidence trace success.
+
+## December 25 Pacific — T90 source implementation native acceptance
+
+[51771433631](https://github.com/HKcode22/ReplitTranvr/actions/runs/51771433631) — `bb04c1723385e8caa74bda105ea9e912c81eae83` SUCCESS 828 native tests, 513 canonical reports, no failures or skips.
+
+[51771433579](https://github.com/HKcode22/ReplitTranvr/actions/runs/51771433579) — `bb04c1723385e8caa74bda105ea9e912c81eae83` SUCCESS Immutable evidence trace success.
+
+## December 25 Pacific — verified FAA identity and NOAA trace
+
+[51764246131](https://github.com/HKcode22/ReplitTranvr/actions/runs/51764246131) — `b7bc0a4e0b1f78f62e02981403837ef9001bb5f4` SUCCESS 828 native tests and 512 canonical reports, both FAA integrity groups passed.
+
+[51764246145](https://github.com/HKcode22/ReplitTranvr/actions/runs/51764246145) — `b7bc0a4e0b1f78f62e02981403837ef9001bb5f4` SUCCESS Immutable evidence and documentation trace success.
+
+[51764246157](https://github.com/HKcode22/ReplitTranvr/actions/runs/51764246157) — `b7bc0a4e0b1f78f62e02981403837ef9001bb5f4` SUCCESS Registered historical preview success, internal only.
+
+[51764246123](https://github.com/HKcode22/ReplitTranvr/actions/runs/51764246123) — `b7bc0a4e0b1f78f62e02981403837ef9001bb5f4` SUCCESS Combined-team integration internal regression success.
+
+[51763678327](https://github.com/HKcode22/ReplitTranvr/actions/runs/51763678327) — `8404667c8978827949279d5b4ffee3229316327b` SUCCESS Exact immutable trace success.
+
+## December 25 Pacific — actual ordered NOAA capture and native acceptance
+
+[51763678325](https://github.com/HKcode22/ReplitTranvr/actions/runs/51763678325) — `8404667c8978827949279d5b4ffee3229316327b` SUCCESS 826 native tests passed zero failures/skips and 511 reports, two new cutoff tests.
+
+[51763678489](https://github.com/HKcode22/ReplitTranvr/actions/runs/51763678489) — `8404667c8978827949279d5b4ffee3229316327b` SUCCESS Real public NOAA two original bodies 14 rows, 15660 bytes, new attempt clock policy; no flight qualification.
+
+[51763678315](https://github.com/HKcode22/ReplitTranvr/actions/runs/51763678315) — `8404667c8978827949279d5b4ffee3229316327b` SUCCESS Registered historical preview smoke succeeded internal only.
+
+## December 25 Pacific — source-delay result and owner evidence native acceptance
+
+[51762098865](https://github.com/HKcode22/ReplitTranvr/actions/runs/51762098865) — `18f0b87341db928157ed3fd8120d160853de8ee5` SUCCESS 824 native tests passed zero failures/skips and 510 reports, both owner-report cases passed.
+
+[51762099003](https://github.com/HKcode22/ReplitTranvr/actions/runs/51762099003) — `18f0b87341db928157ed3fd8120d160853de8ee5` SUCCESS Immutable evidence and documentation trace passed.
+
+[51760803320](https://github.com/HKcode22/ReplitTranvr/actions/runs/51760803320) — `2a1e0c5179313b1a0b39fefae4d04b77c2b4d270` SUCCESS Eight full matched fits, strict issue buffer mixed/negative, exact comparator reproduced.
+
+## December 25 Pacific — multi-capture source replay native acceptance
+
+[51761616245](https://github.com/HKcode22/ReplitTranvr/actions/runs/51761616245) — `03168aa35b61df6e6ab0d367fcc040fcbbaefd05` SUCCESS 822 native tests passed zero failures/skips and 509 canonical checkpoints, four new integration cases.
+
+[51761616246](https://github.com/HKcode22/ReplitTranvr/actions/runs/51761616246) — `03168aa35b61df6e6ab0d367fcc040fcbbaefd05` SUCCESS Immutable CI evidence and documentation trace passed.
+
+## December 25 Pacific — original-response integrity and issue-delay native readback
+
+[51760803272](https://github.com/HKcode22/ReplitTranvr/actions/runs/51760803272) — `2a1e0c5179313b1a0b39fefae4d04b77c2b4d270` SUCCESS 818 native tests passed zero failures/skips and 508 canonical checkpoints.
+
+[51760359964](https://github.com/HKcode22/ReplitTranvr/actions/runs/51760359964) — `b8565652f85da00a493a71e436e5b27b09b6523f` SUCCESS 818 native tests and both original receipt binding regressions passed.
+
+[51760359905](https://github.com/HKcode22/ReplitTranvr/actions/runs/51760359905) — `b8565652f85da00a493a71e436e5b27b09b6523f` SUCCESS Exact immutable evidence trace completed successfully.
+
+[51760359915](https://github.com/HKcode22/ReplitTranvr/actions/runs/51760359915) — `b8565652f85da00a493a71e436e5b27b09b6523f` SUCCESS Registered preview smoke succeeded internal only.
+
+[51760360018](https://github.com/HKcode22/ReplitTranvr/actions/runs/51760360018) — `b8565652f85da00a493a71e436e5b27b09b6523f` SUCCESS Combined-team same booking internal regression succeeded.
+
+## December 25 Pacific — calibration closure and journal acceptance
+
+[51756207334](https://github.com/HKcode22/ReplitTranvr/actions/runs/51756207334) — `cb49e8836b4bcb5562137d5ab0ff226b42eca197` SUCCESS Four full baseline fits and four calibrators independently verified; stack rejected, slope inconclusive, no promotion.
+
+[51756207371](https://github.com/HKcode22/ReplitTranvr/actions/runs/51756207371) — `cb49e8836b4bcb5562137d5ab0ff226b42eca197` SUCCESS 816/816 native tests and 506 canonical reports.
+
+[51755662419](https://github.com/HKcode22/ReplitTranvr/actions/runs/51755662419) — `340fbb3ce878e16b34c3356e99a8bee2d8de5839` SUCCESS 816/816 native, both append custody tests passed and 505 checkpoint reports.
+
+[51755662442](https://github.com/HKcode22/ReplitTranvr/actions/runs/51755662442) — `340fbb3ce878e16b34c3356e99a8bee2d8de5839` SUCCESS Exact online trace succeeded.
+
+[51755662475](https://github.com/HKcode22/ReplitTranvr/actions/runs/51755662475) — `340fbb3ce878e16b34c3356e99a8bee2d8de5839` SUCCESS Registered preview smoke success internal only.
+
+## December 25 Pacific — SPC context and latest NOAA readback
+
+[51753433579](https://github.com/HKcode22/ReplitTranvr/actions/runs/51753433579) — `ae7861919a3f9339bac7176c9a10347bbd608bca` SUCCESS Eight full fits, peer ensemble deteriorated both targets, destination coverage HOLD, ZIP and original archive hashes independently verified.
+
+[51754676996](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754676996) — `c47cac03fb7559c79b0e154f6de908311ecebecc` SUCCESS 814/814 native regressions zero failures/skips, 504 canonical reports verified.
+
+[51754676964](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754676964) — `c47cac03fb7559c79b0e154f6de908311ecebecc` SUCCESS 14 original rows, 15944 bytes, ZIP and two original hashes independently verified, zero flight links.
+
+[51754676936](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754676936) — `c47cac03fb7559c79b0e154f6de908311ecebecc` SUCCESS Exact-head immutable evidence trace passed.
+
+[51754677098](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754677098) — `c47cac03fb7559c79b0e154f6de908311ecebecc` SUCCESS Registered historical operator preview smoke passed, internal only.
+
+## December 25 Pacific — verified frozen recovery integration
+
+[51754102488](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754102488) — `ddeb000aecdf061699a478b4a6c37de3065ccdcb` SUCCESS 811/811 native tests zero failures/skips and 503 canonical checkpoints verified.
+
+[51754102445](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754102445) — `ddeb000aecdf061699a478b4a6c37de3065ccdcb` SUCCESS Exact-head online evidence trace completed successfully.
+
+[51754102442](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754102442) — `ddeb000aecdf061699a478b4a6c37de3065ccdcb` SUCCESS Registered historical model and operator preview smoke passed, internal only.
+
+[51754102436](https://github.com/HKcode22/ReplitTranvr/actions/runs/51754102436) — `ddeb000aecdf061699a478b4a6c37de3065ccdcb` SUCCESS Combined Raya and Mahid internal advisor regression passed.
+
+## December 25 Pacific — SPC context study code verification
+
+[51753433434](https://github.com/HKcode22/ReplitTranvr/actions/runs/51753433434) — `ae7861919a3f9339bac7176c9a10347bbd608bca` SUCCESS Exact-head offline regression and canonical checkpoint step success.
+
+[51753433465](https://github.com/HKcode22/ReplitTranvr/actions/runs/51753433465) — `ae7861919a3f9339bac7176c9a10347bbd608bca` SUCCESS Exact-head online immutable CI metadata recheck success.
+
+## December 25 Pacific — confirmed publication recovery
+
+[51749195763](https://github.com/HKcode22/ReplitTranvr/actions/runs/51749195763) — `a5e20feb83b88296f1c120cf74f96aeb22996086` SUCCESS 807/807 native tests and 501 checkpoint canonical index/parent verification success.
+
+[51749195759](https://github.com/HKcode22/ReplitTranvr/actions/runs/51749195759) — `a5e20feb83b88296f1c120cf74f96aeb22996086` SUCCESS Exact-head immutable evidence trace including online GitHub metadata verification success.
+
+## December 24 Pacific — publication recovery
+
+[51748831617](https://github.com/HKcode22/ReplitTranvr/actions/runs/51748831617) — `49935ca4c68f36d2f5c246fdec191c90d101775e` FAILURE 804/807 tests pass; three preservation tests fail because original sampler mode changed 100644 to 100755; overflow test passed.
+
+[51748831618](https://github.com/HKcode22/ReplitTranvr/actions/runs/51748831618) — `49935ca4c68f36d2f5c246fdec191c90d101775e` SUCCESS Immutable evidence trace successfully completed at exact SPC reconciliation commit.
+
+[51748958734](https://github.com/HKcode22/ReplitTranvr/actions/runs/51748958734) — `91edeff00d2368acb3fe364989b98ce4ef4a5e54` FAILURE 807/807 native tests passed; canonical checkpoint step failed due to root index missing or unsorted.
+
+## December 24 Pacific — SPC and prospective verification
+
+[51742030337](https://github.com/HKcode22/ReplitTranvr/actions/runs/51742030337) — `7a759b3f62433b7eeb0af4adda04b68e80951722` SUCCESS Eight full matched SPC fits; independent ZIP and six original source hashes verified; cancellation mixed and Material60 improved retrospectively.
+
+[51742428860](https://github.com/HKcode22/ReplitTranvr/actions/runs/51742428860) — `27853d9ce19526c3e7f1b68262967d09bdf1f2b3` SUCCESS 806/806 native tests zero failures/skips.
+
+[51742428823](https://github.com/HKcode22/ReplitTranvr/actions/runs/51742428823) — `27853d9ce19526c3e7f1b68262967d09bdf1f2b3` SUCCESS Exact-head immutable CI evidence and documentation trace success.
+
+## December 24 Pacific — latest verified software
+
+[51742030325](https://github.com/HKcode22/ReplitTranvr/actions/runs/51742030325) — `7a759b3f62433b7eeb0af4adda04b68e80951722` SUCCESS 804/804 native regressions zero failures/skips.
+
+## December 24 Pacific — verified seven-station NOAA originals
+
+[51741400659](https://github.com/HKcode22/ReplitTranvr/actions/runs/51741400659) — `3eb1c21c2ccc26999378edb874d1f35d60ba7c18` SUCCESS 14 actual original weather rows, 16313 bytes, artifact independently SHA verified, zero flight qualification.
+
+[51741400587](https://github.com/HKcode22/ReplitTranvr/actions/runs/51741400587) — `3eb1c21c2ccc26999378edb874d1f35d60ba7c18` SUCCESS 804/804 native regressions zero failures/skips.
+
+## December 24 Pacific — verified FAA source quality fits
+
+[51704334639](https://github.com/HKcode22/ReplitTranvr/actions/runs/51704334639) — `e6fc78d908109331e9ee3b6bd164e81813287002` SUCCESS Eight actual corrected vector fits, cancellation deteriorated and Material60 mixed, artifact SHA verified.
+
+[51705233244](https://github.com/HKcode22/ReplitTranvr/actions/runs/51705233244) — `68a1c36e18ef1c023c20045c7b97dc6c3de3b7a4` SUCCESS 803/803 native regression tests zero failures/skips.
+
+[51705233174](https://github.com/HKcode22/ReplitTranvr/actions/runs/51705233174) — `68a1c36e18ef1c023c20045c7b97dc6c3de3b7a4` SUCCESS 184 exact historical entries checked against GitHub.
+
+## December 24 Pacific — verified corrected joint full fits
+
+[51702664042](https://github.com/HKcode22/ReplitTranvr/actions/runs/51702664042) — `050b15fdb95e68165089683db95f778e86719e2f` SUCCESS Six full corrected-source fits, nested coherence zero violations, improved cancellation ranking and degraded fitted calibration.
+
+[51704334662](https://github.com/HKcode22/ReplitTranvr/actions/runs/51704334662) — `e6fc78d908109331e9ee3b6bd164e81813287002` SUCCESS 802/802 native regressions, zero failures/skips.
+
+[51704334665](https://github.com/HKcode22/ReplitTranvr/actions/runs/51704334665) — `e6fc78d908109331e9ee3b6bd164e81813287002` SUCCESS 181 exact historical CI conclusions and SHA readbacks verified.
+
+## December 24 Pacific — verified aircraft original audit
+
+[51704090447](https://github.com/HKcode22/ReplitTranvr/actions/runs/51704090447) — `9768540c4e10403ebb3a1a3abe6b4291a20b67cd` SUCCESS 802/802 native tests zero failures/skips, original aircraft rotation audit tests passed.
+
+## December 24 Pacific — verified booking locator protection
+
+[51702970488](https://github.com/HKcode22/ReplitTranvr/actions/runs/51702970488) — `edfaa1996b0ee5cb7c718e7dd45babfc8efb5991` SUCCESS 800/800 native regressions zero failures/skips.
+
+[51702970457](https://github.com/HKcode22/ReplitTranvr/actions/runs/51702970457) — `edfaa1996b0ee5cb7c718e7dd45babfc8efb5991` SUCCESS 178 historical exact SHA and conclusion readbacks verified.
+
+## December 24 Pacific — verified route ambiguity regression
+
+[51702663902](https://github.com/HKcode22/ReplitTranvr/actions/runs/51702663902) — `050b15fdb95e68165089683db95f778e86719e2f` SUCCESS 799/799 native regressions, no failures/skips, route ambiguity/ticket protection.
+
+## December 24 — verified corrected challenger results
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| corrected_combined_57_69_eight_full_fits | [51586621069](https://github.com/HKcode22/ReplitTranvr/actions/runs/51586621069) | `e2ac2cfd84b89e2ff5ceeeacb5b1fccb8625ea90` | SUCCESS: Eight actual full corrected-source fits, original archive and corrected vector fingerprints matched, mixed performance |
+| corrected_combined_source_head_native | [51586620786](https://github.com/HKcode22/ReplitTranvr/actions/runs/51586620786) | `e2ac2cfd84b89e2ff5ceeeacb5b1fccb8625ea90` | SUCCESS: 798/798 native regressions zero failures/skips and checkpoint verification |
+| corrected_combined_source_head_online_trace | [51586620959](https://github.com/HKcode22/ReplitTranvr/actions/runs/51586620959) | `e2ac2cfd84b89e2ff5ceeeacb5b1fccb8625ea90` | SUCCESS: 174 pinned historical conclusions and SHA readbacks verified via GitHub API |
+
+## December 24 — verified planning-conflict and joint-state fits
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| faa_plan_conflict_eight_full_fits | [51582294408](https://github.com/HKcode22/ReplitTranvr/actions/runs/51582294408) | `12585251152d3da9b42005791c43172caf0b8123` | SUCCESS: Eight actual matched fits, 1603 conflicting signatures, measured changed rows and mixed/degraded performance |
+| joint_state_six_full_fits | [51582869554](https://github.com/HKcode22/ReplitTranvr/actions/runs/51582869554) | `28969dd6c265088b9405b38070eeefbfe230fb4b` | SUCCESS: Six actual matched fits, zero joint nesting violations, stronger cancellation ranking but mixed calibration and M60 deterioration |
+| unified_private_watchlist_native_offline | [51585449978](https://github.com/HKcode22/ReplitTranvr/actions/runs/51585449978) | `f6c159c0f63d2dcd68ecd2673b1116ac120e5da3` | SUCCESS: 798/798 native regressions, zero failures/skips including private watchlist boundary |
+
+## December 24 — verified mailbox version ordering
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| mailbox_version_clock_native_offline | [51584963800](https://github.com/HKcode22/ReplitTranvr/actions/runs/51584963800) | `57c0ca80ab4ecb9f8e894e9aee44e13bf95f5187` | SUCCESS: 796/796 native regressions and immutable checkpoints passed, zero failures/skips |
+
+## December 24 — verified resolved-flight source protection
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| resolved_flight_source_native_offline | [51582869348](https://github.com/HKcode22/ReplitTranvr/actions/runs/51582869348) | `28969dd6c265088b9405b38070eeefbfe230fb4b` | SUCCESS: 794/794 native regressions, zero failures/skips, resolved-flight source HOLD regression passed |
+| joint_state_source_head_online_trace | [51582869419](https://github.com/HKcode22/ReplitTranvr/actions/runs/51582869419) | `28969dd6c265088b9405b38070eeefbfe230fb4b` | SUCCESS: 168 immutable entries verified against exact live GitHub metadata |
+
+## December 24 — verified coherent Material60 and version audit
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| coherent_material_six_full_fits | [51579794923](https://github.com/HKcode22/ReplitTranvr/actions/runs/51579794923) | `0ae80eeaad0fb942b67fd74e7ad45f8cf7ecf7b6` | SUCCESS: Six real full fits, conditional composition eliminated incoherence but degraded ensemble Brier and captures; artifact digest verified |
+| fixed_reference_schedule_versions_native_offline | [51582294360](https://github.com/HKcode22/ReplitTranvr/actions/runs/51582294360) | `12585251152d3da9b42005791c43172caf0b8123` | SUCCESS: 793/793 native tests, zero failures/skips, two version cutoff regressions passed |
+
+## December 24 — verified TAF and mailbox evidence
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| origin_taf_corrected_eight_actual_fits | [51578246954](https://github.com/HKcode22/ReplitTranvr/actions/runs/51578246954) | `22770c2e7e3e856871c52fb839261be887fe1929` | SUCCESS: Eight real matched FAA/BTS/TAF fits, 21 archive sources and independent artifact digest verified; mixed results |
+| mailbox_poll_lease_native_offline | [51580195235](https://github.com/HKcode22/ReplitTranvr/actions/runs/51580195235) | `af52e06a2cb5e32682973f5a4a5c91481d382593` | SUCCESS: 791/791 native regressions and checkpoint/TIERS passed without skips |
+| coherent_material_source_head_online_trace | [51579795053](https://github.com/HKcode22/ReplitTranvr/actions/runs/51579795053) | `0ae80eeaad0fb942b67fd74e7ad45f8cf7ecf7b6` | SUCCESS: 163 historical entries verified via GitHub API exact metadata |
+
+## December 24 — verified catalog recovery and preserved intermediate failure
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| catalog_order_repair_native_offline | [51578810652](https://github.com/HKcode22/ReplitTranvr/actions/runs/51578810652) | `b73d151686eadf9d0581e7a95a899044af7773e7` | SUCCESS: 788/788 native regressions, checkpoint and TIERS passed, no skips |
+| catalog_order_repair_online_trace | [51578810679](https://github.com/HKcode22/ReplitTranvr/actions/runs/51578810679) | `b73d151686eadf9d0581e7a95a899044af7773e7` | SUCCESS: 160 original catalog entries rechecked online with exact GitHub SHA and conclusions |
+| mailbox_intermediate_inherited_catalog_failure | [51578588916](https://github.com/HKcode22/ReplitTranvr/actions/runs/51578588916) | `3e224ff3dc7f8470fc3925aef0cd4c5c6c335216` | FAILURE: 787/788 regressions passed including both new mailbox tests; inherited catalog test alone failed |
+
+## December 24 — preserve trace catalog order-test failures
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| taf_quarantine_offline_catalog_order_test_failure | [51578247123](https://github.com/HKcode22/ReplitTranvr/actions/runs/51578247123) | `22770c2e7e3e856871c52fb839261be887fe1929` | FAILURE: One native regression failed due to positional success assumption in metadata tamper test |
+| taf_quarantine_trace_catalog_order_test_failure | [51578246955](https://github.com/HKcode22/ReplitTranvr/actions/runs/51578246955) | `22770c2e7e3e856871c52fb839261be887fe1929` | FAILURE: Local evidence trace failed same metadata tamper test; online stage skipped |
+
+## December 24 — origin TAF failure and destination FAA completed evidence
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| origin_taf_first_archive_invalid_rows | [51577713869](https://github.com/HKcode22/ReplitTranvr/actions/runs/51577713869) | `dd4863631b11c99b2d64076fc02e9ffebde28829` | FAILURE: Native preflight including miniature fits passed; first archive response refused before BTS downloads, zero full fits |
+| origin_taf_first_source_head_offline | [51577713670](https://github.com/HKcode22/ReplitTranvr/actions/runs/51577713670) | `dd4863631b11c99b2d64076fc02e9ffebde28829` | SUCCESS: Exact head offline and checkpoint/TIERS workflow passed |
+| route_specific_destination_faa_eight_fits | [51573399133](https://github.com/HKcode22/ReplitTranvr/actions/runs/51573399133) | `52899cdd304b71d0695d2a536b672fbbd118c218` | SUCCESS: Eight full real matched fits; mixed capture/calibration results; independent ZIP digest matched |
+
+## December 24 — recent exact CI links and preserved publication failures
+
+| Stage | CI run | Exact SHA | Verified result |
+|---|---|---|---|
+| offline_readback_repair | [51564853749](https://github.com/HKcode22/ReplitTranvr/actions/runs/51564853749) | `f449069db27435b001a1711370b40512ba4fbd52` | SUCCESS: 761/761 native Node regressions plus canonical checkpoint/TIERS passed |
+| bounded_current_noaa_originals | [51564853681](https://github.com/HKcode22/ReplitTranvr/actions/runs/51564853681) | `f449069db27435b001a1711370b40512ba4fbd52` | SUCCESS: Two original public NOAA bodies, four rows, independently downloaded ZIP digest matches; no flight qualification |
+| combined_calibration_source_head_offline | [51564059874](https://github.com/HKcode22/ReplitTranvr/actions/runs/51564059874) | `1b1a8c337cf0861e7f17340b7c018e3c30600e56` | SUCCESS: Exact source head offline regression passed |
+| faa_network_source_head_offline | [51559295613](https://github.com/HKcode22/ReplitTranvr/actions/runs/51559295613) | `a8c5c03d1e2eae1858de9b12df7a2419718214d4` | SUCCESS: Exact network feature source head offline regression passed |
+| faa_network_eight_actual_fits | [51559295738](https://github.com/HKcode22/ReplitTranvr/actions/runs/51559295738) | `a8c5c03d1e2eae1858de9b12df7a2419718214d4` | SUCCESS: Eight real historical matched FAA network context fits passed |
+| expanded_destination_eight_actual_fits | [51556743640](https://github.com/HKcode22/ReplitTranvr/actions/runs/51556743640) | `632690f6977f522ff74bf5083a31f98666f164ba` | SUCCESS: Eight real matched destination weather coverage fits passed |
+| expanded_destination_source_head_offline | [51556743401](https://github.com/HKcode22/ReplitTranvr/actions/runs/51556743401) | `632690f6977f522ff74bf5083a31f98666f164ba` | SUCCESS: Exact destination feature source head offline passed |
+| destination_earlier_twelve_actual_fits | [51551000883](https://github.com/HKcode22/ReplitTranvr/actions/runs/51551000883) | `8dfce2d81c53084fd68922328cb101e5fe40dbad` | SUCCESS: Twelve actual matched destination and earlier-context fits passed |
+| exporter_brace_failure | [50476883156](https://github.com/HKcode22/ReplitTranvr/actions/runs/50476883156) | `e3afe3c7f867af705e61c4ad7a730fe7152ebf64` | FAILURE: Initial six-head CatBoost exporter syntax failure |
+| int8_calibration_failure | [50476983417](https://github.com/HKcode22/ReplitTranvr/actions/runs/50476983417) | `f0dd3ee560b951b7dcd9e6c32f0572e3ee0752a8` | FAILURE: Initial Python CatBoost calibration overflow |
+| catboost_attribute_failure | [50478933655](https://github.com/HKcode22/ReplitTranvr/actions/runs/50478933655) | `10efc927a9adafc918b6b9c84f69db907482c764` | FAILURE: Real model readback unsupported CatBoost property |
+| transfer_python_syntax_failure | [50479128176](https://github.com/HKcode22/ReplitTranvr/actions/runs/50479128176) | `2c288aed79b649fecf5c48c7017e482e99178c9e` | FAILURE: Initial May–Jun transfer Python syntax preflight |
+| transfer_basename_failure | [50479251398](https://github.com/HKcode22/ReplitTranvr/actions/runs/50479251398) | `8b8f02f2e96d5a748a27b8fdfb102f908887e9f0` | FAILURE: May–Jun transfer file-name callback failure |
+| checkpoint_initial_title_mismatch | [50485724222](https://github.com/HKcode22/ReplitTranvr/actions/runs/50485724222) | `2c9c697c7517c411eaca631ff075585973573307` | FAILURE: First new pilot chronological checkpoint CI failed Markdown title contract |
+| checkpoint_newline_test_overescaped | [50485839193](https://github.com/HKcode22/ReplitTranvr/actions/runs/50485839193) | `41a4e6e28e976d52170a6a4e73b68ce83fa17f8a` | FAILURE: Checkpoint generated Markdown test failed because regex matched literal escaped delimiters |
+| checkpoint_stale_newline_test_before_fix | [50485955738](https://github.com/HKcode22/ReplitTranvr/actions/runs/50485955738) | `56a72b32e3f3b639a83bb4bee04669e1c51333d1` | FAILURE: Separate new source-model commit's offline job inherited still failing Markdown test |
+| checkpoint_shallow_checkout_parent_missing | [50486056121](https://github.com/HKcode22/ReplitTranvr/actions/runs/50486056121) | `3e0a92764a03343c36075ecf31f967530a41d09f` | FAILURE: New pilot checkpoint gate failed only at first-parent Git SHA lookup in GitHub runner |
+| checkpoint_title_metadata_ci_failure | [50698966805](https://github.com/HKcode22/ReplitTranvr/actions/runs/50698966805) | `ace6e2da17a420f7db716c7daabd2868feb5ddeb` | FAILURE: Fast offline 294 Node tests passed but two older progress reports lacked required canonical headings; metadata repaired in next commit. |
+| pilot_faa_source_archive_mock_body_failure | [50701601402](https://github.com/HKcode22/ReplitTranvr/actions/runs/50701601402) | `10b9009c3ef853e0555442fa3d859687b15fd70c` | FAILURE: New FAA original source runner stopped before HTTP on deliberately malformed short fake HTML source test; no source readback performed |
+| pilot_faa_source_archive_header_literal_prefetch_failure | [50701708775](https://github.com/HKcode22/ReplitTranvr/actions/runs/50701708775) | `1c54959e0c21efa4d96c82733b2ccf281bd6c19e` | FAILURE: FAA original-source CI stopped before fetch because denied original header error message test expected reversed word order; actual strict refusal was correct |
+| receipt_readback_offline_link_index_failure | [51566191318](https://github.com/HKcode22/ReplitTranvr/actions/runs/51566191318) | `c8ced2d1e3a7ea14f3237b1aec299e96575f5897` | FAILURE: Native 765 tests: 763 passed, 2 evidence catalog cross-link assertions failed; new receipt tests passed |
+| receipt_readback_trace_link_index_failure | [51566191334](https://github.com/HKcode22/ReplitTranvr/actions/runs/51566191334) | `c8ced2d1e3a7ea14f3237b1aec299e96575f5897` | FAILURE: Two local trace assertions failed before online verification because catalog entries were missing Markdown direct links |
+| receipt_readback_combined_team_regression | [51566191311](https://github.com/HKcode22/ReplitTranvr/actions/runs/51566191311) | `c8ced2d1e3a7ea14f3237b1aec299e96575f5897` | SUCCESS: Existing Raya and Mahid advisor integration regression passed; internal fixture scope only |
+| receipt_readback_registered_preview | [51566191326](https://github.com/HKcode22/ReplitTranvr/actions/runs/51566191326) | `c8ced2d1e3a7ea14f3237b1aec299e96575f5897` | SUCCESS: Registered historical-model preview passed; internal software scope only |
+
+
 
 # Travnr pilot — engineering checkpoints, December 18 Pacific / December 19 UTC
 
@@ -8,6 +292,27 @@
 
 | What do you want to see? | Click the actual GitHub run | Why it matters |
 |---|---|---|
+| **Final evidence-publication offline regression** | **[51511965395](https://github.com/HKcode22/ReplitTranvr/actions/runs/51511965395)** | At `1a99d74f2524`, the final documentation/checkpoint publication passed offline syntax, model/demo regression, checkpoint and TIERS gates. No application code or weights changed. |
+| **Final evidence-publication immutable ML trace** | **[51511965498](https://github.com/HKcode22/ReplitTranvr/actions/runs/51511965498)** | At `1a99d74f2524`, all pinned historical ML conclusions and exact SHAs were rechecked. No model promotion or customer-readiness claim is implied. |
+| **Pushed current-head offline regression** | **[51511477086](https://github.com/HKcode22/ReplitTranvr/actions/runs/51511477086)** | At `eb133cdd4c03`, the pushed owner-progress/checkpoint batch passed syntax, isolated model/demo regression, checkpoint and TIERS gates. This verifies engineering source, not customer readiness. |
+| **Pushed current-head immutable ML evidence trace** | **[51511477064](https://github.com/HKcode22/ReplitTranvr/actions/runs/51511477064)** | At `eb133cdd4c03`, pinned historical run conclusions and exact SHAs were rechecked. This does not establish source rights, prospective value or TravelPlex acceptance. |
+| **Pushed current-head registered synthetic preview** | **[51511477082](https://github.com/HKcode22/ReplitTranvr/actions/runs/51511477082)** | At `eb133cdd4c03`, registered historical model HTTP/scoring and fictional advisor cases passed. The packet remains `VERIFIED_SYNTHETIC_DEMO_ONLY`, `customerReady=false`. |
+| **Current continuation exact-head offline regression** | **[51509005815](https://github.com/HKcode22/ReplitTranvr/actions/runs/51509005815)** | At `cc02d08b7f62`, the current pilot HEAD passed syntax, isolated model/demo regression, checkpoint and TIERS gates. This verifies the checked-out source; it does not establish customer readiness. |
+| **Current continuation immutable ML evidence trace** | **[51509005797](https://github.com/HKcode22/ReplitTranvr/actions/runs/51509005797)** | At `cc02d08b7f62`, pinned historical run conclusions and exact SHAs were rechecked. This does not establish source rights, prospective value or TravelPlex acceptance. |
+| **Prior report/governance commit offline regression** | **[51505552009](https://github.com/HKcode22/ReplitTranvr/actions/runs/51505552009)** | At `b902b3fa9916`, documentation/report-only commit passed **721/721** tests, zero failures. |
+| **Prior report/governance commit ML evidence trace** | **[51505552051](https://github.com/HKcode22/ReplitTranvr/actions/runs/51505552051)** | At `b902b3fa9916`, all pinned historical run conclusions/exact SHAs rechecked; no model promotion. |
+| **Report-base offline regression** | **[51506029488](https://github.com/HKcode22/ReplitTranvr/actions/runs/51506029488)** | At `4933f696ae8e`, exact-head offline workflow succeeded; the commit changed reports/governance, not application scoring or weights. |
+| **Report-base ML evidence trace** | **[51506029543](https://github.com/HKcode22/ReplitTranvr/actions/runs/51506029543)** | At `4933f696ae8e`, the historical CI index and source SHAs were verified successfully. |
+| **Actual FAA/METAR T2 evolution — eight fits** | **[51343849462](https://github.com/HKcode22/ReplitTranvr/actions/runs/51343849462)**; [aggregate #17671031918](https://github.com/HKcode22/ReplitTranvr/actions/runs/51343849462/artifacts/17671031918) | At `3c2257555e1b`, eight LightGBM/CatBoost fits compared 39 vs 53 features on cancellation and Material60. The aggregate artifact was independently SHA-verified. [Full metrics and source limits](../docs/PILOT_T2_SOURCE_EVOLUTION_8FIT_RESULTS_2026_12_24.md). |
+| **Target-correct full-roster evaluation** | **[51350385989](https://github.com/HKcode22/ReplitTranvr/actions/runs/51350385989)** | At `0e9f2a79e367`, target-specific scoring support and full scheduled review-capacity accounting were evaluated; no model was refit. |
+| **Target-correct evaluator offline CI** | **[51350386009](https://github.com/HKcode22/ReplitTranvr/actions/runs/51350386009)** | At `0e9f2a79e367`, offline regression, checkpoint and TIERS checks completed successfully. |
+| **Latest exact-head offline regression** | **[51501830935](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830935)** | At `5b0397d58c00`, full offline run passed **721/721**, zero failures. This checks code/governance, not customer readiness. |
+| **Latest exact-head ML evidence trace** | **[51501830898](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501830898)** | At `5b0397d58c00`, pinned model/evidence trace succeeded; no new training or model-quality claim. |
+| **Latest exact-head registered synthetic preview** | **[51501862125](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501862125)** and [artifact #17733759128](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501862125/artifacts/17733759128) | At `5b0397d58c00`, registered historical model and five fictional advisor cases passed. `VERIFIED_SYNTHETIC_DEMO_ONLY`, `customerReady=false`. |
+| **Exact-head registered historical model + TravelPlex synthetic handoff** | **[51501053811](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501053811)** and [artifact #17734335473](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501053811/artifacts/17734335473) | At `afebeb816383`, real local model HTTP/scoring and synthetic advisor checks passed; packet is `VERIFIED_SYNTHETIC_DEMO_ONLY`, `customerReady=false`. |
+| **Exact-head offline and preservation validation** | **[51501025996](https://github.com/HKcode22/ReplitTranvr/actions/runs/51501025996)** | Full offline suite and checkpoint/repository/layout/team-preservation gates passed at `afebeb816383`. |
+| **Latest exact-head offline regression and preservation audit** | **[51498866106](https://github.com/HKcode22/ReplitTranvr/actions/runs/51498866106)** | **721/721 Node tests pass** with checkpoint, repository, layout/name and teammate-preservation gates at `f959fe115a09`. |
+| **Completed 21-month fixed-recency comparison and 45D result** | **[51495414834](https://github.com/HKcode22/ReplitTranvr/actions/runs/51495414834)** | Eight actual LightGBM fits. Weighted policies all caught fewer events than UNIFORM on exposed Q2-2026. [Full metrics and aggregate-audit limits](../docs/PILOT_21MONTH_FIXED_RECENCY_45D_RESULTS.md). |
 | Full 34-month source, 1m challenger exploration | [50433523105](https://github.com/HKcode22/ReplitTranvr/actions/runs/50433523105) | Broader seasonal history, unmatched research comparison; no real T−6. |
 | Jan–Apr source cleaning, schedule-first six-target data audit | [50475016369](https://github.com/HKcode22/ReplitTranvr/actions/runs/50475016369) | 2.24m official BTS rows; 120k selected; April sealed. |
 | Feature experiment after data cleaning | [50476070226](https://github.com/HKcode22/ReplitTranvr/actions/runs/50476070226) | Five interactions made all six Brier scores worse; hash collisions measured. |
@@ -422,3 +727,12 @@ The source job verified a real 2026-07-23 official FAA historical archive (3 ori
 - [Actual GitHub Actions #50724869185](https://github.com/HKcode22/ReplitTranvr/actions/runs/50724869185) — **SUCCESS**, SHA 25f27643: immutable previous actual scientific source/model GitHub Actions pin/status/SHA online verification, no model skill promotion.
 
 New beginner-friendly original source feature coverage card aggregates all **26 numeric FAA/IEM source feature columns** and present/missing proportions per 14,764 BTS schedule source rows at T24/T6/T2/T90 into Markdown+JSON in the existing public-source CI artifact. It is **not** per-flight model training, actually scored flight labels, originally received provider data or permission for live customer use; new card exact CI remains pending.
+
+
+## Original one-team v3 inbound plane saved model scientific verification — December 20, 2026 (PST)
+
+- [New exact-head original saved nine-head v3 LightGBM and original source-clock gate CI #50751760546](https://github.com/HKcode22/ReplitTranvr/actions/runs/50751760546) **SUCCESS**, SHA `32b9c857a4e32d40f1ad5bdb1c9981b7e5a1d6d9`, job **156610082473**, **29/29 tests passed**. [Real aggregate-only original archived model/source sensitivity artifact #17416986839](https://github.com/HKcode22/ReplitTranvr/actions/runs/50751760546/artifacts/17416986839) independently downloaded/read: true packed original teammate v3 T2/T6/T24 nine-head source SHA/parity, T24 packed v3 head+meta/prediction **exactly v2**, T2/T6 **15 new inbound source fields per head** (5 aircraft status/previous-leg, 6 predecessor-origin FAA, 4 NWS/SPC); in 40 original saved parity input rows/horizon, 39/40 have ≥1 finite inbound, T2 511/600 and T6 508/600 finite source predictor fields (not production source coverage). Masking the 15 predecessor inputs in original 40 saved score rows changed calibrated DOT mean absolute probability 0.07533 T2 and 0.09265 T6, **material** 0.06804 T2 /0.07164 T6; T6 *max* material difference **0.60722** in one stored input. **These are input sensitivity, not observed model error or grade**, original afterflight BTS operating aircraft assignment still unqualified. No incoherence cancellation > DOT or material in these forty rows; not a population guarantee.
+- Archived teammate April/June DOT v3 versus v2 top-decile precision report pairs are SHA-pinned and schema/interval validated from actual [April original grade](../research/model-showdown/round2/results/sealed-v3-apr-jun-2026/grade_apr.json) and [June original grade](../research/model-showdown/round2/results/sealed-v3-apr-jun-2026/grade_jun_2m.json): April T2 80.4→82.9%, T6 58.9→65.5%; June T2 91.6→93.2%, T6 72.8→78.8%. The auditor **does not independently rerun original external grade outcomes or training**, no cancellation or material≥60 independent grade, April/June not pristine pilot-wide holdout; June fit 2M **cap**, not measured rows/elapsed seconds. Independently genuine pre-cutoff tail assignment and rights/source received/durable evidence absent; no customer release.
+- [Pilot exact-head offline v3 source safety/checkpoint/TIERS #50751760507](https://github.com/HKcode22/ReplitTranvr/actions/runs/50751760507) **SUCCESS** at SHA `32b9c857a4e32d40f1ad5bdb1c9981b7e5a1d6d9`. [Initial v3 new-science CI #50751541438](https://github.com/HKcode22/ReplitTranvr/actions/runs/50751541438) **FAILED** (26 pass/3 fail) only from new auditor wrongly counting eight original DOT paired groups *per month* instead of four (2 horizons × all/no-blank-tail; eight across both months); fully repaired, not suppressed.
+- [Real original public-source seven-day BTS×team FAA×IEM TAF readable 26-field data quality CI #50725983981](https://github.com/HKcode22/ReplitTranvr/actions/runs/50725983981) **SUCCESS**, SHA `71d86a7a35650102aece7c458180ce04570a9d21`, [artifact #17406403163](https://github.com/HKcode22/ReplitTranvr/actions/runs/50725983981/artifacts/17406403163) actually includes 3,209-byte readable Markdown and JSON with 26 feature support rates; original 14764 source report rows at four horizon issue-time proxies, not as-of received source or true ML fit.
+- [Permanent v3 real source/fitting/grade boundaries](../docs/PILOT_COMBINED_V3_INBOUND_AUDIT.md), [actual source clocks research score gate](../scripts/research-score-combined-asof.mjs) and [one-team engineering checkpoint index](../checkpoints/README.md). No original teammate weights rewritten, no paid AeroDataBox or production Replit changes.

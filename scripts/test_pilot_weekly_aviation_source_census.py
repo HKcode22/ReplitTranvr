@@ -85,6 +85,34 @@ class SevenDayTrueSourceCohortContractTests(unittest.TestCase):
    self.assertEqual(sum(x["faaLatestOriginalByFamily"].values()),420)
    self.assertEqual(sum(x["featureMissingAndPresent"].values())%105,0)
    self.assertEqual(sum(v["rows"] for v in x["byServiceDate"].values()),105)
+ def test_four_horizon_private_numerical_feature_rows_are_built_from_same_source_cohort(self):
+  import collections
+  output=self.root/"private-feature-vectors.jsonl"
+  result=evaluate(self.schedule,self.manifest,synthetic_taf(),self.events,self.plans,
+                  private_features_out=output)
+  meta=result["privateSourceFeatureVectors"]
+  self.assertTrue(meta["generated"])
+  self.assertEqual(meta["rows"],420)
+  self.assertEqual(meta["uniqueOriginalScheduleProxyRows"],105)
+  self.assertEqual(meta["numericFeatureColumns"],26)
+  self.assertEqual(meta["sha256"],hashlib.sha256(output.read_bytes()).hexdigest())
+  self.assertFalse(meta["originalBtsOutcomesOrFlightIdentityIncluded"])
+  self.assertFalse(meta["modelTrainedOnTheseRows"])
+  count=collections.Counter()
+  for text in output.read_text().splitlines():
+   row=json.loads(text)
+   self.assertEqual(set(row),{"sampleOrdinal","horizonMinutes","features"})
+   self.assertEqual(len(row["features"]),26)
+   self.assertTrue(all(type(v) in (int,float) or v is None for v in row["features"].values()))
+   self.assertNotIn("tail",row)
+   self.assertNotIn("Cancelled",row)
+   self.assertNotIn("flightDate",row)
+   count[row["horizonMinutes"]]+=1
+  self.assertEqual(dict(count),{1440:105,360:105,120:105,90:105})
+  with self.assertRaisesRegex(ValueError,"must be NEW"):
+   evaluate(self.schedule,self.manifest,synthetic_taf(),self.events,self.plans,
+            private_features_out=output)
+
  def test_unexpected_postflight_source_field_is_refused_even_when_hashed(self):
   lines=self.schedule.read_text().splitlines()
   obj=json.loads(lines[0]);obj["Cancelled"]=1

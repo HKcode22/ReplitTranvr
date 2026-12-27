@@ -1,0 +1,67 @@
+name: Pilot — audit 64 authentic historical source models and advisor review failures
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-64-actual-source-advisor-audit.yml'
+      - 'scripts/pilot_64_original_decision_audit.py'
+      - 'scripts/test_pilot_64_original_decision_audit.py'
+      - 'docs/PILOT_ORIGINAL_64_MODEL_ADVISOR_DECISION_2026_12_21.md'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  independent-source-back-model-and-review-audit:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Independently falsify original source matching, metric and customer gates (no internet)
+        run: |
+          python -m py_compile scripts/pilot_64_original_decision_audit.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_64_original_decision_audit.py -v
+      - name: Retrieve immutable already-completed actual 64-model aggregate evidence (no BTS download)
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 50779070366
+          name: travnr-pilot-entire-seven-day-aviation-three-way-source-quality
+          path: original-evidence
+          github-token: ${{ github.token }}
+      - name: Verify exact actual original aggregate source digest
+        run: |
+          echo '8bbc74ee9f14d7a77e85b32bed50e460940c90c6e083f3d58b79adf1cff5f47d  original-evidence/algorithm-ablation-64-candidates.json' | sha256sum -c -
+      - name: Reproduce real 64-fitted same-flights advisor decision from original outputs
+        run: |
+          mkdir -p source-choice-results
+          python scripts/pilot_64_original_decision_audit.py \
+            --variants original-evidence/algorithm-ablation-64-candidates.json \
+            --original original-evidence/exploratory-lgbm-challenger.json \
+            --cohort original-evidence/complete-original-source-seven-day-cohort.json \
+            --source original-evidence/seven-day-multisource-feature-census.json \
+            --out-json source-choice-results/review-audit.json \
+            --out-md source-choice-results/review-audit.md
+      - name: Require committed original-source readable owner report to reproduce bit-for-bit
+        run: |
+          cmp -s source-choice-results/review-audit.md docs/PILOT_ORIGINAL_64_MODEL_ADVISOR_DECISION_2026_12_21.md
+          python - <<'PY'
+          import json
+          r=json.load(open('source-choice-results/review-audit.json'))
+          assert r['modelFitted']==64 and r['oneWeekThreeAirportsFlights']==14764
+          assert len(r['summaries'])==4 and not r['automaticModelPromotion']
+          assert not r['customerReady'] and r['noNewTrainingOrSourceDownload']
+          assert r['noIndependentProspectivePerformance']
+          assert [x['review10']['caught'] for x in r['summaries']]==[5,41,0,21]
+          print('ACTUAL_64_FIT_BRIER_SELECTION_ADVISOR_FALSE_REVIEW_AUDIT_PASS')
+          PY
+      - name: Publish inspectable aggregate-only research evidence, no raw originals/weights
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-real-64-model-selection-and-review-utility-audit
+          path: source-choice-results/
+          retention-days: 30
+          if-no-files-found: error

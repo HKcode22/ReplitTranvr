@@ -1,26 +1,12 @@
 name: Pilot — 2024 extra seasons matched original 2m CBMs (research only)
+# Heavy study was already successfully executed on genuine original BTS sources.
+# Do not automatically spend 80-100 minutes per incidental source-code push.
+# Explicit owner/research-invoked reruns are still available for a NEW hypothesis.
 on:
   workflow_dispatch:
-  push:
-    branches: [pilot]
-    paths:
-      - '.github/workflows/pilot-expanded-season-priority.yml'
-      - 'scripts/export-expanded-priority.mjs'
-      - 'scripts/compare_expanded_priority.py'
-      - 'tests/expanded-priority.test.mjs'
-      - 'scripts/schedule_bank_features.py'
-      - 'scripts/test_schedule_bank_features.py'
-      - 'scripts/schedule_network_features.py'
-      - 'scripts/test_schedule_network_features.py'
-      - 'scripts/schedule_holiday_features.py'
-      - 'scripts/test_schedule_holiday_features.py'
-      - 'scripts/early_calibration_selection.py'
-      - 'scripts/test_early_calibration_selection.py'
-      - 'scripts/frozen_schedule_bundle.py'
-      - 'scripts/test_frozen_schedule_bundle.py'
-      # The bounded offline research scorer has a separate fast Python CI.
-      # Re-running 25 BTS monthly official downloads on scorer-only edits
-      # wastes time and does not change the trained CatBoost study.
+concurrency:
+  group: pilot-expanded-season-manual-research
+  cancel-in-progress: false
 permissions:
   contents: read
   actions: read

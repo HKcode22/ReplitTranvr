@@ -1,0 +1,77 @@
+// Bind an advisor handoff to the whole ordered, anonymous schedule snapshot.
+// This detects stale itinerary revisions; it is NOT source authentication,
+// a customer authorization, a ticket identity, or an airline-issued version.
+import {createHash} from 'node:crypto';
+const ID=/^[0-9a-f]{24}$/;
+const DATE=/^\d{4}-\d{2}-\d{2}$/;
+const CLOCK=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const AIRPORT=/^[A-Z]{3}$/;
+const CARRIER=/^[A-Z0-9]{2,3}$/;
+const DIGITS=/^[0-9]{1,4}$/;
+const FIELDS=['carrier','flightNumber','date','origin','dest','departureLocal','arrivalLocal',
+ 'arrivalDateKnown','scheduleVersion','status','source'];
+function validDate(v){
+ if(typeof v!=='string'||!DATE.test(v))return false;
+ const ms=Date.parse(v+'T00:00:00Z');
+ return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===v;
+}
+function safeFlight(f){
+ if(!f||typeof f!=='object'||Array.isArray(f)||
+  !['carrier','flightNumber','date','origin','dest','departureLocal','arrivalLocal'].every(k=>typeof f[k]==='string')||
+  !CARRIER.test(f.carrier)||!DIGITS.test(f.flightNumber)||Number(f.flightNumber)===0||
+  !validDate(f.date)||!AIRPORT.test(f.origin)||!AIRPORT.test(f.dest)||f.origin===f.dest||
+  !CLOCK.test(f.departureLocal)||!CLOCK.test(f.arrivalLocal))return false;
+ return (f.arrivalDateKnown===undefined||f.arrivalDateKnown===false)&&
+  (f.scheduleVersion===undefined||f.scheduleVersion==='EMAIL_AT_IMPORT_NOT_ORIGINAL_T_MINUS')&&
+  (f.status===undefined||f.status==='UNVERIFIED')&&
+  (f.source===undefined||(typeof f.source==='string'&&/^[a-z][a-z0-9-]{0,31}$/.test(f.source)));
+}
+export function advisorScheduleBinding(trip,index){
+ if(!trip||typeof trip.id!=='string'||!ID.test(trip.id)||!Array.isArray(trip.flights)||
+  trip.flights.length<1||trip.flights.length>12||!Number.isSafeInteger(index)||index<0||
+  index>=trip.flights.length||!Array.from(trip.flights).every(safeFlight))return null;
+ const ordered=trip.flights.map(f=>FIELDS.map(k=>f[k]??null));
+ return createHash('sha256').update(JSON.stringify(['travnr-advisor-schedule-v1',trip.id,index,ordered])).digest('hex');
+}
+export function matchesAdvisorSchedule(alert,trip){
+ const r=alert?.rulesCheck;
+ if(!r||r.tripId!==trip?.id||alert.tripId!==trip?.id||
+  r.check?.affectedFlight!==alert.flightIndex||typeof r.scheduleBinding!=='string'||
+  !/^[a-f0-9]{64}$/.test(r.scheduleBinding))return false;
+ const expected=advisorScheduleBinding(trip,r.check.affectedFlight);
+ return expected!==null&&r.scheduleBinding===expected;
+}
+
+// Optimistic concurrency, not authentication: the advisor must explicitly
+// submit the exact alert snapshot displayed when opening the form.
+export function matchesAdvisorReview(alert,body){
+ const binding=alert?.rulesCheck?.scheduleBinding;
+ return ['act','watch'].includes(alert?.level)&&
+  typeof binding==='string'&&/^[a-f0-9]{64}$/.test(binding)&&
+  typeof alert.id==='string'&&alert.id.length>0&&
+  Number.isSafeInteger(alert.scoredAt)&&
+  body?.alertId===alert.id&&body?.expectedScheduleBinding===binding&&
+  body?.expectedScoredAt===alert.scoredAt;
+}
+
+ // An ambiguous alert ID must never resolve to the first record.
+export function uniqueAdvisorAlert(alerts,id){
+ if(!Array.isArray(alerts)||typeof id!=='string'||id.length===0||id.length>256)return null;
+ let match=null;
+ for(const alert of alerts){
+  if(alert?.id!==id)continue;
+  if(match!==null)return null;
+  match=alert;
+ }
+ return match;
+}
+const REVIEW_FIELDS=new Set(['alertId','expectedScheduleBinding','expectedScoredAt','ticket','client','agency','options']);
+export function parseAdvisorReviewBody(bytes){
+ try{
+  const body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+  if(!body||typeof body!=='object'||Array.isArray(body)||
+   Object.keys(body).some(k=>!REVIEW_FIELDS.has(k))||
+   typeof body.alertId!=='string'||body.alertId.length===0||body.alertId.length>256)return null;
+  return body;
+ }catch{return null;}
+}

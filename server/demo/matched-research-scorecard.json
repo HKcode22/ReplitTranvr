@@ -1,0 +1,390 @@
+{
+  "schema": "travnr-matched-research-scorecard-v1",
+  "updatedUtc": "2026-12-27T00:30:56.051Z",
+  "studies": [
+    {
+      "id": "schedule-support-2026-12-26",
+      "title": "BTS schedule-network support",
+      "source": "Official BTS scheduled-flight archive",
+      "runId": 52027779428,
+      "jobId": 160866695065,
+      "artifactId": 17942693603,
+      "codeSha": "b40bdb47deb6e948f7de822fba417818458860fa",
+      "readback": "SUCCESSFUL_JOB_LOG_VERIFIED_ARTIFACT_ID_REPORTED",
+      "modelFits": 8,
+      "train": 104438,
+      "calibration": 26126,
+      "development": 51878,
+      "days": 59,
+      "reviewSlots": 5215,
+      "unknownOutcomes": 0,
+      "trainMonths": [
+        "2025-01",
+        "2025-04",
+        "2025-07",
+        "2025-10"
+      ],
+      "calibrationMonths": [
+        "2026-01"
+      ],
+      "developmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "targets": {
+        "cancellation": {
+          "events": 1124,
+          "baseline": {
+            "label": "9 schedule fields",
+            "features": 9,
+            "brier": 0.02126775168881058,
+            "auc": 0.5758669320034661,
+            "ap": 0.0268966832156707,
+            "ece": 0.0011081750222516902,
+            "captures": 194
+          },
+          "challenger": {
+            "label": "21 with schedule support",
+            "features": 21,
+            "brier": 0.021303824969949956,
+            "auc": 0.5825637377668602,
+            "ap": 0.02783026645449021,
+            "ece": 0.004335720328453227,
+            "captures": 175
+          },
+          "decision": "NO_PROMOTION_CAPTURE_DECREASED"
+        },
+        "material_60": {
+          "events": 5584,
+          "baseline": {
+            "label": "9 schedule fields",
+            "features": 9,
+            "brier": 0.09515855352184695,
+            "auc": 0.6120113384271425,
+            "ap": 0.15197767991479333,
+            "ece": 0.014513297206255013,
+            "captures": 917
+          },
+          "challenger": {
+            "label": "21 with schedule support",
+            "features": 21,
+            "brier": 0.09499275351411009,
+            "auc": 0.6182507754103801,
+            "ap": 0.1546515618460738,
+            "ece": 0.015142252953131272,
+            "captures": 924
+          },
+          "decision": "PRESERVE_RESEARCH_CHALLENGER"
+        }
+      }
+    },
+    {
+      "id": "destination-network-2026-12-24",
+      "title": "Legacy destination METAR and peer FAA (before ambiguity correction)",
+      "source": "Official BTS, archived IEM METAR, preserved FAA; historical comparison superseded for source integrity by correction below",
+      "runId": 51564060023,
+      "jobId": 159366106950,
+      "artifactId": 17760379239,
+      "codeSha": "1b1a8c337cf0861e7f17340b7c018e3c30600e56",
+      "readback": "PREVIOUS_DOCUMENTED_ARTIFACT_READBACK_ROUNDED_METRICS",
+      "modelFits": 8,
+      "train": 104438,
+      "calibration": 26126,
+      "development": 51878,
+      "days": 59,
+      "reviewSlots": 5215,
+      "unknownOutcomes": 0,
+      "trainMonths": [
+        "2025-01",
+        "2025-04",
+        "2025-07",
+        "2025-10"
+      ],
+      "calibrationMonths": [
+        "2026-01"
+      ],
+      "developmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "targets": {
+        "cancellation": {
+          "events": 1124,
+          "baseline": {
+            "label": "57 expanded destination + slope calibration",
+            "features": 57,
+            "brier": 0.019778,
+            "auc": 0.808162,
+            "ap": 0.164908,
+            "ece": 0.014755,
+            "captures": 348
+          },
+          "challenger": {
+            "label": "69 with peer FAA + slope calibration",
+            "features": 69,
+            "brier": 0.021016,
+            "auc": 0.824881,
+            "ap": 0.163786,
+            "ece": 0.021589,
+            "captures": 353
+          },
+          "decision": "PRESERVE_BASELINE_RESEARCH_CHALLENGER"
+        },
+        "material_60": {
+          "events": 5584,
+          "baseline": {
+            "label": "57 expanded destination + slope calibration",
+            "features": 57,
+            "brier": 0.082046,
+            "auc": 0.734039,
+            "ap": 0.372259,
+            "ece": 0.024313,
+            "captures": 1357
+          },
+          "challenger": {
+            "label": "69 with peer FAA + slope calibration",
+            "features": 69,
+            "brier": 0.081381,
+            "auc": 0.738877,
+            "ap": 0.377558,
+            "ece": 0.020199,
+            "captures": 1380
+          },
+          "decision": "PRESERVE_RESEARCH_CHALLENGER"
+        }
+      }
+    },
+    {
+      "id": "corrected-destination-network-2026-12-24",
+      "title": "Corrected combined destination weather and FAA — source ambiguity audit",
+      "source": "Same official BTS/IEM/FAA cohort; ambiguous origin FAA planning level and age quarantined",
+      "runId": 51586621069,
+      "jobId": 159441505042,
+      "artifactId": 17772700191,
+      "codeSha": "e2ac2cfd84b89e2ff5ceeeacb5b1fccb8625ea90",
+      "readback": "PREVIOUS_DOCUMENTED_ARTIFACT_READBACK_ROUNDED_METRICS",
+      "modelFits": 8,
+      "train": 104438,
+      "calibration": 26126,
+      "development": 51878,
+      "days": 59,
+      "reviewSlots": 5215,
+      "unknownOutcomes": 0,
+      "trainMonths": [
+        "2025-01",
+        "2025-04",
+        "2025-07",
+        "2025-10"
+      ],
+      "calibrationMonths": [
+        "2026-01"
+      ],
+      "developmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "targets": {
+        "cancellation": {
+          "events": 1124,
+          "baseline": {
+            "label": "57 legacy slope",
+            "features": 57,
+            "brier": 0.019778,
+            "auc": 0.808162,
+            "ap": 0.164908,
+            "ece": 0.014755,
+            "captures": 348
+          },
+          "challenger": {
+            "label": "57 corrected slope",
+            "features": 57,
+            "brier": 0.020162,
+            "auc": 0.801075,
+            "ap": 0.15485,
+            "ece": 0.017322,
+            "captures": 356
+          },
+          "decision": "SOURCE_CORRECTION_REQUIRED_NO_PROMOTION"
+        },
+        "material_60": {
+          "events": 5584,
+          "baseline": {
+            "label": "69 legacy slope",
+            "features": 69,
+            "brier": 0.081381,
+            "auc": 0.738877,
+            "ap": 0.377558,
+            "ece": 0.020199,
+            "captures": 1380
+          },
+          "challenger": {
+            "label": "69 corrected slope",
+            "features": 69,
+            "brier": 0.081376,
+            "auc": 0.737559,
+            "ap": 0.376566,
+            "ece": 0.016126,
+            "captures": 1364
+          },
+          "decision": "SOURCE_CORRECTION_REQUIRED_NO_PROMOTION"
+        }
+      }
+    },
+    {
+      "id": "joint-reference-support-2026-12-26",
+      "title": "BTS + FAA + METAR schedule-reference ablation (legacy FAA diagnostic)",
+      "source": "Official BTS and IEM plus preserved legacy FAA plan vector; diagnostic only, not ambiguity-corrected",
+      "runId": 52027779428,
+      "jobId": 160866695242,
+      "artifactId": 17944407792,
+      "codeSha": "b40bdb47deb6e948f7de822fba417818458860fa",
+      "readback": "SUCCESSFUL_JOB_LOG_VERIFIED_ARTIFACT_ID_REPORTED",
+      "modelFits": 16,
+      "train": 104438,
+      "calibration": 26126,
+      "development": 51878,
+      "days": 59,
+      "reviewSlots": 5215,
+      "unknownOutcomes": 0,
+      "trainMonths": [
+        "2025-01",
+        "2025-04",
+        "2025-07",
+        "2025-10"
+      ],
+      "calibrationMonths": [
+        "2026-01"
+      ],
+      "developmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "targets": {
+        "cancellation": {
+          "events": 1124,
+          "baseline": {
+            "label": "39 joint legacy source",
+            "features": 39,
+            "brier": 0.020359437979924882,
+            "auc": 0.7857267389965722,
+            "ap": 0.13741180249115248,
+            "ece": 0.016012480281640644,
+            "captures": 314
+          },
+          "challenger": {
+            "label": "51 with schedule reference",
+            "features": 51,
+            "brier": 0.020205560475750287,
+            "auc": 0.7922815753385565,
+            "ap": 0.13682699268832887,
+            "ece": 0.013766843430316688,
+            "captures": 304
+          },
+          "decision": "NO_PROMOTION_CAPTURE_DECREASED"
+        },
+        "material_60": {
+          "events": 5584,
+          "baseline": {
+            "label": "39 joint legacy source",
+            "features": 39,
+            "brier": 0.08291968759612851,
+            "auc": 0.7264298481840803,
+            "ap": 0.35865577668330745,
+            "ece": 0.02019996103625045,
+            "captures": 1335
+          },
+          "challenger": {
+            "label": "51 with schedule reference",
+            "features": 51,
+            "brier": 0.08275546418301848,
+            "auc": 0.7301311457369201,
+            "ap": 0.36032834572878314,
+            "ece": 0.02094730771555295,
+            "captures": 1340
+          },
+          "decision": "PRESERVE_RESEARCH_CHALLENGER"
+        }
+      }
+    },
+    {
+      "id": "peer-metar-weather-2026-12-26",
+      "title": "Origin and peer-hub observed METAR",
+      "source": "Official BTS and six-hub original IEM archive, 42 station-month requests",
+      "runId": 52028732055,
+      "jobId": 160869764553,
+      "artifactId": 17944576688,
+      "codeSha": "b59a52a4ed34e35130c0a9f56d0537351de9da17",
+      "readback": "SUCCESSFUL_JOB_LOG_VERIFIED_ARTIFACT_ID_REPORTED",
+      "modelFits": 8,
+      "train": 104438,
+      "calibration": 26126,
+      "development": 51878,
+      "days": 59,
+      "reviewSlots": 5215,
+      "unknownOutcomes": 0,
+      "trainMonths": [
+        "2025-01",
+        "2025-04",
+        "2025-07",
+        "2025-10"
+      ],
+      "calibrationMonths": [
+        "2026-01"
+      ],
+      "developmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "targets": {
+        "cancellation": {
+          "events": 1124,
+          "baseline": {
+            "label": "27 own-origin METAR + BTS",
+            "features": 27,
+            "brier": 0.02095231396847006,
+            "auc": 0.7279568151422458,
+            "ap": 0.07182044815969185,
+            "ece": 0.010481390967977003,
+            "captures": 248
+          },
+          "challenger": {
+            "label": "40 with peer weather",
+            "features": 40,
+            "brier": 0.020585109266255574,
+            "auc": 0.7462358382916578,
+            "ap": 0.08685534896278731,
+            "ece": 0.002969845984161204,
+            "captures": 253
+          },
+          "decision": "PRESERVE_RESEARCH_CHALLENGER"
+        },
+        "material_60": {
+          "events": 5584,
+          "baseline": {
+            "label": "27 own-origin METAR + BTS",
+            "features": 27,
+            "brier": 0.09020907939755939,
+            "auc": 0.6871966353112776,
+            "ap": 0.24767865788749718,
+            "ece": 0.01439658547399383,
+            "captures": 1107
+          },
+          "challenger": {
+            "label": "40 with peer weather",
+            "features": 40,
+            "brier": 0.09033387812329786,
+            "auc": 0.688451149254367,
+            "ap": 0.25028238702471095,
+            "ece": 0.021798784035234213,
+            "captures": 1090
+          },
+          "decision": "NO_PROMOTION_CAPTURE_DECREASED"
+        }
+      }
+    }
+  ],
+  "customerReady": false,
+  "independentHoldoutEvaluated": false,
+  "liveForecast": false,
+  "modelPromotionAllowed": false
+}

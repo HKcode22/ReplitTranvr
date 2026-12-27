@@ -1,0 +1,49 @@
+Delivered-To: hello@travnr.com
+Authentication-Results: mx1.hostinger.example; dkim=pass header.d=agency.example header.s=s1; spf=pass smtp.mailfrom=agency.example; dmarc=pass (p=NONE) header.from=agency.example
+From: Jordan Agent <jordan@agency.example>
+To: hello@travnr.com
+Subject: Fwd: Itinerary - LMN321
+Date: Fri, 18 Dec 2026 23:00:00 +0000
+Message-ID: <fwd-7@mail.agency.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="fwd_7"
+
+--fwd_7
+Content-Type: text/plain; charset=utf-8
+
+FYI, copying travnr on this booking.
+Jordan
+
+--fwd_7
+Content-Type: message/rfc822
+Content-Disposition: attachment; filename="Itinerary.eml"
+
+From: Travelport ViewTrip <ViewTrip@travelport.com>
+Reply-To: jordan@agency.example
+To: jane.sample@example.com
+Cc: hello@travnr.com
+Subject: Itinerary - LMN321
+Date: Sat, 19 Dec 2026 16:00:00 +0000
+Message-ID: <vt-0007-inner@viewtrip.travelport.example>
+Content-Type: text/plain; charset=us-ascii
+
+Sample built for travnr tests. Fictional people, addresses and bookings.
+Example Agency
+
+Here is your trip.
+
+Reservation code: LMN321
+
+United Airlines (UA) Flight 1234
+Mon, 23 Dec 2026
+Depart: 9:10 AM Newark Liberty Intl (EWR)
+Arrive: 10:55 AM Chicago O'Hare Intl (ORD)
+Status: Confirmed
+
+United Airlines (UA) Flight 890
+Mon, 30 Dec 2026
+Depart: 6:05 PM Chicago O'Hare Intl (ORD)
+Arrive: 9:12 PM Newark Liberty Intl (EWR)
+Status: Confirmed
+
+--fwd_7--

@@ -1,0 +1,24 @@
+[
+  {
+    "carrier": "AA",
+    "origin": "ORD",
+    "dest": "LAX",
+    "route": "ORD-LAX",
+    "month": "4",
+    "dow": "2",
+    "hour": "12",
+    "hourbin": "3",
+    "distancebin": "4"
+  },
+  {
+    "carrier": "DL",
+    "origin": "ATL",
+    "dest": "SEA",
+    "route": "ATL-SEA",
+    "month": "5",
+    "dow": "3",
+    "hour": "15",
+    "hourbin": "3",
+    "distancebin": "5"
+  }
+]

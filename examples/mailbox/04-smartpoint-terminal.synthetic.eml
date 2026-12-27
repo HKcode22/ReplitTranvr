@@ -1,0 +1,25 @@
+Delivered-To: hello@travnr.com
+Authentication-Results: mx1.hostinger.example; dkim=pass header.d=agency.example header.s=s1; spf=pass smtp.mailfrom=agency.example; dmarc=pass (p=NONE) header.from=agency.example
+From: Jordan Agent <jordan@agency.example>
+To: Alex Sample <alex.sample@example.com>, river.sample@example.net
+Subject: Your trip to Atlanta
+Date: Fri, 18 Dec 2026 20:15:00 -0500
+Message-ID: <CAgent-4455@mail.agency.example>
+Content-Type: text/plain; charset=utf-8; format=flowed
+Content-Transfer-Encoding: quoted-printable
+
+Hi Alex and River,
+
+Please find your itinerary below. Reply with any questions.
+
+RECORD LOCATOR: XYZ789
+ 1.1SAMPLE/ALEX MR  2.1SAMPLE/RIVER MS
+ 1. DL 2045 Y  22DEC EWRATL HK2   600A  835A  O*         TU
+ 2. DL 1120 Y  26DEC ATLEWR HK2   410P  612P  O*         SA
+ 3. AA  100 Y  29DEC JFKLAX HK2  0900  1225  O*         TU
+TICKETS ISSUED
+
+Thanks,
+Jordan Agent
+Example Agency
+-- Sample built for travnr tests. Fictional people, addresses and bookings.

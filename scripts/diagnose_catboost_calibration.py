@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 from catboost import CatBoostClassifier
 from scipy.special import expit,logit
-from compare_family_catboost import calibrate,metrics,paired_day_ci
+from compare_family_catboost import binary_labels,calibrate,metrics,paired_day_ci
 from evaluate_catboost_transfer import read_export,daily_capture
 from score_catboost_bundle import FEATURES,HEADS,verify_report
 
@@ -80,8 +80,8 @@ def evaluate(bundle,original,previous,source):
           "wrong frozen schedule feature schema "+head)
   eligible=np.asarray([r["labels"][head] is not None for r in rows],dtype=bool)
   mm=may&eligible;jj=june&eligible
-  ym=np.asarray([r["labels"][head] for r,ok in zip(rows,mm) if ok],dtype=np.int8)
-  yj=np.asarray([r["labels"][head] for r,ok in zip(rows,jj) if ok],dtype=np.int8)
+  ym=binary_labels([r["labels"][head] for r,ok in zip(rows,mm) if ok])
+  yj=binary_labels([r["labels"][head] for r,ok in zip(rows,jj) if ok])
   require(len(ym)>100 and len(yj)>100 and
           0<int(np.sum(ym,dtype=np.int64))<len(ym) and
           0<int(np.sum(yj,dtype=np.int64))<len(yj),

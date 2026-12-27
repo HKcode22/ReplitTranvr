@@ -8,6 +8,10 @@
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs",
+    "repo:map": "node scripts/pilot-repository-map.mjs --inventory",
+    "repo:audit": "node scripts/pilot-repository-map.mjs --check",
+    "repo:layout": "node scripts/pilot-workspace-layout.mjs",
+    "repo:rounds": "node scripts/pilot-round-lineage.mjs",
     "train": "node scripts/train.mjs",
     "features:compare": "node scripts/compare-family-features.mjs",
     "science:gate": "node scripts/audit-frozen-research.mjs",
@@ -40,10 +44,17 @@
     "sunday:check": "node scripts/sunday-demo-check.mjs",
     "sunday:selftest": "node scripts/sunday-selftest.mjs",
     "shadow:audit": "node scripts/audit-prospective-observations.mjs",
+    "shadow:airline:audit": "node scripts/audit-airline-originals.mjs",
+    "shadow:airline:readback": "node scripts/audit-single-flight-original.mjs",
+    "shadow:flight:weather": "node scripts/audit-flight-weather-cutoffs.mjs",
+    "shadow:airline:capture": "node scripts/capture-single-flight-original.mjs",
     "shadow:weather:audit": "node scripts/review-noaa-shadow-journal.mjs",
     "shadow:weather:census": "node scripts/noaa-horizon-census.mjs",
     "shadow:compare:t2": "node scripts/audit-t2-comparison.mjs",
     "rules:example": "node scripts/rules-check.mjs examples/rules-check-synthetic.json",
-    "research:compare:partner": "python3 scripts/compare_partner_candidate.py"
+    "research:compare:partner": "python3 scripts/compare_partner_candidate.py",
+    "repo:names": "node scripts/pilot-repository-map.mjs --names",
+    "team:audit": "node scripts/audit-pilot-team-pr-preservation.mjs",
+    "progress:report": "node scripts/pilot-owner-progress.mjs"
   }
 }

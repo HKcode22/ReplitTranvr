@@ -1,4 +1,34 @@
+**Canonical owner continuation (December 22):** [LATEST_PILOT_HANDOFF.md](../checkpoints-progress/LATEST_PILOT_HANDOFF.md) → [measured 5-day+ progress and TravelPlex readiness](../checkpoints-progress/CURRENT_STATUS.md) → [daily timestamped checkpoint folders](../checkpoints-progress/README.md). Every original checkpoint remains byte-preserved and source-SHA accounted. Research and original teammate files are not deleted.
+
+**Practical [scientific requirements / 5B quick reference](scientific-requirements/README.md)** — essential leakage, target, missing-label, valid evaluation and rights protections; no additional approval gate.
+
+
+## CURRENT FOUR-STEP TRAVELPLEX IMPLEMENTATION PLAN — READ FIRST
+
+**[Practical owner-facing pilot research and TravelPlex shadow execution, December 21–23](PILOT_FOUR_STEP_TRAVELPLEX_EXECUTION.md)**. No new bureaucracy or UV022 governance. (1) Qualify [original 163 peer feature NAMES and real source coverage](../docs/PILOT_163_FEATURE_SOURCE_QUALIFICATION.md); (2) fit two distinct targets on actual 21m/34m source and old calendar + real IEM weather where qualified; (3) compare as-of-aware predictions on same flights and true advisor review errors; (4) keep synthetic human-only TravelPlex workflow safe pending independently authorized data. Every new substantive change has its own [time-stamped pilot checkpoint](../checkpoints-progress/README.md). Owner/partner action only for genuinely external authorizations.
+
+## VERIFIED actual 34-month and 21-month results — December 21, pilot
+
+**[Open the owner-readable actual SOURCE ARTIFACT comparison, exact 34-month 68-minute CI and earlier failure triage](../docs/PILOT_GENUINE_MULTIYEAR_RESULTS_AND_CI_TRIAGE.md).** Real [34-month two-head model #50782161757 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757) scanned 20,002,715 original rows, trained on 563,258 distinct 2024–25 rows per head and validated 139,710 Jan–Jun26 rows; 97,032 Jul–Oct26 reserved rows were masked at ingestion. [21-month CatBoost + 8 LGBM #50779982662 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50779982662) trained 1,142,856 2025 rows per target, AUC cancellation .74 and material .684 best inspected LGBM. **Only experimental training engineering and retrospective tests passed; not live T2/24 source accuracy or verified all-163-field coverage.** [New dated checkpoints latest first](../checkpoints-progress/README.md).
+
+## OWNER QUICK LINKS — December 21 research/engineering evidence (Pacific)
+
+- **[Current pilot checkpoints, latest first](../checkpoints-progress/README.md)** — filenames UTC; `2026-12-21T10-25Z` was **2:25 AM Pacific**, not yesterday. Each meaningful `pilot` engineering commit adds a new dated checkpoint. A pending CI does not create a new commit automatically.
+- **[Where 34 months, 20 million scanned rows, 300k capped sample, 9 vs 26 vs 163 features and 64 short CPU fits came from](../docs/PILOT_34MONTH_OWNER_EXPLAINER.md)** — exact original GitHub run and downloaded artifact, measured timing and limitations.
+- **[Combined owner / Mahid / teammate project workstream evidence](../docs/PILOT_TEAM_PROGRESS_README.md)** — verified saved-model and open PR links; do not misattribute unmerged commits.
+- **[New 34-month 800k-row capped sample, distinct cancellation/material60 training workflow](../.github/workflows/pilot-34month-priority.yml)** — one new genuine 34-month CPU experiment; code and source CI pending, no model promoted.
+
+## Pilot 5B and model/feature transparency — read first
+
+The owner directs **data improvement, teamwork and simplification over arbitrary strictness**. [PILOT-ONLY 5B](5B.md) applies the previous general simplicity principle without importing UV022 authority, workflows or signoffs. The new [beginner-friendly team scoring/data/feature map](../docs/PILOT_TEAM_SCORING_FEATURES_AND_PEER_CHANGES.md) explains exact model versus hand-picked alert thresholds, peer PR #1102 v3 and open rules/mailbox PRs. [Original compressed v2/v3 saved feature atlas](../scripts/report-combined-feature-atlas.mjs) and [CI report generator](../.github/workflows/pilot-feature-atlas.yml) enumerate actual input columns (not source receipt/feature population fit claims).
+
 ## PILOT PROGRESS — START HERE
+
+**New real original v3 scientific model/inbound source engineering VERIFIED:** [independent 29/29 original v3+v2 source-gate and real nine LightGBM model CI #50751760546](https://github.com/HKcode22/ReplitTranvr/actions/runs/50751760546) **PASS**, [true aggregate 40 archived parity input/heavy-weight source artifact #17416986839](https://github.com/HKcode22/ReplitTranvr/actions/runs/50751760546/artifacts/17416986839), original 15 inbound features (5 aircraft,6 FAA,4 NWS), genuine T24 v2 exact, T2/T6 material score mean absolute inbound masking sensitivity 0.068/0.072 **not accuracy**. Real old initial test failure #50751541438 repaired; all v2/v3 clock-gated regression passed. Original real pre-cutoff operating tail, customer model per-target accuracy, external source rights and training duration remain unverified. [Beginner accessible evidence/exact code](../docs/PILOT_COMBINED_V3_INBOUND_AUDIT.md).
+
+**NEW combined team v3 guard engineering:** [v3 original inbound aircraft scientific acceptance and saved-model proof guide](../docs/PILOT_COMBINED_V3_INBOUND_AUDIT.md), [source-free 9-head v3 inbound/grade/24h-v2 evidence](../scripts/audit-combined-v3-inbound-science.mjs), [v2/v3 research scorer with original operating-tail as-of source refusals](../scripts/research-score-combined-asof.mjs) and [new independent v3 CI](../.github/workflows/pilot-combined-v3-evidence.yml). Retrospective v3 April/June DOT improvements are not qualified cancellation/material60, customer accuracy or pre-cutoff assigned-tail proof. No live model/rebook/send authorized; v3 exact-head CI pending.
+
+**Earlier original aviation source feature card VERIFIED:** [actual full-week BTS×teammate FAA×IEM source run #50725983981](https://github.com/HKcode22/ReplitTranvr/actions/runs/50725983981) **SUCCESS**, [aggregate-only 26-column Markdown+JSON artifact #17406403163](https://github.com/HKcode22/ReplitTranvr/actions/runs/50725983981/artifacts/17406403163) with 14,764 original BTS report rows at four issue-time proxies. Human-readable report is indeed included; source-only, not a trained or customer-ready model.
 
 **Real full-week original FAA+IEM TAF source issue index proven lossless**: [indexed CI #50724869177](https://github.com/HKcode22/ReplitTranvr/actions/runs/50724869177) **PASS**, original 14,764 published BTS schedule rows /4 cutoff source metric exact parity with earlier [unindexed CI #50724212704](https://github.com/HKcode22/ReplitTranvr/actions/runs/50724212704). New [26-field original numeric FAA/TAF source availability Markdown card generator](../scripts/pilot_source_feature_coverage_card.py) runs on aggregate only; source CI pending. No customer model training, historical receiver/rights or decision release. [One-team full-week source/feature guide](../docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md).
 
@@ -22,7 +52,7 @@
 
 **December 20 collaborative model audit:** [Owner + Mahid/Claude consolidated report](../reports/2026-12-20-pilot-team-model-audit.md) audits historical combined v2 DOT improvement, actual source/target/holdout limitations, owner BTS/weather/modern CPU studies and outstanding customer readiness. [Five-factor decision record](PILOT_MODEL_IMPROVEMENT_DECISIONS.md) documents corrective model/source engineering. Green retrospective CI does not qualify customer alerts.
 
-**[NEW timestamped chronological checkpoint folder](../checkpoints/README.md)** contains one UTC/Pacific date-stamped Markdown report per substantive engineering progress commit, exact previous Git SHA, earlier source CI links, actual changed work and remaining pilot governance/ML blockers. Every substantive commit must create a new file via `npm run checkpoint:write` and pass the checkpoint CI gate. The existing large [historical ledger](CHECKPOINTS.md) is preserved as a read-only history, not where future standalone progress reports should accumulate. Actual [GitHub training and failed-workflow log](ML_CI_EVIDENCE.md) remains the immutable evidence index.
+**[NEW timestamped chronological checkpoint folder](../checkpoints-progress/README.md)** contains one UTC/Pacific date-stamped Markdown report per substantive engineering progress commit, exact previous Git SHA, earlier source CI links, actual changed work and remaining pilot governance/ML blockers. Every substantive commit must create a new file via `npm run checkpoint:write` and pass the checkpoint CI gate. The existing large [historical ledger](CHECKPOINTS.md) is preserved as a read-only history, not where future standalone progress reports should accumulate. Actual [GitHub training and failed-workflow log](ML_CI_EVIDENCE.md) remains the immutable evidence index.
 
 ## Current owner divergence recovery
 The local pilot HEAD diverged from GitHub; new commands were absent locally, not in GitHub. The registered model was already listening on 8800. [Guarded local recovery](../docs/LOCAL_DIVERGENCE_RECOVERY.md), [actual C10/C11 checkpoints](CHECKPOINTS.md). Source snapshots remain unqualified without source issue clocks.
@@ -99,3 +129,115 @@ New [weather source feasibility](WEATHER_SOURCE_FEASIBILITY.md) defines the boun
 
 ## Original ML model runs, exact CI and failed-job diagnosis
 Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data experiment, Jan–Mar six-head training, source cleaning/feature ablation, six trained CatBoost artifacts, May–June frozen evaluation, model integrity, and all failed engineering runs with fixes. [CHECKPOINTS.md](CHECKPOINTS.md) has a prominent clickable CI-first table; [ML_CI_RUNS.json](ML_CI_RUNS.json) is the machine-checkable exact SHA/status registry. Run `npm run evidence:check`; CI rechecks IDs/conclusions through GitHub API rather than trusting documentation. Completed training is not a qualified customer T−6 model.
+
+
+## Pilot 5B — current advisor policy evidence
+
+[Plain-language advisor risk thresholds and their offline evaluation](../docs/PILOT_ADVISOR_THRESHOLD_AUDIT.md) distinguishes learned LightGBM probabilities from hand-picked ACT/WATCH bands. Current values remain unvalidated for TravelPlex; offline validation script and aggregate-only tests do **not** activate paid data, customer booking or email. [Full original seven-day source run #50761869787](https://github.com/HKcode22/ReplitTranvr/actions/runs/50761869787) **PASSED**, confirming 14,764 original research flight rows ×4=59,056 local-only 26-column source-feature vectors, **not labeled model training or accurate live prediction**.
+
+
+**Engineering step toward actual matched labeled aviation data:** [private original BTS cancellation/material/DOT outcome-to-FAA/IEM four-horizon alignment](../scripts/pilot_weekly_bts_label_join.py) in the existing entire-April-source workflow. New exact source CI pending. It does not change the original outcome-blind source report or train a new LightGBM model; only aggregate label counts are publishable.
+
+
+**Original BTS target content-quality diagnosis:** The structurally green original label/source run [#50771611980](https://github.com/HKcode22/ReplitTranvr/actions/runs/50771611980) yielded 59,056 joined source vectors but *all* selected outcomes UNKNOWN due overly narrow binary decoding. This is a data engineering defect, not a measured all-unknown flight population. New numeric-decimal decoder and nonempty target proof have source CI pending; no retrospective training accuracy or label readiness claimed before real class counts are measured.
+
+
+**First research LightGBM feature experiment:** the existing original full-week BTS+teammate FAA+issued IEM workflow now fits separate cancellation/material60 LightGBM challengers on identical 4-day fit / 1-day calibration / 2-day historical test splits, compares static vs 26 FAA/TAF inputs against constant reference, publishes only aggregate Brier/AUC/AP/coverage/no-customer proof. New exact fit CI pending; full seasonal and source receipt qualification NOT achieved.
+
+
+**Measured advisor-capacity research added to the first real source challenger:** same original test-day scheduled denominator and 5/10/20% daily hypothetical reviewer capacity for cancellation/material60, output counts of caught known events, known false reviews and unknown reviewed outcomes. No real agency saved time, real incumbent FlightAware comparison, policy/waiver approval or operational alert release. New exact-head CI pending.
+
+
+**TravelPlex research demonstration scenario:** [customer-demo readiness and honest actual-versus-missing capability guide](../docs/PILOT_TRAVELPLEX_SHADOW_DEMO_READINESS.md) plus expanded `npm run sunday:selftest` now verify fictional five-case advisor triage and that private rules results still require operator verification, alongside real registered historical model preview. New preview smoke CI pending; no paid flight feed, partner source, customer email or fare guarantee.
+
+
+**VERIFIED end-to-end research preview:** [GitHub preview smoke #50775331026](https://github.com/HKcode22/ReplitTranvr/actions/runs/50775331026) **PASS**: original registered historical model 50011607358 actually loaded on localhost, synthetic email intake/dedup, 5 fictional advisor triage cases, 3 real execution of synthetic ticket-rule checks shown with `agent_must_verify`. Internal [partner readiness walkthrough](../docs/PILOT_TRAVELPLEX_SHADOW_DEMO_READINESS.md) shows exact proof and all remaining authentic customer source/rights/consent/waiver and prospective evidence. This marks **synthetic demo engineering** only, not a live partner go-live.
+
+
+## REAL MEASURED first 26-source LightGBM grade — not customer ready
+
+[Beginner complete **actual original 16-fit LightGBM head-to-head grade**](../docs/PILOT_FIRST_REAL_26_SOURCE_LIGHTGBM_RESULTS.md), [genuine original entire-week source and ML CI #50775161273](https://github.com/HKcode22/ReplitTranvr/actions/runs/50775161273) **SUCCESS**, [actual metrics/data-quality artifact #17425853083](https://github.com/HKcode22/ReplitTranvr/actions/runs/50775161273/artifacts/17425853083). Real original 14,764 BTS flights ×4 source horizons, 8,325 fits/2,173 calibrations/4,266 dated later grades, 16 LightGBM fits, 26 FAA/issued TAF numeric fields, separate cancel/material60; T6 source material AUC **0.518**, **31 true events/428 daily top-10% reviews (397 known false reviews)** versus static 22, random expected 25.7. T6 source cancel AUC **0.503**, only 4/428 reviews capture cancellations. **Strong real customer ranking is not established**; tests pass and data/feature engineering advances, but customer live/waiver/rights/seasonally independent evidence remain OPEN. No thresholds/model weights promoted.
+
+
+**Next original-source multi-experiment ML implementation**: [64 matched alternatives on actual already-labeled BTS/FAA/TAF original schedules](../docs/PILOT_MULTIPLE_MODEL_EXPERIMENTS.md) (2 horizon cutoffs, separate cancellation/material60, FAA/TAF ablation, logistic L2 vs class-balanced, regularized LightGBM and ExtraTrees). Uses identical original SHA and train/val/test, public aggregate-only scorecard and explicit high false-review baseline. New source CI pending; not a genuinely new sealed test, no model release.
+
+
+**Multi-season experiment launched:** [8 genuine 21-month LightGBM regularized/class-balanced vs schedule/frozen 2024 history candidates](../docs/PILOT_21MONTH_MODEL_ALTERNATIVES.md) run inside the existing large-priority matched public BTS pipeline alongside prior CatBoost static/history comparisons. No protected later labels read. Exact source CI pending; original 7-day 64-candidate FAA/TAF experiment runs independently. Neither study authorizes new live provider or customer release.
+
+
+**64 real matched historical model methods now inspected:** [all actual 64 candidate metrics and limits](../docs/PILOT_REAL_64_MODEL_RESULTS.md), [source CI #50779070366](https://github.com/HKcode22/ReplitTranvr/actions/runs/50779070366) SUCCESS, [aggregate artifact 17428552401](https://github.com/HKcode22/ReplitTranvr/actions/runs/50779070366/artifacts/17428552401). Exploratory ExtraTrees FAA+TAF T6 material caught 47/256 known events in 428 reviews (381 false), vs old LGBM 31; AUC still ~0.506, exposed two-day grade and no provider receiver clocks. **No ML model selected for commercial use**. The separate genuine 21-month experiment #50779565314 failed at float32 strict-equality synthetic test before source acquisition; corrected with numerical tolerance and exact CI pending.
+
+
+**Implementation beyond previous 9/23 static/history features:** [new BEFORE-FIT audit and 28 outcome-blind US holiday/cyclic season + 2024 Jan-Mar old scheduled-flight network columns](../docs/PILOT_21MONTH_SOURCE_FIRST_FEATURE_EXPERIMENT.md), tested as 4 incremental 24/37/38/51-column groups × 2 targets with exact 21-month original training cohort in the existing workflow. Source receipt/cutoff for original BTS timetable remains retrospective only. New real CI pending; no premature customer promotion.
+
+
+**New actual aviation-source integration (not another static-only model):** [six U.S. hubs original BTS × IEM archived METAR T2/T6 source-first research](../docs/PILOT_SIX_HUB_METAR_SOURCE_EXPANSION.md), expanding original three airports to ATL/ORD/STL + DEN/DFW/LAX across 10 source months and 60 bounded IEM original airport/month requests. Before-fit 18-column real weather feature coverage/receipt/missingness audit, then six genuine CatBoost models on matched cancellation/material60 and same-flight static comparison. It uses existing free IEM public archives only; new exact source CI pending, no invented live receiver timestamps or model uplift.
+
+
+**FAA original teammate source QA now actually implemented:** [original saved FAA event/plan Parquet source timestamp, source-byte SHA and per-2024/25/26-six-hub coverage census](../docs/PILOT_REAL_FAA_SOURCE_CENSUS.md) will run in source-only CI BEFORE claiming 20m BTS flights have FAA fields. Explicit fail-closed original signature-after-cutoff exclusion and no FAA original ≠ no restrictions. Source CI pending. Original archived 163 column source-readiness actual [CI #50796551312 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796551312), artifact 17434284478, no real live source clock proof.
+
+
+**Real six-hub FAA feature/model pipeline added (not hypothetical source):** original [FAA Parquet 25,225 events and 59,555 plans #50796950689 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796950689), 2024 Dec–2026 Dec historical signatures, 2025 original source per hub uneven; now [original BTS six hub 10-month matched 12 FAA input columns + T2/T6 two-target six real model fitting](../docs/PILOT_SIX_HUB_FAA_SOURCE_AND_MODELS.md) runs separately with original source-only QA and unknown-safe signed cutoff. New exact full CI pending, commercial receiver clock not qualified.
+
+
+**Measured source outcome shift across validation months:** [actual per-month 34-month BTS event-rate evidence](../docs/PILOT_REAL_34MONTH_TARGET_DRIFT.md) on genuine 139,710 validation records: Jan26 4.659% cancellation, May26 .886%, 5.26× change, not verified per-month model AUC. Official BTS newest flight-level source still Oct26 (released Dec15). Supports testing real season/FAA/weather feature improvements, not a claim we can access newer November outcomes.
+
+
+**Current evidence owner snapshot:** [team-by-team open PRs, exact completed CI and three genuine original-data/source-feature model jobs currently running](../docs/PILOT_TEAM_PROGRESS_README.md). Read [timestamped checkpoints latest first](../checkpoints-progress/README.md); each commit binds source parent SHA, authoring UTC/Pacific and CI evidence, so finished research is never confused with running tests.
+
+
+**CI reliability:** [Read-only investigation of 713 original pilot GitHub Actions runs, 11 long 48–104min jobs and repaired failures](../docs/PILOT_CI_ALL_RUNS_AND_LONG_TRAINING_AUDIT_2026_12_21.md). New bounded audit workflow emits a source-backed report; no model dispatch or expensive experiment required.
+
+
+## Current exact original source science and entire team delivery board — December 21 Pacific
+
+[Owner decision board with original 18-fit FAA/IEM CatBoost, 266.8311 s true model fit time, 16 source-outage/advisor cases, 715-run GitHub failure audit and exact-head Raya/Mahid/fake-live integrated CI](../docs/PILOT_ENGINEERING_AND_SCIENCE_DECISION_BOARD_2026_12_21.md). Genuine customer readiness remains OPEN; this is an actual aggregate source-engineering and retrospective-results checkpoint, not a new paid-source permission or more launch bureaucracy.
+
+
+## Scientific failure discovered by original 64-model same-flight advisor selection evidence
+
+[**Read the actual 64 fitted FAA/TAF/BTS model objective and missed-flight audit**](../docs/PILOT_ORIGINAL_64_MODEL_ADVISOR_DECISION_2026_12_21.md): historical validation-Brier winner at T−6 captured **0/52 cancellations** in **428** advisor reviews at predeclared 10% daily capacity (random expected **5.22**), despite a plausible Brier score. T−2 material captured **41/256**, with **387** false reviews. This is a real original-source **exposed April 2026** experiment readback from GitHub artifact [#50779070366](https://github.com/HKcode22/ReplitTranvr/actions/runs/50779070366), not newly trained models, not a clean future holdout, not production. Independent source artifact CI checks the four chronological decisions and real issue/source SHA. Do not release a cancellation product from headline Brier alone.
+
+
+## Original full-source model training experiment — advisor objective, not Brier alone
+
+[New executable same-flight 64-model April-5 validation 10%-review-versus-Brier study](../docs/PILOT_VALIDATION_REVIEW_VS_BRIER_REAL_SOURCE_EXPERIMENT.md). The existing full seven-day genuine original BTS, FAA and IEM TAF workflow is extended to include **all scheduled validation flights**, validate ranking selection solely using April 5 known and unknown outcomes, compare T−2/T−6 cancellation/material advisor effectiveness on the historically exposed April 6–7 evaluation. This is an actual new data-backed fitted-model comparison initiated in CI, not a model promotion or an additional paid data source.
+
+
+## New original 34-month BTS real-data seasonal-risk experiment
+
+[Full original 34-month 2024/25 training-only calendar prior and 2026 month drift report](../docs/PILOT_ORIGINAL_34MONTH_SEASONAL_PRIOR_DRIFT_2026_12_21.md): exact source SHA, 20,002,715 official raw rows scanned (not trained), 800k schedule sample, original 139,710 Jan–Jun26 known validation per target. The seasonally pooled month-prior improves the constant global training rate but **does not beat the saved original 8,192-hash static flight model on either cancellation or material60**. Exact train-only hyperparameter restriction and unchanged Jul–Oct holdout proven by seven tests. Independent cached original aggregate CI report launched; no 34-month redownload or synthetic ML promotion.
+
+
+## Measured outcome of genuinely fitted 64-model advisor-objective experiment
+
+[Source-matched new 64-fit research #50984060690 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50984060690), [independent original-versus-new same-model evidence](../docs/PILOT_ORIGINAL_64_MODEL_VALIDATION_REVIEW_OBJECTIVE_RESULT_2026_12_21.md): using April 5 validation reviewer hits instead of Brier as the selection objective changes the April6–7 previously exposed T−6 cancellation capture from 0 to 6/52 in the same 428 daily review slots, but T−2 material falls 41→37/256. No uniform winner and no new clean heldout or model promotion. Real original 34-month seasonality [#50984750790 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50984750790) also confirms the original 8192 hash ML beats a calendar-only train-prior. Maintain both hypotheses for later unexposed future validation.
+
+
+[Exact independent original 64-algorithm source verifier and false-review evidence](../docs/PILOT_ORIGINAL_64_MODEL_VALIDATION_REVIEW_OBJECTIVE_RESULT_2026_12_21.md) [#50985130678 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50985130678) [artifact 17517130139](https://github.com/HKcode22/ReplitTranvr/actions/runs/50985130678/artifacts/17517130139). I172/T179 engineering evidence verified, distinct from unknown prospective customer impact and original receiver clocks. The research verdict is mixed (+6 T6 cancellation, −4 T2 material in same 428 review slots), not a winner for deployment.
+
+
+## Navigating the actual repository without changing governing science
+
+[Single source-code/data/model/CI folder map](../docs/REPOSITORY_MAP.md), [all documentation by topic](../docs/README.md), [original scripts](../scripts/README.md), [59 original CI workflows](../.github/workflows/README.md), [genuine source-content duplicate audit](../docs/DUPLICATE_FILE_AUDIT.md). All actual scientific TIERS, 273+ immutable checkpoints, training evidence and old source paths remain in place; this navigation update is not a new product approval.
+
+
+## Model-source results organized by validation tradeoff, not cherry-picked winners
+
+[Existing original 64-model advisor objective report](../docs/PILOT_ORIGINAL_64_MODEL_VALIDATION_REVIEW_OBJECTIVE_RESULT_2026_12_21.md) now also lists every nondominated model under three validation-only April 5 objectives: probability Brier (lower), known cancellations/material events within fixed 10% daily reviews (higher), and unknown-outcome reviews (lower). Across 16 original fitted models per target/horizon: frontier sizes 1/2/4/4 for T2 cancellation/material and T6 cancellation/material. This is a source-backed **non-promotion** experiment on already-exposed historical data, with two new anti-hindsight falsification tests. No model weights, data locations or source rights changed.
+
+
+**Actual exact-head Pareto verification:** [#50987562278 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50987562278) independently reproduced the original 64-model April5 validation-only frontier, 8/8 Python source-role falsification tests, 1/2/4/4 nondominated T2/T6 target/source candidates and identical committed owner report; [#50987562054](https://github.com/HKcode22/ReplitTranvr/actions/runs/50987562054) passed 450 Node tests and all 14 navigation/no-deletion checks. I174/T181 engineering VERIFIED, future genuine model release remains open.
+
+
+## Real Replit project explorer — organized without data copies
+
+[Actual original-to-new research file relocation ledger](PILOT_RESEARCH_RELOCATION_MANIFEST.json) certifies all 192 original source/result/document Git blob SHAs. User-rejected generated symlink explorer folders `00-PILOT-WORKSPACE/` and `PILOT/` were removed. Original `research/model-showdown/` nesting was physically eliminated; original documents now live directly under `research/`, code under `scripts/`, results under `reports/`, and two FAA Parquets under `data/`. No research content was deleted or overwritten. Replit local divergence must still be reconciled separately.
+
+
+## Original Round2 vs combined V1/V2/V3 SHA file lineage
+
+[Machine-audited duplicate-looking Round2 and model version origins](../docs/ROUND2_COMBINED_SOURCE_LINEAGE.md) explicitly distinguish first/second model trainers, distinct compact LightGBM source versions, original FAA source data, training code, development/held-out original grades, and V1/V2/V3 manifests. Exact V3 T24 reuse of V2 weights and seven shared original SHA content groups is preserved. Run npm repo:rounds read-only, no deletions or model promotion.
+
+
+**Exact-head status update:** [original Round2/combined lineage source CI #50992145902 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50992145902), **458/458 Node tests**. 24 directory navigation pages, 63 original symlink targets, no deleted/renamed original paths; original V1/V2/V3 model manifests and distinct first/second training-source SHA verified. I176/T183 source engineering VERIFIED only, not customer release; local Replit checkout remains separate.

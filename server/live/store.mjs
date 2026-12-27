@@ -2,14 +2,26 @@
 //   LIVE_STORE=fs (default)  files under LIVE_DATA_DIR (default pilot-private/live, git-ignored, owner-only permissions)
 //   LIVE_STORE=replit        Replit Object Storage (needs `npm install --no-save @replit/object-storage` in the build step)
 // Nothing here holds traveler names, PNRs, ticket numbers or contact details: only public flight facts and model scores.
-import { mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync, existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync, existsSync, lstatSync } from 'node:fs';
+import { dirname, join, resolve, relative, isAbsolute, sep } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
 export function fsStore(root = resolve(process.env.LIVE_DATA_DIR || 'pilot-private/live')) {
+  const base = resolve(root);
   const full = p => {
-    const f = resolve(root, p);
-    if (!f.startsWith(resolve(root))) throw Error('Path escapes the live data folder');
+    const f = resolve(base, p);
+    const rel = relative(base, f);
+    if (rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel))
+      throw Error('Path escapes the live data folder');
+    // Refuse existing symlink components rather than following them out of the
+    // private data folder. This is a local best-effort check, not a distributed lease.
+    let part = base;
+    const check = name => {
+      try { if (lstatSync(name).isSymbolicLink()) throw Error('Live data path contains a symlink'); }
+      catch (e) { if (e.code !== 'ENOENT') throw e; }
+    };
+    check(base);
+    for (const piece of rel.split(sep).filter(Boolean)) {part=join(part,piece);check(part);}
     return f;
   };
   return {

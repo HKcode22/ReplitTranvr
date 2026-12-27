@@ -1,0 +1,10 @@
+# Pilot Object Storage integrity at prospective startup
+**UTC:** 2026-12-26T14:48:36.273Z  
+**Pacific:** 12/26/2026, 06:48:36 PST  
+**Parent SHA:** `9f34d6c64d8fd04b4ff4e79dea4dd0e8db496b23`
+
+Owner actual Replit readback: git fast-forward to `9f34d6c`, 920/920 Node tests, 569 index reports. Read-only experiment `--check` with provider `rapidapi`: estimated 8512/10000 units, 1064/day vs 1200 cap, paid and original retention flags false, no current experiment data dir, backup none, no recorded spend, `ready=false`. Prior exact-head CI [#51962884292](https://github.com/HKcode22/ReplitTranvr/actions/runs/51962884292) SUCCESS, along with team synthetic integration and preview.
+
+New fix: persisted Object Storage files previously could change/disappear after original upload while local size/hash manifest remained unchanged. The new `auditBackupSnapshot` compares exact manifest SHA-256, local inventory, remote inventory and each remote body's SHA-256. It runs on `--check` and protected `--run` before first paid sampling, never modifying the bucket. Fails closed on tamper, missing, orphaned or legacy entries. Tests are offline synthetic and **new CI is pending**. Actual Replit Object Storage remains uncommissioned; per-file equality cannot prove atomic backup, account provider charges, source retention rights or legal storage of nested provider-derived frozen score features.
+
+Scientific evidence unchanged: 170 historical full fits plus four calibrators, mixed/negative matched schedule-clock challenge, no new fit/promotion or actual independent prospective outcome. P0 schedule and airline original status, aircraft assignment, flight-linked FAA/NOAA source cutoffs, real frozen-grade cohort, approved partner/traveler consent, licensed source retention, host security and measured advisor value all outstanding. `LIVE_CUSTOMER_HOLD`. No live provider/paid calls, personal data, booking action, production deployment or main/UV022 changes. Research freeze Dec 27 18:00 PST; code freeze Dec 28 20:00 PST; delivery Dec 28 23:59 PST.

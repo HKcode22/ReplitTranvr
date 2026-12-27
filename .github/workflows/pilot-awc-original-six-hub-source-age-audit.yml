@@ -1,0 +1,53 @@
+name: Pilot — independently audit actual six-hub original NOAA source issue/receipt ages
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-awc-original-six-hub-source-age-audit.yml'
+      - 'scripts/pilot_awc_original_source_age_audit.py'
+      - 'scripts/test_pilot_awc_original_source_age_audit.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source-verified-noaa-station-age-diagnostics:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Six adversarial source-clock/coverage/rights checks
+        run: PYTHONPATH=scripts python -m unittest scripts/test_pilot_awc_original_source_age_audit.py -v
+      - name: Download exact already-acquired free NOAA six-hub source aggregate
+        uses: actions/download-artifact@v4
+        with:
+          name: pilot-six-hub-noaa-current-source-coverage
+          run-id: 51281487249
+          github-token: ${{ github.token }}
+          repository: HKcode22/ReplitTranvr
+          path: actual-original-six-hub
+      - name: Independently audit immutable receiver/source original bytes and age
+        run: |
+          python scripts/pilot_awc_original_source_age_audit.py actual-original-six-hub/original-six-hub-coverage.json original-source-age
+          python - <<'PY'
+          import json
+          d=json.load(open('original-source-age/source-ages.json'))
+          assert d['sampleSizeAirports']==6 and d['customerReady'] is False
+          assert d['metar']['countsWithinMinutes']['10']==6
+          assert d['taf']['countsWithinMinutes']['60']==2
+          assert d['taf']['countsWithinMinutes']['120']==3
+          assert d['taf']['countsWithinMinutes']['180']==6
+          assert d['newProviderRequests']==0
+          print('PILOT_ORIGINAL_NOAA_SIX_HUB_METAR_TAF_AGE_SOURCE_AUDIT_NO_MODEL_LIFT')
+          PY
+          cat original-source-age/source-ages.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-noaa-original-six-hub-source-age-independent-aggregate
+          path: original-source-age/
+          retention-days: 30
+          if-no-files-found: error

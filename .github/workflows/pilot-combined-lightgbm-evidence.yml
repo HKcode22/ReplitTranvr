@@ -21,6 +21,8 @@ on:
       - 'research/model-showdown/scripts/round2/build_extra_hist.py'
       - 'research/model-showdown/scripts/round2/build_extra_live.py'
       - 'research/model-showdown/scripts/round2/queue_prod_v2.sh'
+      - 'scripts/pilot_combined_target_evaluation.py'
+      - 'scripts/test_pilot_combined_target_evaluation.py'
       - 'scripts/pilot_causal_target_encoding.py'
       - 'scripts/test_pilot_causal_target_encoding.py'
       - 'governance/SCIENTIFIC_DATA_AND_ML_STANDARD.md'
@@ -45,6 +47,10 @@ jobs:
           python -m py_compile scripts/pilot_causal_target_encoding.py scripts/test_pilot_causal_target_encoding.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_pilot_causal_target_encoding.py' -v
           echo PILOT_CAUSAL_PUBLICATION_TIME_TRAINING_ENCODER_SYNTHETIC_ONLY_PASS
+      - name: Test target-correct combined frozen prediction evaluator (no original data opened)
+        run: |
+          python -m pip install numpy==2.2.6 scikit-learn==1.6.1
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_combined_target_evaluation.py -v
       - name: Verify nine real frozen LightGBM weight artifacts and original training provenance missingness
         run: |
           node --check scripts/verify-combined-lightgbm-artifacts.mjs

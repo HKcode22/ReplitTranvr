@@ -229,8 +229,17 @@ async function selectedIdentitySourceRepeats(manifests, rows) {
   if(seen.size!==candidates.size)throw new Error('Selected identity missing during source audit');
   return repeated;
 }
+// When a later historical test period is genuinely masked, the model loader
+// may parse CSV structure for schedule identity, but must NEVER normalize
+// outcome/actual-operation columns in the reserved period.
+export const SOURCE_SCHEDULE_ONLY_COLUMNS=new Set([
+ 'flightdate','flight_date','reporting_airline','uniquecarrier','operatingcarrier',
+ 'origin','dest','destination','crsdeptime','scheduled_departure_local_hhmm',
+ 'flight_number_reporting_airline','flightnum','flight_number','distance'
+]);
 export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
- includeResearchFeatures=false,selectionMode='COMPOSITE_LABELED',auditThrough=null}={}) {
+ includeResearchFeatures=false,selectionMode='COMPOSITE_LABELED',
+ auditThrough=null,sealedOutcomeFrom=null}={}) {
   if(!['COMPOSITE_LABELED','SCHEDULE_ONLY_ALL_OUTCOMES'].includes(selectionMode))
     throw Error('Unknown historical sampling/eligibility mode');
   // Family research samples schedules BEFORE using outcome availability,
@@ -241,6 +250,10 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
   // month labels. This census precedes the reservoir and is never a predictor.
   if(auditThrough!==null&&!isDate(auditThrough))
     throw Error('Invalid development-only outcome audit cutoff');
+  if(sealedOutcomeFrom!==null&&(!isDate(sealedOutcomeFrom)||
+    selectionMode!=='SCHEDULE_ONLY_ALL_OUTCOMES'||
+    auditThrough!==null&&auditThrough>=sealedOutcomeFrom))
+    throw Error('Masked outcomes require schedule-only selection and a later untouched time window');
   if(!Number.isSafeInteger(maxRows)||maxRows<1)
     throw Error('maxRows must be a positive safe integer');
   if(!Number.isFinite(sampleFraction)||sampleFraction<=0||sampleFraction>1)throw new Error('sampleFraction must be a finite number in (0, 1]');
@@ -261,7 +274,7 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
     const input=createReadStream(path);
     input.on('data',chunk=>parsedSourceHash.update(chunk));
     const lines=readline.createInterface({input,crlfDelay:Infinity});
-    let headers=null, fileLines=0, columnProbeRows=0, nonblank=[];
+    let headers=null, fileLines=0, columnProbeRows=0, nonblank=[], dateColumn=-1;
     const monthMatch=/(?:^|\/)bts_(\d{4})_(\d{2})\.csv$/.exec(path);
     const expectedMonth=monthMatch?monthMatch[1]+'-'+monthMatch[2]:null;
     const quality={invalidSchedule:0,malformedRows:0,wrongSourceMonth:0,missingFlightNumber:0,unknownLabel:0,conflictingLabel:0,eligible:0,selectedBeforeReservoir:0,missingDistance:0};
@@ -271,6 +284,7 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
         nonblank=headers.map(()=>0);
         const observed=headers.map(x=>x.toLowerCase());
         const columns=new Set(observed);
+        dateColumn=observed.indexOf('flightdate');
         if(columns.size!==observed.length)throw new Error('Duplicate BTS CSV columns in '+path);
         for(const required of ['flightdate','origin','dest','crsdeptime','cancelled']) {
           if(!columns.has(required))throw new Error('Missing required BTS column '+required+' in '+path);
@@ -288,7 +302,12 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
       try{fields=csvFields(line);}catch{excluded++;malformedRows++;quality.malformedRows++;continue;}
       if(fields.length!==headers.length){excluded++;malformedRows++;quality.malformedRows++;continue;}
       if(includeResearchFeatures&&expectedMonth&&expectedMonth<='2026-06'&&columnProbeRows<1000){columnProbeRows++;for(let i=0;i<fields.length;i++)if(fields[i].trim())nonblank[i]++;}
-      const raw=Object.fromEntries(headers.map((h,i)=>[h,fields[i]||'']));
+      // During reserved July–October, keep only the original published
+      // schedule/identity fields BEFORE normalization. Even the in-memory
+      // cleaned row cannot contain the actual postflight outcomes.
+      const masked=sealedOutcomeFrom!==null&&fields[dateColumn]>=sealedOutcomeFrom;
+      const raw=Object.fromEntries(headers.map((h,i)=>[h,
+        masked&&!SOURCE_SCHEDULE_ONLY_COLUMNS.has(h.toLowerCase())?'':(fields[i]||'')]));
       const row=normalizeFlight(raw);
       if(!row){excluded++;quality.invalidSchedule++;continue;}
       if(expectedMonth&&row.flightDate.slice(0,7)!==expectedMonth){excluded++;wrongSourceMonth++;quality.wrongSourceMonth++;continue;}

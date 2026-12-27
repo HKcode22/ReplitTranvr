@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildAlert,deliveries,emailText,reasons,suggestedCause,researchOnlyAdvisorCard} from '../server/live/alerts.mjs';
+const leg={key:'fake-leg',flight:'EX123',carrier:'EX',marketing:'EX',
+ origin:'STL',dest:'ATL',schedDep:Date.parse('2026-12-23T20:00:00Z')};
+const base={dot:.2,material:.1,cancel:.02,horizonHours:6};
+const alert=(score=base,input=null)=>buildAlert({trip:null,flightIndex:0,leg,
+ score,input,scoredAt:Date.parse('2026-12-23T14:00:00Z')});
+
+test('NORMAL with unqualified source data never says no action is required',()=>{
+ const s={...base,coverageByHead:Object.fromEntries(['dot','material','cancel'].map(k=>[
+ k,{share:1,explicitInputShare:.95,implicitDefaultNames:['inbound_bucket']}]))};
+ const a=alert(s);
+ assert.equal(a.level,'normal');assert.equal(a.lowData,true);
+ assert.ok(a.actions.some(t=>/verify current airline status manually/i.test(t)));
+ assert.ok(!a.actions.includes('No action needed now.'));
+ assert.equal(a.researchOnly,true);
+ assert.equal(a.qualifiedLivePrediction,false);
+});
+test('ALERT_EMAIL_MODE send cannot dispatch unqualified historical probability',()=>{
+ const a=alert({...base,dot:.9,material:.6,cancel:.3});
+ assert.equal(a.level,'act');
+ const d=deliveries(null,a,{mode:'send',now:100000});
+ assert.deepEqual(d.map(x=>[x.channel,x.send]),[['screen',undefined],['email',false]]);
+ assert.match(d[1].heldReason,/NO_SOURCE_OR_PARTNER_RIGHTS/);
+ assert.match(emailText(a).text,/Historical research only/);
+ assert.equal(deliveries({level:'act',emailedAt:99999},a,{mode:'send',now:100000}).length,1);
+});
+test('FAA weather and predecessor facts are suggestions, not confirmed operational data',()=>{
+ const input={origin:'STL',dest:'ATL',inboundBucket:'prev_cancelled',
+  extra:{z_o_gs:1,z_o_nws_winter:3},weather:{wxfo:{ts:true}},counts:{}};
+ const a=alert({...base,dot:.9,material:.6,cancel:.2},input);
+ assert.ok(a.reasons.some(x=>x.includes('winter weather')));
+ assert.ok(a.reasons.every(x=>x.startsWith('Unverified historical source: ')));
+ assert.ok(a.reasons.every(x=>x.includes('Confirm with current airline')));
+ assert.ok(!a.reasons.some(x=>x.startsWith('FAA ground stop in effect')));
+ assert.equal(suggestedCause(input),'weather');
+ assert.equal(a.rulesCheck,null);
+});
+test('invalid denominator or predecessor minutes cannot create NaN reason or false fact',()=>{
+ const input={origin:'STL',dest:'ATL',inboundBucket:'left_60_120',inboundDelayMin:NaN,
+  counts:{o_today:{n:20,bad:21}},extra:{z_o_gs:'1'}};
+ assert.deepEqual(reasons(input),[]);
+ assert.deepEqual(reasons({...input,counts:{o_today:{n:20}},inboundDelayMin:Infinity}),[]);
+ const ok=reasons({...input,inboundDelayMin:72,counts:{o_today:{n:20,bad:8}},extra:{}});
+ assert.ok(ok.some(x=>x.includes('72 minutes')));
+ assert.ok(ok.some(x=>x.includes('40%')));
+ assert.ok(!JSON.stringify(ok).includes('NaN'));
+});
+
+// The difference between research signals and *actual ticket-policy facts*
+// must hold across freshly built cards and previously stored older cards.
+test('unverified research weather/FAA source cannot prefill a ticket or waiver policy cause',()=>{
+ const trip={id:'synthetic-private-test',flights:[{carrier:'EX',flightNumber:'123'}]};
+ for(const input of [
+   {origin:'STL',dest:'ATL',extra:{z_o_gs:1},weather:{}},
+   {origin:'STL',dest:'ATL',extra:{z_o_nws_winter:3},weather:{wxfo:{ts:1}}},
+   {origin:'STL',dest:'ATL',inboundBucket:'prev_cancelled',extra:{},weather:{}},
+ ]) {
+   const a=buildAlert({trip,leg,flightIndex:0,input,scoredAt:0,
+      score:{dot:.85,material:.55,cancel:.3,horizonHours:6}});
+   assert.equal(a.rulesCheck.check.disruption.status,'predicted');
+   assert.equal(a.rulesCheck.check.disruption.kind,'predicted_disruption');
+   assert.equal(a.rulesCheck.check.disruption.cause,'unknown');
+   assert.match(a.rulesCheck.causeNote,/Cause is UNKNOWN for policy checking/);
+   assert.equal(a.qualifiedLivePrediction,false);
+   assert.equal(a.partnerOutboundApproved,false);
+ }
+});
+
+test('older cached cards with claimed airline confirmation or controllable cause are sanitized on read',()=>{
+ const cached={id:'fake',level:'act',headline:'old model result',
+  qualifiedLivePrediction:true,sourceReceiptsIndependentlyVerified:true,
+  rulesCheck:{tripId:'fictional-trip',check:{affectedFlight:2,
+   disruption:{kind:'cancellation',status:'confirmed',
+    cause:'airline_controllable'},
+   ticket:{issueDate:'fake'},bypass:'should never travel to engine'},
+   causeNote:'FAA stop verified'}};
+ const old=JSON.stringify(cached);
+ const safe=researchOnlyAdvisorCard(cached);
+ assert.equal(JSON.stringify(cached),old,'pure sanitizer never rewrites original evidence');
+ assert.equal(safe.level,'act');
+ assert.equal(safe.headline,cached.headline);
+ assert.equal(safe.rulesCheck.tripId,'fictional-trip');
+ assert.deepEqual(safe.rulesCheck.check,{affectedFlight:2,disruption:{
+   kind:'predicted_disruption',status:'predicted',cause:'unknown'}});
+ assert.equal(safe.researchOnly,true);
+ assert.equal(safe.qualifiedLivePrediction,false);
+ assert.equal(safe.sourceReceiptsIndependentlyVerified,false);
+ assert.equal(safe.partnerOutboundApproved,false);
+ assert.deepEqual(researchOnlyAdvisorCard(safe),safe,'idempotent even for prior cached artifacts');
+});
+
+test('advisor refuses malformed stored policy handoff and does not infer missing evidence',()=>{
+ for(const card of [{id:'old',rulesCheck:{check:null}},
+    {id:'older',rulesCheck:{tripId:'old'}},
+    {id:'broken',rulesCheck:false}, {id:'missing'}]){
+   assert.equal(researchOnlyAdvisorCard(card).rulesCheck,null);
+ }
+ assert.throws(()=>researchOnlyAdvisorCard(null),/PILOT_ADVISOR_CARD_INVALID/);
+});
+
+import {advisorScheduleBinding,matchesAdvisorSchedule} from '../server/booking/advisor-schedule-binding.mjs';
+test('advisor alert binds full ordered itinerary and selected index; revised trips and legacy alerts cannot hand off',()=>{
+ const f={carrier:'EX',flightNumber:'123',date:'2026-12-23',origin:'STL',dest:'ATL',
+  departureLocal:'14:00',arrivalLocal:'17:00',arrivalDateKnown:false,
+  scheduleVersion:'EMAIL_AT_IMPORT_NOT_ORIGINAL_T_MINUS',status:'UNVERIFIED',source:'booking-mailbox'};
+ const g={...f,flightNumber:'456',origin:'ATL',dest:'BOS',departureLocal:'19:00',arrivalLocal:'21:00'};
+ const trip={id:'a'.repeat(24),flights:[f,g]};
+ const a=buildAlert({trip,leg,flightIndex:0,input:null,score:base,scoredAt:0});
+ assert.match(a.rulesCheck.scheduleBinding,/^[a-f0-9]{64}$/);
+ assert.equal(matchesAdvisorSchedule(a,trip),true);
+ assert.equal(matchesAdvisorSchedule(researchOnlyAdvisorCard(a),structuredClone(trip)),true);
+ for(const revised of [{...trip,flights:[g,f]},{...trip,flights:[f]},
+  {...trip,flights:[f,{...g,departureLocal:'19:15'}]},{...trip,id:'b'.repeat(24)},
+  {...trip,flights:[{...f,arrivalLocal:'17:05'},g]}]){
+  assert.equal(matchesAdvisorSchedule(a,revised),false);
+ }
+ assert.equal(matchesAdvisorSchedule({...a,flightIndex:1},trip),false);
+ assert.equal(matchesAdvisorSchedule({...a,rulesCheck:{...a.rulesCheck,check:{...a.rulesCheck.check,affectedFlight:1}}},trip),false);
+ const legacy={...a,rulesCheck:{tripId:trip.id,check:a.rulesCheck.check}};
+ assert.equal(matchesAdvisorSchedule(legacy,trip),false);
+ assert.equal(advisorScheduleBinding(trip,2),null);
+ assert.equal(advisorScheduleBinding({...trip,flights:[{...f,date:'2026-02-30'}]},0),null);
+ assert.equal(advisorScheduleBinding({...trip,flights:[{...f,departureLocal:'25:00'}]},0),null);
+ assert.equal(advisorScheduleBinding({...trip,flights:new Array(2)},0),null);
+ assert.equal(advisorScheduleBinding({...trip,ignored:'unrelated',flights:[{...f,extra:'ignored'},g]},0),a.rulesCheck.scheduleBinding);
+ assert.notEqual(advisorScheduleBinding(trip,0),advisorScheduleBinding(trip,1));
+ assert.equal(a.qualifiedLivePrediction,false);
+});

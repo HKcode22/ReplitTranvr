@@ -95,6 +95,71 @@ def verified_rows(cohort,baseline):
        'noProtectedAprilOutcomes':True,'chronologyStrict':True,
        'noAsOfFlightReceipts':True,'customerReady':False}
     return rows,quality,report
+
+# Predeclared engineering hypothesis (before any new source fit):
+# Does bounded inverse-frequency positive weighting improve rare cancellation
+# review capture across THREE fixed algorithms without spoiling Feb-calibrated
+# probabilities? This is an exposed-March *development* diagnosis only.
+REVIEW_CAPACITIES=(.05,.10,.20)
+def positive_training_weight(train_labels):
+    import math
+    y=list(train_labels)
+    need(len(y)>=25 and all(type(v) in (int,) and v in (0,1) for v in y),
+         'Invalid training-only class-weight cohort')
+    positive=sum(y)
+    need(0<positive<len(y),'Cannot weight cohort without both training classes')
+    return float(min(8.0,max(1.0,math.sqrt((len(y)-positive)/positive))))
+
+def all_scheduled_reviewer_budget(dates,identities,labels,predictions):
+    import math
+    vals=list(labels);d=list(dates);ids=list(identities)
+    need(len(vals)>0 and len(vals)==len(d)==len(ids) and
+         all(v is None or type(v)==int and v in (0,1) for v in vals) and
+         all(type(v)==str and datetime.date.fromisoformat(v).isoformat()==v
+             for v in d) and
+         all(type(v)==str and len(v)==64 for v in ids) and
+         len(set(ids))==len(ids),
+         'Invalid all-scheduled scored review population')
+    need(type(predictions)==dict and predictions and
+         all(type(k)==str and len(p)==len(vals) and
+             all(type(z) in (float,int) and math.isfinite(z) and 0<=z<=1 for z in p)
+             for k,p in predictions.items()),
+         'Invalid all-scheduled review scores')
+    days=sorted(set(d))
+    known_events=sum(v==1 for v in vals)
+    unknown=sum(v is None for v in vals)
+    by_day={day:[i for i,date in enumerate(d) if date==day] for day in days}
+    result={}
+    for fraction in REVIEW_CAPACITIES:
+        reviewed=0;expected=0.0
+        rankers={k:{'caughtKnownEvents':0,'unknownOutcomeReviews':0,
+                    'knownNonEventReviews':0} for k in predictions}
+        for day,idx in by_day.items():
+            k=int(math.ceil(len(idx)*fraction))
+            reviewed+=k
+            expected+=k*sum(vals[i]==1 for i in idx)/len(idx)
+            for name,scores in predictions.items():
+                picks=sorted(idx,key=lambda i:(-scores[i],ids[i]))[:k]
+                a=rankers[name]
+                a['caughtKnownEvents']+=sum(vals[i]==1 for i in picks)
+                a['unknownOutcomeReviews']+=sum(vals[i] is None for i in picks)
+                a['knownNonEventReviews']+=sum(vals[i]==0 for i in picks)
+        for metrics in rankers.values():
+            metrics['missedKnownEvents']=known_events-metrics['caughtKnownEvents']
+            metrics['knownEventRecall']=metrics['caughtKnownEvents']/known_events if known_events else None
+            need(sum(metrics[k] for k in ('caughtKnownEvents','unknownOutcomeReviews',
+                                          'knownNonEventReviews'))==reviewed,
+                 'Reviewer known/unknown accounting mismatch')
+        result[str(fraction)]={'dailyCapacityFraction':fraction,'dailyDates':len(days),
+             'scheduledRows':len(vals),'knownEvents':known_events,
+             'unknownOutcomes':unknown,'reviewSlots':reviewed,
+             'expectedUniformRandomKnownCaptures':expected,'rankers':rankers,
+             'allScheduledDenominatorNotJustScoredOrKnownLabels':True,
+             'outcomeUnknownNeverTreatedAsNegative':True}
+    return {'status':'EXPOSED_MARCH_STATIC_SCHEDULE_REVIEW_DIAGNOSTIC_NOT_CUSTOMER',
+            'sameScheduleAndDailyBudgetsForEveryAlgorithm':True,
+            'noModelChosenUsingComparisonOutcomes':True,'capacities':result}
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('cohort',type=Path);ap.add_argument('node_report',type=Path)
@@ -126,6 +191,10 @@ def main():
     study={'schema':'travnr-pilot-matched-modern-research-v1',
       'status':'SOURCE_MATCHED_JAN_FEB_MARCH_ALGORITHM_EXPLORATION_NO_PROMOTION',
       'quality':quality,'modelFamilyAlgorithms':['catboost','lightgbm','xgboost'],
+      'experimentalComparison':'MATCHED_UNWEIGHTED_VS_TRAIN_ONLY_BOUNDED_CLASS_WEIGHT',
+      'predeclaredPrimaryDiagnostic':'MARCH_ALL_SCHEDULED_DAILY_5_10_20_PERCENT_RARE_EVENT_CAPTURE_AND_BRIER',
+      'noAircraftAssignmentAtCutoffEvidence':True,
+      'modelWeightsNotLiveOrSelected':True,
       'deviceRequested':a.device,'sourceCohort':base['cohort'],
       'holdoutEvaluated':False,'customerReady':False,'promotionAllowed':False,
       'asOfHorizonQualified':False,'developmentAlreadyViewed':True,'heads':{},
@@ -159,41 +228,95 @@ def main():
                tree_method='hist',device='cuda' if a.device=='gpu' else 'cpu',n_jobs=2,
                eval_metric='logloss')
         }
-        for label,clf in defs.items():
-            xm=X if label=='catboost' else encoded
-            kws={'cat_features':list(range(len(FIELDS)))} if label=='catboost' else {}
-            single_fit_start=time.perf_counter()
-            fit_at_utc=datetime.datetime.now(datetime.timezone.utc).isoformat()
-            clf.fit(xm[masks['train']],labels['train'],**kws)
-            actual_fit_seconds=time.perf_counter()-single_fit_start
-            pc=clf.predict_proba(xm[masks['calibration']])[:,1]
-            pd=clf.predict_proba(xm[dev])[:,1]
-            scaled,offset=calibrate(pc,labels['calibration'],pd)
-            fn=a.out/(name+'-'+label+('.cbm' if label=='catboost' else '.json' if label=='xgboost' else '.txt'))
-            if label=='catboost':clf.save_model(str(fn))
-            elif label=='xgboost':clf.save_model(str(fn))
-            else:clf.booster_.save_model(str(fn))
-            variants[label]={'raw':metrics(labels['comparison'],pd),
-              'febIntercept':metrics(labels['comparison'],scaled),
-              'frozenInterceptShift':offset,
-              'pairedCalibratedMinusNode':paired_day_ci(dates[dev],labels['comparison'],ref,scaled),
-              'modelSha256':sha(fn),'trainingRows':int(masks['train'].sum()),
-              'comparisonRows':int(dev.sum()),'featureSchema':'FROZEN_NINE_STATIC_SCHEDULE',
-              'modelSelectionPerformed':False,'customerReady':False,
-              'fitSeconds':actual_fit_seconds,'fitStartedUtc':fit_at_utc,
-              'fitCompletedUtc':datetime.datetime.now(datetime.timezone.utc).isoformat(),
-              'timingMeasuredFromRealModelFitNotEstimate':True,
-              'trainingWorkflowHeadSha':os.environ.get('GITHUB_SHA'),
-              'trainedFromIndependentPilotReferenceNotTeammateV2':True}
-            if label=='lightgbm':
-                print('REAL_ORIGINAL_BTS_LIGHTGBM_TRAINING_PROOF',json.dumps({
-                    'head':name,'algorithm':'LightGBM','actualFitSeconds':actual_fit_seconds,
-                    'trainedRows':variants[label]['trainingRows'],
-                    'modelSha256':variants[label]['modelSha256'],
-                    'exactHeadSha':os.environ.get('GITHUB_SHA'),
-                    'referenceSourceSha256':quality['sourceCohortSha256'],
-                    'businessHead':name,'customerReady':False,
-                    'teammateCombinedV2Retraining':False}),flush=True)
+        # Original same-cohort three model families plus fixed class-weighted
+        # rare-event alternatives, without label-dependent hyperparameter search.
+        # Training class weights come strictly from January, NOT March or April.
+        train_positive_weight=positive_training_weight(labels['train'].tolist())
+        allcomp=S=='comparison'
+        comparison_known=eligible[allcomp]
+        comparison_identifiers=identities[allcomp].tolist()
+        comparison_labels=y[allcomp].tolist()
+        same_input_baseline=np.asarray([r['nodeReference'][name]
+            for r,ok in zip(rows,allcomp) if ok],dtype=float)
+        scores_for_review={'nodeReference':same_input_baseline.tolist()}
+        for label,template in defs.items():
+            for treatment in ('regularized','bounded_class_weight'):
+                key=label if treatment=='regularized' else label+'_balanced'
+                if treatment=='regularized':
+                    clf=template
+                    weight=np.ones(len(labels['train']),dtype=float)
+                else:
+                    # No learned hyperparameter or comparator label may choose this
+                    # weight. The same seed/model settings apply to each algorithm.
+                    if label=='catboost':
+                        clf=CatBoostClassifier(iterations=240,depth=6,learning_rate=.06,
+                            l2_leaf_reg=6,loss_function='Logloss',random_seed=20261219,
+                            thread_count=2,verbose=False,
+                            task_type='GPU' if a.device=='gpu' else 'CPU',allow_writing_files=False)
+                    elif label=='lightgbm':
+                        clf=LGBMClassifier(n_estimators=240,max_depth=6,num_leaves=31,
+                            learning_rate=.06,min_child_samples=25,n_jobs=2,
+                            random_state=20261219,verbosity=-1)
+                    else:
+                        clf=XGBClassifier(n_estimators=240,max_depth=6,learning_rate=.06,
+                            subsample=1,colsample_bytree=1,reg_lambda=6,
+                            random_state=20261219,tree_method='hist',
+                            device='cuda' if a.device=='gpu' else 'cpu',n_jobs=2,
+                            eval_metric='logloss')
+                    weight=np.where(labels['train']==1,train_positive_weight,1.0)
+                xm=X if label=='catboost' else encoded
+                kws={'cat_features':list(range(len(FIELDS)))} if label=='catboost' else {}
+                single_fit_start=time.perf_counter()
+                fit_at_utc=datetime.datetime.now(datetime.timezone.utc).isoformat()
+                clf.fit(xm[masks['train']],labels['train'],sample_weight=weight,**kws)
+                actual_fit_seconds=time.perf_counter()-single_fit_start
+                pc=clf.predict_proba(xm[masks['calibration']])[:,1]
+                all_prob=clf.predict_proba(xm[allcomp])[:,1]
+                scaled_all,offset=calibrate(pc,labels['calibration'],all_prob)
+                known_prob=all_prob[comparison_known]
+                known_scaled=scaled_all[comparison_known]
+                need(len(known_prob)==len(labels['comparison']) and
+                     len(scaled_all)==len(comparison_labels),
+                     'Original same-calendar support mismatch')
+                filename=name+'-'+key+('.cbm' if label=='catboost' else
+                     '.json' if label=='xgboost' else '.txt')
+                fn=a.out/filename
+                if label=='catboost':clf.save_model(str(fn))
+                elif label=='xgboost':clf.save_model(str(fn))
+                else:clf.booster_.save_model(str(fn))
+                scores_for_review[key]=scaled_all.tolist()
+                variants[key]={'raw':metrics(labels['comparison'],known_prob),
+                    'febIntercept':metrics(labels['comparison'],known_scaled),
+                    'frozenInterceptShift':offset,
+                    'pairedCalibratedMinusNode':paired_day_ci(
+                        dates[dev],labels['comparison'],ref,known_scaled),
+                    'modelSha256':sha(fn),'trainingRows':int(masks['train'].sum()),
+                    'comparisonRows':int(dev.sum()),
+                    'allScheduledComparisonRows':len(comparison_labels),
+                    'trainPositiveWeight':float(train_positive_weight if
+                        treatment=='bounded_class_weight' else 1.0),
+                    'classWeightForm':'TRAIN_JAN_SQRT_NEG_POS_CAPPED_AT_8' if
+                        treatment=='bounded_class_weight' else 'UNWEIGHTED',
+                    'featureSchema':'FROZEN_NINE_STATIC_SCHEDULE',
+                    'finalBtsTailOrObservedWeatherUsed':False,
+                    'actualFlightScheduleAsOfT2IndependentlyVerified':False,
+                    'modelSelectionPerformed':False,'customerReady':False,
+                    'fitSeconds':actual_fit_seconds,'fitStartedUtc':fit_at_utc,
+                    'fitCompletedUtc':datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                    'timingMeasuredFromRealModelFitNotEstimate':True,
+                    'trainingWorkflowHeadSha':os.environ.get('GITHUB_SHA'),
+                    'trainedFromIndependentPilotReferenceNotTeammateV2':True}
+                print('REAL_ORIGINAL_BTS_MATCHED_TRAIN',json.dumps({
+                    'head':name,'algorithm':key,'realTrainingRows':variants[key]['trainingRows'],
+                    'fitSeconds':round(actual_fit_seconds,5),'weight':variants[key]['trainPositiveWeight'],
+                    'savedModelHashSha256':variants[key]['modelSha256'],
+                    'customerReady':False,'protectedAprilRead':False}),flush=True)
+        review=all_scheduled_reviewer_budget(
+            dates[allcomp].tolist(),comparison_identifiers,comparison_labels,
+            scores_for_review)
+        need(set(scores_for_review)=={'nodeReference','catboost','catboost_balanced',
+            'lightgbm','lightgbm_balanced','xgboost','xgboost_balanced'},
+            'Original, three families and balanced alternatives incomplete')
         if a.tabiclv2:
             need(a.device=='gpu' and 1000<=a.tabicl_fit_rows<=20000,
                  'TabICLv2 requires owner-selected GPU and bounded fit-only context')
@@ -219,7 +342,10 @@ def main():
                 'modelCheckpoint':'tabicl-classifier-v2-20260212.ckpt',
                 'checkpointRightsCommerciallyIndependentlyVerified':False,
                 'modelSelectionPerformed':False,'customerReady':False}
-        study['heads'][name]={'observed':{s:{'rows':len(v),'positives':int(v.sum())}
+        study['heads'][name]={'allScheduledReview':review,
+            'sameMarchCohortNodeAndSixModelsNoAutoChoice':True,
+            'trainOnlyBoundedPositiveWeight':train_positive_weight,
+            'observed':{s:{'rows':len(v),'positives':int(v.sum())}
              for s,v in labels.items()},'nodeReference':metrics(labels['comparison'],ref),
              'variants':variants,'comparisonIdentitiesSha256':hashlib.sha256(
                  '\n'.join(identities[dev]).encode()).hexdigest()}

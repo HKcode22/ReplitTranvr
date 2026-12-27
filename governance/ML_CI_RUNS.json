@@ -2,9 +2,1179 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-21T04:03:45.446Z",
-  "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
+  "verifiedThroughUtc": "2026-12-26T01:06:03.000Z",
+  "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z. December 24 10:29 UTC addendum: verified recent completed destination/earlier, expanded destination, FAA network, offline and bounded NOAA runs; still-running combined experiment intentionally excluded. 10:33 UTC: preserved both catalog cross-link failures and successful internal team/preview jobs; repair all missing links in both canonical Markdown references.",
   "runs": [
+    {
+      "runId": 51872525110,
+      "sha": "0bf5606b03ddb33e31ac3e87c9010aa696481a58",
+      "stage": "current_public_faa_original_receipt_failure_readback",
+      "conclusion": "success",
+      "what": "Bounded current FAA source workflow completed; verified artifact 17882357841 ZIP SHA 055be0b2af9889df0800d77aff2b1bf34e18b23c240c457330581892f78162cb. Six HTTP 200 attempts, zero original bodies retained, all failed with TypeError in the old receipt, zero rows, parser incomplete; source gap, no flight join or inference.",
+      "how": "Exact workflow metadata and downloaded original artifact independently SHA256 checked against GitHub API artifact digest; inspected the actual manifest and request outcomes.",
+      "why": "Keep a successful bounded acquisition workflow distinct from successful source-body custody or a zero-advisory result.",
+      "report": "docs/PILOT_CURRENT_FAA_SOURCE_AND_T24_HOLD_2026_12_26.md"
+    },
+    {
+      "runId": 51840024204,
+      "sha": "cc202bd50186d9fa804797efd45cb9c70a9c8c71",
+      "stage": "t24_day_ahead_spc_source_coverage_hold",
+      "conclusion": "success",
+      "what": "Eight-fit T120/T1440 study completed with SOURCE_COVERAGE_OR_VARIATION_HOLD_NO_FIT and zero full fits. T1440 positive source rows were train 355, calibration 14, development 132; fixed minimum 100 per role failed in calibration. T120 rows 9120/327/3111. No Q2 outcomes or new SPC requests.",
+      "how": "Downloaded artifact 17870311135; local ZIP SHA256 matched GitHub artifact digest 3bf93f44cb98df97f38c7b2007895227abb9510ad79127a836aac9a73b3df650; inspected source audit and report.",
+      "why": "Close the pending readback with the actual zero-fit result and preserve the fixed coverage floor.",
+      "report": "docs/PILOT_CURRENT_FAA_SOURCE_AND_T24_HOLD_2026_12_26.md"
+    },
+    {
+      "runId": 51772420419,
+      "sha": "4f018d560dd351def46d8e52950479a6b18bb44c",
+      "stage": "advisor_schedule_binding_native",
+      "conclusion": "success",
+      "what": "832 native tests, new ordered itinerary binding regression, 515 reports",
+      "how": "Exact completed workflow metadata; native job 160052720042 logs",
+      "why": "Preserve actual scoped acceptance",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T10-51-31-000Z-4f018d560dd3.md"
+    },
+    {
+      "runId": 51772420437,
+      "sha": "4f018d560dd351def46d8e52950479a6b18bb44c",
+      "stage": "advisor_schedule_binding_booking",
+      "conclusion": "success",
+      "what": "Internal synthetic booking import regression success",
+      "how": "Exact completed workflow metadata; native job 160052720042 logs",
+      "why": "Preserve actual scoped acceptance",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T10-51-31-000Z-4f018d560dd3.md"
+    },
+    {
+      "runId": 51772420602,
+      "sha": "4f018d560dd351def46d8e52950479a6b18bb44c",
+      "stage": "advisor_schedule_binding_team",
+      "conclusion": "success",
+      "what": "Combined-team internal integration success",
+      "how": "Exact completed workflow metadata; native job 160052720042 logs",
+      "why": "Preserve actual scoped acceptance",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T10-51-31-000Z-4f018d560dd3.md"
+    },
+    {
+      "runId": 51772420457,
+      "sha": "4f018d560dd351def46d8e52950479a6b18bb44c",
+      "stage": "advisor_schedule_binding_preview",
+      "conclusion": "success",
+      "what": "Registered historical product preview success",
+      "how": "Exact completed workflow metadata; native job 160052720042 logs",
+      "why": "Preserve actual scoped acceptance",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T10-51-31-000Z-4f018d560dd3.md"
+    },
+    {
+      "runId": 51772420426,
+      "sha": "4f018d560dd351def46d8e52950479a6b18bb44c",
+      "stage": "advisor_schedule_binding_trace",
+      "conclusion": "success",
+      "what": "Immutable evidence trace success",
+      "how": "Exact completed workflow metadata; native job 160052720042 logs",
+      "why": "Preserve actual scoped acceptance",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T10-51-31-000Z-4f018d560dd3.md"
+    },
+    {
+      "runId": 51771433741,
+      "sha": "bb04c1723385e8caa74bda105ea9e912c81eae83",
+      "stage": "t90_separate_horizon_eight_actual_fits",
+      "conclusion": "success",
+      "what": "Eight actual full fits with exact T120 comparator reproduction; independently verified artifact 17843845906; mixed result, no promotion",
+      "how": "Exact run and independently hashed ZIP, all eight receipts and six prior payloads",
+      "why": "Preserve actual scoped acceptance",
+      "report": "docs/PILOT_T90_SEPARATE_HORIZON_8FIT_RESULTS.md"
+    },
+    {
+      "runId": 51771854466,
+      "sha": "e38b8b76dc42816916c30fce2c3d257c50e5cec2",
+      "stage": "nws_spc_feature_integrity_native",
+      "conclusion": "success",
+      "what": "831 native tests, three new NWS cases, 514 reports, no failures/skips",
+      "how": "Exact completed workflow metadata; native job 160050848977 logs",
+      "why": "Preserve actual scoped acceptance",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T10-41-40-000Z-e38b8b76dc42.md"
+    },
+    {
+      "runId": 51771854424,
+      "sha": "e38b8b76dc42816916c30fce2c3d257c50e5cec2",
+      "stage": "nws_spc_feature_integrity_team",
+      "conclusion": "success",
+      "what": "Combined-team internal integration success",
+      "how": "Exact completed workflow metadata; native job 160050848977 logs",
+      "why": "Preserve actual scoped acceptance",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T10-41-40-000Z-e38b8b76dc42.md"
+    },
+    {
+      "runId": 51771854396,
+      "sha": "e38b8b76dc42816916c30fce2c3d257c50e5cec2",
+      "stage": "nws_spc_feature_integrity_preview",
+      "conclusion": "success",
+      "what": "Registered historical product preview success",
+      "how": "Exact completed workflow metadata; native job 160050848977 logs",
+      "why": "Preserve actual scoped acceptance",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T10-41-40-000Z-e38b8b76dc42.md"
+    },
+    {
+      "runId": 51771854441,
+      "sha": "e38b8b76dc42816916c30fce2c3d257c50e5cec2",
+      "stage": "nws_spc_feature_integrity_trace",
+      "conclusion": "success",
+      "what": "Immutable evidence trace success",
+      "how": "Exact completed workflow metadata; native job 160050848977 logs",
+      "why": "Preserve actual scoped acceptance",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T10-41-40-000Z-e38b8b76dc42.md"
+    },
+    {
+      "runId": 51771433631,
+      "sha": "bb04c1723385e8caa74bda105ea9e912c81eae83",
+      "stage": "t90_separate_horizon_native",
+      "conclusion": "success",
+      "what": "828 native tests, 513 canonical reports, no failures or skips",
+      "how": "Exact job 160049478494 log",
+      "why": "Verify separate horizon branch integration",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T10-36-05-000Z-bb04c1723385.md"
+    },
+    {
+      "runId": 51771433579,
+      "sha": "bb04c1723385e8caa74bda105ea9e912c81eae83",
+      "stage": "t90_separate_horizon_trace",
+      "conclusion": "success",
+      "what": "Immutable evidence trace success",
+      "how": "Exact completed workflow metadata",
+      "why": "Preserve scoped evidence",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T10-36-05-000Z-bb04c1723385.md"
+    },
+    {
+      "runId": 51764246131,
+      "sha": "b7bc0a4e0b1f78f62e02981403837ef9001bb5f4",
+      "stage": "faa_original_identity_native",
+      "conclusion": "success",
+      "what": "828 native tests and 512 canonical reports, both FAA integrity groups passed",
+      "how": "Exact completed GitHub workflow metadata and native offline log for 828 tests",
+      "why": "Preserve actual scoped acceptance",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T10-31-16-000Z-b7bc0a4e0b1f.md"
+    },
+    {
+      "runId": 51764246145,
+      "sha": "b7bc0a4e0b1f78f62e02981403837ef9001bb5f4",
+      "stage": "faa_original_identity_trace",
+      "conclusion": "success",
+      "what": "Immutable evidence and documentation trace success",
+      "how": "Exact completed GitHub workflow metadata and native offline log for 828 tests",
+      "why": "Preserve actual scoped acceptance",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T10-31-16-000Z-b7bc0a4e0b1f.md"
+    },
+    {
+      "runId": 51764246157,
+      "sha": "b7bc0a4e0b1f78f62e02981403837ef9001bb5f4",
+      "stage": "faa_original_identity_preview",
+      "conclusion": "success",
+      "what": "Registered historical preview success, internal only",
+      "how": "Exact completed GitHub workflow metadata and native offline log for 828 tests",
+      "why": "Preserve actual scoped acceptance",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T10-31-16-000Z-b7bc0a4e0b1f.md"
+    },
+    {
+      "runId": 51764246123,
+      "sha": "b7bc0a4e0b1f78f62e02981403837ef9001bb5f4",
+      "stage": "faa_original_identity_team",
+      "conclusion": "success",
+      "what": "Combined-team integration internal regression success",
+      "how": "Exact completed GitHub workflow metadata and native offline log for 828 tests",
+      "why": "Preserve actual scoped acceptance",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T10-31-16-000Z-b7bc0a4e0b1f.md"
+    },
+    {
+      "runId": 51763678327,
+      "sha": "8404667c8978827949279d5b4ffee3229316327b",
+      "stage": "noaa_ordered_attempt_trace",
+      "conclusion": "success",
+      "what": "Exact immutable trace success",
+      "how": "Exact completed GitHub workflow metadata and native offline log for 828 tests",
+      "why": "Preserve actual scoped acceptance",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T10-31-16-000Z-b7bc0a4e0b1f.md"
+    },
+    {
+      "runId": 51763678325,
+      "sha": "8404667c8978827949279d5b4ffee3229316327b",
+      "conclusion": "success",
+      "stage": "noaa_ordered_attempt_native",
+      "what": "826 native tests passed zero failures/skips and 511 reports, two new cutoff tests",
+      "how": "Exact job 160024500431 logs",
+      "why": "Verify observed failed attempt chronology",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-35-22-000Z-8404667c8978.md"
+    },
+    {
+      "runId": 51763678489,
+      "sha": "8404667c8978827949279d5b4ffee3229316327b",
+      "conclusion": "success",
+      "stage": "noaa_ordered_attempt_actual_seven_station_receipt",
+      "what": "Real public NOAA two original bodies 14 rows, 15660 bytes, new attempt clock policy; no flight qualification",
+      "how": "Exact job 160024501100 logs, independently verified artifact 17839836896",
+      "why": "Verify actual acquisition under new contract",
+      "report": "docs/PILOT_NOAA_2026_12_25_ORDERED_ATTEMPT_READBACK.md"
+    },
+    {
+      "runId": 51763678315,
+      "sha": "8404667c8978827949279d5b4ffee3229316327b",
+      "conclusion": "success",
+      "stage": "noaa_ordered_attempt_preview",
+      "what": "Registered historical preview smoke succeeded internal only",
+      "how": "Exact run metadata",
+      "why": "Verify integrated regression",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-35-22-000Z-8404667c8978.md"
+    },
+    {
+      "runId": 51762098865,
+      "sha": "18f0b87341db928157ed3fd8120d160853de8ee5",
+      "conclusion": "success",
+      "stage": "owner_actual_local_evidence_native",
+      "what": "824 native tests passed zero failures/skips and 510 reports, both owner-report cases passed",
+      "how": "Exact job 160019471472 logs",
+      "why": "Verify actual customer-readiness reporting boundaries",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-30-33-000Z-18f0b87341db.md"
+    },
+    {
+      "runId": 51762099003,
+      "sha": "18f0b87341db928157ed3fd8120d160853de8ee5",
+      "conclusion": "success",
+      "stage": "owner_actual_local_evidence_trace",
+      "what": "Immutable evidence and documentation trace passed",
+      "how": "Exact completed run metadata",
+      "why": "Preserve trace verification",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-30-33-000Z-18f0b87341db.md"
+    },
+    {
+      "runId": 51760803320,
+      "sha": "2a1e0c5179313b1a0b39fefae4d04b77c2b4d270",
+      "conclusion": "success",
+      "stage": "spc_issue_delay_eight_full_fits_actual",
+      "what": "Eight full matched fits, strict issue buffer mixed/negative, exact comparator reproduced",
+      "how": "Job 160015314651, independent artifact 17839995877 and prior source hashes",
+      "why": "Preserve completed robustness result without promotion",
+      "report": "docs/PILOT_SPC_ISSUE_DELAY_8FIT_RESULTS.md"
+    },
+    {
+      "runId": 51761616245,
+      "sha": "03168aa35b61df6e6ab0d367fcc040fcbbaefd05",
+      "conclusion": "success",
+      "stage": "multiple_original_weather_bundle_native",
+      "what": "822 native tests passed zero failures/skips and 509 canonical checkpoints, four new integration cases",
+      "how": "Exact job 160017921898 logs",
+      "why": "Verify multi-capture fixed-cutoff custody",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-19-09-000Z-03168aa35b61.md"
+    },
+    {
+      "runId": 51761616246,
+      "sha": "03168aa35b61df6e6ab0d367fcc040fcbbaefd05",
+      "conclusion": "success",
+      "stage": "multiple_original_weather_bundle_trace",
+      "what": "Immutable CI evidence and documentation trace passed",
+      "how": "Exact completed run metadata",
+      "why": "Preserve evidence link verification",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-19-09-000Z-03168aa35b61.md"
+    },
+    {
+      "runId": 51760803272,
+      "sha": "2a1e0c5179313b1a0b39fefae4d04b77c2b4d270",
+      "conclusion": "success",
+      "stage": "spc_issue_delay_exact_offline",
+      "what": "818 native tests passed zero failures/skips and 508 canonical checkpoints",
+      "how": "Exact job 160015314371 logs",
+      "why": "Verify new research source before additional engineering",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-14-52-000Z-2a1e0c517931.md"
+    },
+    {
+      "runId": 51760359964,
+      "sha": "b8565652f85da00a493a71e436e5b27b09b6523f",
+      "conclusion": "success",
+      "stage": "original_parsed_response_binding_native",
+      "what": "818 native tests and both original receipt binding regressions passed",
+      "how": "Job 160013888360 native logs",
+      "why": "Verify exact original payload custody",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-14-52-000Z-2a1e0c517931.md"
+    },
+    {
+      "runId": 51760359905,
+      "sha": "b8565652f85da00a493a71e436e5b27b09b6523f",
+      "conclusion": "success",
+      "stage": "original_parsed_response_binding_trace",
+      "what": "Exact immutable evidence trace completed successfully",
+      "how": "Exact run metadata",
+      "why": "Preserve CI trace",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-14-52-000Z-2a1e0c517931.md"
+    },
+    {
+      "runId": 51760359915,
+      "sha": "b8565652f85da00a493a71e436e5b27b09b6523f",
+      "conclusion": "success",
+      "stage": "original_parsed_response_binding_preview",
+      "what": "Registered preview smoke succeeded internal only",
+      "how": "Exact run metadata",
+      "why": "Verify integrated preview",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-14-52-000Z-2a1e0c517931.md"
+    },
+    {
+      "runId": 51760360018,
+      "sha": "b8565652f85da00a493a71e436e5b27b09b6523f",
+      "conclusion": "success",
+      "stage": "original_parsed_response_binding_team_regression",
+      "what": "Combined-team same booking internal regression succeeded",
+      "how": "Exact run metadata",
+      "why": "Preserve team integration evidence",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-14-52-000Z-2a1e0c517931.md"
+    },
+    {
+      "runId": 51756207334,
+      "sha": "cb49e8836b4bcb5562137d5ab0ff226b42eca197",
+      "conclusion": "success",
+      "stage": "spc_joint_logit_stack_actual_four_full_four_calibrators",
+      "what": "Four full baseline fits and four calibrators independently verified; stack rejected, slope inconclusive, no promotion",
+      "how": "Job 160000457611 and artifact 17837452778 independently verified source and receipts",
+      "why": "Close calibration direction with actual evidence",
+      "report": "docs/PILOT_SPC_LOGIT_STACK_4FIT_RESULTS.md"
+    },
+    {
+      "runId": 51756207371,
+      "sha": "cb49e8836b4bcb5562137d5ab0ff226b42eca197",
+      "conclusion": "success",
+      "stage": "spc_joint_stack_native",
+      "what": "816/816 native tests and 506 canonical reports",
+      "how": "Exact job 160000456918 logs",
+      "why": "Verify exact latest source",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-05-08-000Z-cb49e8836b4b.md"
+    },
+    {
+      "runId": 51755662419,
+      "sha": "340fbb3ce878e16b34c3356e99a8bee2d8de5839",
+      "conclusion": "success",
+      "stage": "prospective_writer_bound_native",
+      "what": "816/816 native, both append custody tests passed and 505 checkpoint reports",
+      "how": "Exact job 159998712153 logs",
+      "why": "Verify local writer capacity protection",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-05-08-000Z-cb49e8836b4b.md"
+    },
+    {
+      "runId": 51755662442,
+      "sha": "340fbb3ce878e16b34c3356e99a8bee2d8de5839",
+      "conclusion": "success",
+      "stage": "prospective_writer_bound_trace",
+      "what": "Exact online trace succeeded",
+      "how": "Job 159998712064 completed success",
+      "why": "Maintain immutable trace",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-05-08-000Z-cb49e8836b4b.md"
+    },
+    {
+      "runId": 51755662475,
+      "sha": "340fbb3ce878e16b34c3356e99a8bee2d8de5839",
+      "conclusion": "success",
+      "stage": "prospective_writer_bound_preview",
+      "what": "Registered preview smoke success internal only",
+      "how": "Job 159998712456 completed success",
+      "why": "Maintain integrated preview",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T09-05-08-000Z-cb49e8836b4b.md"
+    },
+    {
+      "runId": 51753433579,
+      "sha": "ae7861919a3f9339bac7176c9a10347bbd608bca",
+      "conclusion": "success",
+      "stage": "spc_context_actual_eight_fits_destination_held",
+      "what": "Eight full fits, peer ensemble deteriorated both targets, destination coverage HOLD, ZIP and original archive hashes independently verified",
+      "how": "Job 159991408220 artifact 17836487723",
+      "why": "Close source context hypothesis on actual evidence",
+      "report": "docs/PILOT_SPC_CONTEXT_8FIT_RESULTS.md"
+    },
+    {
+      "runId": 51754676996,
+      "sha": "c47cac03fb7559c79b0e154f6de908311ecebecc",
+      "conclusion": "success",
+      "stage": "noaa_newer_selection_private_snapshot_native",
+      "what": "814/814 native regressions zero failures/skips, 504 canonical reports verified",
+      "how": "Exact job 159995434151 logs",
+      "why": "Verify weather and journal snapshot integrity",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-28-01-000Z-c47cac03fb75.md"
+    },
+    {
+      "runId": 51754676964,
+      "sha": "c47cac03fb7559c79b0e154f6de908311ecebecc",
+      "conclusion": "success",
+      "stage": "noaa_dec25_original_two_products_readback",
+      "what": "14 original rows, 15944 bytes, ZIP and two original hashes independently verified, zero flight links",
+      "how": "Job 159995433860 artifact 17836167246",
+      "why": "Preserve real new public-source receipt without source qualification claim",
+      "report": "docs/PILOT_NOAA_2026_12_25_ORIGINAL_READBACK.md"
+    },
+    {
+      "runId": 51754676936,
+      "sha": "c47cac03fb7559c79b0e154f6de908311ecebecc",
+      "conclusion": "success",
+      "stage": "noaa_newer_selection_private_snapshot_trace",
+      "what": "Exact-head immutable evidence trace passed",
+      "how": "Exact job 159995434018 metadata",
+      "why": "Preserve current trace acceptance",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-28-01-000Z-c47cac03fb75.md"
+    },
+    {
+      "runId": 51754677098,
+      "sha": "c47cac03fb7559c79b0e154f6de908311ecebecc",
+      "conclusion": "success",
+      "stage": "noaa_newer_selection_registered_preview",
+      "what": "Registered historical operator preview smoke passed, internal only",
+      "how": "Exact run metadata",
+      "why": "Record product smoke without live customer claim",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-28-01-000Z-c47cac03fb75.md"
+    },
+    {
+      "runId": 51754102488,
+      "sha": "ddeb000aecdf061699a478b4a6c37de3065ccdcb",
+      "conclusion": "success",
+      "stage": "frozen_recovery_exact_identity_native",
+      "what": "811/811 native tests zero failures/skips and 503 canonical checkpoints verified",
+      "how": "Exact job 159993565783 logs",
+      "why": "Verify current source recovery admission and malformed-clock protection",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-21-20-210Z-ddeb000aecdf.md"
+    },
+    {
+      "runId": 51754102445,
+      "sha": "ddeb000aecdf061699a478b4a6c37de3065ccdcb",
+      "conclusion": "success",
+      "stage": "frozen_recovery_exact_identity_trace",
+      "what": "Exact-head online evidence trace completed successfully",
+      "how": "Job 159993565624 metadata",
+      "why": "Preserve all historical CI receipts",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-21-20-210Z-ddeb000aecdf.md"
+    },
+    {
+      "runId": 51754102442,
+      "sha": "ddeb000aecdf061699a478b4a6c37de3065ccdcb",
+      "conclusion": "success",
+      "stage": "frozen_recovery_registered_preview",
+      "what": "Registered historical model and operator preview smoke passed, internal only",
+      "how": "Job 159993565411 metadata",
+      "why": "Verify integrated preview with no customer delivery claim",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-21-20-210Z-ddeb000aecdf.md"
+    },
+    {
+      "runId": 51754102436,
+      "sha": "ddeb000aecdf061699a478b4a6c37de3065ccdcb",
+      "conclusion": "success",
+      "stage": "frozen_recovery_team_integration",
+      "what": "Combined Raya and Mahid internal advisor regression passed",
+      "how": "Exact GitHub run completed success",
+      "why": "Preserve combined-team integration without customer claim",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-21-20-210Z-ddeb000aecdf.md"
+    },
+    {
+      "runId": 51753433434,
+      "sha": "ae7861919a3f9339bac7176c9a10347bbd608bca",
+      "conclusion": "success",
+      "stage": "spc_context_new_study_native",
+      "what": "Exact-head offline regression and canonical checkpoint step success",
+      "how": "Job 159991407884 completed successfully",
+      "why": "Confirm code and checkpoint integrity before independent recovery fix",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-16-30-118Z-ae7861919a3f.md"
+    },
+    {
+      "runId": 51753433465,
+      "sha": "ae7861919a3f9339bac7176c9a10347bbd608bca",
+      "conclusion": "success",
+      "stage": "spc_context_new_study_online_trace",
+      "what": "Exact-head online immutable CI metadata recheck success",
+      "how": "Job 159991407857 completed successfully",
+      "why": "Keep full source evidence and failed-run history",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-16-30-118Z-ae7861919a3f.md"
+    },
+    {
+      "runId": 51749195763,
+      "sha": "a5e20feb83b88296f1c120cf74f96aeb22996086",
+      "conclusion": "success",
+      "stage": "spc_reconciliation_checkpoint_recovery_native",
+      "what": "807/807 native tests and 501 checkpoint canonical index/parent verification success",
+      "how": "Exact job 159977904674 log",
+      "why": "Verify repair of actual publication defects",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-10-41-555Z-a5e20feb83b8.md"
+    },
+    {
+      "runId": 51749195759,
+      "sha": "a5e20feb83b88296f1c120cf74f96aeb22996086",
+      "conclusion": "success",
+      "stage": "spc_reconciliation_checkpoint_recovery_online_trace",
+      "what": "Exact-head immutable evidence trace including online GitHub metadata verification success",
+      "how": "GitHub exact run completed success",
+      "why": "Verify previous failed-run catalog and closure",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T08-10-41-555Z-a5e20feb83b8.md"
+    },
+    {
+      "runId": 51748831617,
+      "sha": "49935ca4c68f36d2f5c246fdec191c90d101775e",
+      "conclusion": "failure",
+      "stage": "spc_reconcile_original_mode_regression_failure",
+      "what": "804/807 tests pass; three preservation tests fail because original sampler mode changed 100644 to 100755; overflow test passed",
+      "how": "Exact job 159976739046 log",
+      "why": "Retain actual regression, repair original mode not validator",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T07-39-47-857Z-91edeff00d23.md"
+    },
+    {
+      "runId": 51748831618,
+      "sha": "49935ca4c68f36d2f5c246fdec191c90d101775e",
+      "conclusion": "success",
+      "stage": "spc_reconcile_ci_trace_success",
+      "what": "Immutable evidence trace successfully completed at exact SPC reconciliation commit",
+      "how": "Exact GitHub run metadata",
+      "why": "Preserve trace result independently of offline failure",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T07-39-47-857Z-91edeff00d23.md"
+    },
+    {
+      "runId": 51748958734,
+      "sha": "91edeff00d2368acb3fe364989b98ce4ef4a5e54",
+      "conclusion": "failure",
+      "stage": "mode_repair_checkpoint_index_failure",
+      "what": "807/807 native tests passed; canonical checkpoint step failed due to root index missing or unsorted",
+      "how": "Exact job 159977154632 log",
+      "why": "Regenerate canonical indexes and record parent-bound recovery",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T07-39-47-857Z-91edeff00d23.md"
+    },
+    {
+      "runId": 51742030337,
+      "sha": "7a759b3f62433b7eeb0af4adda04b68e80951722",
+      "conclusion": "success",
+      "stage": "spc_positive_archive_eight_actual_fits",
+      "what": "Eight full matched SPC fits; independent ZIP and six original source hashes verified; cancellation mixed and Material60 improved retrospectively",
+      "how": "Exact job 159954931545, artifact 17832680408",
+      "why": "Test distinct archived outlook signal without customer or protected evaluation claims",
+      "report": "docs/PILOT_SPC_OUTLOOK_8FIT_RESULTS.md"
+    },
+    {
+      "runId": 51742428860,
+      "sha": "27853d9ce19526c3e7f1b68262967d09bdf1f2b3",
+      "conclusion": "success",
+      "stage": "prospective_window_reconstruction_native",
+      "what": "806/806 native tests zero failures/skips",
+      "how": "Exact job 159956225009 log",
+      "why": "Verify freeze cutoff and deterministic coverage reconstruction",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T07-34-03-000Z-27853d9ce195.md"
+    },
+    {
+      "runId": 51742428823,
+      "sha": "27853d9ce19526c3e7f1b68262967d09bdf1f2b3",
+      "conclusion": "success",
+      "stage": "prospective_window_reconstruction_trace",
+      "what": "Exact-head immutable CI evidence and documentation trace success",
+      "how": "Exact job 159956225145 metadata",
+      "why": "Preserve source-backed CI trace",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T07-34-03-000Z-27853d9ce195.md"
+    },
+    {
+      "runId": 51742030325,
+      "sha": "7a759b3f62433b7eeb0af4adda04b68e80951722",
+      "conclusion": "success",
+      "stage": "spc_source_head_native",
+      "what": "804/804 native regressions zero failures/skips",
+      "how": "Exact job 159954930973 logs",
+      "why": "Verify current software before prospective sampler fix",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T06-49-04-979Z-7a759b3f6243.md"
+    },
+    {
+      "runId": 51741400659,
+      "sha": "3eb1c21c2ccc26999378edb874d1f35d60ba7c18",
+      "conclusion": "success",
+      "stage": "noaa_seven_station_original_receipts",
+      "what": "14 actual original weather rows, 16313 bytes, artifact independently SHA verified, zero flight qualification",
+      "how": "Job 159952920028 artifact 17831286507",
+      "why": "Expand original weather scope without backdating historical receipt",
+      "report": "docs/PILOT_NOAA_SEVEN_STATION_ORIGINALS.md"
+    },
+    {
+      "runId": 51741400587,
+      "sha": "3eb1c21c2ccc26999378edb874d1f35d60ba7c18",
+      "conclusion": "success",
+      "stage": "expanded_noaa_native_offline",
+      "what": "804/804 native regressions zero failures/skips",
+      "how": "Exact job 159952919448 logs",
+      "why": "Verify versioned weather scope and retained legacy contract",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T06-45-53-041Z-3eb1c21c2ccc.md"
+    },
+    {
+      "runId": 51704334639,
+      "sha": "e6fc78d908109331e9ee3b6bd164e81813287002",
+      "conclusion": "success",
+      "stage": "faa_quality_indicator_eight_full_fits",
+      "what": "Eight actual corrected vector fits, cancellation deteriorated and Material60 mixed, artifact SHA verified",
+      "how": "Job 159833023861 artifact 17817172193 independently downloaded",
+      "why": "Evaluate explicit source ambiguity without restoring values",
+      "report": "docs/PILOT_FAA_QUALITY_INDICATOR_8FIT_RESULTS.md"
+    },
+    {
+      "runId": 51705233244,
+      "sha": "68a1c36e18ef1c023c20045c7b97dc6c3de3b7a4",
+      "conclusion": "success",
+      "stage": "rotation_target_state_native_offline",
+      "what": "803/803 native regression tests zero failures/skips",
+      "how": "Exact job 159835951101 logs",
+      "why": "Verify newer target state hold",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T06-41-08-227Z-68a1c36e18ef.md"
+    },
+    {
+      "runId": 51705233174,
+      "sha": "68a1c36e18ef1c023c20045c7b97dc6c3de3b7a4",
+      "conclusion": "success",
+      "stage": "rotation_target_state_online_trace",
+      "what": "184 exact historical entries checked against GitHub",
+      "how": "Exact job 159835950580 logs",
+      "why": "Preserve negative and positive evidence",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T06-41-08-227Z-68a1c36e18ef.md"
+    },
+    {
+      "runId": 51702664042,
+      "sha": "050b15fdb95e68165089683db95f778e86719e2f",
+      "conclusion": "success",
+      "stage": "corrected_joint_state_six_full_fits",
+      "what": "Six full corrected-source fits, nested coherence zero violations, improved cancellation ranking and degraded fitted calibration",
+      "how": "Job 159827561247 and original artifact 17816392111 independently SHA verified",
+      "why": "Measure coherent architecture after source ambiguity quarantine",
+      "report": "docs/PILOT_CORRECTED_JOINT_STATE_6FIT_RESULTS.md"
+    },
+    {
+      "runId": 51704334662,
+      "sha": "e6fc78d908109331e9ee3b6bd164e81813287002",
+      "conclusion": "success",
+      "stage": "indicator_source_head_native",
+      "what": "802/802 native regressions, zero failures/skips",
+      "how": "Exact job 159833024768 logs",
+      "why": "Preserve latest software verification",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T01-54-31-691Z-e6fc78d90810.md"
+    },
+    {
+      "runId": 51704334665,
+      "sha": "e6fc78d908109331e9ee3b6bd164e81813287002",
+      "conclusion": "success",
+      "stage": "indicator_source_head_online_trace",
+      "what": "181 exact historical CI conclusions and SHA readbacks verified",
+      "how": "Exact job 159833024031 logs",
+      "why": "Preserve historical failure evidence",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T01-54-31-691Z-e6fc78d90810.md"
+    },
+    {
+      "runId": 51704090447,
+      "sha": "9768540c4e10403ebb3a1a3abe6b4291a20b67cd",
+      "conclusion": "success",
+      "stage": "original_aircraft_rotation_native_offline",
+      "what": "802/802 native tests zero failures/skips, original aircraft rotation audit tests passed",
+      "how": "Exact job 159832218606 logs",
+      "why": "Verify local original-source association without provider acquisition",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T01-47-22-168Z-9768540c4e10.md"
+    },
+    {
+      "runId": 51702970488,
+      "sha": "edfaa1996b0ee5cb7c718e7dd45babfc8efb5991",
+      "conclusion": "success",
+      "stage": "booking_locator_ambiguity_native_offline",
+      "what": "800/800 native regressions zero failures/skips",
+      "how": "Exact job 159828558305 logs",
+      "why": "Verify booking identity safeguards without real mailbox access",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T01-45-21-623Z-edfaa1996b0e.md"
+    },
+    {
+      "runId": 51702970457,
+      "sha": "edfaa1996b0ee5cb7c718e7dd45babfc8efb5991",
+      "conclusion": "success",
+      "stage": "booking_locator_source_head_online_trace",
+      "what": "178 historical exact SHA and conclusion readbacks verified",
+      "how": "Exact job 159828557834 logs",
+      "why": "Preserve real CI history",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T01-45-21-623Z-edfaa1996b0e.md"
+    },
+    {
+      "runId": 51702663902,
+      "sha": "050b15fdb95e68165089683db95f778e86719e2f",
+      "conclusion": "success",
+      "stage": "route_segment_ambiguity_native_offline",
+      "what": "799/799 native regressions, no failures/skips, route ambiguity/ticket protection",
+      "how": "Exact job 159827560759 logs",
+      "why": "Verify booking source integrity without real mailbox access",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T01-36-39-872Z-050b15fdb95e.md"
+    },
+    {
+      "runId": 51586621069,
+      "sha": "e2ac2cfd84b89e2ff5ceeeacb5b1fccb8625ea90",
+      "conclusion": "success",
+      "stage": "corrected_combined_57_69_eight_full_fits",
+      "what": "Eight actual full corrected-source fits, original archive and corrected vector fingerprints matched, mixed performance",
+      "how": "Job 159441505042 and original artifact 17772700191 independently SHA verified",
+      "why": "Measure source correction impact on stronger target-specific challengers",
+      "report": "docs/PILOT_CORRECTED_57_69_8FIT_RESULTS.md"
+    },
+    {
+      "runId": 51586620786,
+      "sha": "e2ac2cfd84b89e2ff5ceeeacb5b1fccb8625ea90",
+      "conclusion": "success",
+      "stage": "corrected_combined_source_head_native",
+      "what": "798/798 native regressions zero failures/skips and checkpoint verification",
+      "how": "Exact job 159441504061 logs",
+      "why": "Verify software before new experiment",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T01-34-16-773Z-e2ac2cfd84b8.md"
+    },
+    {
+      "runId": 51586620959,
+      "sha": "e2ac2cfd84b89e2ff5ceeeacb5b1fccb8625ea90",
+      "conclusion": "success",
+      "stage": "corrected_combined_source_head_online_trace",
+      "what": "174 pinned historical conclusions and SHA readbacks verified via GitHub API",
+      "how": "Exact job 159441504742 logs",
+      "why": "Preserve historical failures and successful evidence",
+      "report": "checkpoints-progress/2026-12-25/2026-12-25T01-34-16-773Z-e2ac2cfd84b8.md"
+    },
+    {
+      "runId": 51582294408,
+      "sha": "12585251152d3da9b42005791c43172caf0b8123",
+      "conclusion": "success",
+      "stage": "faa_plan_conflict_eight_full_fits",
+      "what": "Eight actual matched fits, 1603 conflicting signatures, measured changed rows and mixed/degraded performance",
+      "how": "Job 159427084132 and independently verified artifact 17768085560",
+      "why": "Correct source ambiguity without promotion",
+      "report": "docs/PILOT_FAA_PLAN_CONFLICT_8FIT_RESULTS.md"
+    },
+    {
+      "runId": 51582869554,
+      "sha": "28969dd6c265088b9405b38070eeefbfe230fb4b",
+      "conclusion": "success",
+      "stage": "joint_state_six_full_fits",
+      "what": "Six actual matched fits, zero joint nesting violations, stronger cancellation ranking but mixed calibration and M60 deterioration",
+      "how": "Job 159429011610 and independently verified artifact 17767958403",
+      "why": "Preserve real architecture result without promotion",
+      "report": "docs/PILOT_JOINT_STATE_6FIT_RESULTS.md"
+    },
+    {
+      "runId": 51585449978,
+      "sha": "f6c159c0f63d2dcd68ecd2673b1116ac120e5da3",
+      "conclusion": "success",
+      "stage": "unified_private_watchlist_native_offline",
+      "what": "798/798 native regressions, zero failures/skips including private watchlist boundary",
+      "how": "Exact job 159437587237 logs",
+      "why": "Verify actual feed ingestion without customer or paid source",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T12-37-46-836Z-f6c159c0f63d.md"
+    },
+    {
+      "runId": 51584963800,
+      "sha": "57c0ca80ab4ecb9f8e894e9aee44e13bf95f5187",
+      "conclusion": "success",
+      "stage": "mailbox_version_clock_native_offline",
+      "what": "796/796 native regressions and immutable checkpoints passed, zero failures/skips",
+      "how": "Exact job 159435986732 logs",
+      "why": "Verify message-version guards without real mailbox access",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T12-30-37-723Z-57c0ca80ab4e.md"
+    },
+    {
+      "runId": 51582869348,
+      "sha": "28969dd6c265088b9405b38070eeefbfe230fb4b",
+      "conclusion": "success",
+      "stage": "resolved_flight_source_native_offline",
+      "what": "794/794 native regressions, zero failures/skips, resolved-flight source HOLD regression passed",
+      "how": "Exact job 159429010517 native logs",
+      "why": "Verify operational-state safeguards without scoring or paid source",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T12-27-41-238Z-28969dd6c265.md"
+    },
+    {
+      "runId": 51582869419,
+      "sha": "28969dd6c265088b9405b38070eeefbfe230fb4b",
+      "conclusion": "success",
+      "stage": "joint_state_source_head_online_trace",
+      "what": "168 immutable entries verified against exact live GitHub metadata",
+      "how": "Exact job 159429011170 logs",
+      "why": "Preserve successful and historical failed runs",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T12-27-41-238Z-28969dd6c265.md"
+    },
+    {
+      "runId": 51579794923,
+      "sha": "0ae80eeaad0fb942b67fd74e7ad45f8cf7ecf7b6",
+      "conclusion": "success",
+      "stage": "coherent_material_six_full_fits",
+      "what": "Six real full fits, conditional composition eliminated incoherence but degraded ensemble Brier and captures; artifact digest verified",
+      "how": "Exact job 159418728484 and downloaded artifact 17767155088",
+      "why": "Preserve negative architecture evidence and source matched comparator",
+      "report": "docs/PILOT_COHERENT_MATERIAL_6FIT_RESULTS.md"
+    },
+    {
+      "runId": 51582294360,
+      "sha": "12585251152d3da9b42005791c43172caf0b8123",
+      "conclusion": "success",
+      "stage": "fixed_reference_schedule_versions_native_offline",
+      "what": "793/793 native tests, zero failures/skips, two version cutoff regressions passed",
+      "how": "Exact job 159427084031 native logs",
+      "why": "Verify source revision abstention without customer or paid call",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T12-14-41-936Z-12585251152d.md"
+    },
+    {
+      "runId": 51578246954,
+      "sha": "22770c2e7e3e856871c52fb839261be887fe1929",
+      "conclusion": "success",
+      "stage": "origin_taf_corrected_eight_actual_fits",
+      "what": "Eight real matched FAA/BTS/TAF fits, 21 archive sources and independent artifact digest verified; mixed results",
+      "how": "Job 159413536966 and downloaded artifact 17765119609 exact ZIP digest",
+      "why": "Retain actual source/negative model evidence without promotion",
+      "report": "docs/PILOT_ORIGIN_TAF_8FIT_RESULTS.md"
+    },
+    {
+      "runId": 51580195235,
+      "sha": "af52e06a2cb5e32682973f5a4a5c91481d382593",
+      "conclusion": "success",
+      "stage": "mailbox_poll_lease_native_offline",
+      "what": "791/791 native regressions and checkpoint/TIERS passed without skips",
+      "how": "Exact job 159420093803 logs",
+      "why": "Verify private mailbox concurrency safeguards without real mailbox access",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T12-11-07-317Z-af52e06a2cb5.md"
+    },
+    {
+      "runId": 51579795053,
+      "sha": "0ae80eeaad0fb942b67fd74e7ad45f8cf7ecf7b6",
+      "conclusion": "success",
+      "stage": "coherent_material_source_head_online_trace",
+      "what": "163 historical entries verified via GitHub API exact metadata",
+      "how": "Completed prior exact source trace",
+      "why": "Preserve actual CI history",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T12-11-07-317Z-af52e06a2cb5.md"
+    },
+    {
+      "runId": 51578810652,
+      "sha": "b73d151686eadf9d0581e7a95a899044af7773e7",
+      "conclusion": "success",
+      "stage": "catalog_order_repair_native_offline",
+      "what": "788/788 native regressions, checkpoint and TIERS passed, no skips",
+      "how": "Exact job 159415435415 logs",
+      "why": "Verify corrected test and inherited product changes without live claims",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T11-55-17-983Z-b73d151686ea.md"
+    },
+    {
+      "runId": 51578810679,
+      "sha": "b73d151686eadf9d0581e7a95a899044af7773e7",
+      "conclusion": "success",
+      "stage": "catalog_order_repair_online_trace",
+      "what": "160 original catalog entries rechecked online with exact GitHub SHA and conclusions",
+      "how": "Exact job 159415435596 logs",
+      "why": "Preserve real failure and success evidence",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T11-55-17-983Z-b73d151686ea.md"
+    },
+    {
+      "runId": 51578588916,
+      "sha": "3e224ff3dc7f8470fc3925aef0cd4c5c6c335216",
+      "conclusion": "failure",
+      "stage": "mailbox_intermediate_inherited_catalog_failure",
+      "what": "787/788 regressions passed including both new mailbox tests; inherited catalog test alone failed",
+      "how": "Exact job 159414683582 logs",
+      "why": "Preserve historical failure separately from product evidence",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T11-55-17-983Z-b73d151686ea.md"
+    },
+    {
+      "runId": 51578247123,
+      "sha": "22770c2e7e3e856871c52fb839261be887fe1929",
+      "conclusion": "failure",
+      "stage": "taf_quarantine_offline_catalog_order_test_failure",
+      "what": "One native regression failed due to positional success assumption in metadata tamper test",
+      "how": "Exact job 159413535745 log readback",
+      "why": "Preserve actual failure and repair test ordering assumptions, never change historical conclusion",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T11-52-00-000Z-3e224ff3dc7f.md"
+    },
+    {
+      "runId": 51578246955,
+      "sha": "22770c2e7e3e856871c52fb839261be887fe1929",
+      "conclusion": "failure",
+      "stage": "taf_quarantine_trace_catalog_order_test_failure",
+      "what": "Local evidence trace failed same metadata tamper test; online stage skipped",
+      "how": "Exact job 159413534961 log readback",
+      "why": "Retain trace failure; validator remains strict and test exercises both conclusion mutations",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T11-52-00-000Z-3e224ff3dc7f.md"
+    },
+    {
+      "runId": 51577713869,
+      "sha": "dd4863631b11c99b2d64076fc02e9ffebde28829",
+      "conclusion": "failure",
+      "stage": "origin_taf_first_archive_invalid_rows",
+      "what": "Native preflight including miniature fits passed; first archive response refused before BTS downloads, zero full fits",
+      "how": "Exact run and job 159411769795 logs readback; source row class not retained by old acquisition",
+      "why": "Preserve negative evidence; quarantine entire issue rather than admit invalid segments or fallback",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T11-46-00-000Z-dd4863631b11.md"
+    },
+    {
+      "runId": 51577713670,
+      "sha": "dd4863631b11c99b2d64076fc02e9ffebde28829",
+      "conclusion": "success",
+      "stage": "origin_taf_first_source_head_offline",
+      "what": "Exact head offline and checkpoint/TIERS workflow passed",
+      "how": "GitHub exact-run status and job step readback",
+      "why": "Software evidence separate from real source failure",
+      "report": "checkpoints-progress/2026-12-24/2026-12-24T11-46-00-000Z-dd4863631b11.md"
+    },
+    {
+      "runId": 51573399133,
+      "sha": "52899cdd304b71d0695d2a536b672fbbd118c218",
+      "conclusion": "success",
+      "stage": "route_specific_destination_faa_eight_fits",
+      "what": "Eight full real matched fits; mixed capture/calibration results; independent ZIP digest matched",
+      "how": "Downloaded artifact 17764635513, original job and model records",
+      "why": "Preserve negative and positive research results; no promotion",
+      "report": "docs/PILOT_FAA_DESTINATION_8FIT_RESULTS.md"
+    },
+    {
+      "runId": 51564853749,
+      "sha": "f449069db27435b001a1711370b40512ba4fbd52",
+      "conclusion": "success",
+      "stage": "offline_readback_repair",
+      "what": "761/761 native Node regressions plus canonical checkpoint/TIERS passed",
+      "how": "GitHub Actions completed-success readback and exact source lineage; detailed evidence in report",
+      "why": "Preserve verified research/software evidence without customer qualification or model promotion",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51564853681,
+      "sha": "f449069db27435b001a1711370b40512ba4fbd52",
+      "conclusion": "success",
+      "stage": "bounded_current_noaa_originals",
+      "what": "Two original public NOAA bodies, four rows, independently downloaded ZIP digest matches; no flight qualification",
+      "how": "GitHub Actions completed-success readback and exact source lineage; detailed evidence in report",
+      "why": "Preserve verified research/software evidence without customer qualification or model promotion",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51564059874,
+      "sha": "1b1a8c337cf0861e7f17340b7c018e3c30600e56",
+      "conclusion": "success",
+      "stage": "combined_calibration_source_head_offline",
+      "what": "Exact source head offline regression passed",
+      "how": "GitHub Actions completed-success readback and exact source lineage; detailed evidence in report",
+      "why": "Preserve verified research/software evidence without customer qualification or model promotion",
+      "report": "docs/PILOT_DESTINATION_NETWORK_16FIT_RESULTS.md"
+    },
+    {
+      "runId": 51559295613,
+      "sha": "a8c5c03d1e2eae1858de9b12df7a2419718214d4",
+      "conclusion": "success",
+      "stage": "faa_network_source_head_offline",
+      "what": "Exact network feature source head offline regression passed",
+      "how": "GitHub Actions completed-success readback and exact source lineage; detailed evidence in report",
+      "why": "Preserve verified research/software evidence without customer qualification or model promotion",
+      "report": "docs/PILOT_DESTINATION_NETWORK_16FIT_RESULTS.md"
+    },
+    {
+      "runId": 51559295738,
+      "sha": "a8c5c03d1e2eae1858de9b12df7a2419718214d4",
+      "conclusion": "success",
+      "stage": "faa_network_eight_actual_fits",
+      "what": "Eight real historical matched FAA network context fits passed",
+      "how": "GitHub Actions completed-success readback and exact source lineage; detailed evidence in report",
+      "why": "Preserve verified research/software evidence without customer qualification or model promotion",
+      "report": "docs/PILOT_DESTINATION_NETWORK_16FIT_RESULTS.md"
+    },
+    {
+      "runId": 51556743640,
+      "sha": "632690f6977f522ff74bf5083a31f98666f164ba",
+      "conclusion": "success",
+      "stage": "expanded_destination_eight_actual_fits",
+      "what": "Eight real matched destination weather coverage fits passed",
+      "how": "GitHub Actions completed-success readback and exact source lineage; detailed evidence in report",
+      "why": "Preserve verified research/software evidence without customer qualification or model promotion",
+      "report": "docs/PILOT_DESTINATION_NETWORK_16FIT_RESULTS.md"
+    },
+    {
+      "runId": 51556743401,
+      "sha": "632690f6977f522ff74bf5083a31f98666f164ba",
+      "conclusion": "success",
+      "stage": "expanded_destination_source_head_offline",
+      "what": "Exact destination feature source head offline passed",
+      "how": "GitHub Actions completed-success readback and exact source lineage; detailed evidence in report",
+      "why": "Preserve verified research/software evidence without customer qualification or model promotion",
+      "report": "docs/PILOT_DESTINATION_NETWORK_16FIT_RESULTS.md"
+    },
+    {
+      "runId": 51551000883,
+      "sha": "8dfce2d81c53084fd68922328cb101e5fe40dbad",
+      "conclusion": "success",
+      "stage": "destination_earlier_twelve_actual_fits",
+      "what": "Twelve actual matched destination and earlier-context fits passed",
+      "how": "GitHub Actions completed-success readback and exact source lineage; detailed evidence in report",
+      "why": "Preserve verified research/software evidence without customer qualification or model promotion",
+      "report": "docs/PILOT_DESTINATION_EARLIER_12FIT_RESULTS.md"
+    },
+    {
+      "runId": 51511965395,
+      "sha": "1a99d74f25246bab8a7f1522ca0841f8176172de",
+      "conclusion": "success",
+      "stage": "final_evidence_publication_offline_regression",
+      "what": "Final evidence-publication head passed offline syntax, model/demo regression and checkpoint/TIERS gates",
+      "how": "GitHub Actions run readback confirmed completed success and exact triggering SHA; this commit changed only evidence and handoff documents",
+      "why": "Verify the final published progress/checkpoint state without changing application scoring or model weights",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51511965498,
+      "sha": "1a99d74f25246bab8a7f1522ca0841f8176172de",
+      "conclusion": "success",
+      "stage": "final_evidence_publication_immutable_ml_trace",
+      "what": "Final evidence-publication head rechecked all pinned historical ML conclusions and exact SHAs",
+      "how": "GitHub Actions API readback confirmed completed success and exact triggering SHA; no model promotion",
+      "why": "Keep the current report and governance catalog traceable after the final documentation publication",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51511477086,
+      "sha": "eb133cdd4c038ee5f24cc334937471c81b63549f",
+      "conclusion": "success",
+      "stage": "current_pushed_head_offline_regression",
+      "what": "Pushed exact-head offline syntax, model/demo regression and checkpoint/TIERS gates completed successfully",
+      "how": "GitHub Actions run readback confirmed completed success and exact triggering SHA; no model weights or live sources changed",
+      "why": "Verify the pushed owner-progress and checkpoint batch at the exact pilot source head",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51511477064,
+      "sha": "eb133cdd4c038ee5f24cc334937471c81b63549f",
+      "conclusion": "success",
+      "stage": "current_pushed_head_immutable_ml_evidence_trace",
+      "what": "Pushed exact-head ML evidence catalog links and pinned historical run conclusions rechecked successfully",
+      "how": "GitHub Actions API readback confirmed completed success and exact triggering SHA; no model promotion",
+      "why": "Verify the evidence publication at the pushed source head without converting research into customer readiness",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51511477082,
+      "sha": "eb133cdd4c038ee5f24cc334937471c81b63549f",
+      "conclusion": "success",
+      "stage": "current_pushed_head_registered_synthetic_preview",
+      "what": "Pushed exact-head registered historical-model HTTP and fictional TravelPlex advisor preview completed successfully",
+      "how": "GitHub Actions loaded the registered historical weights, exercised anonymous HTTP/scoring and synthetic advisor cases, and recorded no live provider or traveler action",
+      "why": "Verify the software/demo delivery path while preserving VERIFIED_SYNTHETIC_DEMO_ONLY and customerReady=false",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51509005815,
+      "sha": "cc02d08b7f625da207360c814d6a907e96342679",
+      "conclusion": "success",
+      "stage": "exact_head_offline_regression",
+      "what": "Exact-head offline syntax, isolated model/demo regression and checkpoint/TIERS gates completed successfully",
+      "how": "GitHub Actions run readback confirmed completed success and exact triggering SHA; no model weights or live sources changed",
+      "why": "Verify the current pilot head before recording the owner-readable progress snapshot",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51509005797,
+      "sha": "cc02d08b7f625da207360c814d6a907e96342679",
+      "conclusion": "success",
+      "stage": "exact_head_immutable_ml_evidence_trace",
+      "what": "Exact-head ML evidence catalog links and pinned historical run conclusions rechecked successfully",
+      "how": "GitHub Actions API readback confirmed completed success and exact triggering SHA; no model promotion",
+      "why": "Keep the owner report bound to the actual current branch head and preserve the distinction between evidence trace and customer readiness",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51506029488,
+      "sha": "4933f696ae8e6177c77458965ea7b5f682845d45",
+      "conclusion": "success",
+      "stage": "latest_report_head_offline_regression",
+      "what": "Offline regression workflow completed successfully at the report/governance head",
+      "how": "GitHub Actions run readback confirmed completed success and exact triggering SHA; no application model weights changed",
+      "why": "Verify the exact report commit before recording its source-backed model readback",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
+    {
+      "runId": 51506029543,
+      "sha": "4933f696ae8e6177c77458965ea7b5f682845d45",
+      "conclusion": "success",
+      "stage": "latest_report_head_ml_evidence_trace",
+      "what": "Historical ML CI catalog and exact source SHAs rechecked successfully at the report/governance head",
+      "how": "GitHub Actions run readback confirmed completed success and exact triggering SHA",
+      "why": "Verify immutable links and conclusions in the owner report without promoting a model",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
+    {
+      "runId": 51343849462,
+      "sha": "3c2257555e1be4e559acdb98985ca2607dd35da3",
+      "conclusion": "success",
+      "stage": "six_hub_original_source_evolution_eight_fit",
+      "what": "Eight actual LightGBM/CatBoost fits compare 39 vs 53 features for cancellation and Material60; 104,438 training rows per fit and 124.1655 total fit seconds",
+      "how": "Matched BTS cohort with historical FAA and archived IEM METAR proxies; Jan 2026 calibration and Feb-Mar development; aggregate artifact 17671031918 SHA-256 checked and independently verified",
+      "why": "Measure the T6-to-T2 change/interaction hypothesis on matched rows; the 53-feature mean had worse calibrated metrics and 10% review capture, so no promotion",
+      "report": "docs/PILOT_T2_SOURCE_EVOLUTION_8FIT_RESULTS_2026_12_24.md"
+    },
+    {
+      "runId": 51350385989,
+      "sha": "0e9f2a79e3675b0b7265dd08c2920ce36b73a787",
+      "conclusion": "success",
+      "stage": "target_correct_full_roster_review_evaluator",
+      "what": "Target-correct evaluator and full-roster fixed-capacity review accounting completed successfully",
+      "how": "GitHub Actions archived-model source-free evaluator workflow at exact recorded SHA; no model refit or customer data",
+      "why": "Keep scored-support comparisons separate from full scheduled-roster review burden and unknown outcomes",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
+    {
+      "runId": 51350386009,
+      "sha": "0e9f2a79e3675b0b7265dd08c2920ce36b73a787",
+      "conclusion": "success",
+      "stage": "target_correct_full_roster_evaluator_offline_ci",
+      "what": "Full offline regression, checkpoint and TIERS checks completed successfully for the target-correct evaluator change",
+      "how": "GitHub Actions offline workflow readback confirmed success at the exact recorded SHA; no model refit",
+      "why": "Verify denominator and checkpoint changes while preserving historical model evidence",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
+    {
+      "runId": 51505552009,
+      "sha": "b902b3fa9916d016e799c447f650e6443bfe3fa7",
+      "conclusion": "success",
+      "stage": "latest_report_commit_offline_regression",
+      "what": "Documentation/report commit passed the complete offline regression suite, 721 tests passed and zero failed",
+      "how": "GitHub Actions exact-head run readback at the report commit; isolated Node regression and canonical checkpoint/TIERS gates",
+      "why": "Verify the detailed owner report and its governance index without changing model weights or application behavior",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
+    {
+      "runId": 51505552051,
+      "sha": "b902b3fa9916d016e799c447f650e6443bfe3fa7",
+      "conclusion": "success",
+      "stage": "latest_report_commit_immutable_evidence_trace",
+      "what": "Pinned historical GitHub run conclusions and exact SHAs were rechecked successfully at the reporting commit",
+      "how": "GitHub Actions API verified all cataloged run metadata and SHA links; no model training or promotion",
+      "why": "Ensure the expanded model/evidence report links to immutable receipts and preserves failed historical runs",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
+    {
+      "runId": 51501830935,
+      "sha": "5b0397d58c00f87a9b277e66a8c785fd72a14eda",
+      "conclusion": "success",
+      "stage": "latest_exact_head_offline_regression",
+      "what": "Complete offline regression and repository/checkpoint governance gates; 721 tests passed, zero failed",
+      "how": "GitHub Actions log readback at the exact pilot source SHA; full Node test summary and canonical governance/checkpoint checks",
+      "why": "Verify the current code and preserved research before the owner progress report; this is engineering validation, not a customer trial or accuracy claim",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
+    {
+      "runId": 51501830898,
+      "sha": "5b0397d58c00f87a9b277e66a8c785fd72a14eda",
+      "conclusion": "success",
+      "stage": "latest_exact_head_immutable_ml_evidence_trace",
+      "what": "Pinned model and historical ML evidence catalog trace completed at the exact current pilot source SHA",
+      "how": "GitHub Actions API readback verified completed success and exact SHA",
+      "why": "Keep model identity/evidence links auditable; does not prove model quality, live source availability or customer readiness",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
+    {
+      "runId": 51501862125,
+      "sha": "5b0397d58c00f87a9b277e66a8c785fd72a14eda",
+      "conclusion": "success",
+      "stage": "latest_exact_head_registered_synthetic_preview",
+      "what": "Registered historical-model HTTP and fictional TravelPlex advisor preview passed; 2 fictional itineraries, 3 legs and 5 fictional advisor cases",
+      "how": "GitHub Actions API readback verified completed success and exact SHA; workflow artifact 17733759128 is 3,100 bytes, synthetic-only",
+      "why": "Confirms the demo path only; no real passenger, message, booking, provider call or customer approval is evidenced",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24.md"
+    },
+    {
+      "runId": 51495414834,
+      "sha": "158b69d617dd1d80531f1e2a59e7b2e35c32ff47",
+      "conclusion": "success",
+      "stage": "21_month_fixed_recency_weighting",
+      "what": "Eight actual LightGBM fits across UNIFORM, 45D, 90D and 180D policies for cancellation and Material60",
+      "how": "Official public BTS schedule cohort; existing 23 features; 2025 training, 2026 Q1 calibration and exposed Q2 comparison",
+      "why": "45D worsened Brier/AUC/AP on both targets and every weighted policy caught fewer events than UNIFORM at 10%; no promotion",
+      "report": "docs/PILOT_21MONTH_FIXED_RECENCY_45D_RESULTS.md"
+    },
     {
       "runId": 50433523105,
       "sha": "11e4734298b8290a18be17fda2bce1787d021ddc",
@@ -1224,6 +2394,76 @@
       "how": "Exact GitHub Actions final job success, genuine original full-week source artifact downloaded and independently JSON compared to previously-successful memoized original without indexed TAF selection",
       "why": "Protect real student/team data engineering from weather source index time-travel, same-issuance conflicts and loss of original 14764 denominators; distinct from model training and original source entitlement",
       "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50725983981,
+      "sha": "71d86a7a35650102aece7c458180ce04570a9d21",
+      "conclusion": "success",
+      "stage": "verified_public_BTS_FAA_IEM_original_seven_day_26_feature_aggregate_markdown_and_JSON_source_card",
+      "what": "Real full official BTS Apr 597919 monthly source records and 14764 Apr1-7 source report rows combined with existing team 25225 FAA event/59555 plan Parquet and 316 IEM issued TAF original products, aggregate-only readable Markdown 3209 bytes plus JSON 26 distinct source-feature fields at four issue-time proxies. Actual original source artifact 17406403163; not trained model or source received/licensed proof.",
+      "how": "Actual GitHub Actions job completed/conclusion verified at exact GitHub commit, true aggregate original-source and original-v3-model evidence artifact downloaded, parsed and enumerated",
+      "why": "Keep distinct genuine archived model inference/peer retrospective DOT grade, original aircraft/FAA/NWS source pre-cutoff custody, original training logs and future live customer release; make exact evidence accessible to owner",
+      "report": "docs/PILOT_COMBINED_V3_INBOUND_AUDIT.md"
+    },
+    {
+      "runId": 50751760546,
+      "sha": "32b9c857a4e32d40f1ad5bdb1c9981b7e5a1d6d9",
+      "conclusion": "success",
+      "stage": "independent_real_original_teammate_v3_nine_head_inbound_shas_parity_research_asof_gate_and_DOT_claims_audit_pass",
+      "what": "Original new teammate v3 combined nine saved LightGBM heads, 29/29 genuine existing v3 Python/Node archival parity and new research original tail/source-clock refusal tests PASS, true v2 T24 saved weight/meta/probability exact parity, original April/June 8 retrospective DOT pair grade cohort claims checked from archived JSON, no original outcomes independently retrained or regraded; archived frozen 40 parity samples T2/T6 15 predecessor source fields (5 aircraft, 6 FAA, 4 NWS), 39/40 rows have finite original predecessor value, mean absolute material score delta when all predecessor input masked T2 .06804/T6 .07164, not accuracy. Auth artifact 17416986839, source receiver/rights and customer model readiness UNVERIFIED.",
+      "how": "Actual GitHub Actions job completed/conclusion verified at exact GitHub commit, true aggregate original-source and original-v3-model evidence artifact downloaded, parsed and enumerated",
+      "why": "Keep distinct genuine archived model inference/peer retrospective DOT grade, original aircraft/FAA/NWS source pre-cutoff custody, original training logs and future live customer release; make exact evidence accessible to owner",
+      "report": "docs/PILOT_COMBINED_V3_INBOUND_AUDIT.md"
+    },
+    {
+      "runId": 50751760507,
+      "sha": "32b9c857a4e32d40f1ad5bdb1c9981b7e5a1d6d9",
+      "conclusion": "success",
+      "stage": "v3_original_model_asof_tail_safety_upgrade_exact_head_pilot_offline_success",
+      "what": "Exact HEAD pilot Node and Python integration/demos/checkout strict canonical TIERS and pilot timestamped checkpoint pass after new v3 receipt-gated research score source assertions. No live scoring, paid data, production DB or traveler release.",
+      "how": "Actual GitHub Actions job completed/conclusion verified at exact GitHub commit, true aggregate original-source and original-v3-model evidence artifact downloaded, parsed and enumerated",
+      "why": "Keep distinct genuine archived model inference/peer retrospective DOT grade, original aircraft/FAA/NWS source pre-cutoff custody, original training logs and future live customer release; make exact evidence accessible to owner",
+      "report": "docs/PILOT_COMBINED_V3_INBOUND_AUDIT.md"
+    },
+    {
+      "runId": 51566191318,
+      "sha": "c8ced2d1e3a7ea14f3237b1aec299e96575f5897",
+      "conclusion": "failure",
+      "stage": "receipt_readback_offline_link_index_failure",
+      "what": "Native 765 tests: 763 passed, 2 evidence catalog cross-link assertions failed; new receipt tests passed",
+      "how": "Exact GitHub Actions job status and failure log readback",
+      "why": "Preserve the real run outcome and distinguish engineering regression from customer evidence",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51566191334,
+      "sha": "c8ced2d1e3a7ea14f3237b1aec299e96575f5897",
+      "conclusion": "failure",
+      "stage": "receipt_readback_trace_link_index_failure",
+      "what": "Two local trace assertions failed before online verification because catalog entries were missing Markdown direct links",
+      "how": "Exact GitHub Actions job status and failure log readback",
+      "why": "Preserve the real run outcome and distinguish engineering regression from customer evidence",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51566191311,
+      "sha": "c8ced2d1e3a7ea14f3237b1aec299e96575f5897",
+      "conclusion": "success",
+      "stage": "receipt_readback_combined_team_regression",
+      "what": "Existing Raya and Mahid advisor integration regression passed; internal fixture scope only",
+      "how": "Exact GitHub Actions job status and failure log readback",
+      "why": "Preserve the real run outcome and distinguish engineering regression from customer evidence",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
+    },
+    {
+      "runId": 51566191326,
+      "sha": "c8ced2d1e3a7ea14f3237b1aec299e96575f5897",
+      "conclusion": "success",
+      "stage": "receipt_readback_registered_preview",
+      "what": "Registered historical-model preview passed; internal software scope only",
+      "how": "Exact GitHub Actions job status and failure log readback",
+      "why": "Preserve the real run outcome and distinguish engineering regression from customer evidence",
+      "report": "reports/TRAVNR_PILOT_PROGRESS_2026-12-24_CURRENT.md"
     }
   ]
 }

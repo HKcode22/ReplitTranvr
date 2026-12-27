@@ -6,14 +6,31 @@ const RE_FZ = /\bFZ\b|FZRA|FZDZ|FZFG|\bSN\b|\bPL\b/;
 const BASE = 'https://aviationweather.gov/api/data';
 
 export function parseVisibility(v) {
-  if (v === null || v === undefined || v === '') return null;
-  if (typeof v === 'number') return v;
-  const s = String(v).trim().replace('+', '').replace('SM', '');
-  if (/^\d+\s+\d+\/\d+$/.test(s)) { const [w, f] = s.split(/\s+/); const [a, b] = f.split('/').map(Number); return Number(w) + a / b; }
-  if (/^\d+\/\d+$/.test(s)) { const [a, b] = s.split('/').map(Number); return a / b; }
-  const n = Number(s);
-  return Number.isFinite(n) ? n : null;
+  if (typeof v === 'number') return Number.isFinite(v)&&v>=0?v:null;
+  if (typeof v !== 'string') return null;
+  const s=v.trim().replace(/SM$/,'').replace(/\+$/,'').trim();
+  const fraction=f=>{const [a,b]=f.split('/').map(Number);return b>0?a/b:null;};
+  let n;
+  if (/^\d+\s+\d+\/\d+$/.test(s)) {
+    const [whole,f]=s.split(/\s+/),part=fraction(f);
+    n=part===null?null:Number(whole)+part;
+  } else if (/^\d+\/\d+$/.test(s)) n=fraction(s);
+  else if (/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(s)) n=Number(s);
+  else return null;
+  return Number.isFinite(n)&&n>=0?n:null;
 }
+
+// Malformed explicitly supplied model fields are not clear-weather evidence.
+// Null/omitted fields remain permissible for legitimate partial reports.
+const groupShapeQualified=g=>Boolean(g&&typeof g==='object'&&!Array.isArray(g)&&
+  (g.visib==null||parseVisibility(g.visib)!==null)&&
+  (g.clouds==null||(Array.isArray(g.clouds)&&g.clouds.every(c=>
+    c&&typeof c==='object'&&!Array.isArray(c)&&typeof c.cover==='string'&&
+    (c.base==null||(Number.isFinite(c.base)&&c.base>=0)))))&&
+  (g.wxString==null||typeof g.wxString==='string')&&
+  ['wspd','wgst'].every(k=>g[k]==null||
+    ((typeof g[k]==='number'||(typeof g[k]==='string'&&/^\d+(?:\.\d+)?$/.test(g[k])))&&
+     Number.isFinite(Number(g[k]))&&Number(g[k])>=0)));
 
 /** Flight category, thunder, freezing and wind flags from one report or forecast group. */
 export function scoreGroup({ visib, clouds, wxString, wspd, wgst }) {
@@ -36,62 +53,189 @@ export function scoreGroup({ visib, clouds, wxString, wspd, wgst }) {
 const UNKNOWN_NOW = { cat: 'UNKNOWN', ts: 0, fz: 0, windy: 0 };
 const UNKNOWN_FCST = { cat: 'UNKNOWN', ts: 0, fz: 0, windy: 0, tts: 0, tifr: 0 };
 
+// Original live receipts have an explicit local completion clock. Bare
+// historical/fixture rows remain decodable as issue-time research proxies;
+// they do not prove original receiver availability.
+const receivedBy = (row,T) => row && (!Object.hasOwn(row,'receiverObservedAtMs') ||
+  (Number.isFinite(row.receiverObservedAtMs) && row.receiverObservedAtMs <= T));
+
 /** Latest METAR observed at or before T (within 3 hours). metars: aviationweather JSON for one station. */
 export function metarAt(metars, T) {
-  let best = null;
-  for (const m of metars ?? []) {
-    const t = (m.obsTime ?? 0) * 1000;
-    if (t <= T && T - t <= 3 * 3_600_000 && (!best || t > best.t)) best = { t, m };
+  // A METAR observation time is not an unambiguous version identifier. Two
+  // station reports at the same newest observation instant can disagree.
+  // Arbitrary response ordering must not decide the saved model's weather.
+  let latest = -Infinity, reports = [];
+  for (const m of Array.isArray(metars) ? metars : []) {
+    if (!receivedBy(m,T)) continue;
+    const t = typeof m?.obsTime==='number'&&Number.isFinite(m.obsTime)?m.obsTime*1000:NaN;
+    if (!Number.isFinite(t) || t > T || T - t > 3 * 3_600_000) continue;
+    if (t > latest) { latest = t; reports = [m]; }
+    else if (t === latest) reports.push(m);
   }
-  return best ? { ...scoreGroup(best.m), known: true, obsTime: best.t } : { ...UNKNOWN_NOW, known: false };
+  if (!reports.length) return { ...UNKNOWN_NOW, known: false };
+  if(reports.some(m=>!groupShapeQualified(m)))
+    return {...UNKNOWN_NOW,known:false,obsTime:latest,malformedWeatherGroup:true};
+  const scored = reports.map(scoreGroup);
+  // Compare only the model-relevant decoded fields. Repeated identical
+  // METARs are valid, but any same-time category/hazard disagreement is not.
+  const first = JSON.stringify(scored[0]);
+  if (scored.some(s => JSON.stringify(s) !== first))
+    return { ...UNKNOWN_NOW, known: false, obsTime: latest, sourceConflict: true };
+  // A parseable station and observation time are not enough. Without
+  // visibility OR a measured broken/overcast ceiling there is no decoded
+  // model flight category. The saved peer runtime expects a complete
+  // weather source (known=true), so abstain rather than supply unknown
+  // category paired with fabricated clear/no-hazard zeros.
+  if (scored[0].cat === 'UNKNOWN')
+    return { ...UNKNOWN_NOW, known: false, obsTime: latest,
+      unknownFlightCategory: true };
+  return { ...scored[0], known: true, obsTime: latest };
 }
 
 /** TAF issued at or before T (within 12 hours), read at target time X. tafs: aviationweather JSON for one station. */
 export function tafAt(tafs, T, X) {
-  let issue = null;
-  for (const t of tafs ?? []) {
-    const it = Date.parse(t.issueTime);
-    if (Number.isFinite(it) && it <= T && T - it <= 12 * 3_600_000 && (!issue || it > issue.it)) issue = { it, t };
+  const unseen = { ...UNKNOWN_FCST, known: false };
+  const eligible=(Array.isArray(tafs)?tafs:[]).filter(t=>receivedBy(t,T))
+    .map(t=>({it:Date.parse(t.issueTime),t}))
+    .filter(x=>Number.isFinite(x.it)&&x.it<=T&&T-x.it<=12*3_600_000);
+  if(!eligible.length)return unseen;
+  const mostRecent=Math.max(...eligible.map(x=>x.it));
+  const newest=eligible.filter(x=>x.it===mostRecent);
+  // Same issued minute with differing TAF bodies cannot be adjudicated by
+  // arbitrary provider response order.
+  if(new Set(newest.map(x=>JSON.stringify(x.t.fcsts??null))).size>1)
+    return {...unseen,sourceConflict:true};
+  const issue=newest[0];
+  if(!Array.isArray(issue.t.fcsts)||!issue.t.fcsts.length||issue.t.fcsts.length>400||
+     issue.t.fcsts.some(g=>!g||typeof g!=='object'||Array.isArray(g)||!Number.isFinite(g.timeFrom)))
+    return {...unseen,issueTime:issue.it,malformedForecastInventory:true};
+  const groups=issue.t.fcsts.map(g=>({...g,
+    from:Number.isFinite(g.timeFrom)?g.timeFrom*1000:null,
+    to:Number.isFinite(g.timeTo)?g.timeTo*1000:null}));
+  const isBase=g=>g.fcstChange===null||g.fcstChange===undefined||g.fcstChange==='FM';
+  // Forecast validity is [from,to); never continue a stale or unbounded
+  // BASE/TEMPO group indefinitely just because its start precedes X.
+  if(groups.some(g=>g.from!==null&&g.from<=X&&
+    (g.to===null || !Number.isFinite(g.to) || g.to<=g.from)))
+    return {...unseen,issueTime:issue.it,unknownSegmentBounds:true};
+  const atX=groups.filter(g=>g.from!==null&&g.to!==null&&
+    g.from<=X&&X<g.to);
+  // The team's real TAF decoder has no prevailing BECMG transition rule.
+  // Previously any unrecognized group was silently treated as a temporary
+  // overlay and a VFR/IFR BASE carried on as if the transition did not
+  // exist. A forecast can be timely and correctly bounded yet semantically
+  // unsupported. Refuse it instead of inventing a stable prevailing state.
+  if(atX.some(g=>!groupShapeQualified(g)))
+    return {...unseen,issueTime:issue.it,malformedWeatherGroup:true};
+  const isSupportedOverlay=g=>['TEMPO','PROB','PROB30','PROB40'].includes(g.fcstChange);
+  if (atX.some(g=>!isBase(g)&&!isSupportedOverlay(g)))
+    return {...unseen,issueTime:issue.it,unsupportedTransition:true};
+  const candidates=atX.filter(isBase).sort((a,b)=>b.from-a.from);
+  if(!candidates.length)return {...unseen,issueTime:issue.it};
+  const latest=candidates[0].from;
+  if(new Set(candidates.filter(g=>g.from===latest).map(g=>
+    JSON.stringify([g.visib,g.clouds,g.wxString,g.wspd,g.wgst]))).size>1)
+    return {...unseen,issueTime:issue.it,sourceConflict:true};
+  const out=scoreGroup(candidates[0]);
+  if (out.cat === 'UNKNOWN')
+    return {...unseen,issueTime:issue.it,unknownPrevailingCategory:true};
+  let tts=0,tifr=0;
+  for(const g of atX.filter(g=>!isBase(g))) {
+    const s=scoreGroup(g);
+    tts=Math.max(tts,s.ts);
+    tifr=Math.max(tifr,s.cat==='IFR'||s.cat==='LIFR'?1:0);
   }
-  if (!issue) return { ...UNKNOWN_FCST, known: false };
-  const groups = (issue.t.fcsts ?? []).map(g => ({ ...g, from: g.timeFrom * 1000, to: g.timeTo * 1000 }));
-  const isBase = g => g.fcstChange === null || g.fcstChange === undefined || g.fcstChange === 'FM';
-  const base = groups.filter(isBase).filter(g => g.from <= X).sort((a, b) => a.from - b.from).at(-1);
-  const temp = groups.filter(g => !isBase(g)).filter(g => g.from <= X).sort((a, b) => a.from - b.from).at(-1);
-  const out = base ? scoreGroup(base) : { cat: 'UNKNOWN', ts: 0, fz: 0, windy: 0 };
-  let tts = 0, tifr = 0;
-  if (temp && X < temp.to) {
-    const s = scoreGroup(temp);
-    tts = s.ts; tifr = s.cat === 'IFR' || s.cat === 'LIFR' ? 1 : 0;
-  }
-  return { ...out, tts, tifr, known: Boolean(base), issueTime: issue.it };
+  return {...out,tts,tifr,known:true,issueTime:issue.it};
 }
 
 /** Fetches METARs (last 3 hours) and current TAFs for ICAO stations. */
-export async function fetchWeather(icaos, { fetch = globalThis.fetch } = {}) {
+export async function fetchWeather(icaos, {
+  fetch = globalThis.fetch, requestDeadlineMs = 9000, receivedAt = () => Date.now(),
+  serialGapMs = 0, sleep = ms => new Promise(r => setTimeout(r,ms)), maxAttempts = 3
+} = {}) {
+  // Never block the complete forecast/observation acquisition indefinitely.
+  // One total deadline per independent source family, including retries.
+  if (!Number.isSafeInteger(requestDeadlineMs) || requestDeadlineMs < 25 || requestDeadlineMs > 30000)
+    throw Error('Invalid bounded weather source deadline');
+  if (!Number.isSafeInteger(serialGapMs) || serialGapMs < 0 || serialGapMs > 5000 ||
+      !Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 3)
+    throw Error('Invalid bounded weather acquisition policy');
+  // Stamp each independently completed response, not the request start
+  // or the completion of its sibling. Never trust a provider-supplied
+  // receiver clock, and discard a response if our own clock reverses.
+  async function acquire(url) {
+    const started = receivedAt();
+    const rows = await getJson(fetch,url,requestDeadlineMs,maxAttempts);
+    const completed = receivedAt();
+    if (!Number.isFinite(started) || !Number.isFinite(completed) ||
+        completed < started || !Array.isArray(rows)) return [];
+    return rows.filter(x=>x && typeof x==='object' && !Array.isArray(x))
+      .map(x=>({...x,receiverObservedAtMs:completed}));
+  }
   const ids = [...new Set(icaos.filter(Boolean))];
   const byStation = Object.fromEntries(ids.map(i => [i, { metars: [], tafs: [] }]));
   if (!ids.length) return byStation;
   for (let i = 0; i < ids.length; i += 40) {
     const chunk = ids.slice(i, i + 40).join(',');
-    const [m, t] = await Promise.all([
-      getJson(fetch, `${BASE}/metar?ids=${chunk}&format=json&hours=3`),
-      getJson(fetch, `${BASE}/taf?ids=${chunk}&format=json`),
-    ]);
-    for (const x of m ?? []) byStation[x.icaoId]?.metars.push(x);
-    for (const x of t ?? []) byStation[x.icaoId]?.tafs.push(x);
+    const metarUrl = `${BASE}/metar?ids=${chunk}&format=json&hours=3`;
+    const tafUrl = `${BASE}/taf?ids=${chunk}&format=json`;
+    let m,t;
+    if (serialGapMs) {
+      // Rate-spaced probes start each family's deadline after the prior gap.
+      m = await acquire(metarUrl);
+      await sleep(serialGapMs);
+      t = await acquire(tafUrl);
+    } else [m,t] = await Promise.all([acquire(metarUrl),acquire(tafUrl)]);
+    // A partial/no-data or malformed provider family must not discard a
+    // successful independent response. Never iterate an error JSON object as
+    // a report array or admit a non-requested station into the model.
+    for (const x of Array.isArray(m) ? m : []) {
+      if (x && Object.hasOwn(byStation, x.icaoId)) byStation[x.icaoId].metars.push(x);
+    }
+    for (const x of Array.isArray(t) ? t : []) {
+      if (x && Object.hasOwn(byStation, x.icaoId)) byStation[x.icaoId].tafs.push(x);
+    }
   }
   return byStation;
 }
 
-async function getJson(fetch, url) {
-  for (let k = 0; k < 3; k++) {
+async function getJson(fetch, url, deadlineMs, maxAttempts) {
+  const expires = performance.now() + deadlineMs;
+  for (let k = 0; k < maxAttempts; k++) {
+    const remaining = Math.ceil(expires - performance.now());
+    if (remaining <= 0) return null;
+    const controller = new AbortController();
+    let timer;
     try {
-      const r = await fetch(url, { headers: { 'user-agent': 'travnr-pilot-live-feed' } });
-      if (r.status === 204) return [];
-      if (r.ok) return await r.json();
-    } catch { /* retry */ }
-    await new Promise(res => setTimeout(res, 1000 * (k + 1)));
+      // Bound headers AND JSON decoding, including injected transports that
+      // ignore AbortSignal. Abort the underlying real HTTP call on timeout.
+      const data = await Promise.race([
+        (async () => {
+          const r = await fetch(url, {
+            headers: { 'user-agent': 'travnr-pilot-live-feed' },
+            signal: controller.signal
+          });
+          if (r.status === 204) return [];
+          if (r.ok) return await r.json();
+          throw Error('Weather source HTTP ' + r.status);
+        })(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(Error('Weather source deadline exceeded'));
+          }, remaining);
+        })
+      ]);
+      return data;
+    } catch { /* no invented data; retry only within the total deadline */ }
+    finally {
+      clearTimeout(timer);
+      controller.abort();
+    }
+    if (k < maxAttempts - 1) {
+      const pause = Math.min(1000 * (k + 1), Math.max(0, expires - performance.now()));
+      if (pause > 0) await new Promise(resolve => setTimeout(resolve, pause));
+    }
   }
   return null;
 }

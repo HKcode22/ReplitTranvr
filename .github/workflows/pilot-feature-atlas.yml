@@ -1,0 +1,49 @@
+name: Pilot — saved combined LightGBM v2/v3 complete feature atlas and learner report
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-feature-atlas.yml'
+      - 'scripts/report-combined-feature-atlas.mjs'
+      - 'tests/combined-feature-atlas.test.mjs'
+      - 'scripts/audit-pilot-v2-feature-provenance.mjs'
+      - 'models/combined/v2/**'
+      - 'models/combined/v3/**'
+permissions:
+  contents: read
+jobs:
+  exact-saved-model-features:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check direct metadata report implementation and original saved model feature mapping
+        run: |
+          node --check scripts/report-combined-feature-atlas.mjs
+          node --test tests/combined-feature-atlas.test.mjs
+      - name: Export complete human-readable feature table and structured input provenance ONLY
+        run: |
+          node scripts/report-combined-feature-atlas.mjs --out-md feature-atlas/COMPLETE_FEATURE_ATLAS.md --out-json feature-atlas/complete-feature-atlas.json
+          test -s feature-atlas/COMPLETE_FEATURE_ATLAS.md
+          test -s feature-atlas/complete-feature-atlas.json
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          const a=JSON.parse(readFileSync('feature-atlas/complete-feature-atlas.json','utf8'));
+          if(a.heads.length!==18||a.comparisons.length!==9||a.fields.length<100||
+             a.originalTrainingRowsRecovered||a.customerReady||
+             !a.noOriginalFlightOrPrivateDataExported||
+             a.comparisons.filter(x=>x.horizonHours===24).some(x=>x.addedNames.length))
+            throw Error('Saved original v2-v3 source feature report integrity failed');
+          console.log('REAL_18_HEAD_LIGHTGBM_COLUMN_ATLAS_GENERATED_NO_RAW_FLIGHT_EXPORT');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-combined-v2-v3-all-feature-names-and-source-groups
+          path: feature-atlas/
+          retention-days: 30
+          if-no-files-found: error

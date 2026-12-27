@@ -1,0 +1,93 @@
+name: Pilot ML — FAA planning conflict correction (up to 8 fits)
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-faa-plan-conflict-models.yml'
+      - 'scripts/pilot_faa_plan_conflict_models.py'
+      - 'scripts/test_pilot_faa_plan_conflict_models.py'
+concurrency:
+  group: pilot-faa-plan-conflict-models
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  faa-network:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test planning conflict cutoff and actual fits before downloads
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_faa.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_methistory.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_source_evolution_models.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_faa_plan_conflict_models.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_faa_network_models.py -v
+          python -m py_compile scripts/pilot_faa_plan_conflict_models.py
+          PYTHONPATH=scripts python scripts/pilot_faa_source_preflight.py
+      - name: Verify real source conflict inventory before BTS downloads
+        id: source
+        run: |
+          PYTHONPATH=scripts python scripts/pilot_faa_plan_conflict_models.py source data/faa_plans.parquet plan-preflight
+          python - <<'PY'
+          import json,os
+          r=json.load(open('plan-preflight/source-preflight.json'))
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f: f.write('has_conflicts='+str(r['totalConflictMinutes']>0).lower()+'\n')
+          PY
+      - name: Reconstruct exact matched public BTS flight cohort
+        if: steps.source.outputs.has_conflicts == 'true'
+        run: |
+          python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
+          python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
+          node --max-old-space-size=4096 scripts/export-six-hub-weather.mjs joint-six-hub-cohort pilot-data
+          python - <<'PY'
+          import json
+          assert json.load(open('joint-six-hub-cohort/manifest.json'))['originalFlightCohortSha256']=='0da6160aa1bcbd1bb7902236c5b8091fb231c8a882de0ce351321a352b7e9cac'
+          PY
+      - name: Fit corrected matched models only if changed rows exist
+        if: steps.source.outputs.has_conflicts == 'true'
+        run: PYTHONPATH=scripts python scripts/pilot_faa_plan_conflict_models.py fit joint-six-hub-cohort data/faa_events.parquet data/faa_plans.parquet faa-plan-conflict-results
+      - name: Verify actual fitted rows and unpromoted comparison
+        if: steps.source.outputs.has_conflicts == 'true'
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('faa-plan-conflict-results/report.json'))
+          assert r['actualModelFitCount'] in (0,8)
+          assert r['variants']=={'CURRENT_NETWORK':33,'CONFLICT_AWARE_PLAN':33}
+          assert not any(r[k] for k in ['customerReady','promotionAllowed','q2OutcomesUsedForFitOrEvaluation','independentHoldoutEvaluated','historicalReceiverReceiptVerified'])
+          if r['actualModelFitCount']==8:
+           for t in r['targets'].values():
+            assert t['actualModelFitCount']==4 and t['changedRowsByRole']['train']>0 and t['changedRowsByRole']['development']>0
+            for m in t['models'].values():
+             assert m['fitRows']==t['knownRowsByRole']['train'] and m['fitSeconds']>0 and len(m['inputFeatures'])==33
+          else:
+           assert r['status']=='NO_MATERIAL_MATCHED_PLAN_CHANGE_NO_REDUNDANT_FITS'
+          PY
+      - name: Preserve aggregate receipts and partial actual fit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-faa-plan-conflict-results
+          path: |
+            plan-preflight/source-preflight.json
+            faa-plan-conflict-results/report.json
+            faa-plan-conflict-results/source-audit.json
+            faa-plan-conflict-results/*/partial-fit-receipts.json
+            faa-plan-conflict-results/*/target-report.json
+          retention-days: 30
+          if-no-files-found: warn

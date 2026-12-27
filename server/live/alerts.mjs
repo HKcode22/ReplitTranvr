@@ -1,3 +1,4 @@
+import {advisorScheduleBinding} from '../booking/advisor-schedule-binding.mjs';
 // What a TravelPlex advisor sees when a watched flight looks risky, and how it hands off to the rules engine.
 // Advisor-only: nothing here contacts a traveler, books, rebooks or changes a ticket. The advisor decides.
 // The cut-offs are starting points for the shadow pilot, not validated alert thresholds (PILOT_CONTRACT.md):
@@ -11,46 +12,71 @@ export const THRESHOLDS = {
   watch: { material: 0.3, cancel: 0.12, dot: 0.6 },
   lowCoverage: 0.75,
 };
-const PRECISION_AT_0_6 = { 2: 0.84, 6: 0.70, 24: 0.65 };
+// Honest contemporary research status, not per-flight precision borrowed from old
+// DOT-only retrospective cohorts. Actual airline/source receipts are unqualified.
+const RESEARCH_PRECISION_NOTE =
+  'Historical research only: no independently verified original T-minus flight/source receipts or TravelPlex advisor-trial precision for this flight.';
 
+export function inconsistentNestedRiskHeads(s) {
+  return Boolean(s && ['dot','material','cancel'].every(k=>
+    typeof s[k]==='number'&&Number.isFinite(s[k])&&s[k]>=0&&s[k]<=1) &&
+    (s.cancel>s.material+1e-10 || s.cancel>s.dot+1e-10));
+}
 export function levelOf(s, th = THRESHOLDS) {
-  if (!s || s.abstain) return 'unscored';
+  // A missing, NaN, invalid or logically contradictory trained probability
+  // must never masquerade as ordinary low risk or a credible alert.
+  if (!s || s.abstain || ['dot', 'material', 'cancel'].some(k =>
+    typeof s[k] !== 'number' || !Number.isFinite(s[k]) || s[k] < 0 || s[k] > 1) ||
+    inconsistentNestedRiskHeads(s)) return 'unscored';
   const hit = t => s.material >= t.material || s.cancel >= t.cancel || s.dot >= t.dot;
   return hit(th.act) ? 'act' : hit(th.watch) ? 'watch' : 'normal';
 }
 
-/** Plain-language reasons from the inputs the model saw (facts, not a model explanation). */
+/** Research-source indications are NOT independently verified FAA, airline,
+ * forecast or assigned-aircraft facts at a real T-minus decision cutoff. */
 export function reasons(input) {
-  const out = [];
-  const x = input.extra ?? {}, c = input.counts ?? {}, w = input.weather ?? {};
-  const b = input.inboundBucket ?? '';
-  if (b === 'prev_cancelled') out.push('The plane\'s previous flight was cancelled.');
-  else if (/^(late|left|landed)_(30|60|120)/.test(b) || /_(60p|120p)$/.test(b)) out.push(`The plane's previous flight is running about ${Math.round(input.inboundDelayMin)} minutes late.`);
-  if (x.z_o_gs >= 1) out.push(`FAA ground stop in effect at ${input.origin}.`);
-  else if (x.z_o_gs === 0.5) out.push(`FAA proposed a ground stop at ${input.origin}.`);
-  if (x.z_d_gs >= 1) out.push(`FAA ground stop in effect at ${input.dest}.`);
-  if (x.z_o_gdp > 0) out.push(`FAA delay program at ${input.origin}${x.z_o_gdp_avg ? `, average delay ${Math.round(x.z_o_gdp_avg)} minutes` : ''}.`);
-  if (x.z_d_gdp > 0) out.push(`FAA delay program at ${input.dest}${x.z_d_gdp_avg ? `, average delay ${Math.round(x.z_d_gdp_avg)} minutes` : ''}.`);
-  for (const [side, apt] of [['o', input.origin], ['d', input.dest]]) {
-    const warn = ['winter', 'svr', 'wind', 'fog', 'trop', 'flood'].filter(k => x[`z_${side}_nws_${k}`] >= 2);
-    if (warn.length) out.push(`NWS ${warn.map(k => ({ winter: 'winter weather', svr: 'severe storm', wind: 'wind', fog: 'fog', trop: 'tropical', flood: 'flood' })[k]).join(' and ')} watch or warning near ${apt}.`);
-    if (x[`z_${side}_spc`] >= 3) out.push(`Storm Prediction Center risk of severe storms near ${apt}.`);
+  if (!input || typeof input !== 'object') return [];
+  const out=[], x=input.extra??{}, c=input.counts??{}, w=input.weather??{};
+  const strong=(v,n)=>typeof v==='number'&&Number.isFinite(v)&&v>=n;
+  const flag=v=>v===true||v===1;
+  const b=input.inboundBucket??'';
+  if (b==='prev_cancelled') out.push('Predecessor source input reports cancellation, but the current aircraft assignment is not verified.');
+  else if ((/^(late|left|landed)_(30|60|120)/.test(b)||/_(60p|120p)$/.test(b)) &&
+    strong(input.inboundDelayMin,0))
+    out.push(`Unverified predecessor-leg delay indicator: approximately ${Math.round(input.inboundDelayMin)} minutes; aircraft assignment needs verification.`);
+  if (strong(x.z_o_gs,1)) out.push(`Possible FAA ground-stop indicator at ${input.origin}.`);
+  else if (x.z_o_gs===0.5) out.push(`Possible proposed FAA ground-stop indicator at ${input.origin}.`);
+  if (strong(x.z_d_gs,1)) out.push(`Possible FAA ground-stop indicator at ${input.dest}.`);
+  for (const [side,apt] of [['o',input.origin],['d',input.dest]]) {
+    if (strong(x[`z_${side}_gdp`],Number.EPSILON)) {
+      const avg=x[`z_${side}_gdp_avg`];
+      out.push(`Possible FAA delay-program indicator at ${apt}${strong(avg,0)?`, input average ${Math.round(avg)} minutes`:''}.`);
+    }
+    const warn=['winter','svr','wind','fog','trop','flood'].filter(n=>strong(x[`z_${side}_nws_${n}`],2));
+    if (warn.length)out.push(`NWS research input indicates possible ${warn.map(n=>({
+      winter:'winter weather',svr:'severe storm',wind:'wind',fog:'fog',trop:'tropical',flood:'flood'
+    })[n]).join(' and ')} advisory near ${apt}.`);
+    if (strong(x[`z_${side}_spc`],3))out.push(`Severe-storm risk input near ${apt}.`);
   }
-  for (const [k, apt] of [['wxfo', input.origin], ['wxfd', input.dest]]) {
-    const f = w[k] ?? {};
-    if (f.tts || f.ts) out.push(`Thunderstorms forecast at ${apt} around flight time.`);
-    else if (f.cat === 'LIFR' || f.cat === 'IFR' || f.tifr) out.push(`Low clouds or poor visibility forecast at ${apt} around flight time.`);
-    else if (f.fz) out.push(`Snow or freezing precipitation forecast at ${apt}.`);
+  for (const [side,apt] of [['wxfo',input.origin],['wxfd',input.dest]]) {
+    const f=w[side]??{};
+    if (flag(f.tts)||flag(f.ts))out.push(`Research forecast input suggests thunderstorms near ${apt} around flight time.`);
+    else if (f.cat==='LIFR'||f.cat==='IFR'||flag(f.tifr))
+      out.push(`Research forecast input suggests low cloud or poor visibility near ${apt}.`);
+    else if (flag(f.fz))out.push(`Research forecast input suggests snow/freezing precipitation near ${apt}.`);
   }
-  const rate = s => (s?.n ?? 0) >= 10 ? s.bad / s.n : null;
-  const o = rate(c.o_today);
-  if (o !== null && o >= 0.35) out.push(`${Math.round(o * 100)}% of departures from ${input.origin} so far today left late or were cancelled.`);
-  if (x.x_o_canc_today >= 0.05) out.push(`Cancellations are building at ${input.origin} today.`);
-  if (x.z_prev_last_arr_late === 1) out.push('The plane finished late last night.');
-  return [...new Set(out)].slice(0, 4);
+  const rate=v=>Number.isSafeInteger(v?.n)&&v.n>=10&&Number.isSafeInteger(v?.bad)&&
+    v.bad>=0&&v.bad<=v.n?v.bad/v.n:null;
+  const o=rate(c.o_today);
+  if (o!==null&&o>=.35)out.push(`Research count input indicates ${Math.round(o*100)}% disruptions at ${input.origin} so far today.`);
+  if (strong(x.x_o_canc_today,.05))out.push(`Possible increased cancellation indicators at ${input.origin}.`);
+  if (x.z_prev_last_arr_late===1)out.push('Unverified prior-day aircraft-arrival delay indicator.');
+  return [...new Set(out)].slice(0,4).map(reason=>
+    `Unverified historical source: ${reason} Confirm with current airline or original issued/received source.`);
 }
 
-/** Suggested disruption cause for the rules check (the advisor confirms it). */
+/** Source-only possible cause for an explanatory advisor NOTE, not for an
+ * airline-confirmed disruption or a ticket/waiver decision. */
 export function suggestedCause(input) {
   const x = input.extra ?? {}, w = input.weather ?? {};
   const weather = ['wxo', 'wxd', 'wxfo', 'wxfd'].some(k => w[k]?.ts || w[k]?.tts || w[k]?.fz || w[k]?.cat === 'IFR' || w[k]?.cat === 'LIFR') ||
@@ -60,37 +86,145 @@ export function suggestedCause(input) {
   return 'unknown';
 }
 
+/** Any stored older advisor card may have prefilled historical FAA/weather
+ * input as a *confirmed* ticket-policy disruption cause. Fail closed when
+ * loading it for display or a rules-check request, without rewriting the
+ * archive or trusting old client-controlled confidence flags. This helper
+ * is deliberately pure and preserves the card's research score/level.
+ */
+export function researchOnlyAdvisorCard(alert) {
+  if (!alert || typeof alert !== 'object') throw Error('PILOT_ADVISOR_CARD_INVALID');
+  const original = alert.rulesCheck;
+  const check = original?.check;
+  const rulesCheck = original && typeof original === 'object' && check && typeof check === 'object'
+    ? {
+        tripId: original.tripId,
+        ...(typeof original.scheduleBinding==='string'&&/^[a-f0-9]{64}$/.test(original.scheduleBinding)?{scheduleBinding:original.scheduleBinding}:{}),
+        check: {
+          affectedFlight: check.affectedFlight,
+          disruption: {kind:'predicted_disruption',status:'predicted',cause:'unknown'}
+        },
+        causeNote: 'Cause is UNKNOWN for policy checking. Historical model FAA/weather/inbound hints are not a verified airline action, current waiver or source receipt. Confirm with the airline before acting.'
+      }
+    : null;
+  // A pre-existing stored advisor card may come from an older build that
+  // presented a historical score or inferred cause as a live probability.
+  // Re-label on READ only: retain the immutable stored record and its original
+  // hash, but never republish an unqualified old headline to an advisor.
+  // Preserve benign legacy research notes exactly (including idempotence of
+  // old cached readback). Redact only demonstrably unsupported certainty:
+  // nonempty pre-qualification percentage/probability, confirmation or
+  // asserted live status. Source flags and policy causes still always downgrade.
+  const safeHeadline = typeof alert.headline === 'string' && alert.headline.trim().length > 0 && (
+    alert.headline.startsWith('Historical research model scores only—not validated live flight probabilities:') ||
+    alert.headline.startsWith('Not scored:') ||
+    !/(%|\bconfirmed\b|\bguaranteed\b|\bverified live\b|\breal.time forecast\b|\bcertain cancellation\b)/i.test(alert.headline));
+  const level = Object.hasOwn(LEVELS, alert.level) ? alert.level : 'unscored';
+  return {...alert,
+    level,
+    headline: safeHeadline ? alert.headline :
+      'Archived unqualified model alert: its original headline is not a validated live flight probability, confirmed disruption, or verified airline status. Review manually.',
+    lowData: safeHeadline ? Boolean(alert.lowData) : true,
+    precisionNote: level === 'unscored' ? null : RESEARCH_PRECISION_NOTE,
+    // Older saved cards could contain historically asserted or live-sounding
+    // causal explanations and action instructions. Preserve original storage
+    // but only return our constrained source-unverified reason contract and
+    // current human-only advisor instructions.
+    reasons: Array.isArray(alert.reasons) ? alert.reasons.filter(reason =>
+      typeof reason === 'string' &&
+      reason.startsWith('Unverified historical source: ') &&
+      reason.endsWith('Confirm with current airline or original issued/received source.') &&
+      !/\b(?:confirmed|guaranteed|certified|proven)\b/i.test(reason)).slice(0,4) : [],
+    actions: actionsFor(level, safeHeadline ? Boolean(alert.lowData) : true),
+    researchOnly:true,
+    qualifiedLivePrediction:false,
+    sourceReceiptsIndependentlyVerified:false,
+    partnerOutboundApproved:false,
+    rulesCheck
+  };
+}
+
+/**
+ * Freshness is separate from basic research-only sanitization. The feed may
+ * have stopped, a prior score may have expired, or departure may have passed
+ * before the next read. Do not redisplay a stale 2026 research score as "Act
+ * now" or open a policy handoff from it. Never alter the durable source.
+ */
+export function advisorReadbackCard(alert, at = Date.now()) {
+  const safe = researchOnlyAdvisorCard(alert);
+  // Three hours exceeds the feed's usual 120-minute rolling refresh while
+  // allowing short scheduler delays. It is NOT independent source validity.
+  const stale = !Number.isFinite(at) ||
+    !Number.isFinite(safe.scoredAt) || !Number.isFinite(safe.schedDep) ||
+    safe.scoredAt > at || safe.scoredAt >= safe.schedDep ||
+    at - safe.scoredAt > 3 * 3_600_000 || at >= safe.schedDep;
+  if (!stale) return safe;
+  return {...safe, level:'unscored', lowData:true, staleResearchScore:true,
+    headline:'This historical research score is stale or the scheduled departure has passed. Ignore its previous risk level and verify the flight directly with the airline.',
+    reasons:[],actions:['Check the current airline flight status and actual disruption with an authorized source; do not act on this old model score.'],
+    precisionNote:null,rulesCheck:null};
+}
+
 /**
  * Builds the advisor alert for one watched flight from its latest score.
  * trip: booking-index trip ({id, flights}); flightIndex: which flight of the trip.
  */
 export function buildAlert({ trip, flightIndex, leg, score, input, missing, scoredAt, frozen }) {
   const level = levelOf(score);
-  const lowData = score?.coverage ? score.coverage.share < THRESHOLDS.lowCoverage : true;
+  // The previous single DOT-head fraction could hide sparse cancellation/material
+  // model inputs. Use the least-complete head when the full saved-model audit is present.
+  const shares=score?.coverageByHead ? ['dot','cancel','material'].map(h=>score.coverageByHead[h]?.share) : null;
+  const implicitSourceUnknown=score?.coverageByHead ?
+    ['dot','cancel','material'].some(h=>Array.isArray(
+      score.coverageByHead[h]?.implicitDefaultNames)&&
+      score.coverageByHead[h].implicitDefaultNames.some(name=>
+        ['log_inbound_est','inbound_bucket','slack_bucket',
+         'log_chain_delay','chain_canc'].includes(name))) : false;
+  const malformedNumericSource=score?.coverageByHead ?
+    ['dot','cancel','material'].some(h=>
+      (score.coverageByHead[h]?.structuralWarningCount??0)>0 ||
+      (score.coverageByHead[h]?.nonFiniteFeatureCount??0)>0) : false;
+  const validShare = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
+  const lowData=Boolean(implicitSourceUnknown || malformedNumericSource || (shares ?
+    shares.some((share,i)=>{
+      const h=['dot','cancel','material'][i],card=score.coverageByHead[h];
+      const explicit=card?.explicitInputShare;
+      return !validShare(share)||share<THRESHOLDS.lowCoverage||
+        (explicit!==undefined&&(!validShare(explicit)||
+          explicit<THRESHOLDS.lowCoverage));
+    }) : (score?.coverage ?
+      !validShare(score.coverage.share) || score.coverage.share < THRESHOLDS.lowCoverage : true)));
   const pct = p => p >= 0.995 ? 'over 99%' : p < 0.005 ? 'under 1%' : `${Math.round(p * 100)}%`;
   const H = score?.horizonHours;
   const headline = level === 'unscored'
-    ? 'Not scored: this route, airport or airline was too rare in the training data. Check the flight by hand.'
-    : `${pct(score.dot)} chance of 15+ minutes late, cancelled or diverted; ${pct(score.material)} of cancelled or 60+ minutes late; ${pct(score.cancel)} of cancelled.`;
+    ? (score?.abstain
+      ? 'Not scored: this route, airport or airline was too rare in the training data. Check the flight by hand.'
+      : (inconsistentNestedRiskHeads(score)
+        ? 'Not scored: cancellation risk exceeds a broader disruption risk. Model outputs disagree; check manually.'
+        : 'Not scored: one or more model probabilities were missing or invalid. Check the flight by hand.'))
+    : `Historical research model scores only—not validated live flight probabilities: DOT 15+ minute delay/cancellation/diversion proxy ${pct(score.dot)}; cancellation-or-departure-60+ proxy ${pct(score.material)}; cancellation proxy ${pct(score.cancel)}. Confirm current airline status independently.`;
   const cause = input ? suggestedCause(input) : 'unknown';
-  return {
+  return researchOnlyAdvisorCard({
     id: `${trip?.id ?? 'watch'}:${flightIndex}:${leg.key}`,
     tripId: trip?.id ?? null, flightIndex, flight: leg.flight, marketing: leg.marketing !== leg.carrier ? `${leg.marketing}${leg.digits}` : null,
     origin: leg.origin, dest: leg.dest, schedDep: leg.schedDep, status: leg.status, estDep: leg.estDep,
     level, lowData, headline, horizonHours: H ?? null, scoredAt, frozenHorizons: frozen ?? [],
-    precisionNote: level !== 'unscored' && H && score.dot >= 0.6 ? `In the April and June 2026 blind check, about ${pct(PRECISION_AT_0_6[H] ?? 0.65)} of flights scored like this at ${H} h were disrupted.` : null,
+    researchOnly:true, qualifiedLivePrediction:false, sourceReceiptsIndependentlyVerified:false,
+    precisionNote: level!=='unscored' ? RESEARCH_PRECISION_NOTE : null,
     reasons: input ? reasons(input) : [],
     missingInputs: missing ?? [],
     coverage: score?.coverage ?? null,
+    coverageByHead: score?.coverageByHead ?? null,
     actions: actionsFor(level, lowData),
     rulesCheck: trip ? {
       // Handed to the private booking review's rules check (server/booking/rules-routes.mjs); the advisor adds the
       // ticket facts and the options they find in the GDS. Nothing is booked or changed.
       tripId: trip.id,
+      scheduleBinding:advisorScheduleBinding(trip,flightIndex),
       check: { affectedFlight: flightIndex, disruption: { kind: 'predicted_disruption', status: 'predicted', cause } },
-      causeNote: cause === 'unknown' ? 'No clear cause yet; confirm with the airline.' : `Suggested cause ${cause.replace(/_/g, ' ')}, from the weather and FAA inputs; confirm with the airline before relying on it.`,
+      causeNote: cause === 'unknown' ? 'No clear cause yet; confirm with the airline.' : `Unverified historical model hint: possible ${cause.replace(/_/g, ' ')}; do not prefill this as an airline-verified cause for ticket or waiver rules.`,
     } : null,
-  };
+  });
 }
 
 export function actionsFor(level, lowData) {
@@ -100,10 +234,12 @@ export function actionsFor(level, lowData) {
       'Decide with the traveler\'s policy whether to rebook early, hold a backup, or wait. Travnr does not contact the traveler.'],
     watch: ['Keep an eye on this flight; it will be scored again before departure.',
       'If a waiver is posted, consider moving the traveler early while seats are open.'],
-    normal: ['No action needed now.'],
+    normal: [lowData
+      ? 'Model risk looks low, but inputs are incomplete; verify current airline status manually before deciding no action.'
+      : 'No escalation from this historical research score. Confirm airline status before travel.'],
     unscored: ['Check this flight by hand; the model has too little history for it.'],
   }[level];
-  return lowData && level !== 'unscored' ? [...a, 'Some live inputs were missing for this score, so treat it with extra care.'] : a;
+  return lowData && level !== 'unscored' ? [...a, 'Some model inputs were missing or structurally invalid; verify the current airline/source facts before relying on this score.'] : a;
 }
 
 /**
@@ -113,7 +249,10 @@ export function actionsFor(level, lowData) {
 export function deliveries(prev, alert, { mode = 'shadow', now = Date.now() } = {}) {
   const out = [{ channel: 'screen' }];
   const rose = alert.level === 'act' && (!prev || LEVELS[prev.level] < LEVELS.act || now - (prev.emailedAt ?? 0) > 6 * 3_600_000);
-  if (rose) out.push({ channel: 'email', send: mode === 'send' });
+  // No real source receipt or partner scope has been commissioned in this pilot.
+  // Environment flags alone must never send historical research probabilities.
+  if (rose) out.push({ channel: 'email', send: false,
+    heldReason: mode === 'send' ? 'RESEARCH_ONLY_NO_SOURCE_OR_PARTNER_RIGHTS' : 'SHADOW_DRAFT_ONLY' });
   return out;
 }
 
@@ -125,6 +264,7 @@ export function emailText(alert, { advisorUrl } = {}) {
     text: [
       `${alert.flight} ${alert.origin} to ${alert.dest}, scheduled ${t}.`,
       alert.headline,
+      alert.precisionNote ?? 'Historical research only: no qualified prediction-time source or trial calibration.',
       ...alert.reasons.map(r => '- ' + r),
       '',
       ...alert.actions.map((a, i) => `${i + 1}. ${a}`),

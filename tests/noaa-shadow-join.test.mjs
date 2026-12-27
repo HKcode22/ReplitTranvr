@@ -144,3 +144,26 @@ test('T minus two hours checks existing NOAA receipt at actual decision time, no
  assert.equal(r.genuineFlightTMinusQualified,false);
  assert.equal(r.customerReady,false);
 });
+
+
+test('newer in-body weather clock after fetch start holds without older-row backfill',()=>{
+ const a=source();
+ for(const p of a.products){
+  const r=p.rows[0],clock=p.product==='taf'?'sourceIssuedUtc':'observedAtUtc';
+  p.rows.push({...r,[clock]:'2026-12-19T23:59:59.200Z',clockCandidate:false,
+   originalRowSha256:'b'.repeat(64)});
+ }
+ for(const reverse of [false,true]){
+  if(reverse)for(const p of a.products)p.rows.reverse();
+  const r=reviewNoaaForSchedule(input(),a,now);
+  assert.equal(r.tafWholeProductValidityCandidates,0);
+  assert.equal(r.metarFreshObservationTimeCandidates,0);
+  assert.equal(r.latestStationRowSelection.taf,'NEWER_ROW_AFTER_FETCH_START_HOLD');
+  assert.equal(r.latestStationRowSelection.metar,'NEWER_ROW_AFTER_FETCH_START_HOLD');
+  assert.equal(r.customerReady,false);
+ }
+ const isolated=source();
+ isolated.products[0].rows.push({...isolated.products[0].rows[0],stationIcao:'KBOS',
+  sourceIssuedUtc:'2026-12-19T23:59:59.200Z',clockCandidate:false,originalRowSha256:'b'.repeat(64)});
+ assert.equal(reviewNoaaForSchedule(input(),isolated,now).tafWholeProductValidityCandidates,1);
+});

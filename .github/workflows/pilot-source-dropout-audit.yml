@@ -1,0 +1,68 @@
+name: Pilot — independently verify fixed source-dropout model outcomes
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-source-dropout-audit.yml'
+      - 'scripts/pilot_source_dropout_audit.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  matched-source-dropout-audit:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 51077165484
+          name: travnr-pilot-entire-seven-day-aviation-three-way-source-quality
+          path: actual-source
+          github-token: ${{ github.token }}
+      - name: Independently verify original aggregate and compute all 16 matched comparisons
+        run: |
+          mkdir -p audit
+          python scripts/pilot_source_dropout_audit.py --original actual-source/algorithm-ablation-64-candidates.json --out audit/report.json
+      - name: Check measured result and adversarial aggregate changes
+        run: |
+          PYTHONPATH=scripts python - <<'PY'
+          import copy, json
+          from pilot_source_dropout_audit import audit
+          original=json.load(open('actual-source/algorithm-ablation-64-candidates.json'))
+          report=json.load(open('audit/report.json'))
+          assert report['pairedComparisons']==16
+          assert report['brierImproved']==6 and report['brierWorsened']==10
+          assert report['caughtImproved']==5 and report['caughtWorsened']==8 and report['caughtTied']==3
+          assert report['additionalMeasuredFits']==4
+          assert not report['customerReady'] and not report['automaticModelPromotion']
+          assert all(x['validationDropoutBrier']>x['validationReferenceBrier'] for x in report['rows'])
+          assert all(x['dropoutMetrics']['rocAuc']<.5 for x in report['rows'])
+          def refuse(change):
+              r=copy.deepcopy(original)
+              change(r)
+              try:
+                  audit(r)
+              except ValueError:
+                  return
+              raise AssertionError('Tampered aggregate accepted')
+          def e(r): return r['experiments']['120']['cancel']['trainingSourceDropoutResearchOnly']
+          refuse(lambda r:r.update(customerReady=True))
+          refuse(lambda r:e(r)['candidate']['trainingSourceDropoutCounts'].update(ORIGINAL=0))
+          refuse(lambda r:e(r)['comparisons'].pop('BOTH_UNAVAILABLE'))
+          refuse(lambda r:e(r)['comparisons']['ORIGINAL'].update(deltaKnownCaught=100))
+          refuse(lambda r:e(r)['comparisons']['ORIGINAL']['dropout'].update(brier=.0001))
+          refuse(lambda r:e(r)['candidate'].update(fittedTrainRows=16650))
+          print('PILOT_6_ADVERSARIAL_DROPOUT_AGGREGATE_TESTS_PASS')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-fixed-source-dropout-independent-audit
+          path: audit/report.json
+          retention-days: 30
+          if-no-files-found: error

@@ -76,7 +76,7 @@ export function auditCurrentRepository(){
  const root=resolve(fileURLToPath(new URL('..',import.meta.url)));
  const manifest=JSON.parse(readFileSync(resolve(root,'models/combined/v2/manifest.json'),'utf8'));
  const grade=JSON.parse(readFileSync(resolve(root,
-   'research/model-showdown/round2/results/sealed-apr-jun-2026/grade.json'),'utf8'));
+   'reports/combined-round2/sealed-apr-jun-2026/grade.json'),'utf8'));
  return auditCombinedV2HistoricalGrade(grade,manifest);
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))

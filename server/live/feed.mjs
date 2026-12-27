@@ -1,18 +1,24 @@
 // One run of the live feed: pull what the watched flights need, keep the daily outcome log, score, freeze,
 // update advisor alerts and grade finished flights. Run it every 15 minutes (scripts/live-feed.mjs --loop).
 // Spends AeroDataBox units only for airports and planes tied to a watched flight in the next 26 hours.
-import { readFileSync, existsSync } from 'node:fs';
+import {readBoundedAuditFile,parseAuditJson} from '../../scripts/read-bounded-audit-file.mjs';
+import {validateMailboxTripIndex} from '../booking/mailbox/intake.mjs';
 import { resolve } from 'node:path';
 import { localDate, localMinutes, addDays, zonedToUtc, MIN, HOUR, DAY } from './util.mjs';
-import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf } from './normalize.mjs';
+import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationDays, isDomestic, boardResponseScopeQualified, mergeVisibleLegs, legSeenBy, normalizeRotationResponse, liveRotationTargetCompatible } from './normalize.mjs';
 import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
 import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
 import { fetchPoint } from './nws.mjs';
-import { buildInput, bookingDeparture } from './inputs.mjs';
-import { loadModel, score, dueHorizon, missedHorizons, freeze } from './scoring.mjs';
+import { buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt, normalizedRegistration, aircraftResponseMatchesRegistration, historyReceiptRows, scheduleBoardCovered } from './inputs.mjs';
+import { loadModel, score, dueHorizon, missedHorizons, freeze, reconcileFrozenChainHead, restoreFrozenHorizonManifest, frozenBookingBinding, loadedModelIdentity } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
-import { gradeRows } from './grading.mjs';
+import {matchesAdvisorSchedule} from '../booking/advisor-schedule-binding.mjs';
+import { gradeRows, frozenOutcomeCoverage, conflictingFrozenHashes } from './grading.mjs';
+import { frozenReviewCapacity } from './frozen-review-capacity.mjs';
+import { sourceReceiptFor } from './source-receipt-link.mjs';
+import { verifyBoardScheduleWitness } from './board-schedule-witness.mjs';
+import {recoverGradeReceipts} from './grade-receipt-recovery.mjs';
 
 const HALVES = [['00:00', '11:59', 0], ['12:00', '23:59', 720]];
 const LOOKAHEAD_H = 26, KEEP_AFTER_H = 12;
@@ -30,14 +36,53 @@ export function settings(env = process.env) {
   };
 }
 
-/** Watched flights: the private booking index plus an optional schedule-only watchlist file. */
+// The legacy schedule-only format is still supported; it has no authority
+// to label an imported booking as verified or supply arbitrary extra fields.
+function legacyScheduleWatchlist(w){
+  if(!w||Object.hasOwn(w,'schema')||!Array.isArray(w.trips)||w.trips.length>200)
+    throw Error('Unsupported private watchlist schema');
+  const fields=['carrier','flightNumber','date','origin','dest','departureLocal','arrivalLocal'];
+  const clock=/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+  const airport=/^[A-Z]{3}$/;
+  return w.trips.map(t=>{
+    if(!t||typeof t.id!=='string'||!/^[0-9a-f]{24}$/.test(t.id)||
+       !Array.isArray(t.flights)||t.flights.length<1||t.flights.length>12)
+      throw Error('Malformed private watchlist trip');
+    const flights=t.flights.map(f=>{
+      if(!f||typeof f!=='object'||Array.isArray(f)||
+         !fields.every(k=>typeof f[k]==='string')||
+         Object.keys(f).some(k=>!fields.includes(k))||
+         !/^[A-Z0-9]{2,3}$/.test(f.carrier)||!/^[0-9]{1,4}$/.test(f.flightNumber)||Number(f.flightNumber)===0||
+         !/^\d{4}-\d{2}-\d{2}$/.test(f.date)||!airport.test(f.origin)||!airport.test(f.dest)||f.origin===f.dest||
+         !clock.test(f.departureLocal)||!clock.test(f.arrivalLocal))
+        throw Error('Malformed or privacy-unsafe private watchlist flight');
+      const d=new Date(f.date+'T00:00:00Z');
+      if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==f.date)
+        throw Error('Invalid private watchlist service date');
+      return Object.fromEntries(fields.map(k=>[k,f[k]]));
+    });
+    return {id:t.id,flights};
+  });
+}
+
+/** Watched flights: private booking index plus optional private schedule-only watchlist. */
 export async function loadWatchlist({ readTrips, watchlistFile }) {
   const trips = [];
   if (readTrips) trips.push(...readTrips());
-  if (watchlistFile && existsSync(resolve(watchlistFile))) {
-    const w = JSON.parse(readFileSync(resolve(watchlistFile), 'utf8'));
-    for (const t of w.trips ?? []) trips.push({ id: t.id, flights: t.flights });
+  if (watchlistFile) {
+    // No symlink-follow, unbounded parse or permissive customer watch file.
+    // Missing optional file retains previous behavior; malformed file refuses.
+    let bytes;
+    try{bytes=readBoundedAuditFile(resolve(watchlistFile),4*1024*1024,{privateOnly:true})}
+    catch(e){if(e.code!=='ENOENT')throw Error('Unsafe, non-private or invalid bounded watchlist file')}
+    if(bytes){
+      const w=parseAuditJson(bytes);
+      const selected=w?.schema==='travnr-mailbox-trips-v1'?validateMailboxTripIndex(w):legacyScheduleWatchlist(w);
+      for(const t of selected)trips.push({id:t.id,flights:t.flights});
+    }
   }
+  if(new Set(trips.map(t=>t.id)).size!==trips.length)
+    throw Error('Duplicate watchlist trip identity across booking sources');
   const out = [];
   for (const t of trips) (t.flights ?? []).forEach((f, i) => out.push({ trip: t, flightIndex: i, f }));
   return out;
@@ -45,11 +90,109 @@ export async function loadWatchlist({ readTrips, watchlistFile }) {
 
 const halfOf = minutes => (minutes < 720 ? 0 : 1);
 
+// A flight-number/origin/day key is only a lookup hint. Grade a frozen
+// research score against its own exact schedule and subsequent observation,
+// never a changed schedule or an outcome that had not arrived at grading time.
+export function matchedFrozenOutcome(record, leg, gradingAt) {
+  if (!leg || leg.identityConflict || leg.key !== record.flightKey ||
+      !Number.isFinite(record.departure) || leg.schedDep !== record.departure ||
+      !Number.isFinite(record.scoredAt) || record.scoredAt >= record.departure ||
+      !Number.isFinite(gradingAt) || !Number.isFinite(leg.seenAt) ||
+      leg.seenAt <= record.scoredAt || leg.seenAt > gradingAt) return null;
+  // The original frozen feature input must identify the operating route.
+  // Legacy records without this metadata remain unqualified, not negatives.
+  // New frozen rows bind the received scheduled-arrival version too. A later
+  // revised timetable must never change the label of the original prediction.
+  // Legacy rows without the field remain historical research proxies only.
+  if(Object.hasOwn(record,'scheduledArrival') &&
+     (!Number.isSafeInteger(record.scheduledArrival) || record.scheduledArrival<=record.departure ||
+      record.scheduledArrival!==leg.schedArr)) return null;
+  const input = record.input;
+  if (!input || input.origin !== leg.origin || input.dest !== leg.dest ||
+      typeof input.origin !== 'string' || typeof input.dest !== 'string' ||
+      input.origin === input.dest || input.flight !== leg.flight ||
+      // Operating-carrier continuity is part of the frozen flight identity.
+      // A reused flight number/route or marketing/operating substitution is
+      // not an observed outcome for the originally frozen operating flight.
+      typeof input.carrier !== 'string' || !input.carrier ||
+      input.carrier !== leg.carrier) return null;
+  // Future event timestamps cannot be used merely because a status says
+  // arrived. Cancellation remains a provider proxy, not physical gate-out.
+  for (const k of ['actDep','actArr']) {
+    if (leg[k] != null && (!Number.isFinite(leg[k]) || leg[k] > leg.seenAt)) return null;
+  }
+  return outcomeOf(leg, gradingAt);
+}
+
+// Recovery uses a real, bounded UTC date and exact original operating identity.
+// Malformed frozen rows stay in the audit denominator but cannot drive lookups.
+export function frozenRecoveryDate(r) {
+  if(!r||typeof r.hash!=='string'||!r.hash||typeof r.flightKey!=='string'||!r.flightKey||
+     ![2,6,24].includes(r.horizon)||!Number.isSafeInteger(r.departure)||
+     Math.abs(r.departure)>8.64e15-DAY) return null;
+  const dates=[-DAY,0,DAY].map(offset=>new Date(r.departure+offset).toISOString());
+  return dates.every(s=>/^\d{4}-\d{2}-\d{2}T/.test(s))?dates[1].slice(0,10):null;
+}
+export function frozenRecoveryIdentity(r) {
+  const i=r?.input;
+  if(!frozenRecoveryDate(r)||!i||typeof i.carrier!=='string'||!/^[A-Z0-9]{2,3}$/.test(i.carrier)||
+     typeof i.flight!=='string'||!i.flight||typeof i.origin!=='string'||typeof i.dest!=='string'||
+     !/^[A-Z]{3}$/.test(i.origin)||!/^[A-Z]{3}$/.test(i.dest)||i.origin===i.dest||
+     !Number.isFinite(r.scoredAt)||r.scoredAt>=r.departure) return null;
+  return JSON.stringify([r.departure,i.carrier,i.flight,i.origin,i.dest,r.scheduledArrival??null]);
+}
+export function frozenRecoveryCandidate(r,leg,T) {
+  const identity=frozenRecoveryIdentity(r);
+  if(identity===null||!Number.isFinite(T))return null;
+  const i=r.input;
+  const validArrival=a=>Number.isSafeInteger(a)&&a>=r.departure&&a<=r.departure+48*HOUR;
+  if(!leg) {
+    if(!validArrival(r.scheduledArrival)||typeof i.date!=='string'||
+       r.flightKey!==i.flight+'|'+i.origin+'|'+i.date) return null;
+    return {dest:i.dest,schedArr:r.scheduledArrival,carrier:i.carrier,departure:r.departure};
+  }
+  if(leg.identityConflict||leg.key!==r.flightKey||leg.schedDep!==r.departure||
+     leg.origin!==i.origin||leg.dest!==i.dest||leg.flight!==i.flight||leg.carrier!==i.carrier||
+     !Number.isFinite(leg.seenAt)||leg.seenAt>T||!validArrival(leg.schedArr))return null;
+  // If both sources carry an arrival version, a changed schedule is not a
+  // reason to pull a different board using the old frozen prediction.
+  if(Object.hasOwn(r,'scheduledArrival')&&(!validArrival(r.scheduledArrival)||r.scheduledArrival<=r.departure||r.scheduledArrival!==leg.schedArr))return null;
+  return {dest:i.dest,schedArr:leg.schedArr,carrier:i.carrier,departure:r.departure};
+}
+
 /** Has the board half been pulled late enough to know what happened up to min(end, T)? */
 export function halfCovered(pull, date, half, tz, T) {
-  const start = zonedToUtc(date, HALVES[half][2], tz), end = start + 12 * HOUR;
+  // HALVES are LOCAL midnight/noon boundaries, not fixed-length UTC spans.
+  // On US DST spring/fall transition dates the midnight-to-noon half lasts
+  // 11 or 13 elapsed hours. The old start+12h silently misqualified board
+  // source completeness and downstream airport disruption denominators.
+  const start = zonedToUtc(date, HALVES[half][2], tz);
+  const end = half === 0
+    ? zonedToUtc(date, 12 * 60, tz)
+    : zonedToUtc(addDays(date, 1), 0, tz);
+  if (!Number.isFinite(T)) return false;
+  // Future halves contain no yet-due movements; this exception must NOT
+  // authorize a board already received *after* an as-of scoring cutoff.
   if (start > T) return true;
-  return Boolean(pull) && pull.pulledAt >= Math.min(end, T) - 60 * MIN;
+  // Coverage says which original board had already arrived at T, not
+  // whether an eventual future response could be read in a later replay.
+  // A prestart prefetch is schedule evidence, not a poststart *outcome*
+  // census, and cannot qualify a completed/freshly active interval.
+  return Number.isFinite(pull?.pulledAt) &&
+    pull.pulledAt >= start && pull.pulledAt <= T &&
+    pull.pulledAt >= Math.min(end, T) - 60 * MIN;
+}
+
+// A timestamp alone is not evidence that a complete, correctly scoped board
+// was received. Old cache rows remain untouched and may supply separately
+// observed legs, but never establish aggregate timetable/outcome coverage.
+export function boardCoverageReceipt(path, row) {
+  if (!row || !Array.isArray(row.legs) || row.responseShapeQualified !== true ||
+      row.responseAirportScopeQualified !== true || !Number.isFinite(row.pulledAt) ||
+      !/^[A-Z]{3}$/.test(row.airport ?? '') || !/^\d{4}-\d{2}-\d{2}$/.test(row.date ?? '') ||
+      ![0,1].includes(row.half) ||
+      path !== `boards/${row.date}/${row.airport}-${row.half}.json`) return null;
+  return { pulledAt: row.pulledAt };
 }
 
 export function createFeed({ adb, store, env = process.env, fetch = globalThis.fetch, readTrips = null, now = () => Date.now(), log = () => {} }) {
@@ -62,10 +205,22 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     if (!a) {
       const r = await adb.airport(iata);
       if (!r) throw Error(`Unknown airport ${iata}`);
-      a = { iata, icao: r.icao ?? null, tz: r.timeZone, country: r.countryCode ?? 'US', loc: r.location ? { lat: r.location.lat, lon: r.location.lon } : null };
+      if (r.iata != null && (typeof r.iata !== 'string' || r.iata.trim().toUpperCase() !== iata))
+        throw Error(`Airport response identity conflicts with requested ${iata}`);
+      // Only the provider's actual countryCode can prove domestic scope.
+      // Earlier cache rows wrote an inferred US default without provenance:
+      // never silently grandfather that guessed country into real scoring.
+      const country = typeof r.countryCode === 'string' ? r.countryCode.trim().toUpperCase() : null;
+      const verified = /^[A-Z]{2}$/.test(country ?? '');
+      a = { iata, icao: r.icao ?? null, tz: r.timeZone,
+        country: verified ? country : null, countryVerified: verified,
+        loc: r.location ? { lat: r.location.lat, lon: r.location.lon } : null };
       await writeJson(store, p, a);
     }
-    return a;
+    // Return UNKNOWN for legacy cache entries lacking the new explicit
+    // provider-country proof. Keep their original bytes rather than
+    // erasing, replacing or silently re-fetching paid source data.
+    return { ...a, country: a.countryVerified === true ? a.country : null };
   }
 
   const boardPath = (date, iata, half) => `boards/${date}/${iata}-${half}.json`;
@@ -74,30 +229,41 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const p = boardPath(date, iata, half);
     const old = await readJson(store, p);
     const T = now();
-    if (old && !force && T - old.pulledAt < cfg.boardRefreshMin * MIN) return old;
+    if (old && Number.isFinite(old.pulledAt) && old.pulledAt > T)
+      throw Error('Future board cache receipt; preserve original and do not refetch');
+    if (old && !force && Number.isFinite(old.pulledAt) &&
+        T - old.pulledAt < cfg.boardRefreshMin * MIN) return old;
     const [from, to] = HALVES[half];
     const r = await adb.board(iata, `${date}T${from}`, `${date}T${to}`);
-    const legs = legsFromBoard(r ?? {}, { airport: iata, seenAt: T, known });
-    const merged = mergeLegs(old?.legs ?? [], legs);
-    const rec = { airport: iata, date, half, pulledAt: T, pulls: (old?.pulls ?? 0) + 1, legs: merged };
+    const receivedAt = now();
+    if (!Number.isFinite(receivedAt) || receivedAt < T) throw Error('Board source clock reversed or invalid');
+    if (!boardResponseScopeQualified(r,iata,known))
+      throw Error('Board response unavailable or incomplete; no fresh receipt recorded (including wrong airport scope)');
+    const legs = legsFromBoard(r, { airport: iata, seenAt: receivedAt, known });
+    const merged = mergeVisibleLegs([...(old?.legs ?? []), ...legs], receivedAt);
+    const original = sourceReceiptFor(r,'board',receivedAt);
+    // This links the latest raw response only, not every field of merged historical legs.
+    const rec = { airport: iata, date, half, pulledAt: receivedAt, responseShapeQualified: true, responseAirportScopeQualified: true, pulls: (old?.pulls ?? 0) + 1, legs: merged,
+      ...(original ? { latestOriginalResponse: original } : {}) };
     await writeJson(store, p, rec);
     return rec;
   }
 
   /** Every leg seen at any airport on the given local dates (the outcome log). */
-  async function readLog(dates) {
+  async function readLog(dates, cutoff = now()) {
     const files = [];
     for (const d of dates) files.push(...(await store.list(`boards/${d}/`)));
     const all = [];
     for (const f of files) { const r = await readJson(store, f); if (r) all.push(...r.legs); }
-    return mergeLegs(all);
+    return mergeVisibleLegs(all,cutoff);
   }
 
   async function pullsIndex(dates) {
     const idx = new Map();
     for (const d of dates) for (const f of await store.list(`boards/${d}/`)) {
       const r = await readJson(store, f);
-      if (r) idx.set(`${r.airport}|${r.date}|${r.half}`, { pulledAt: r.pulledAt });
+      const receipt = boardCoverageReceipt(f,r);
+      if (receipt) idx.set(`${r.airport}|${r.date}|${r.half}`, receipt);
     }
     return idx;
   }
@@ -106,14 +272,44 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const T = now();
     const today = new Date(T).toISOString().slice(0, 10);
     const watch = await loadWatchlist({ readTrips, watchlistFile: cfg.watchlistFile });
+    // An idle grade-only cycle can inspect old research/legacy frozen rows
+    // without authoring ANY new immutable prediction. Its separate scope
+    // checks must still run even if legacy rows have unverified hashes.
+    // Before any provider request for a WATCHED flight, repair only a
+    // verified append-before-head crash gap; never rewrite original rows.
+    const chainHead = watch.length
+      ? await reconcileFrozenChainHead(store, {includeHorizonIndex:true})
+      : { recovered: false, verifiedHorizonIndex:new Map() };
     const known = {};
     const report = { at: T, watched: 0, scored: 0, frozen: 0, alerts: 0, graded: 0, errors: [] };
+    // Reconcile derived advisor cards against the whole successfully loaded
+    // watchlist before any source calls, including empty/idle cycles. Never
+    // delete original alert history or frozen score records.
+    const alerts = await readJson(store, 'alerts/current.json', {});
+    const watchByKey=new Map(watch.map(w=>[`${w.trip.id}:${w.flightIndex}`,w]));
+    for(const [key,card] of Object.entries(alerts)){
+      const w=watchByKey.get(key);
+      if(!w || !matchesAdvisorSchedule(card,w.trip) || card.flightIndex!==w.flightIndex){
+        delete alerts[key];
+        report.staleBookingAlertsRemoved=(report.staleBookingAlertsRemoved??0)+1;
+      }
+    }
+    if(report.staleBookingAlertsRemoved)await writeJson(store,'alerts/current.json',alerts);
+    if (chainHead.recovered) report.recoveredVerifiedFrozenScoreHead = {
+      originalCount: chainHead.previousHeadCount, verifiedRows: chainHead.count };
     // 1. which flights matter now
     const active = [];
     for (const w of watch) {
       try {
         const o = await airport(w.f.origin); known[o.iata] = o;
         const d = await airport(w.f.dest); known[d.iata] = d;
+        if (o.country !== 'US' || d.country !== 'US') {
+          // Fail before requesting flight boards, history, aircraft or model
+          // scoring. UNKNOWN country is not a negative or a domestic flight.
+          report.unqualifiedDomesticScopeSkipped =
+            (report.unqualifiedDomesticScopeSkipped ?? 0) + 1;
+          continue;
+        }
         const dep = bookingDeparture(w.f, o.tz);
         const hoursLeft = (dep - T) / HOUR;
         if (hoursLeft > LOOKAHEAD_H || hoursLeft < -KEEP_AFTER_H) continue;
@@ -121,13 +317,37 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       } catch (e) { report.errors.push(`${w.f.carrier}${w.f.flightNumber}: ${e.message}`); }
     }
     report.watched = active.length;
-    if (!active.length) { await writeJson(store, 'status/last-cycle.json', report); await gradeAll(T, report); return report; }
+    if (!active.length) {
+      // Previously the early return skipped final destination pulls forever
+      // once the last watched flight left the active lookahead window. This
+      // silently censored frozen predictions even with a valid later label.
+      // First grade cached receipts to register pending flights, then make
+      // ONLY their already-due final pulls, and grade the resulting receipts.
+      // Never start unrelated paid board/history calls without an open score.
+      // Do not censor at the three-day grace deadline before attempting an
+      // eligible, already-frozen final source. Older snapshots with no
+      // grounded scheduled-arrival evidence still fail closed.
+      const qualified = await gradeAll(T, report, { deferCensor: true });
+      const pending = await readJson(store, 'grading/pending.json', {});
+      const finalDue = Object.entries(pending).some(([k,v]) =>
+        qualified.has(k) && Number.isFinite(v?.schedArr) && !v.finalPulled && !v.conflict &&
+        T - v.schedArr >= 3 * HOUR);
+      if (finalDue) await finalPulls(T, known, report, qualified);
+      await gradeAll(T, report);
+      // Persist the FINAL grade/error counts, not a pre-grading snapshot.
+      await writeJson(store, 'status/last-cycle.json', report);
+      return report;
+    }
 
     // 2. free sources: FAA advisories, NWS points, weather
     const pageCache = await readJson(store, 'cache/faa-pages.json', {});
     let faa = null;
     try {
-      faa = await fetchAdvisories(T, { fetch, cache: { get: async k => pageCache[k]?.lines ?? null, set: async (k, lines) => { pageCache[k] = { lines, t: T }; } } });
+      faa = await fetchAdvisories(T, { fetch, receivedAt: now, cache: {
+        get: async k => Number.isFinite(pageCache[k]?.t) && pageCache[k].t <= now()
+          ? pageCache[k].lines ?? null : null,
+        set: async (k, lines) => { pageCache[k] = { lines, t: now() }; }
+      } });
       for (const k of Object.keys(pageCache)) if (T - (pageCache[k].t ?? 0) > 3 * DAY) delete pageCache[k];
       await writeJson(store, 'cache/faa-pages.json', pageCache);
     } catch (e) { report.errors.push('FAA advisories: ' + e.message); }
@@ -138,20 +358,39 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       let pt = await readJson(store, p);
       if (!pt || T - pt.fetchedAt > HOUR) {
         const loc = known[iata]?.loc;
-        if (loc) { const f = await fetchPoint(loc, T, { fetch }); if (f) { pt = f; await writeJson(store, p, pt); } }
+        if (loc) { const f = await fetchPoint(loc, T, { fetch, receivedAt: now }); if (f) { pt = f; await writeJson(store, p, pt); } }
       }
       nws[iata] = pt;
     }
-    const weather = await fetchWeather([...airports].map(i => known[i]?.icao ?? 'K' + i), { fetch }).catch(e => { report.errors.push('weather: ' + e.message); return {}; });
+    const weather = await fetchWeather([...airports].map(i => known[i]?.icao ?? 'K' + i), { fetch, receivedAt: now }).catch(e => { report.errors.push('weather: ' + e.message); return {}; });
 
     // 3. per flight
     const bundle = loadModel();
-    const alerts = await readJson(store, 'alerts/current.json', {});
+    const modelIdentity=loadedModelIdentity(bundle);
+    report.modelArtifactSetSha256=modelIdentity.artifactSetSha256;
     for (const a of active) {
+      // Once an immutable score append begins, ANY storage error must abort
+      // this cycle. Continuing to another flight after an uncertain head or
+      // manifest write could fork the chain or double-freeze the same horizon.
+      let immutableWriteStarted = false;
       try {
-        const frozenRows = await readJson(store, `frozen/${a.trip.id}-${a.flightIndex}-${a.f.date}.json`, { horizons: [] });
+        const key = `${a.trip.id}:${a.flightIndex}`;
+        // A stale prior advisor card cannot suppress first-sight scoring or
+        // remain active after the booking revision is observed.
+        const previous=alerts[key];
+        if(previous&&!matchesAdvisorSchedule(previous,a.trip)) {
+          delete alerts[key];
+          report.staleBookingAlertsRemoved=(report.staleBookingAlertsRemoved??0)+1;
+        }
+        const bookingBinding=frozenBookingBinding(a.trip.id,a.flightIndex,a.f);
+        const recovery = await restoreFrozenHorizonManifest(store,
+          chainHead.verifiedHorizonIndex, {tripId:a.trip.id,flightIndex:a.flightIndex,
+            departure:a.dep,serviceDate:a.f.date,bookingBinding});
+        const frozenRows = recovery.manifest;
+        if (recovery.restored) report.recoveredVerifiedFrozenHorizons =
+          (report.recoveredVerifiedFrozenHorizons ?? 0) + recovery.restored;
         const due = a.hoursLeft > 0 ? dueHorizon(a.hoursLeft, frozenRows.horizons) : null;
-        const prevAlert = alerts[`${a.trip.id}:${a.flightIndex}`];
+        const prevAlert = alerts[key];
         const rollingDue = a.hoursLeft > 0 && a.hoursLeft <= 12 && (!prevAlert || T - prevAlert.scoredAt >= cfg.rollingRefreshMin * MIN);
         const firstSight = !prevAlert && a.hoursLeft > 0;
         if (!due && !rollingDue && !firstSight) continue;
@@ -165,18 +404,52 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         }
         const dates = [addDays(oDate, -2), addDays(oDate, -1), oDate, addDays(oDate, 1)];
         const network = await readLog(dates);
-        const target = network.find(l => l.origin === a.f.origin && l.dest === a.f.dest && localDate(l.schedDep, a.o.tz) === oDate &&
-          (l.flight === `${a.f.carrier}${Number(a.f.flightNumber)}` || `${l.marketing}${l.digits}` === `${a.f.carrier}${Number(a.f.flightNumber)}`));
-        let leg = target;
-        if (!leg) {
+        // Route alone is not flight identity, even when the provider was queried
+        // by number. Require the booked number (operating or marketing), date
+        // and route on BOTH board and direct responses. Do not select the first
+        // of multiple operating identities or contradictory same-receipt rows.
+        const bookedNumber = `${a.f.carrier}${Number(a.f.flightNumber)}`;
+        const matchesBooking = l => l && isDomestic(l) &&
+          l.origin === a.f.origin && l.dest === a.f.dest &&
+          localDate(l.schedDep, a.o.tz) === oDate &&
+          (l.flight === bookedNumber || `${l.marketing}${l.digits}` === bookedNumber);
+        let candidates = network.filter(matchesBooking);
+        let targetOriginalResponse = null;
+        if (!candidates.length) {
+          const startedAt = now();
+          if (!Number.isFinite(startedAt) || startedAt<T) throw Error('Direct flight request clock reversed or invalid');
           const r = await adb.flight(`${a.f.carrier}${a.f.flightNumber}`, a.f.date);
           const list = Array.isArray(r) ? r : r ? [r] : [];
-          leg = list.map(x => legFromAdb(x, { seenAt: T, known })).find(l => l && l.origin === a.f.origin && l.dest === a.f.dest);
+          const receivedAt = now();
+          if (!Number.isFinite(receivedAt) || receivedAt < startedAt) throw Error('Direct flight source clock reversed or invalid');
+          targetOriginalResponse = sourceReceiptFor(r,'flight',receivedAt);
+          // Merge before selection so conflicting copies of one operating
+          // identity remain quarantined instead of choosing response order.
+          candidates = mergeLegs(list.map(x => legFromAdb(x, { seenAt: receivedAt, known })))
+            .filter(matchesBooking);
         }
+        if (candidates.length > 1) {
+          report.identityConflictsSkipped=(report.identityConflictsSkipped??0)+1;
+          continue;
+        }
+        const leg = candidates[0];
         if (!leg) { report.errors.push(`${a.f.carrier}${a.f.flightNumber} ${a.f.date}: not found on the board or by flight number`); continue; }
+        if (leg.identityConflict) {
+          report.identityConflictsSkipped=(report.identityConflictsSkipped??0)+1;
+          // No customer alert, frozen score, or grading based on cross-route
+          // merged source identity. A later independently verified version is required.
+          continue;
+        }
+        // A provider-updated schedule and the booking's enrolled schedule are
+        // two distinct time versions. No T−2/T−6 inference can mix one
+        // schedule's feature hour with the other's horizon and claimed flight.
+        if (leg.schedDep !== a.dep) {
+          report.scheduleMismatchSkipped=(report.scheduleMismatchSkipped??0)+1;
+          continue;
+        }
         // plane: today's legs (2 and 6 h), last night, and its facts
         let planeLegs = null, planeLegsYesterday = null, aircraft = null;
-        if (leg.reg && a.hoursLeft <= 8) {
+        if (normalizedRegistration(leg.reg) === leg.reg && leg.reg && a.hoursLeft <= 8) {
           planeLegs = await cachedReg(leg.reg, oDate, T, known, 30);
           planeLegsYesterday = await cachedReg(leg.reg, addDays(oDate, -1), T, known, 24 * 60);
           aircraft = await aircraftInfo(leg.reg);
@@ -184,35 +457,108 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         const history = await cachedHistory(leg, a.f, oDate, known);
         const aircraftByReg = {};
         let lookups = 0;
-        for (const r of [...new Set((history ?? []).map(l => l.reg).filter(Boolean))]) {
+        for (const r of [...new Set((history ?? []).map(l => l.reg).filter(r=>r && normalizedRegistration(r)===r))]) {
           const c = await readJson(store, `cache/aircraft/${r}.json`);
-          if (c) aircraftByReg[r] = c.data;
+          if (c) aircraftByReg[r] = aircraftFactsReceipt(c,r);
           else if (lookups < cfg.maxAircraftLookups) { lookups++; aircraftByReg[r] = await aircraftInfo(r); }
         }
         const pulls = await pullsIndex([...dates, ...Array.from({ length: 30 }, (_, k) => addDays(oDate, -3 - k))]);
         const covered = (apt, date) => {
           const tz = known[apt]?.tz; if (!tz) return false;
-          return [0, 1].every(h => halfCovered(pulls.get(`${apt}|${date}|${h}`), date, h, tz, T));
+          return [0, 1].every(h => halfCovered(pulls.get(`${apt}|${date}|${h}`), date, h, tz, capturedAt));
         };
-        const logDates = Array.from({ length: 62 }, (_, k) => addDays(oDate, -k));
+        // Schedule comparisons can use an already received next-day board;
+        // include the same loaded service dates without any extra paid call.
+        const logDates = [...new Set([...dates, ...Array.from({ length: 62 }, (_, k) => addDays(oDate, -k))])];
         const outcomeLog = await readLog(logDates);
-        const { input, missing } = buildInput({ T, target: leg, network, log: outcomeLog, covered, planeLegs, planeLegsYesterday,
-          aircraft, history, aircraftByReg, weather, faa, nws });
-        const s = score(bundle, input, a.hoursLeft);
+        const capturedAt = now();
+        const leadAtCapture = (leg.schedDep - capturedAt) / HOUR;
+        if (!Number.isFinite(capturedAt) || capturedAt < T) throw Error('Feature source clock reversed or invalid');
+        if (!legSeenBy(leg,capturedAt)) {
+          report.unqualifiedTargetReceiptSkipped = (report.unqualifiedTargetReceiptSkipped ?? 0) + 1;
+          continue;
+        }
+        if (leadAtCapture <= 0) {
+          report.skippedAfterDeparture = (report.skippedAfterDeparture ?? 0) + 1;
+          continue;
+        }
+        // Evaluate all source availability at the per-flight instant AFTER
+        // network responses, never the earlier cycle start.
+        // The original saved v2/v3 aircraft features are sensitive to assignment
+        // errors. A registration-query row can refer to another plane or stale
+        // flight version; never pass those rows as known predecessor features.
+        // Preserve the other independent feature families and research-only mode.
+        const {today: qualifiedToday, yesterday: qualifiedYesterday, crossDayConflict} =
+          consistentRotationDays(planeLegs, planeLegsYesterday, leg, capturedAt, oDate, addDays(oDate,-1));
+        const targetRotationCompatible=liveRotationTargetCompatible(qualifiedToday,leg,capturedAt);
+        const matchedToday=targetRotationCompatible?qualifiedToday:null;
+        const matchedYesterday=targetRotationCompatible?qualifiedYesterday:null;
+        if(qualifiedToday&&!targetRotationCompatible)
+          report.rotationTargetStateOrClockHolds=(report.rotationTargetStateOrClockHolds??0)+1;
+        if (crossDayConflict)
+          report.crossDayRotationConflicts = (report.crossDayRotationConflicts ?? 0) + 1;
+        if (planeLegs && !matchedToday)
+          report.unqualifiedRotationResponses = (report.unqualifiedRotationResponses ?? 0) + 1;
+        if (planeLegsYesterday && matchedToday && !matchedYesterday)
+          report.unqualifiedPreviousDayRotationResponses = (report.unqualifiedPreviousDayRotationResponses ?? 0) + 1;
+        const scheduleCovered = (apt,date,window) =>
+          scheduleBoardCovered(pulls,apt,date,known[apt]?.tz,capturedAt,window);
+        const { input, missing } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
+          planeLegs: matchedToday, planeLegsYesterday: matchedYesterday,
+          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws });
+        // For the board-selected path, re-read only the four existing relevant
+        // local board originals. No extra provider request. This witnesses
+        // schedule identity alone, not every feature of the merged leg.
+        let targetBoardScheduleOriginalResponse=null;
+        if(due&&!targetOriginalResponse&&store.kind==='fs'){
+          const witnesses=[];
+          for(const [iata,date] of wanted)for(const half of [0,1]){
+            try{
+              const rec=await readJson(store,boardPath(date,iata,half));
+              const w=verifyBoardScheduleWitness(store.root,rec,leg,known,capturedAt);
+              if(w)witnesses.push(w);
+            }catch{report.boardScheduleWitnessIntegrityHolds=(report.boardScheduleWitnessIntegrityHolds??0)+1;}
+          }
+          witnesses.sort((x,y)=>y.bodyDurableReadbackUtc.localeCompare(x.bodyDurableReadbackUtc)||x.receiptId.localeCompare(y.receiptId));
+          targetBoardScheduleOriginalResponse=witnesses[0]??null;
+          if(!targetBoardScheduleOriginalResponse)report.boardScheduleWitnessMissing=(report.boardScheduleWitnessMissing??0)+1;
+        }
+        const s = score(bundle, input, leadAtCapture);
         report.scored++;
         if (due) {
-          const fs = score(bundle, input, a.hoursLeft, due);
-          await freeze(store, { flightKey: leg.key, tripId: a.trip.id, flightIndex: a.flightIndex, horizon: due, scoredAt: T,
-            departure: leg.schedDep, hoursLeft: a.hoursLeft, modelVersion: fs.modelVersion, score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },
-            coverage: fs.coverage, missing, input });
-          frozenRows.horizons.push(due);
-          await writeJson(store, `frozen/${a.trip.id}-${a.flightIndex}-${a.f.date}.json`, frozenRows);
-          report.frozen++;
+          const fs = score(bundle, input, leadAtCapture, due);
+          const completedAt = now();
+          const actualHoursLeft = (leg.schedDep - completedAt) / HOUR;
+          // Do not backdate scores to the cycle start or silently substitute a changed schedule.
+          if (leg.schedDep === a.dep && completedAt >= T &&
+              dueHorizon(actualHoursLeft, frozenRows.horizons) === due) {
+            immutableWriteStarted = true;
+            await freeze(store, { flightKey: leg.key, tripId: a.trip.id, flightIndex: a.flightIndex, horizon: due, bookingBinding,
+              scoredAt: completedAt, cycleStartedAt: T, sourceSnapshotAt: capturedAt,
+              departure: leg.schedDep,
+              // Original received flight-version schedule, inside the
+              // immutable score hash. Allows final outcome recovery without
+              // relying on a now-vanished watchlist or source cache. Never
+              // infer an unknown arrival from a generic 3h flight duration.
+              scheduledArrival: Number.isFinite(leg.schedArr) ? leg.schedArr : null,
+              hoursLeft: actualHoursLeft,
+              ...(targetOriginalResponse ? { targetOriginalResponse } : {}),
+              ...(targetBoardScheduleOriginalResponse ? {targetBoardScheduleOriginalResponse} : {}),
+              qualifiedLivePrediction: false, modelVersion: fs.modelVersion,
+              modelArtifactSetSha256:modelIdentity.artifactSetSha256,
+              score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },
+              coverage: fs.coverage, coverageByHead: fs.coverageByHead, missing, input });
+            frozenRows.horizons.push(due);
+            await writeJson(store, `frozen/${a.trip.id}-${a.flightIndex}-${a.f.date}.json`, frozenRows);
+            immutableWriteStarted = false;
+            report.frozen++;
+          } else {
+            report.skippedFreeze = (report.skippedFreeze ?? 0) + 1;
+          }
         }
-        const missed = missedHorizons(a.hoursLeft, frozenRows.horizons);
-        const alert = buildAlert({ trip: a.trip, flightIndex: a.flightIndex, leg, score: s, input, missing, scoredAt: T, frozen: frozenRows.horizons });
+        const missed = missedHorizons(leadAtCapture, frozenRows.horizons);
+        const alert = buildAlert({ trip: a.trip, flightIndex: a.flightIndex, leg, score: s, input, missing, scoredAt: now(), frozen: frozenRows.horizons });
         alert.missedHorizons = missed;
-        const key = `${a.trip.id}:${a.flightIndex}`;
         const prev = alerts[key];
         const sends = deliveries(prev, alert, { mode: cfg.emailMode, now: T });
         alert.emailedAt = prev?.emailedAt ?? null;
@@ -225,13 +571,23 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         if (!prev || prev.level !== alert.level) await appendJsonl(store, `alerts/log/${today}.jsonl`, [{ at: T, id: alert.id, from: prev?.level ?? null, to: alert.level, dot: s.dot, material: s.material, cancel: s.cancel, horizon: s.horizonHours }]);
         alerts[key] = alert;
         if (LEVELS[alert.level] >= LEVELS.watch) report.alerts++;
-      } catch (e) { report.errors.push(`${a.f.carrier}${a.f.flightNumber} ${a.f.date}: ${e.message}`); }
+      } catch (e) {
+        if (immutableWriteStarted)
+          throw Error('PILOT_FROZEN_WRITE_UNCERTAIN_ABORT_CYCLE', {cause:e});
+        if(typeof e?.message==='string'&&e.message.startsWith('PILOT_FROZEN_MANIFEST_')) {
+          // Remove only the derived current card, never the original alert log.
+          delete alerts[`${a.trip.id}:${a.flightIndex}`];
+          report.frozenManifestHoldCount=(report.frozenManifestHoldCount??0)+1;
+        }
+        report.errors.push(`${a.f.carrier}${a.f.flightNumber} ${a.f.date}: ${e.message}`);
+      }
     }
     // drop alerts for flights long gone
     for (const [k, v] of Object.entries(alerts)) if (T - v.schedDep > KEEP_AFTER_H * HOUR) delete alerts[k];
     await writeJson(store, 'alerts/current.json', alerts);
     // 4. final board pulls for grading: halves that ended 3+ hours ago at airports with frozen scores
-    await finalPulls(T, known, report);
+    const qualified = await gradeAll(T, report, { deferCensor: true });
+    await finalPulls(T, known, report, qualified);
     await gradeAll(T, report);
     await writeJson(store, 'status/last-cycle.json', report);
     log(`cycle: ${report.watched} watched, ${report.scored} scored, ${report.frozen} frozen, ${report.alerts} alerts, ${report.graded} graded, ${report.errors.length} errors`);
@@ -241,40 +597,88 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   async function cachedReg(reg, date, T, known, maxAgeMin) {
     const p = `planes/${date}/${reg}.json`;
     const old = await readJson(store, p);
-    if (old && T - old.pulledAt < maxAgeMin * MIN) return old.legs;
+    if (old && Number.isFinite(old.pulledAt) && old.pulledAt > now()) return null;
+    if (old && Number.isFinite(old.pulledAt) && T - old.pulledAt < maxAgeMin * MIN) {
+      // Old caches never established complete row normalization; do not
+      // retroactively qualify them. Hold until the usual refresh is due.
+      if(old.responseRowsQualified!==true||old.registration!==reg||old.date!==date||
+         !Array.isArray(old.legs)||!old.legs.length||old.legs.length>400||
+         old.legs.some(l=>!l||l.seenAt!==old.pulledAt||l.reg!==reg||!isDomestic(l)||
+           !Number.isSafeInteger(l.schedDep)||!Number.isSafeInteger(l.schedArr)||l.schedArr<=l.schedDep||
+           !l.originTz||!l.destTz||['actDep','actArr'].some(k=>l[k]!=null&&(!Number.isFinite(l[k])||l[k]>l.seenAt))))return null;
+      return old.legs;
+    }
+    const startedAt = now();
+    if (!Number.isFinite(startedAt) || startedAt<T) throw Error('Rotation request clock reversed or invalid');
     const r = await adb.flightsByReg(reg, date);
-    const legs = (Array.isArray(r) ? r : r ? [r] : []).map(x => legFromAdb(x, { seenAt: T, known })).filter(Boolean);
-    await writeJson(store, p, { pulledAt: T, legs });
-    return legs;
+    const receivedAt = now();
+    if (!Number.isFinite(receivedAt) || receivedAt < startedAt) throw Error('Rotation source clock reversed or invalid');
+    const legs = normalizeRotationResponse(r,{seenAt:receivedAt,known});
+    const qualified=Array.isArray(legs)&&legs.every(l=>l.reg===reg);
+    const original = sourceReceiptFor(r,'reg',receivedAt);
+    await writeJson(store, p, { pulledAt: receivedAt, registration:reg,date,responseRowsQualified:qualified,legs:qualified?legs:null, ...(original ? { latestOriginalResponse: original } : {}) });
+    if(!qualified)report.rotationPayloadHolds=(report.rotationPayloadHolds??0)+1;
+    return qualified?legs:null;
   }
   async function aircraftInfo(reg) {
     const p = `cache/aircraft/${reg}.json`;
     const c = await readJson(store, p);
-    if (c) return c.data;
+    if (c) return aircraftFactsReceipt(c,reg);
+    const startedAt = now();
     const r = await adb.aircraft(reg);
-    const data = r ? { numSeats: r.numSeats ?? null, ageYears: r.ageYears ?? null, numEngines: r.numEngines ?? r.numOfEngines ?? null,
+    const receivedAt = now();
+    if (!Number.isFinite(startedAt) || !Number.isFinite(receivedAt) || receivedAt < startedAt)
+      throw Error('Aircraft facts receiver clock reversed or invalid');
+    const responseRegistrationVerified = aircraftResponseMatchesRegistration(r,reg);
+    const data = responseRegistrationVerified ? { numSeats: r.numSeats ?? null, ageYears: r.ageYears ?? null, numEngines: r.numEngines ?? r.numOfEngines ?? null,
       manufacturer: r.manufacturer ?? null, typeName: r.typeName ?? null, model: r.model ?? r.modelCode ?? null,
       firstFlightDate: r.firstFlightDate ?? null, deliveryDate: r.deliveryDate ?? null } : null;
-    await writeJson(store, p, { at: now(), data });
-    return data;
+    const original = sourceReceiptFor(r,'aircraft',receivedAt);
+    const record = { at: receivedAt, registration: reg, responseRegistrationVerified, data, ...(original ? { latestOriginalResponse: original } : {}) };
+    await writeJson(store, p, record);
+    return aircraftFactsReceipt(record,reg);
   }
   async function cachedHistory(leg, f, date, known) {
     const p = `history/${leg.flight}-${date}.json`;
     const old = await readJson(store, p);
-    if (old) return old.legs;
+    // Do not trust an earlier cache or an operating/marketing-number search
+    // to contain only this flight. Keep existing persisted cache bytes intact;
+    // qualify rows in memory before feature calculation and aircraft lookups.
+    const startedAt = now();
+    if (!Number.isFinite(startedAt)) throw Error('History request clock invalid');
+    if (old) return historyReceiptRows(leg,old,startedAt);
     const r = await adb.flightHistory(`${f.carrier}${f.flightNumber}`, addDays(date, -29), addDays(date, -1));
-    const legs = (Array.isArray(r) ? r : r ? [r] : []).map(x => legFromAdb(x, { seenAt: now(), known })).filter(Boolean)
-      .filter(l => l.origin === leg.origin);
-    await writeJson(store, p, { pulledAt: now(), legs });
-    return legs;
+    // One HTTP response has one receiver clock. Per-row clocks would give
+    // contradictory duplicates artificial precedence during reconciliation.
+    const receivedAt = now();
+    if (!Number.isFinite(receivedAt) || receivedAt < startedAt) throw Error('History source clock reversed or invalid');
+    const legs = (Array.isArray(r) ? r : r ? [r] : [])
+      .map(x => legFromAdb(x, { seenAt: receivedAt, known }))
+      .filter(l => sameFlightHistory(leg,l));
+    const original = sourceReceiptFor(r,'history',receivedAt);
+    const record = { pulledAt: receivedAt, legs, ...(original ? { latestOriginalResponse: original } : {}) };
+    await writeJson(store, p, record);
+    return historyReceiptRows(leg,record,receivedAt);
   }
 
-  async function finalPulls(T, known, report) {
+  async function finalPulls(T, known, report, qualified) {
     const pending = await readJson(store, 'grading/pending.json', {});
     for (const [k, v] of Object.entries(pending)) {
-      if (T - v.schedArr < 3 * HOUR || v.finalPulled) continue;
+      // Persisted pending cache alone is not authority to initiate a request.
+      if (!qualified.has(k) || !v || v.conflict || !Number.isFinite(v.schedArr) ||
+          typeof v.dest !== 'string' || !/^[A-Z]{3}$/.test(v.dest) ||
+          T - v.schedArr < 3 * HOUR || v.finalPulled) continue;
       try {
-        const tz = known[v.dest]?.tz ?? (await airport(v.dest)).tz;
+        // Paid postflight board retrieval is not exempt from the original
+        // US-domestic source scope. Old persisted pending data and legacy
+        // inferred-US airport caches are NOT independent country evidence.
+        const destination = known[v.dest] ?? await airport(v.dest);
+        if (destination.countryVerified !== true || destination.country !== 'US') {
+          report.unqualifiedFinalScopeSkipped =
+            (report.unqualifiedFinalScopeSkipped ?? 0) + 1;
+          continue;
+        }
+        const tz = destination.tz;
         const date = localDate(v.schedArr, tz), half = halfOf(localMinutes(v.schedArr, tz));
         await pullBoard(v.dest, date, half, known, true);
         v.finalPulled = T;
@@ -284,38 +688,95 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   }
 
   /** Grades frozen scores whose flights now have an outcome in the log. */
-  async function gradeAll(T, report) {
-    const graded = await readJson(store, 'grading/done.json', {});
+  async function gradeAll(T, report, { deferCensor = false } = {}) {
+    const priorGraded = await readJson(store, 'grading/done.json', {});
     const pending = await readJson(store, 'grading/pending.json', {});
     const files = (await store.list('scores/')).filter(f => f.endsWith('.jsonl'));
     const rows = [];
     for (const f of files) rows.push(...(await readJsonl(store, f)));
-    const open = rows.filter(r => !graded[r.hash]);
-    if (!open.length) return;
-    const dates = [...new Set(open.map(r => new Date(r.departure).toISOString().slice(0, 10)))].flatMap(d => [addDays(d, -1), d, addDays(d, 1)]);
-    const logLegs = await readLog([...new Set(dates)]);
+    const validRecoveryRows=rows.filter(r=>frozenRecoveryDate(r)!==null);
+    // Reconcile globally before any outcome matching, recovery or grade mutation.
+    const hashConflicts=conflictingFrozenHashes(rows);
+    // A process may stop after appending the grade but before writing done.json.
+    // Restore only a matching original grade pointer; never append it twice.
+    const all=[];
+    for(const p of (await store.list('grades/')).filter(x=>x.endsWith('.jsonl')))all.push(...await readJsonl(store,p));
+    const recovery=recoverGradeReceipts(rows,all,priorGraded,T,hashConflicts);
+    const graded=recovery.statuses;
+    if(recovery.recovered.length)report.recoveredGradePointers=(report.recoveredGradePointers??0)+recovery.recovered.length;
+    // Same hash repeated byte-identically is not a second grade authority.
+    const open = [...new Map(validRecoveryRows.filter(r=>!recovery.held.has(r.hash)&&!Object.hasOwn(graded,r.hash)).map(r=>[r.hash,r])).values()];
+    for(const hash of recovery.recovered){
+      const row=rows.find(r=>r.hash===hash);
+      if(row)delete pending[row.flightKey];
+    }
+    const qualified=new Set(),identities=new Map(),identityConflicts=new Set();
+    for(const r of open) {
+      const i=frozenRecoveryIdentity(r);
+      if(i===null)continue;
+      if(identities.has(r.flightKey)&&identities.get(r.flightKey)!==i)
+        identityConflicts.add(r.flightKey);
+      else identities.set(r.flightKey,i);
+    }
+    // Even pending-only and already-closed cohorts need a current denominator.
+    // Invalid source rows remain visible but cannot crash valid recovery dates.
+    const dates = [...new Set(open.map(frozenRecoveryDate))].flatMap(d => [addDays(d, -1), d, addDays(d, 1)]);
+    const logLegs = open.length ? await readLog([...new Set(dates)]) : [];
     const byKey = new Map(logLegs.map(l => [l.key, l]));
     const newGrades = [];
     for (const r of open) {
       const leg = byKey.get(r.flightKey);
-      const o = leg ? outcomeOf(leg) : null;
+      const o = matchedFrozenOutcome(r, leg, T);
       if (!o) {
-        if (leg && !pending[r.flightKey]) pending[r.flightKey] = { dest: leg.dest, schedArr: leg.schedArr ?? leg.schedDep + 3 * HOUR };
-        if (T - r.departure > 3 * DAY) { graded[r.hash] = 'no-outcome'; }
+        const next=frozenRecoveryCandidate(r,leg,T);
+        if(next) {
+          const prev=pending[r.flightKey];
+          const conflict=identityConflicts.has(r.flightKey)||Boolean(prev?.conflict)||
+            Boolean(prev&&(prev.dest!==next.dest||prev.schedArr!==next.schedArr||
+              (prev.carrier!=null&&prev.carrier!==next.carrier)||
+              (prev.departure!=null&&prev.departure!==next.departure)));
+          if(conflict) {
+            pending[r.flightKey]={...(prev??next),conflict:true};
+            qualified.delete(r.flightKey);
+          } else {
+            // Reconstruct a legacy cache entry from this exact open score.
+            // Preserve any previous pull receipt to avoid duplicate spend.
+            pending[r.flightKey]={...prev,...next};
+            qualified.add(r.flightKey);
+          }
+        }
+        // A failed/delayed final pull is not allowed to censor a flight BEFORE
+        // the one eligible recovery attempt in this idle cycle.
+        if (!deferCensor && T - r.departure > 3 * DAY)
+          graded[r.hash] = 'no-outcome';
         continue;
       }
       graded[r.hash] = 'graded'; delete pending[r.flightKey];
-      newGrades.push({ hash: r.hash, flightKey: r.flightKey, horizon: r.horizon, departure: r.departure, score: r.score, coverage: r.coverage?.share ?? null, outcome: o, gradedAt: T });
+      newGrades.push({ hash: r.hash, flightKey: r.flightKey, horizon: r.horizon, departure: r.departure, modelVersion: r.modelVersion ?? null, ...(Object.hasOwn(r,'modelArtifactSetSha256')?{modelArtifactSetSha256:r.modelArtifactSetSha256}:{}), scoredAt: r.scoredAt, score: r.score, coverage: r.coverage?.share ?? null, outcome: o, gradedAt: T });
     }
     if (newGrades.length) {
       await appendJsonl(store, `grades/${new Date(T).toISOString().slice(0, 10)}.jsonl`, newGrades);
       report.graded += newGrades.length;
-      const all = [];
-      for (const f of (await store.list('grades/')).filter(x => x.endsWith('.jsonl'))) all.push(...(await readJsonl(store, f)));
-      await writeJson(store, 'grades/summary.json', gradeRows(all));
     }
+    // Recompute from durable frozen rows and grade receipts, including when
+    // no new outcome arrived. Otherwise new pending flights disappear from
+    // the denominator until an unrelated grade/censor changes. Rebuild even
+    // on an all-closed pass to repair a stale or missing derived summary.
+    all.push(...newGrades);
+    const coverageStatuses=Object.assign(Object.create(null),graded);
+    for(const hash of recovery.held)delete coverageStatuses[hash];
+    const summary={
+      ...gradeRows(all,{quarantinedFrozenHashes:recovery.held}),frozenOutcomeCoverage:frozenOutcomeCoverage(rows,coverageStatuses),
+      heldGradeReceiptHashes:recovery.held.size,
+      invalidFrozenRecoveryRows:rows.length-validRecoveryRows.length,
+      frozenReviewCapacity:frozenReviewCapacity(rows,all,coverageStatuses)
+    };
     await writeJson(store, 'grading/done.json', graded);
     await writeJson(store, 'grading/pending.json', pending);
+    const previous=await readJson(store,'grades/summary.json');
+    if(JSON.stringify(previous)!==JSON.stringify(summary))
+      await writeJson(store,'grades/summary.json',summary);
+    return new Set([...qualified].filter(k=>pending[k]&&!pending[k].conflict&&!identityConflicts.has(k)));
   }
 
   return { runCycle, gradeAll: () => gradeAll(now(), { graded: 0, errors: [] }), state };

@@ -8,6 +8,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { assessFlight } from './ml/assessment.mjs';
 import { loadDemoModel } from './demo/metadata.mjs';
 import { CASES,rankReviewCases } from './demo/decision-lab.mjs';
+import { loadMatchedResearchScorecard,renderMatchedResearchScorecard } from './demo/matched-research-scorecard.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
 const argv=process.argv.slice(2);
 let modelPath=null,host='127.0.0.1',port=8787,publicDemo=false;
@@ -25,7 +26,10 @@ if(!['127.0.0.1','localhost','::1'].includes(host)&&!publicDemo&&secret.length<2
 const {model,info}=loadDemoModel(modelPath,join(root,'..','models','REGISTRY.json'));
 const staticFiles=new Map([['/', ['demo.html','text/html; charset=utf-8']],['/demo.css',['demo.css','text/css; charset=utf-8']],['/demo.js',['demo.js','text/javascript; charset=utf-8']]].map(([url,[file,type]])=>[url,{type,body:readFileSync(join(root,'ui',file))}]));
 staticFiles.set('/agency-preview',{type:'text/html; charset=utf-8',body:readFileSync(join(root,'booking','agency-preview.html'))});
-staticFiles.set('/research',{type:'text/html; charset=utf-8',body:readFileSync(join(root,'ui','research.html'))});
+const matchedResearch=loadMatchedResearchScorecard();
+const researchTemplate=readFileSync(join(root,'ui','research.html'),'utf8');
+if(researchTemplate.split('<!-- MATCHED_RESEARCH_SCORECARD -->').length!==2)throw Error('Research page template contract');
+staticFiles.set('/research',{type:'text/html; charset=utf-8',body:researchTemplate.replace('<!-- MATCHED_RESEARCH_SCORECARD -->',()=>renderMatchedResearchScorecard(matchedResearch))});
 staticFiles.set('/agency-preview.css',{type:'text/css; charset=utf-8',body:readFileSync(join(root,'booking','dashboard.css'))});
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer',
  'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'self' https://replit.com https://*.replit.com https://*.replit.dev"};
@@ -58,6 +62,7 @@ const server=createServer(async(req,res)=>{
   }
   if(req.method==='GET'&&req.url==='/healthz'){json(res,200,{service:'travnr-independent-pilot',mode:'RESEARCH_ONLY_NO_LIVE_ALERTS',modelVerified:info.verified,anonymousDemo:publicDemo,customerReady:false,providerRequests:false});return;}
   if(req.method==='GET'&&req.url==='/api/decision-lab'){json(res,200,rankReviewCases(CASES,2));return;}
+  if(req.method==='GET'&&req.url==='/api/research/matched-scorecard'){json(res,200,matchedResearch);return;}
   if(req.method==='GET'&&req.url==='/api/model-info'){
    json(res,200,{...info,requiresToken:!!secret});return;
   }

@@ -55,6 +55,13 @@ test('local preview accepts anonymous schedules and rejects private identifiers'
   assert.match(body,/0\.163130/);
   assert.match(body,/No customer-grade forecasts/);
   assert.match(body,/21\.36% recall/);
+  assert.match(body,/BTS schedule-network support/);
+  assert.match(body,/924 \/ 5,584/);
+  assert.doesNotMatch(body,/<!-- MATCHED_RESEARCH_SCORECARD -->/);
+  const matched=await (await fetch(base+'/api/research/matched-scorecard')).json();
+  assert.equal(matched.customerReady,false);assert.equal(matched.studies[0].targets.material_60.delta.captures,7);
+  assert.equal(matched.studies[0].targets.cancellation.challenger.precisionAtReviewBudget,175/5215);
+  assert.equal((await fetch(base+'/server/demo/matched-research-scorecard.json')).status,404);
   const meta=await fetch(base+'/api/model-info');
   assert.equal(meta.status,200);
   const info=await meta.json();assert.equal(info.verified,false);assert.equal(info.customerReady,false);assert.equal(info.requiresToken,false);

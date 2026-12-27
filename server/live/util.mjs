@@ -7,13 +7,26 @@ export const HOUR = 3_600_000;
 export const DAY = 86_400_000;
 
 /** Parses an AeroDataBox time ("2026-12-21 14:05Z" or "2026-12-21 08:05-06:00") to epoch ms, or null. */
-export function parseAdbTime(t) {
-  if (!t) return null;
-  const s = typeof t === 'string' ? t : (t.utc ?? t.local);
-  if (!s) return null;
-  const iso = String(s).trim().replace(' ', 'T');
-  const ms = Date.parse(iso);
+function explicitAdbInstant(s) {
+  if (typeof s !== 'string') return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})$/i.exec(s.trim());
+  if (!m) return null;
+  const [,ys,mos,ds,hs,mis,ss] = m;
+  const [y,mo,d,h,mi,sec] = [ys,mos,ds,hs,mis,ss??'0'].map(Number);
+  if (y < 1900 || mo < 1 || mo > 12 || d < 1 ||
+      d > new Date(Date.UTC(y,mo,0)).getUTCDate() || h > 23 || mi > 59 || sec > 59) return null;
+  const ms = Date.parse(s.trim().replace(' ','T'));
   return Number.isFinite(ms) ? ms : null;
+}
+export function parseAdbTime(t) {
+  if (typeof t === 'string') return explicitAdbInstant(t);
+  if (!t || typeof t !== 'object' || Array.isArray(t)) return null;
+  const local = explicitAdbInstant(t.local);
+  if (t.utc == null) return local;
+  const utc = explicitAdbInstant(t.utc);
+  // Local wall clocks without offsets are display-only. If both explicit
+  // representations supply incompatible instants, neither is qualified.
+  return utc === null || (local !== null && local !== utc) ? null : utc;
 }
 
 const fmtCache = new Map();

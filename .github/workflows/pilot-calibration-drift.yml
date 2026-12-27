@@ -1,12 +1,8 @@
 name: Pilot — real BTS May calibration to June diagnostic (NO model promotion)
 on:
+  # Existing completed, source-expensive BTS/FAA/IEM studies remain manually runnable.
+  # pilot-ml-label-integrity.yml performs independent cheap push preflights.
   workflow_dispatch:
-  push:
-    branches: [pilot]
-    paths:
-      - '.github/workflows/pilot-calibration-drift.yml'
-      - 'scripts/diagnose_catboost_calibration.py'
-      - 'scripts/test_diagnose_catboost_calibration.py'
 permissions:
   contents: read
   actions: read

@@ -72,7 +72,7 @@ def main():
     a=ap.parse_args()
     if a.out.exists() or a.out.suffix!=".json" or ".." in a.out.parts:
         raise SystemExit("No overwrite or unsafe JSON output")
-    p=Path("research/model-showdown/round2/data")
+    p=Path("data")
     event_path=p/"faa_events.parquet";plan_path=p/"faa_plans.parquet"
     if not event_path.is_file() or not plan_path.is_file():
         raise SystemExit("Original committed FAA peer Parquets are missing")

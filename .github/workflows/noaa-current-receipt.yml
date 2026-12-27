@@ -33,52 +33,49 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Run fail-closed fictional schedule plus source-clock join tests
+      - name: Fast NOAA journal syntax preflight
+        run: node --check scripts/review-noaa-shadow-journal.mjs
+      - name: Internal source-clock regression tests (not customer evidence)
         run: node --test tests/noaa-shadow-join.test.mjs tests/taf-segment.test.mjs tests/noaa-shadow-journal.test.mjs tests/noaa-horizon-census.test.mjs
       - name: Verify bounded original NOAA receipts and real acquisition clocks
         run: |
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_noaa_shadow_snapshot.py' -v
-          python scripts/noaa_shadow_snapshot.py --out pilot-artifacts/noaa/prospective-originals.json --originals-dir pilot-artifacts/noaa/originals
+          python scripts/noaa_shadow_snapshot.py --six-hub-scope --out pilot-artifacts/noaa/prospective-originals.json --originals-dir pilot-artifacts/noaa/originals
           python scripts/noaa_shadow_snapshot.py --verify-only --out pilot-artifacts/noaa/prospective-originals.json --originals-dir pilot-artifacts/noaa/originals
-      - name: Measure eight fixed fictional horizons including two hours against the same genuine original NOAA bodies
-        run: node scripts/noaa-horizon-census.mjs pilot-artifacts/noaa/prospective-originals.json pilot-artifacts/noaa/originals pilot-artifacts/noaa/synthetic-horizon-census.json
-      - name: Demonstrate live NOAA clock metadata with a purely fictional T-6 schedule
+      - name: Audit real original NOAA evidence without invented flight records
+        run: npm run shadow:weather:audit
+      - name: Audit source-only station and horizon availability without fictional flights
+        run: node scripts/noaa-horizon-census.mjs --station-horizons pilot-artifacts/noaa/prospective-originals.json pilot-artifacts/noaa/originals pilot-artifacts/noaa/station-horizon-census.json
+      - name: Verify fixed real station denominator and disclose source gaps
         run: |
-          node --input-type=module -e '
-            import {readFileSync} from "node:fs";
-            import {prospectiveObservation} from "./server/ml/prospective-observation.mjs";
-            import {reviewNoaaForSchedule} from "./server/ml/noaa-shadow-join.mjs";
-            import {reviewVerifiedTafSegment} from "./scripts/review-noaa-shadow-journal.mjs";
-            const now=new Date(),departure=new Date(now.getTime()+6*3600000);
-            const obs=prospectiveObservation({
-              schema:"travnr-pilot-schedule-capture-v1",
-              sourceKind:"SYNTHETIC_EXAMPLE",
-              flight:{operatingCarrier:"ZZ",flightNumber:"9999",
-                origin:"STL",dest:"BOS",scheduledDepartureUtc:departure.toISOString()}
-            },now);
-            const original=JSON.parse(readFileSync("pilot-artifacts/noaa/prospective-originals.json","utf8"));
-            const decision=new Date();
-            const reviewed=reviewNoaaForSchedule(obs,original,decision);
-            const bodies=Object.fromEntries(original.products.filter(p=>p.status==="ORIGINAL_FETCHED_RESEARCH_ONLY").map(p=>[p.product,readFileSync("pilot-artifacts/noaa/originals/"+p.originalFile)]));
-            const segment=reviewVerifiedTafSegment(obs,original,bodies,decision);
-            if(segment.customerReady!==false||segment.qualifiedModelFeatureCount!==0)process.exit(5);
-            console.log("REAL_NOAA_TAF_SEGMENT_DIAGNOSTIC "+JSON.stringify({status:segment.status,decoded:segment.values!==null,sourceOnly:true}));
-            if(reviewed.customerReady!==false||
-               reviewed.genuineFlightTMinusQualified!==false||
-               reviewed.modelInferencePerformed!==false||
-               reviewed.qualifiedModelFeatureCount!==0||
-               reviewed.syntheticSchedule!==true)process.exit(4);
-            console.log("REAL_NOAA_SYNTHETIC_SCHEDULE_SOURCE_ONLY "+
-              JSON.stringify({status:reviewed.status,station:reviewed.stationIcao,
-                taf:reviewed.tafWholeProductValidityCandidates,
-                metar:reviewed.metarFreshObservationTimeCandidates,
-                noModel:true,sourceOnly:true}));
-          '
+          python - <<'PY'
+          import json
+          p='pilot-artifacts/noaa/'
+          r=json.load(open(p+'station-horizon-census.json'))
+          m=json.load(open(p+'prospective-originals.json'))
+          expected={'KSTL','KBOS','KORD','KATL','KDEN','KDFW','KLAX'}
+          assert set(r['requestedStations'])==expected and len(r['requestedStations'])==7
+          assert len(r['probes'])==28 and r['total']['stationHorizonProbes']==28
+          assert r['actualFlights']==0 and r['syntheticFlights']==0 and r['qualifiedModelFeatures']==0
+          assert r['customerReady'] is False and r['modelInferencePerformed'] is False
+          for h,b in r['byHorizon'].items():
+              assert b['stationHorizonProbes']==7
+              assert b['boundedDecodedSegments']+b['tafSegmentAbstentions']==7
+              assert 0<=b['boundedDecodedSegments']<=b['wholeProductTimeCandidates']<=7
+              assert 0<=b['metarTimeCandidates']<=7
+          products=[{k:x.get(k) for k in ('product','status','originalBytes','originalBodySha256','clockCandidateCount','fetchedStartedUtc','fetchedFinishedUtc')} for x in m['products']]
+          receipt={'sourceOnly':True,'actualFlights':0,'paidProviderCalls':0,'customerReady':False,
+                   'products':products,'byHorizon':r['byHorizon'],'total':r['total']}
+          with open(p+'source-gap-receipt.json','x') as f: json.dump(receipt,f,indent=2)
+          print('REAL_NOAA_SOURCE_GAP_RECEIPT',json.dumps(receipt))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: travnr-noaa-originals-research-only
           path: |
             pilot-artifacts/noaa/prospective-originals.json
             pilot-artifacts/noaa/originals/
+            pilot-artifacts/noaa/station-horizon-census.json
+            pilot-artifacts/noaa/source-gap-receipt.json
           if-no-files-found: error
           retention-days: 14

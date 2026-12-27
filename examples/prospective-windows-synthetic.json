@@ -1,0 +1,15 @@
+{
+  "schema": "travnr-pilot-prospective-window-frame-v1",
+  "seed": "SYNTHETIC-only-frozen-seed-20261221",
+  "frozenAtUtc": "2026-12-22T00:00:00.000Z",
+  "windowMinutes": 240,
+  "quotas": {"HUB": 1, "MID": 1, "REGIONAL": 1},
+  "windows": [
+    {"airport": "ATL", "tier": "HUB", "startUtc": "2026-12-23T00:00:00.000Z"},
+    {"airport": "ATL", "tier": "HUB", "startUtc": "2026-12-23T04:00:00.000Z"},
+    {"airport": "SJC", "tier": "MID", "startUtc": "2026-12-23T00:00:00.000Z"},
+    {"airport": "SJC", "tier": "MID", "startUtc": "2026-12-23T04:00:00.000Z"},
+    {"airport": "FAT", "tier": "REGIONAL", "startUtc": "2026-12-23T00:00:00.000Z"},
+    {"airport": "FAT", "tier": "REGIONAL", "startUtc": "2026-12-23T04:00:00.000Z"}
+  ]
+}

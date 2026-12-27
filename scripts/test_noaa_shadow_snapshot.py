@@ -6,7 +6,8 @@ import tempfile
 import unittest
 
 from noaa_shadow_snapshot import (SCHEMA, capture_product, clock_utc,
-                                  iso_utc, source_clock, verify_bundle, write_bundle)
+                                  iso_utc, source_clock, verify_bundle, write_bundle,
+                                  capture_attempt, ATTEMPT_CLOCK_POLICY)
 
 
 class Http(io.BytesIO):
@@ -132,5 +133,106 @@ class OriginalSnapshotTests(unittest.TestCase):
                              ["sourceRows"], 0)
 
 
+class ExpandedScopeTests(unittest.TestCase):
+    def test_original_scope_version_and_exact_requested_stations(self):
+        from noaa_shadow_snapshot import EXPANDED_STATIONS, EXPANDED_SCHEMA
+        rows = [{"icaoId":"KORD","obsTime":"2026-12-19T10:59:00Z","receiptTime":"2026-12-19T11:02:00Z"},
+                {"icaoId":"KJFK","obsTime":"2026-12-19T10:59:00Z","receiptTime":"2026-12-19T11:02:00Z"}]
+        now = "2026-12-19T12:00:00.000Z"
+        def fetch(req, timeout):
+            self.assertIn("ids="+",".join(EXPANDED_STATIONS), req.full_url)
+            return Http(json.dumps(rows).encode())
+        a,raw = capture_product("metar",fetch,lambda:now,stations=EXPANDED_STATIONS)
+        self.assertEqual([r["stationIcao"] for r in a["rows"]],["KORD",None])
+        self.assertEqual(a["clockCandidateCount"],1)
+        with self.assertRaises(ValueError):
+            capture_product("metar",fetch,lambda:now,stations=("KORD",))
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"manifest.json"; originals=Path(d)/"originals"
+            report=write_bundle([a,{"product":"taf","status":"SOURCE_UNAVAILABLE","rows":[]}],
+                {"metar":raw},path,originals,lambda:now,stations=EXPANDED_STATIONS)
+            self.assertEqual(report["schema"],EXPANDED_SCHEMA)
+            self.assertEqual(verify_bundle(path,originals)["sourceRows"],2)
+            report["requestedStations"].append("KJFK")
+            path.write_text(json.dumps(report))
+            with self.assertRaises(ValueError):verify_bundle(path,originals)
+
+class OrderedAttemptTests(unittest.TestCase):
+    def test_failed_attempt_preserves_observed_bounds_without_original(self):
+        times = iter(["2026-12-19T12:00:00.000Z", "2026-12-19T12:00:00.001Z",
+                      "2026-12-19T12:00:01.000Z"])
+        def fail(req, timeout):
+            raise TimeoutError("test fixture")
+        record, raw = capture_attempt("taf", fail, lambda: next(times))
+        self.assertIsNone(raw)
+        self.assertEqual(record["status"], "SOURCE_UNAVAILABLE")
+        self.assertEqual(record["fetchedStartedUtc"], "2026-12-19T12:00:00.000Z")
+        self.assertEqual(record["fetchedFinishedUtc"], "2026-12-19T12:00:01.000Z")
+        self.assertEqual(record["originalBytes"], 0)
+        with tempfile.TemporaryDirectory() as d:
+            manifest = Path(d) / "report.json"
+            metar = dict(record, product="metar")
+            report = write_bundle([record, metar], {}, manifest, Path(d)/"raw", ordered_attempts=True)
+            self.assertEqual(report["attemptClockPolicy"], ATTEMPT_CLOCK_POLICY)
+            self.assertIsNone(report["products"][0]["durableReadbackUtc"])
+            self.assertEqual(verify_bundle(manifest, Path(d)/"raw")["sourceRows"], 0)
+            report["products"][0]["fetchedFinishedUtc"] = "2026-12-19T11:00:00.000Z"
+            manifest.write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, "Attempt clock"):
+                verify_bundle(manifest, Path(d)/"raw")
+
+    def test_ordered_policy_requires_actual_clock_and_no_fake_empty_body(self):
+        a = {"product":"taf", "status":"SOURCE_UNAVAILABLE", "rows":[]}
+        b = dict(a, product="metar")
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaisesRegex(ValueError, "Attempt clock"):
+                write_bundle([a,b], {}, Path(d)/"report", Path(d)/"raw", ordered_attempts=True)
+        class Empty(Http):
+            status=204
+        clock=lambda:"2026-12-19T12:00:00.000Z"
+        e,raw=capture_attempt("taf",lambda req,timeout:Empty(b""),clock)
+        self.assertEqual(e["httpStatus"],204)
+        self.assertEqual(e["status"],"NO_SOURCE_ROWS")
+        self.assertIsNone(raw)
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaisesRegex(ValueError, "HTTP 204"):
+                write_bundle([dict(e,httpStatus=200),dict(e,product="metar")],{},
+                    Path(d)/"report",Path(d)/"raw",ordered_attempts=True)
+
 if __name__ == "__main__":
     unittest.main()
+
+class IndependentReverifyTamperTests(unittest.TestCase):
+    def test_verify_rebuilds_original_clocks_and_fails_closed_on_forged_rights(self):
+        from noaa_shadow_snapshot import EXPANDED_STATIONS
+        record = {"icaoId":"KSTL","obsTime":1797738840,
+                  "receiptTime":"2026-12-20T03:58:30Z","rawOb":"NOAA fixture"}
+        now = "2026-12-20T04:23:30.000Z"
+        a, raw = capture_product("metar", response([record]), lambda:now, stations=EXPANDED_STATIONS)
+        b = {"product":"taf","status":"SOURCE_UNAVAILABLE","rows":[],
+             "fetchedStartedUtc":now,"fetchedFinishedUtc":now,
+             "originalBodySha256":None,"originalBytes":0}
+        with tempfile.TemporaryDirectory() as d:
+            manifest=Path(d)/"report.json"; originals=Path(d)/"originals"
+            report=write_bundle([a,b],{"metar":raw},manifest,originals,lambda:now,
+                                stations=EXPANDED_STATIONS,ordered_attempts=True)
+            self.assertEqual(verify_bundle(manifest,originals)["sourceRows"],1)
+            for field, bad in [("sourceRightsCommercialVerified",True),
+                               ("airlineScheduleAuthenticated",True),
+                               ("observedAtUtc","2026-12-20T00:00:00.000Z"),
+                               ("clockCandidate",False)]:
+                changed=json.loads(json.dumps(report))
+                changed["products"][0]["rows"][0][field]=bad
+                manifest.write_text(json.dumps(changed))
+                with self.assertRaisesRegex(ValueError,"reconstructed clock or research-only flags"):
+                    verify_bundle(manifest,originals)
+            for field,bad in [("qualifiedTMinusPredictions",1),
+                              ("operatingFlightAssociationVerified",True)]:
+                changed=json.loads(json.dumps(report));changed[field]=bad
+                manifest.write_text(json.dumps(changed))
+                with self.assertRaisesRegex(ValueError,"Research-only source inventory invalid"):
+                    verify_bundle(manifest,originals)
+            changed=json.loads(json.dumps(report));changed["products"].append(changed["products"][0])
+            manifest.write_text(json.dumps(changed))
+            with self.assertRaisesRegex(ValueError,"Research-only source inventory invalid"):
+                verify_bundle(manifest,originals)

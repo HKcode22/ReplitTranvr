@@ -1,0 +1,78 @@
+# GitHub Actions workflows by purpose
+
+**Keep every existing workflow directly under .github/workflows.** GitHub Actions does not discover YAML moved into subdirectories; existing path-based CI would break. [Fast pilot CI](verify.yml) is different from expensive original BTS/FAA/IEM runs. All source jobs are research-only, with no authorization for paid collection.
+
+## Fast test and collaborator integration (10)
+
+- [booking-sunday.yml](../../.github/workflows/booking-sunday.yml)
+- [pilot-ci-evidence.yml](../../.github/workflows/pilot-ci-evidence.yml)
+- [pilot-ci-history-audit.yml](../../.github/workflows/pilot-ci-history-audit.yml)
+- [pilot-combined-lightgbm-evidence.yml](../../.github/workflows/pilot-combined-lightgbm-evidence.yml)
+- [pilot-combined-v3-evidence.yml](../../.github/workflows/pilot-combined-v3-evidence.yml)
+- [pilot-peer-workspace-inventory.yml](../../.github/workflows/pilot-peer-workspace-inventory.yml)
+- [pilot-preview-smoke.yml](../../.github/workflows/pilot-preview-smoke.yml)
+- [pilot-source-feature-readiness.yml](../../.github/workflows/pilot-source-feature-readiness.yml)
+- [pilot-team-booking-rules-integration.yml](../../.github/workflows/pilot-team-booking-rules-integration.yml)
+- [verify.yml](../../.github/workflows/verify.yml)
+
+## Original BTS and long model fitting (26)
+
+- [pilot-34month-hash-widths.yml](../../.github/workflows/pilot-34month-hash-widths.yml)
+- [pilot-34month-priority.yml](../../.github/workflows/pilot-34month-priority.yml)
+- [pilot-34month-seasonal-prior-audit.yml](../../.github/workflows/pilot-34month-seasonal-prior-audit.yml)
+- [pilot-catboost-bundle.yml](../../.github/workflows/pilot-catboost-bundle.yml)
+- [pilot-catboost-transfer.yml](../../.github/workflows/pilot-catboost-transfer.yml)
+- [pilot-expanded-season-priority.yml](../../.github/workflows/pilot-expanded-season-priority.yml)
+- [pilot-family-catboost.yml](../../.github/workflows/pilot-family-catboost.yml)
+- [pilot-family-coverage.yml](../../.github/workflows/pilot-family-coverage.yml)
+- [pilot-family-training.yml](../../.github/workflows/pilot-family-training.yml)
+- [pilot-feature-ablation.yml](../../.github/workflows/pilot-feature-ablation.yml)
+- [pilot-large-priority.yml](../../.github/workflows/pilot-large-priority.yml)
+- [pilot-large-recalibration.yml](../../.github/workflows/pilot-large-recalibration.yml)
+- [pilot-modern-tabular-research.yml](../../.github/workflows/pilot-modern-tabular-research.yml)
+- [pilot-nested-fit.yml](../../.github/workflows/pilot-nested-fit.yml)
+- [pilot-seasonal-catboost.yml](../../.github/workflows/pilot-seasonal-catboost.yml)
+- [pilot-seasonal-coherence.yml](../../.github/workflows/pilot-seasonal-coherence.yml)
+- [pilot-seasonal-evidence.yml](../../.github/workflows/pilot-seasonal-evidence.yml)
+- [pilot-seasonal-research-score.yml](../../.github/workflows/pilot-seasonal-research-score.yml)
+- [pilot-seasonal-transfer.yml](../../.github/workflows/pilot-seasonal-transfer.yml)
+- [pilot-six-hub-faa.yml](../../.github/workflows/pilot-six-hub-faa.yml)
+- [pilot-six-hub-joint-faa-metar.yml](../../.github/workflows/pilot-six-hub-joint-faa-metar.yml)
+- [pilot-six-hub-weather.yml](../../.github/workflows/pilot-six-hub-weather.yml)
+- [pilot-weekly-aviation-source.yml](../../.github/workflows/pilot-weekly-aviation-source.yml)
+- [research-challengers.yml](../../.github/workflows/research-challengers.yml)
+- [train-multiseason.yml](../../.github/workflows/train-multiseason.yml)
+- [train-public.yml](../../.github/workflows/train-public.yml)
+
+## FAA, NOAA, IEM and weather sources (13)
+
+- [noaa-current-receipt.yml](../../.github/workflows/noaa-current-receipt.yml)
+- [pilot-64-actual-source-advisor-audit.yml](../../.github/workflows/pilot-64-actual-source-advisor-audit.yml)
+- [pilot-bts-taf-join.yml](../../.github/workflows/pilot-bts-taf-join.yml)
+- [pilot-faa-originals-audit.yml](../../.github/workflows/pilot-faa-originals-audit.yml)
+- [pilot-faa-source-census.yml](../../.github/workflows/pilot-faa-source-census.yml)
+- [pilot-history-weather.yml](../../.github/workflows/pilot-history-weather.yml)
+- [pilot-metar-history.yml](../../.github/workflows/pilot-metar-history.yml)
+- [pilot-taf-history-probe.yml](../../.github/workflows/pilot-taf-history-probe.yml)
+- [pilot-weather-history-blend.yml](../../.github/workflows/pilot-weather-history-blend.yml)
+- [pilot-weather-readback.yml](../../.github/workflows/pilot-weather-readback.yml)
+- [pilot-weather-severity.yml](../../.github/workflows/pilot-weather-severity.yml)
+- [tail-chain-probe.yml](../../.github/workflows/tail-chain-probe.yml)
+- [weather-probe.yml](../../.github/workflows/weather-probe.yml)
+
+## Other original workflows (10)
+
+- [pilot-18fit-evidence-scorecard.yml](../../.github/workflows/pilot-18fit-evidence-scorecard.yml)
+- [pilot-64-validation-review-objective-audit.yml](../../.github/workflows/pilot-64-validation-review-objective-audit.yml)
+- [pilot-calibration-drift.yml](../../.github/workflows/pilot-calibration-drift.yml)
+- [pilot-cancellation-readback.yml](../../.github/workflows/pilot-cancellation-readback.yml)
+- [pilot-expanded-season-preflight.yml](../../.github/workflows/pilot-expanded-season-preflight.yml)
+- [pilot-feature-atlas.yml](../../.github/workflows/pilot-feature-atlas.yml)
+- [pilot-frozen-admission.yml](../../.github/workflows/pilot-frozen-admission.yml)
+- [pilot-partner-candidate.yml](../../.github/workflows/pilot-partner-candidate.yml)
+- [pilot-research-scorer.yml](../../.github/workflows/pilot-research-scorer.yml)
+- [pilot-severity-readback.yml](../../.github/workflows/pilot-severity-readback.yml)
+
+## Other preserved files (0)
+
+

@@ -1,0 +1,47 @@
+name: Pilot — independently audit completed 18 real-source model fits and fallback decisions
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-18fit-evidence-scorecard.yml'
+      - 'scripts/pilot_original_robust_18fit_scorecard.py'
+      - 'scripts/test_pilot_original_robust_18fit_scorecard.py'
+permissions:
+  actions: read
+  contents: read
+jobs:
+  authentic-18fit-reporter:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify research-only source matching, 18 fits, paired uncertainty and non-promotion
+        run: |
+          python -m py_compile scripts/pilot_original_robust_18fit_scorecard.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_original_robust_18fit_scorecard.py -v
+      - name: Download immutable finished real 18-fit aggregate experiment, not original private flight rows
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 50976047103
+          name: travnr-pilot-six-hub-faa-metar-joint-18-original-fits
+          path: original-model-evidence
+          github-token: ${{ github.token }}
+      - name: Independently verify original source schema, real fit timings and source fallback decision evidence
+        run: |
+          python scripts/pilot_original_robust_18fit_scorecard.py \
+            original-model-evidence/joint-model-results/report.json \
+            --output robust-source-model-audit
+      - name: Publish only owner-readable aggregate research audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-18fit-source-robust-vs-fallback-independent-readback
+          path: |
+            robust-source-model-audit/audit.json
+            robust-source-model-audit/audit.md
+          retention-days: 30
+          if-no-files-found: error

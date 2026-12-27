@@ -1,0 +1,76 @@
+name: Pilot — real 34 month public BTS static feature hash collision experiment
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-34month-hash-widths.yml'
+      - 'scripts/pilot-34month-hash-widths.mjs'
+      - 'tests/pilot-34month-hash-widths.test.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: pilot-34month-original-hash-width-ablation
+  cancel-in-progress: false
+jobs:
+  original-source-matched-hash-widths:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Model fit parity/metric duplicate source test before downloads
+        run: |
+          node --check scripts/pilot-34month-hash-widths.mjs
+          node --test tests/pilot-34month-hash-widths.test.mjs tests/pilot-34month-priority.test.mjs
+      - name: Download exactly 34 original public BTS months, no raw repository additions
+        run: python3 scripts/download_bts.py --start 2024-01 --end 2026-10 --out pilot-data
+      - name: Rebuild exactly the original sampled 800k flights and fit 8192/32768/131072 source widths
+        run: |
+          node --max-old-space-size=6144 scripts/pilot-34month-hash-widths.mjs \
+            --out hash-width-original-result \
+            pilot-data/bts_2024_*.csv pilot-data/bts_2025_*.csv pilot-data/bts_2026_*.csv
+      - name: Independently verify actual original trained width 8192 source parity and protected outcome scope
+        run: |
+          node --input-type=module - <<'NODE'
+          import fs from 'node:fs';
+          const r=JSON.parse(fs.readFileSync('hash-width-original-result/report.json'));
+          if(r.schema!=='travnr-pilot-34month-three-widths-two-heads-v1'||
+            r.sourceMonths.length!==34||r.sourceOriginalRowsParsed<20000000||
+            r.originalSampledRows!==800000||r.customerReady!==false||
+            r.modelPromotionAllowed!==false||r.modelWeightsUploaded!==false||
+            r.julyOctoberHoldoutOutcomesRead!==false||
+            r.original8192WeightsReproducedFromOriginalShas!==true||
+            JSON.stringify(r.widths)!==JSON.stringify([8192,32768,131072]))
+             throw Error('Original 34month population/width/held-out science contract failed');
+          const saved={
+           cancellation:'15fe307bfc071bb486ee79afd1dba747d839fa8a799a5995ed4d8ae53ece2fb7',
+           material_60:'748abc065decec96b309fac3b9f4e41be5cdf899b635923d5d16405b3e537d29'};
+          for(const [head,q] of Object.entries(r.heads)){
+            if(q.trainKnown<500000||q.validationKnown<100000||
+             q.protectedScheduleRows<90000||
+             JSON.stringify(Object.keys(q.variants))!==JSON.stringify(['8192','32768','131072'])||
+             q.variants['8192'].originalWeightsSha256!==saved[head])
+             throw Error('No exact original model/head parity '+head);
+            for(const w of r.widths){
+             const item=q.variants[String(w)],m=item.validation;
+             if(!(item.trainingSeconds>0&&m.rows===q.validationKnown&&
+              Number.isFinite(m.rocAuc)&&Number.isFinite(m.averagePrecision)&&
+              Number.isFinite(m.brier)&&item.reviewerBudgets.length===3&&
+              item.sameOriginalTrainHashFootprint.trainingOnly))
+               throw Error('Real width model/reviewer comparison incomplete');
+            }
+          }
+          console.log('PILOT_TRUE_34_MONTH_800K_SOURCE_THREE_WIDTHS_TWO_HEADS_MODEL_PARITY_PASS');
+          NODE
+      - name: Archive only source SHA and aggregate model metrics, not individual rows or fitted weights
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-34month-original-hash-width-collision-model-research
+          path: hash-width-original-result/
+          retention-days: 30
+          if-no-files-found: error

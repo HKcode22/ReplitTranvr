@@ -82,7 +82,7 @@ def main():
     x=a.parse_args()
     if x.out.exists() or x.out.suffix!='.json' or '..' in x.out.parts:
         raise SystemExit('Refuse unsafe JSON output/overwrite')
-    root=Path('research/model-showdown/round2/data')
+    root=Path('data')
     ep=root/'faa_events.parquet';pp=root/'faa_plans.parquet'
     if not ep.is_file() or not pp.is_file():
         raise SystemExit('Cannot audit missing original committed peer FAA Parquets')

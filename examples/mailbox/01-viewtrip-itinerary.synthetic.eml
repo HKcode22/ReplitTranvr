@@ -1,0 +1,47 @@
+Delivered-To: hello@travnr.com
+Authentication-Results: mx1.hostinger.example; dkim=pass header.d=travelport.com header.s=s1; spf=pass smtp.mailfrom=travelport.com; dmarc=pass (p=NONE) header.from=travelport.com
+From: Travelport ViewTrip <ViewTrip@travelport.com>
+Reply-To: Jordan Agent <jordan@agency.example>
+To: Jane Sample <jane.sample@example.com>
+Subject: =?UTF-8?Q?Itinerary_for_Jane_Sample_=E2=80=93_ABC123?=
+Date: Fri, 18 Dec 2026 15:02:11 +0000
+Message-ID: <vt-0001@viewtrip.travelport.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="=_vt_boundary_1"
+
+This is a multi-part message in MIME format.
+--=_vt_boundary_1
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Your itinerary is attached in HTML. View it on ViewTrip.
+
+--=_vt_boundary_1
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: base64
+
+PGh0bWw+PGhlYWQ+PHN0eWxlPnRke2ZvbnQtZmFtaWx5OkFyaWFsfTwvc3R5bGU+PC9oZWFkPjxi
+b2R5Pgo8IS0tIFNhbXBsZSBidWlsdCBmb3IgdHJhdm5yIHRlc3RzLiBGaWN0aW9uYWwgcGVvcGxl
+LCBhZGRyZXNzZXMgYW5kIGJvb2tpbmdzLiAtLT4KPHRhYmxlPjx0cj48dGQ+PGltZyBhbHQ9IlRy
+YXZlbHBvcnQgVmlld1RyaXAiIHNyYz0iY2lkOmxvZ28iPjwvdGQ+PC90cj48L3RhYmxlPgo8cD5E
+ZWFyIEphbmUsPC9wPjxwPkhlcmUgaXMgeW91ciBpdGluZXJhcnkgZnJvbSBFeGFtcGxlIEFnZW5j
+eS48L3A+Cjx0YWJsZT4KPHRyPjx0ZD5SZXNlcnZhdGlvbiBjb2RlOjwvdGQ+PHRkPjxiPkFCQzEy
+MzwvYj48L3RkPjwvdHI+Cjx0cj48dGQ+UGFzc2VuZ2Vyczo8L3RkPjx0ZD5TQU1QTEUvSkFORSBN
+UzwvdGQ+PC90cj4KPC90YWJsZT4KPGgzPk1vbiwgMjEgRGVjIDIwMjY8L2gzPgo8dGFibGU+Cjx0
+cj48dGQgY29sc3Bhbj0iMiI+VW5pdGVkIEFpcmxpbmVzIChVQSkgRmxpZ2h0IDEyMzQ8L3RkPjwv
+dHI+Cjx0cj48dGQ+RGVwYXJ0OjwvdGQ+PHRkPjc6MDAgQU08L3RkPjx0ZD5OZXdhcmsgTGliZXJ0
+eSBJbnRsIChFV1IpLCBUZXJtaW5hbCBDLCBOZXdhcms8L3RkPjwvdHI+Cjx0cj48dGQ+QXJyaXZl
+OjwvdGQ+PHRkPjg6NDUgQU08L3RkPjx0ZD5DaGljYWdvIE8mIzM5O0hhcmUgSW50bCAoT1JEKSwg
+VGVybWluYWwgMSwgQ2hpY2FnbzwvdGQ+PC90cj4KPHRyPjx0ZD5TdGF0dXM6PC90ZD48dGQ+Q29u
+ZmlybWVkPC90ZD48L3RyPgo8dHI+PHRkPlVuaXRlZCBBaXJsaW5lcyBDb25maXJtYXRpb24gTnVt
+YmVyOjwvdGQ+PHRkPks3UVgyUDwvdGQ+PC90cj4KPC90YWJsZT4KPGgzPlN1biwgMjcgRGVjIDIw
+MjY8L2gzPgo8dGFibGU+Cjx0cj48dGQgY29sc3Bhbj0iMiI+VW5pdGVkIEFpcmxpbmVzIChVQSkg
+RmxpZ2h0IDU2NzwvdGQ+PC90cj4KPHRyPjx0ZD5EZXBhcnQ6PC90ZD48dGQ+NToxNSBQTTwvdGQ+
+PHRkPkNoaWNhZ28gTyYjMzk7SGFyZSBJbnRsIChPUkQpLCBUZXJtaW5hbCAxLCBDaGljYWdvPC90
+ZD48L3RyPgo8dHI+PHRkPkFycml2ZTo8L3RkPjx0ZD44OjIwIFBNPC90ZD48dGQ+TmV3YXJrIExp
+YmVydHkgSW50bCAoRVdSKSwgVGVybWluYWwgQywgTmV3YXJrPC90ZD48L3RyPgo8dHI+PHRkPlN0
+YXR1czo8L3RkPjx0ZD5Db25maXJtZWQ8L3RkPjwvdHI+CjwvdGFibGU+CjxwPlZpZXcgeW91ciB0
+cmlwIGF0IDxhIGhyZWY9Imh0dHBzOi8vdmlld3RyaXAudHJhdmVscG9ydC5jb20vIj5WaWV3VHJp
+cDwvYT4uPC9wPgo8L2JvZHk+PC9odG1sPg==
+
+--=_vt_boundary_1--

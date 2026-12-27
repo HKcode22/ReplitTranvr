@@ -2,9 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {prospectiveObservation} from '../server/ml/prospective-observation.mjs';
-import {auditNoaaManualJournal,verifyNoaaOriginalBodies,reviewVerifiedTafSegment} from '../scripts/review-noaa-shadow-journal.mjs';
+import {auditNoaaManualJournal,verifyNoaaOriginalBodies,reviewVerifiedTafSegment,resolveLocalWeatherAudit} from '../scripts/review-noaa-shadow-journal.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
-const H='a'.repeat(64),now=new Date('2026-12-20T00:00:00Z');
+const now=new Date('2026-12-20T00:00:00Z');
+const canonicalRow=v=>Array.isArray(v)?
+ '['+v.map(canonicalRow).join(',')+']':
+ v&&typeof v==='object'?
+ '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonicalRow(v[k])).join(',')+'}':
+ JSON.stringify(v);
+const rowSha=v=>sha(Buffer.from(canonicalRow(v),'utf8'));
 const manual=(time='2026-12-19T23:59:50Z',kind='MANUAL_OPERATOR_ENTRY',departure='2026-12-20T06:00:00Z')=>
  prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',sourceKind:kind,
  flight:{operatingCarrier:'AA',flightNumber:'1234',origin:'STL',dest:'BOS',
@@ -21,7 +27,7 @@ function fixtures(){
  const product=(name,raw,row)=>({product:name,status:'ORIGINAL_FETCHED_RESEARCH_ONLY',
   originalFile:name+'.json',originalBodySha256:sha(raw),originalBytes:raw.length,
   originalBytesVerifiedAfterFsync:true,fetchedStartedUtc:start,fetchedFinishedUtc:end,
-  durableReadbackUtc:durable,rows:[{stationIcao:'KSTL',originalRowSha256:H,
+  durableReadbackUtc:durable,rows:[{stationIcao:'KSTL',originalRowSha256:rowSha(JSON.parse(raw.toString('utf8'))[0]),
     clockCandidate:true,asOfFlightEligible:false,airlineScheduleAuthenticated:false,
     externalPayloadAuthenticationVerified:false,sourceRightsCommercialVerified:false,...row}]});
  const manifest={schema:'travnr-pilot-noaa-research-originals-v1',
@@ -142,6 +148,7 @@ test('bounded TAF decoding is bound to original HTTP body and existing temporal 
  f.bodies.taf=Buffer.from(JSON.stringify(raw));
  f.manifest.products[0].originalBytes=f.bodies.taf.length;
  f.manifest.products[0].originalBodySha256=sha(f.bodies.taf);
+ f.manifest.products[0].rows[0].originalRowSha256=rowSha(raw[0]);
  const r=reviewVerifiedTafSegment(manual(),f.manifest,f.bodies,now);
  assert.equal(r.status,'BOUNDED_PREVAILING_SEGMENT_RESEARCH_ONLY');
  assert.equal(r.values.windSpeedKts,12);assert.equal(r.qualifiedModelFeatureCount,0);
@@ -160,4 +167,156 @@ test('private two-hour manual NOAA review does not turn stale METAR into a forec
  assert.equal(r.metarObservedTimeCandidates,0);
  assert.equal(r.qualifiedDynamicModelFeatures,0);
  assert.equal(r.modelScoringPerformed,false);
+});
+
+test('original operator T-6 entry does not borrow NOAA bytes first durable seconds later',()=>{
+ const f=fixtures();
+ const entered=manual('2026-12-19T23:59:50Z');
+ const audited=auditNoaaManualJournal([entered],f.manifest,f.bodies,now);
+ // NOAA was written at 23:59:59.700Z: it is available at 00:00 NOW,
+ // but it was NOT available at the original 23:59:50 operator capture.
+ assert.equal(audited.currentWindowScheduleKeys.T_MINUS_6,1);
+ assert.equal(audited.tafWholeProductTimeCandidates,1);
+ assert.equal(audited.metarObservedTimeCandidates,1);
+ const original=audited.originalCaptureHorizonEvidence;
+ assert.equal(original.distinctScheduleVersionHorizonCaptures,1);
+ assert.equal(original.byHorizon.T_MINUS_6.supportedStationCaptures,1);
+ assert.equal(original.byHorizon.T_MINUS_6.tafWholeProductCandidatesAtActualCapture,0);
+ assert.equal(original.byHorizon.T_MINUS_6.metarObservationCandidatesAtActualCapture,0);
+ assert.equal(original.modelInferencePerformed,false);
+ assert.equal(original.customerReady,false);
+});
+
+test('one real operator schedule keeps independent T-6 and T-2 snapshots and earliest same-horizon source state',()=>{
+ const f=fixtures();
+ const t6=manual('2026-12-19T23:59:50Z');
+ const t6afterSource=manual('2026-12-20T00:00:00Z');
+ const t2=manual('2026-12-20T03:59:50Z');
+ const decision=new Date('2026-12-20T04:00:00Z');
+ const review=auditNoaaManualJournal(
+  [t2,t6afterSource,t6,t6afterSource],f.manifest,f.bodies,decision);
+ assert.equal(review.currentlyDistinctScheduleVersionsReviewed,1);
+ assert.equal(review.currentWindowScheduleKeys.T_MINUS_2,1);
+ const evidence=review.originalCaptureHorizonEvidence;
+ assert.equal(evidence.distinctScheduleVersionHorizonCaptures,2);
+ assert.equal(evidence.byHorizon.T_MINUS_6.distinctScheduleVersionHorizonCaptures,1);
+ assert.equal(evidence.byHorizon.T_MINUS_2.distinctScheduleVersionHorizonCaptures,1);
+ assert.equal(evidence.byHorizon.T_MINUS_6.tafWholeProductCandidatesAtActualCapture,0);
+ assert.equal(evidence.byHorizon.T_MINUS_2.tafWholeProductCandidatesAtActualCapture,1);
+ assert.equal(evidence.byHorizon.T_MINUS_2.metarObservationCandidatesAtActualCapture,0);
+ assert.equal(evidence.originalAirlineIssuedScheduleAuthenticated,false);
+});
+
+test('historical capture count remains distinct from current departed flights; future and overlapping horizons excluded',()=>{
+ const f=fixtures();
+ const t2=manual('2026-12-20T03:59:50Z');
+ const future=manual('2026-12-20T12:00:00Z',
+  'MANUAL_OPERATOR_ENTRY','2026-12-20T18:00:00Z');
+ // At exactly T-105m a single entry overlaps T-90 and T-120 windows.
+ const overlap=manual('2026-12-20T04:15:00Z');
+ const audit=auditNoaaManualJournal([t2,future,overlap],f.manifest,f.bodies,
+  new Date('2026-12-20T11:00:00Z'));
+ assert.equal(audit.currentlyDistinctScheduleVersionsReviewed,0);
+ const original=audit.originalCaptureHorizonEvidence;
+ assert.equal(original.distinctScheduleVersionHorizonCaptures,1);
+ assert.equal(original.byHorizon.T_MINUS_2.tafWholeProductCandidatesAtActualCapture,1);
+ assert.equal(original.futureDatedManualEntriesExcluded,1);
+ assert.equal(original.captureHorizonOverlapsExcluded,1);
+ assert.equal(original.actualFlightRiskForecasts,0);
+ assert.equal(original.customerReady,false);
+});
+
+test('the original provider body, not a declared manifest string, controls per-row SHA and source selection',()=>{
+ const f=fixtures();
+ assert.equal(verifyNoaaOriginalBodies(f.manifest,f.bodies).sourceRows,2);
+ const forged=fixtures();
+ forged.manifest.products[0].rows[0].originalRowSha256='f'.repeat(64);
+ assert.throws(()=>verifyNoaaOriginalBodies(forged.manifest,forged.bodies),/Original row SHA mismatch/);
+ assert.throws(()=>reviewVerifiedTafSegment(manual(),forged.manifest,forged.bodies,now),
+  /Original row SHA mismatch/);
+ const more=fixtures();
+ more.manifest.products[1].rows[0].originalRowSha256='0'.repeat(64);
+ assert.throws(()=>auditNoaaManualJournal([],more.manifest,more.bodies,now),
+  /Original row SHA mismatch/);
+});
+
+test('changed original weather body and updated body checksum cannot bypass row fingerprint proof',()=>{
+ const altered=fixtures();
+ const data=JSON.parse(altered.bodies.taf.toString('utf8'));
+ data[0].rawTAF='ALTERED WEATHER STRING WITH SAME ISSUE CLOCK';
+ altered.bodies.taf=Buffer.from(JSON.stringify(data));
+ altered.manifest.products[0].originalBodySha256=sha(altered.bodies.taf);
+ altered.manifest.products[0].originalBytes=altered.bodies.taf.length;
+ assert.throws(()=>verifyNoaaOriginalBodies(altered.manifest,altered.bodies),
+  /Original row SHA mismatch/);
+});
+
+test('operator default weather audit reports missing evidence, never a false pass',()=>{
+ const missing=()=>{throw Object.assign(Error('missing'),{code:'ENOENT'})};
+ const x=resolveLocalWeatherAudit([],{stat:missing});
+ assert.equal(x.status,'NO_LOCAL_NOAA_EVIDENCE');
+ assert.equal(x.customerReady,false);
+ assert.equal(x.qualifiedTMinusPredictions,0);
+ assert.deepEqual(resolveLocalWeatherAudit(['a.json','raw'],{stat:missing}).paths,['a.json','raw']);
+ assert.throws(()=>resolveLocalWeatherAudit(['a.json']),/Usage/);
+});
+test('default weather audit refuses orphan originals and inaccessible manifests',()=>{
+ const absent=()=>{throw Object.assign(Error('missing'),{code:'ENOENT'})};
+ assert.throws(()=>resolveLocalWeatherAudit([],{stat:p=>p.endsWith('.json')?absent():{}}),/manifest missing/);
+ assert.throws(()=>resolveLocalWeatherAudit([],{stat:()=>{throw Object.assign(Error('denied'),{code:'EACCES'})}}),/denied/);
+ assert.deepEqual(resolveLocalWeatherAudit([],{stat:()=>({})}).paths,
+  ['pilot-artifacts/noaa/prospective-originals.json','pilot-artifacts/noaa/originals']);
+});
+
+test('expanded exact six-hub-plus-BOS receipt scope never retroactively broadens v1',()=>{
+ const f=fixtures();
+ for(const p of f.manifest.products){
+  const raw=JSON.parse(f.bodies[p.product].toString('utf8'))[0];raw.icaoId='KORD';
+  f.bodies[p.product]=Buffer.from(JSON.stringify([raw]));
+  p.originalBytes=f.bodies[p.product].length;p.originalBodySha256=sha(f.bodies[p.product]);
+  p.rows[0].stationIcao='KORD';p.rows[0].originalRowSha256=rowSha(raw);
+ }
+ assert.throws(()=>verifyNoaaOriginalBodies(f.manifest,f.bodies),/identity/);
+ f.manifest.schema='travnr-pilot-noaa-research-originals-v2';
+ f.manifest.requestedStations=['KSTL','KBOS','KORD','KATL','KDEN','KDFW','KLAX'];
+ assert.equal(verifyNoaaOriginalBodies(f.manifest,f.bodies).sourceRows,2);
+ const record=prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',sourceKind:'MANUAL_OPERATOR_ENTRY',
+  flight:{operatingCarrier:'AA',flightNumber:'1234',origin:'ORD',dest:'BOS',
+    scheduledDepartureUtc:'2026-12-20T06:00:00Z'}},new Date('2026-12-19T23:59:50Z'));
+ const a=auditNoaaManualJournal([record],f.manifest,f.bodies,now);
+ assert.equal(a.tafWholeProductTimeCandidates,1);assert.equal(a.metarObservedTimeCandidates,1);
+ assert.equal(a.qualifiedDynamicModelFeatures,0);assert.equal(a.customerReady,false);
+ f.manifest.requestedStations.push('KJFK');
+ assert.throws(()=>verifyNoaaOriginalBodies(f.manifest,f.bodies),/station scope/);
+});
+
+
+test('original verified body with newer unqualified issuance does not revive older TAF',()=>{
+ const f=fixtures(),p=f.manifest.products[0],raw=JSON.parse(f.bodies.taf.toString('utf8'));
+ raw.push({...raw[0],issueTime:'2026-12-19T23:59:59.200Z',rawTAF:'TEST LATER ORIGINAL'});
+ p.rows.push({...p.rows[0],sourceIssuedUtc:'2026-12-19T23:59:59.200Z',clockCandidate:false,
+  clockAssessment:'TAF_UNQUALIFIED_CLOCK_OR_STATION',originalRowSha256:rowSha(raw[1])});
+ f.bodies.taf=Buffer.from(JSON.stringify(raw));
+ p.originalBytes=f.bodies.taf.length;p.originalBodySha256=sha(f.bodies.taf);
+ assert.equal(verifyNoaaOriginalBodies(f.manifest,f.bodies).sourceRows,3);
+ const r=auditNoaaManualJournal([manual()],f.manifest,f.bodies,now);
+ assert.equal(r.tafWholeProductTimeCandidates,0);assert.equal(r.metarObservedTimeCandidates,1);
+ assert.equal(r.qualifiedDynamicModelFeatures,0);assert.equal(r.customerReady,false);
+ assert.equal(reviewVerifiedTafSegment(manual(),f.manifest,f.bodies,now).values,null);
+});
+
+test('future-only manual journal cannot inflate historical schedule key denominator',()=>{
+ const f=fixtures(),future=manual('2026-12-20T00:01:00Z','MANUAL_OPERATOR_ENTRY',
+                                  '2026-12-20T06:15:00Z');
+ const past=manual('2026-12-19T23:59:50Z');
+ const result=auditNoaaManualJournal([past,future],f.manifest,f.bodies,now);
+ assert.equal(result.allJournalLines,2);
+ assert.equal(result.uniqueManualScheduleKeysHistorical,1);
+ assert.equal(result.futureCaptureRowsExcluded,1);
+ assert.equal(result.historicalManualScheduleCountExcludesFutureCaptures,true);
+ assert.equal(result.currentlyDistinctScheduleVersionsReviewed,1);
+ const only=auditNoaaManualJournal([future],f.manifest,f.bodies,now);
+ assert.equal(only.uniqueManualScheduleKeysHistorical,0);
+ assert.equal(only.currentlyDistinctScheduleVersionsReviewed,0);
+ assert.equal(only.customerReady,false);
 });

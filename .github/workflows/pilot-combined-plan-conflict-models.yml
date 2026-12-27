@@ -1,0 +1,96 @@
+name: Pilot ML — corrected 57/69-feature challengers (8 fits)
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-combined-plan-conflict-models.yml'
+      - 'scripts/pilot_combined_plan_conflict_models.py'
+      - 'scripts/test_pilot_combined_plan_conflict_models.py'
+concurrency:
+  group: pilot-combined-plan-conflict-models
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  destination-coverage:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Executable source, cutoff and actual four-fit comparison preflight BEFORE downloads
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_joint_faa_metar.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_faa.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_methistory.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_source_evolution_models.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_destination_coverage_models.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_faa_network_models.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_faa_plan_conflict_models.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_combined_destination_network_models.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_combined_plan_conflict_models.py -v
+          python -m py_compile scripts/pilot_combined_plan_conflict_models.py
+          PYTHONPATH=scripts python scripts/pilot_faa_source_preflight.py
+      - name: Retrieve ten exact original BTS months for matched cohort
+        run: |
+          python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
+          python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
+          node --max-old-space-size=4096 scripts/export-six-hub-weather.mjs joint-six-hub-cohort pilot-data
+          python - <<'PY'
+          import json
+          m=json.load(open('joint-six-hub-cohort/manifest.json'))
+          assert m['originalFlightCohortSha256']=='0da6160aa1bcbd1bb7902236c5b8091fb231c8a882de0ce351321a352b7e9cac'
+          PY
+      - name: Audit same original FAA and restricted six-station METAR vectors
+        run: |
+          python scripts/pilot_six_hub_faa.py joint-six-hub-cohort --events data/faa_events.parquet --plans data/faa_plans.parquet --source-dir joint-faa-original --audit-only
+          python scripts/pilot_six_hub_methistory.py joint-six-hub-cohort --source-dir joint-metar-original --audit-only --include-destination
+      - name: Reconstruct original expanded destination and network features; fit eight models
+        run: PYTHONPATH=scripts python scripts/pilot_combined_plan_conflict_models.py joint-six-hub-cohort joint-faa-original joint-metar-original data/faa_events.parquet data/faa_plans.parquet combined-plan-conflict-results
+      - name: Verify matched eight fits and coverage without promotion
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('combined-plan-conflict-results/report.json'))
+          assert r['actualModelFitCount']==8 and r['parallelTargetWorkers']==2
+          assert r['targetFeatureCounts']=={'cancellation':57,'material_60':69}
+          assert r['changedRowsByRole']=={'train':5485,'calibration':892,'development':1119}
+          assert r['additionalStationMonthRequests']==84
+          assert not any(r[k] for k in ['customerReady','promotionAllowed','calibrationUsesDevelopmentLabels','q2OutcomesUsedForFitOrEvaluation','independentHoldoutEvaluated','historicalReceiverReceiptVerified'])
+          for t in r['targets'].values():
+           assert t['actualModelFitCount']==4 and len(t['models'])==4 and len(t['fixedEnsembles'])==4
+           assert len(t['pairedSlopeMinusInterceptBrier'])==6
+           for k,m in t['models'].items():
+            assert m['fitRows']==t['knownRowsByRole']['train'] and m['fitSeconds']>0
+            assert len(m['inputFeatures'])==r['targetFeatureCounts'][t['target']]
+            assert m['slopeCalibration']['rows']==t['knownRowsByRole']['calibration'] and not m['slopeCalibration']['developmentLabelsUsed']
+          PY
+      - name: Upload aggregate-only source and fit receipts, including partial failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-combined-plan-conflict-eight-fits
+          path: |
+            combined-plan-conflict-results/report.json
+            combined-plan-conflict-results/source-audit.json
+            combined-plan-conflict-results/network-source-audit.json
+            combined-plan-conflict-results/correction-source-audit.json
+            combined-plan-conflict-results/extra-source-receipts.json
+            combined-plan-conflict-results/*/partial-fit-receipts.json
+            combined-plan-conflict-results/*/target-report.json
+            joint-faa-original/faa-feature-audit.json
+            joint-metar-original/source-feature-audit.json
+          retention-days: 30
+          if-no-files-found: warn

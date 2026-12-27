@@ -1,0 +1,72 @@
+[
+  {
+    "caseId": "CASE-01",
+    "tokens": {
+      "carrier": "AA",
+      "origin": "ORD",
+      "dest": "LAX",
+      "route": "ORD-LAX",
+      "month": "4",
+      "dow": "2",
+      "hour": "12",
+      "hourbin": "3",
+      "distancebin": "4"
+    }
+  },
+  {
+    "caseId": "CASE-02",
+    "tokens": {
+      "carrier": "DL",
+      "origin": "ATL",
+      "dest": "SEA",
+      "route": "ATL-SEA",
+      "month": "5",
+      "dow": "3",
+      "hour": "15",
+      "hourbin": "3",
+      "distancebin": "5"
+    }
+  },
+  {
+    "caseId": "CASE-03",
+    "tokens": {
+      "carrier": "UA",
+      "origin": "DEN",
+      "dest": "SFO",
+      "route": "DEN-SFO",
+      "month": "6",
+      "dow": "4",
+      "hour": "10",
+      "hourbin": "2",
+      "distancebin": "4"
+    }
+  },
+  {
+    "caseId": "CASE-04",
+    "tokens": {
+      "carrier": "WN",
+      "origin": "LAS",
+      "dest": "PHX",
+      "route": "LAS-PHX",
+      "month": "7",
+      "dow": "5",
+      "hour": "18",
+      "hourbin": "4",
+      "distancebin": "2"
+    }
+  },
+  {
+    "caseId": "CASE-05",
+    "tokens": {
+      "carrier": "ZZ",
+      "origin": "ORD",
+      "dest": "SEA",
+      "route": "ORD-SEA",
+      "month": "8",
+      "dow": "1",
+      "hour": "11",
+      "hourbin": "2",
+      "distancebin": "4"
+    }
+  }
+]

@@ -1,0 +1,79 @@
+name: Pilot ML — unified corrected FAA and schedule early-late fusion (12 fits)
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-unified-faa-schedule-fusion.yml'
+      - 'scripts/pilot_unified_faa_schedule_fusion.py'
+      - 'scripts/test_pilot_unified_faa_schedule_fusion.py'
+concurrency:
+  group: pilot-unified-faa-schedule-fusion
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  unified-fusion:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test fixed fusion, source alignment and training-only reference
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_unified_faa_schedule_fusion.py -v
+          PYTHONPATH=scripts python scripts/pilot_faa_source_preflight.py
+          python -m py_compile scripts/pilot_unified_faa_schedule_fusion.py
+      - name: Reconstruct pinned public BTS cohort
+        run: |
+          python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
+          python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
+          node --max-old-space-size=4096 scripts/export-six-hub-weather.mjs joint-six-hub-cohort pilot-data
+      - name: Reuse corrected teammate FAA features and fit two targets concurrently
+        run: PYTHONPATH=scripts python scripts/pilot_unified_faa_schedule_fusion.py joint-six-hub-cohort data/faa_events.parquet data/faa_plans.parquet unified-fusion-results
+      - name: Verify twelve measured fits and identical scheduled evaluation
+        run: |
+          python - <<'PY'
+          import json,re
+          r=json.load(open('unified-fusion-results/report.json'))
+          assert r['status']=='MATCHED_UNIFIED_RESEARCH_ONLY' and r['actualModelFitCount']==12
+          assert r['variants']=={'SCHEDULE':21,'FAA':33,'EARLY':45}
+          assert r['sourceVectorSha256']=='3e9337fa99281098cf951adac53b0520bb0d1fc2a181e74eb1efada0f58f8aec'
+          assert r['changedRowsByRole']=={'train':5485,'calibration':892,'development':1119}
+          assert r['sourceRequestsBeyondBts']==0 and r['lateFusionFamilyWeights']==[.5,.5]
+          assert not any(r[k] for k in ('customerReady','promotionAllowed','sourceReceiptIndependentlyVerified','originalScheduleAsOfVerified','q2OutcomesUsedForFitOrEvaluation','independentHoldoutEvaluated','refitOfSavedV2V3'))
+          assert set(r['targets'])=={'cancellation','material_60'}
+          for target,t in r['targets'].items():
+              assert t['actualModelFitCount']==6
+              assert t['knownRowsByRole']=={'train':104438,'calibration':26126,'development':51878}
+              assert t['scheduledRowsByRole']==t['knownRowsByRole']
+              assert set(t['fixedEnsembles'])=={'MEAN_SCHEDULE','MEAN_FAA','MEAN_EARLY','MEAN_LATE'}
+              for k,m in t['models'].items():
+                  assert m['fitRows']==104438 and m['fitSeconds']>0 and len(m['inputFeatures'])==r['variants'][k.split('_',1)[1]]
+                  assert re.fullmatch('[a-f0-9]{64}',m['modelSha256RunnerOnly'])
+              c=t['allScheduledAdvisorCapacity']['capacities']['0.1']
+              assert c['scheduledFlights']==51878 and c['reviewSlots']==5215
+              print('UNIFIED_FUSION_MATCHED',target,json.dumps({'ensembles':t['fixedEnsembles'],'paired':t['pairedMinusCorrectedFaaBrier'],'capacity10':c}))
+          PY
+      - name: Preserve aggregate evidence and actual fit receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-unified-faa-schedule-fusion
+          path: |
+            unified-fusion-results/report.json
+            unified-fusion-results/*/partial-fit-receipts.json
+            unified-fusion-results/*/target-report.json
+          retention-days: 30
+          if-no-files-found: warn

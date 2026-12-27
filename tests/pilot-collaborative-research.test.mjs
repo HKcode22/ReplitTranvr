@@ -25,7 +25,7 @@ test('refuses fabricated grade metrics and altered targets',()=>{
  const result=auditCurrentRepository();
  assert.equal(result.observedMetrics[0].hours,2);
  const manifest=JSON.parse(readFileSync(new URL('../models/combined/v2/manifest.json',import.meta.url)));
- const grade=JSON.parse(readFileSync(new URL('../research/model-showdown/round2/results/sealed-apr-jun-2026/grade.json',import.meta.url)));
+ const grade=JSON.parse(readFileSync(new URL('../reports/combined-round2/sealed-apr-jun-2026/grade.json',import.meta.url)));
  grade.apr_2h_all.v2.brier=-1;
  assert.throws(()=>auditCombinedV2HistoricalGrade(grade,manifest),/Invalid exact-row score/);
 });

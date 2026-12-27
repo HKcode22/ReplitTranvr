@@ -1,0 +1,33 @@
+name: Pilot — actual current NOAA AWC six-hub METAR TAF coverage
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-awc-six-hub-public-coverage.yml'
+      - 'scripts/pilot_awc_six_hub_source_coverage.mjs'
+      - 'tests/pilot-awc-six-hub-source-coverage.test.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  six-hub-original-public-source-coverage:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Seven source schema/as-of/coverage adversarial tests
+        run: node --test tests/pilot-awc-six-hub-source-coverage.test.mjs
+      - name: Retrieve actual current public free NOAA weather from six US hubs
+        run: node scripts/pilot_awc_six_hub_source_coverage.mjs original-six-hub-coverage.json
+      - name: Preserve privacy-safe current station coverage and receiver times
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pilot-six-hub-noaa-current-source-coverage
+          path: original-six-hub-coverage.json
+          retention-days: 14
+          if-no-files-found: warn

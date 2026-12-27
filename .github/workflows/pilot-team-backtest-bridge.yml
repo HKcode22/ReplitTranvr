@@ -1,0 +1,61 @@
+name: Pilot — shared team backtest actual saved Material60 export
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-team-backtest-bridge.yml'
+      - 'scripts/pilot_team_backtest_bridge.py'
+      - 'scripts/test_pilot_team_backtest_bridge.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  backtest-bridge:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install pinned research libraries and test strict interchange
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_team_backtest_bridge.py -v
+      - name: Download original verified portable weights (no refit)
+        uses: actions/download-artifact@v4
+        with:
+          name: travnr-pilot-portable-material60-research
+          run-id: 52030409705
+          github-token: ${{ github.token }}
+          path: original-portable
+      - name: Rebuild exact public BTS cohort
+        run: |
+          python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
+          python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
+          node --max-old-space-size=4096 scripts/export-six-hub-weather.mjs joint-six-hub-cohort pilot-data
+      - name: Replay original weights and create private matched interchange
+        run: |
+          PYTHONPATH=scripts python scripts/pilot_team_backtest_bridge.py export joint-six-hub-cohort original-portable/portable-material60 private-backtest
+          python - <<'PY'
+          import json
+          r=json.load(open('private-backtest/aggregate-report.json'))
+          assert r['rosterRows']==51878 and r['actualRefits']==0
+          assert r['archivedFullReplayBrier']==.09499275351411009
+          assert r['models']['static']['horizonMinutes'] is None
+          assert r['models']['static']['eligibleScored']+r['models']['static']['abstentions']==51878
+          assert not r['customerReady'] and not r['independentHoldoutEvaluated'] and not r['sourceReceiptVerified']
+          PY
+      - name: Publish aggregate readback only; no individual flight rows or outcomes
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-team-backtest-bridge-aggregate
+          path: private-backtest/aggregate-report.json
+          retention-days: 30
+          if-no-files-found: error

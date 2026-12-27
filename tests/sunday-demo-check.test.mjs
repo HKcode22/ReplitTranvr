@@ -10,3 +10,6 @@ test('Sunday proof rejects a synthetic fake model and never claims customer read
   {service:'travnr-independent-pilot',modelVerified:false,customerReady:false}:{verified:false}});
  await assert.rejects(()=>sundayProof({fetcher:mock}),/unverified/);
 });
+
+// Partner demo route is intentionally not a live flight provider or live waiver API.
+// The complete verified local browser route is run by pilot-preview-smoke CI.

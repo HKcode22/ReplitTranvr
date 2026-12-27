@@ -15,6 +15,7 @@ const files={
  '/rules-check.js':['text/javascript; charset=utf-8','rules-check.js'],
  '/rules.css':['text/css; charset=utf-8','rules.css'],
 };
+export const isBookingMediaType=(value,expected)=>typeof value==='string'&&value.split(';')[0].trim().toLowerCase()===expected;
 const cache={};
 function file(name){return cache[name]??=readFileSync(join(root,name));}
 
@@ -47,18 +48,20 @@ export async function handleRulesRequest(req,res,{reply,port,readTrips}){
  if(!(req.method==='POST'&&url==='/api/private-rules-check'))return false;
  const own='http://127.0.0.1:'+port;
  if(req.headers.origin!==own||req.headers['x-travnr-local']!=='1'){reply(res,403,'application/json',JSON.stringify({error:'Local same-origin request required'}));return true;}
- if(!String(req.headers['content-type']||'').startsWith('application/json')){reply(res,415,'application/json',JSON.stringify({error:'Use application/json'}));return true;}
+ if(!isBookingMediaType(req.headers['content-type'],'application/json')){reply(res,415,'application/json',JSON.stringify({error:'Use application/json'}));return true;}
  try{
   let size=0;const chunks=[];
   for await(const chunk of req){size+=chunk.length;if(size>65536)throw Error('Request exceeds 64 KiB');chunks.push(chunk);}
-  const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  const body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));
   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='tripId'&&k!=='check'))throw Error('Send { tripId, check } only');
   if(typeof body.tripId!=='string'||!/^[0-9a-f]{24}$/.test(body.tripId))throw Error('Unknown trip');
-  const trip=readTrips().find(t=>t.id===body.tripId);
+  const matches=readTrips().filter(t=>t?.id===body.tripId);
+  if(matches.length>1){reply(res,409,'application/json',JSON.stringify({error:'Private trip identity is ambiguous; refresh the booking index'}));return true;}
+  const trip=matches[0];
   if(!trip){reply(res,404,'application/json',JSON.stringify({error:'Trip not found'}));return true;}
   const out=rulesCheck(trip,body.check);
-  if(!out.ok){reply(res,422,'application/json',JSON.stringify({error:'Check refused',details:out.errors.slice(0,20)}));return true;}
+  if(!out.ok){reply(res,422,'application/json',JSON.stringify({error:'Check refused',details:['Verify permitted ticket, option and client fields. Do not enter traveler identifiers.']}));return true;}
   reply(res,200,'application/json; charset=utf-8',JSON.stringify({status:out.status,engineVersion:ENGINE_VERSION,result:publicResult(out.result)}));
- }catch(e){reply(res,422,'application/json',JSON.stringify({error:String(e.message).slice(0,160)}));}
+ }catch{reply(res,422,'application/json',JSON.stringify({error:'Invalid or unavailable private rules-check request; verify the permitted inputs'}));}
  return true;
 }

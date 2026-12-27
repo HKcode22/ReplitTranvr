@@ -20,3 +20,8 @@ Your previous artifact at `pilot-artifacts/model.json` remains untouched. If you
 
 ## Separate research candidate registry
 [CANDIDATE_REGISTRY.json](CANDIDATE_REGISTRY.json) pins the real candidate JSON, parity vectors, cohort and challenger report from run 50300751124, distinct from the demo's reference registry. In pilot, `npm run candidate:example` downloads/verifies and scores the illustrative flight, abstaining on low support. This is a research CLI, not a promoted model. No raw dataset or executable pickle is downloaded. Artifact expires Jan 17, 2027; durable custody remains open.
+
+
+## Safely preserved combined model-version folder identities
+
+[Models/combined purpose and version index](combined/README.md) and [real full-Git-tree SHA duplicate audit](../docs/DUPLICATE_FILE_AUDIT.md) explain seven byte-identical original model artifact groups spread across v1/v2/v3. Each version-specific model pathname remains original and intact: identical support/T24 bytes are **not** evidence a scientific model version may be deleted. [Start at the pilot repository map](../docs/REPOSITORY_MAP.md).

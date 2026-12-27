@@ -1,6 +1,6 @@
 import json,unittest,tempfile,hashlib
 from pathlib import Path
-from modern_tabular_benchmark import verified_rows,FIELDS,HEADS
+from modern_tabular_benchmark import verified_rows,FIELDS,HEADS,positive_training_weight,all_scheduled_reviewer_budget
 def row(date,part,idn,reference=False):
  fields=dict(carrier='AA',origin='STL',dest='BOS',route='STL-BOS',month=str(int(date[5:7])),
              dow='1',hour='6',hourbin='1',distancebin='4')
@@ -55,3 +55,38 @@ class ModernInputTests(unittest.TestCase):
   m,r,rows=self.valid();r['sourceSha256']=[]
   with self.assertRaises(ValueError):self.run_input(m,r,rows)
 if __name__=='__main__':unittest.main()
+
+class RareEventObjectiveTests(unittest.TestCase):
+ def test_train_only_weight_is_bounded_and_label_order_invariant(self):
+  y=[0]*99+[1]
+  self.assertEqual(positive_training_weight(y),8.)
+  self.assertEqual(positive_training_weight(list(reversed(y))),8.)
+  self.assertEqual(positive_training_weight([0]*20+[1]*20),1.)
+  for invalid in ([0]*30,[1]*30,[0,None]+[1]*40):
+   with self.assertRaises(ValueError):positive_training_weight(invalid)
+ def test_daily_budget_includes_unknown_outcomes_without_false_reviews(self):
+  dates=['2024-03-01']*10+['2024-03-02']*10
+  ids=[f'{i:064x}' for i in range(20)]
+  targets=[1,None]+[0]*8+[0]*9+[1]
+  scores={'A':[1.,.9]+[.1]*8+[.1]*9+[.99],
+          'B':[.8,1.]+[.1]*8+[.1]*9+[.99]}
+  r=all_scheduled_reviewer_budget(dates,ids,targets,scores)
+  one=r['capacities']['0.1']
+  self.assertEqual(one['reviewSlots'],2)
+  self.assertEqual(one['knownEvents'],2)
+  self.assertEqual(one['unknownOutcomes'],1)
+  self.assertEqual(one['rankers']['A']['caughtKnownEvents'],2)
+  self.assertEqual(one['rankers']['B']['unknownOutcomeReviews'],1)
+  self.assertEqual(one['rankers']['B']['caughtKnownEvents'],1)
+  self.assertEqual(one['rankers']['B']['knownNonEventReviews'],0)
+  self.assertAlmostEqual(one['expectedUniformRandomKnownCaptures'],.2)
+  self.assertTrue(r['noModelChosenUsingComparisonOutcomes'])
+ def test_refuse_same_service_duplicate_bad_probability_and_unknown_as_false(self):
+  dates=['2024-03-01']*2
+  ids=['a'*64,'b'*64]
+  for labelcase,vals in [('bad-label',[False,1]),('bad-value',[2,1])]:
+   with self.subTest(labelcase=labelcase),self.assertRaises(ValueError):
+    all_scheduled_reviewer_budget(dates,ids,vals,{'x':[.2,.3]})
+  for badids,badprobs in [([ids[0],ids[0]],[.2,.3]),(ids,[1.1,.2]),(ids,[float('nan'),.2])]:
+   with self.assertRaises(ValueError):
+    all_scheduled_reviewer_budget(dates,badids,[1,None],{'x':badprobs})

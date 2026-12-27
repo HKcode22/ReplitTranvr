@@ -7,6 +7,7 @@ import { loadCombined, scoreCombined, pickHorizon } from '../server/ml/combined/
 import { featureVector } from '../server/ml/combined/features.mjs';
 import { probability } from '../server/ml/combined/lightgbm-text.mjs';
 import { hgbProbability } from '../server/ml/combined/hgb-json.mjs';
+import { validateProbability } from '../server/ml/combined/combined-model.mjs';
 
 const DIR = new URL('../models/combined/v1/', import.meta.url).pathname;
 const bundle = loadCombined(DIR);
@@ -37,4 +38,11 @@ test('scores a flight with every head and flags unseen airports', () => {
   for (const k of ['dot', 'cancel', 'material']) assert.ok(s[k] >= 0 && s[k] <= 1, k);
   const odd = scoreCombined(bundle, { ...r.input, origin: 'ZZZ' }, 2);
   assert.ok(odd.outOfSupport.includes('origin') && odd.abstain);
+});
+
+test('model probability validator rejects NaN, Infinity and out-of-range outputs',()=>{
+ for(const value of [NaN,Infinity,-Infinity,-0.001,1.001]){
+  assert.throws(()=>validateProbability(value),/PILOT_MODEL_PROBABILITY_INVALID/);
+ }
+ for(const value of [0,0.5,1]) assert.equal(validateProbability(value),value);
 });

@@ -1,0 +1,47 @@
+name: Pilot — original 163 combined saved features and source timing readiness
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-source-feature-readiness.yml'
+      - 'scripts/audit-pilot-feature-readiness.mjs'
+      - 'tests/pilot-feature-readiness.test.mjs'
+permissions:
+  contents: read
+jobs:
+  source-reality-audit:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate 18 saved model heads and no fabricated as-of completeness
+        run: |
+          node --check scripts/audit-pilot-feature-readiness.mjs
+          node --test tests/pilot-feature-readiness.test.mjs
+      - name: Generate full original 163-field input provenance and source receipt/coverage gap matrix
+        run: |
+          node scripts/audit-pilot-feature-readiness.mjs feature-readiness
+          node --input-type=module - <<'NODE'
+          import fs from 'node:fs';
+          const q=JSON.parse(fs.readFileSync('feature-readiness/report.json'));
+          if(q.totalDistinctSourceModelFeatureNames!==163||
+             q.originalHeadMetadataCount!==18||
+             Object.values(q.sourceGroupCounts).reduce((a,b)=>a+b,0)!==163||
+             q.perColumn20mHistoricalNonNullRatesMeasured!==false||
+             q.all20mBtsSourceRowsTrainedOnThis163FeatureMatrix!==false||
+             q.qualifiesForLiveCustomerPrediction!==false||
+             q.allFields.some(x=>x.currentlyQualifiedForLiveT2Source))
+            throw Error('Saved metadata names are not authentic matched asof training coverage');
+          console.log('PILOT_163_EXACT_SAVED_FIELDS_AUDITED_NO_LIVE_RECEIVER_CERTIFICATION');
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-original-163-feature-source-readiness
+          path: feature-readiness/
+          retention-days: 30
+          if-no-files-found: error

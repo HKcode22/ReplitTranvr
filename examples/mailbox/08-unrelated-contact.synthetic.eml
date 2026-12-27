@@ -1,0 +1,11 @@
+Delivered-To: hello@travnr.com
+Authentication-Results: mx1.hostinger.example; dkim=none; spf=pass smtp.mailfrom=travnr.com
+From: Website <hello@travnr.com>
+To: hello@travnr.com
+Subject: New contact inquiry
+Date: Fri, 18 Dec 2026 12:00:00 +0000
+Message-ID: <contact-8@travnr.example>
+Content-Type: text/plain; charset=utf-8
+
+Name: Test Person
+Message: Do you work with agencies? Flight UA 1234 on 21 Dec.

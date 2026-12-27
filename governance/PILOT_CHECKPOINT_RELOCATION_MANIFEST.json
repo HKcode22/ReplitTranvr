@@ -1,0 +1,1901 @@
+{
+  "schema": "travnr-pilot-checkpoint-relocation-v1",
+  "sourceCommit": "986bbc5723bb48670afc534f3ddc8549f32b4621",
+  "policy": "All 314 original reports and prior root index preserved 1:1 with exact original Git blob SHA and mode at a new dated path. No original checkpoint bytes have been rewritten. Older relative links reflect their original location; use the new central index and handoff for current references. The original Git history and this immutable mapping remain inspectable.",
+  "oldDirectory": "checkpoints/",
+  "newDirectory": "checkpoints-progress/",
+  "count": 314,
+  "historicalReports": 313,
+  "dayCounts": {
+    "2026-12-19": 32,
+    "2026-12-20": 117,
+    "2026-12-21": 78,
+    "2026-12-22": 86
+  },
+  "relocations": [
+    {
+      "from": "checkpoints/2026-12-19T12-10-53-082Z-437207e69952.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-10-53-082Z-437207e69952.md",
+      "mode": "100644",
+      "sha": "6540656856d73d7db12d131d5aa8eddbfaa33efb"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-12-06-867Z-2c9c697c7517.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-12-06-867Z-2c9c697c7517.md",
+      "mode": "100644",
+      "sha": "0ee06e11bc018006d5f8b3a450d99ce411547d79"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-13-19-531Z-41a4e6e28e97.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-13-19-531Z-41a4e6e28e97.md",
+      "mode": "100644",
+      "sha": "6260628e1f03f51127659a7334287487d81b44ee"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-14-27-126Z-56a72b32e3f3.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-14-27-126Z-56a72b32e3f3.md",
+      "mode": "100644",
+      "sha": "8a455a033ac60b35004e6fb8139494c2be7acb8c"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-15-14-528Z-3e0a92764a03.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-15-14-528Z-3e0a92764a03.md",
+      "mode": "100644",
+      "sha": "8aed01409506ae5898b407c876c80bda8ad4a90e"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-17-55-931Z-160479150e98.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-17-55-931Z-160479150e98.md",
+      "mode": "100644",
+      "sha": "84faf86a2aadfe1376ba4c4a412b1a7f291b4b83"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-19-05-236Z-fc617eb749e9.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-19-05-236Z-fc617eb749e9.md",
+      "mode": "100644",
+      "sha": "16516304b41c9c571d1975a3f59c1c3d600880e4"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-20-58-100Z-6f4b2f02a6a7.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-20-58-100Z-6f4b2f02a6a7.md",
+      "mode": "100644",
+      "sha": "74ef7747f4fe18865a38319cf90459a0614203e8"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-37-26-506Z-2d153cd289a6.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-37-26-506Z-2d153cd289a6.md",
+      "mode": "100644",
+      "sha": "d6fcb074d22fa9d371fec3c4f1199c6bd9ea83be"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-38-54-369Z-f2b65178a60e.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-38-54-369Z-f2b65178a60e.md",
+      "mode": "100644",
+      "sha": "f47bc5411948efe89a46e2231422802d0ae88f64"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-40-03-061Z-32541380a4b5.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-40-03-061Z-32541380a4b5.md",
+      "mode": "100644",
+      "sha": "e5e0ac967c5a15d61b81dd3f1fb3bd696140a2f2"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-42-24-080Z-5d9631106c86.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-42-24-080Z-5d9631106c86.md",
+      "mode": "100644",
+      "sha": "a20a3a38eaf4ecf60e9bac8cc0f5e7b124b18ae7"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-43-17-078Z-84518e46d565.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-43-17-078Z-84518e46d565.md",
+      "mode": "100644",
+      "sha": "01f091b170ffacb94f0ed73230fd2d2a117ca290"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-44-10-018Z-7889ecd44064.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-44-10-018Z-7889ecd44064.md",
+      "mode": "100644",
+      "sha": "eb2e6ff76aae79fd542ed169df16e92e019ca271"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-45-05-853Z-f3d5d86aeac4.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-45-05-853Z-f3d5d86aeac4.md",
+      "mode": "100644",
+      "sha": "a4e35fa808bb07c21c82852e530f5952d3945fbe"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-46-04-663Z-87aef2ffb2e1.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-46-04-663Z-87aef2ffb2e1.md",
+      "mode": "100644",
+      "sha": "7ef5a40785e3a9b0c39cb60bcc00e3b05bd953ec"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-50-31-398Z-124b2d59aa47.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-50-31-398Z-124b2d59aa47.md",
+      "mode": "100644",
+      "sha": "e966ce710b52059692436144feaf6a8aec76c24a"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-51-55-201Z-97cd999ba5c8.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-51-55-201Z-97cd999ba5c8.md",
+      "mode": "100644",
+      "sha": "c3c26bc5baac1e956f8b1f55bed76ddf7dbf8b84"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-52-34-937Z-eebcb9e7999e.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-52-34-937Z-eebcb9e7999e.md",
+      "mode": "100644",
+      "sha": "ed9f363fc1c8b8ddb2b4ff474c35d581da043330"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-53-55-830Z-08a3550b6924.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-53-55-830Z-08a3550b6924.md",
+      "mode": "100644",
+      "sha": "0c6258fd873de5b187bb1593f592fc5b66895dd5"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-55-03-943Z-3d880641a66c.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-55-03-943Z-3d880641a66c.md",
+      "mode": "100644",
+      "sha": "88a000e6a4665baf9b524488a9cf14c09f8a2871"
+    },
+    {
+      "from": "checkpoints/2026-12-19T12-59-49-010Z-55d72c550a4b.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T12-59-49-010Z-55d72c550a4b.md",
+      "mode": "100644",
+      "sha": "eb12688e8f0a05c4c489e06f3a3618edabbccfb3"
+    },
+    {
+      "from": "checkpoints/2026-12-19T13-01-43-526Z-74f617b585ba.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T13-01-43-526Z-74f617b585ba.md",
+      "mode": "100644",
+      "sha": "5a9753210c16e79dd3f5d1cbc31945d8d80abb79"
+    },
+    {
+      "from": "checkpoints/2026-12-19T13-04-00-972Z-3d7aa0451198.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T13-04-00-972Z-3d7aa0451198.md",
+      "mode": "100644",
+      "sha": "9ea8a1ad0603cfbd46a5240e814c0bab1d94717f"
+    },
+    {
+      "from": "checkpoints/2026-12-19T13-07-14-612Z-6aec2fa3b5c9.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T13-07-14-612Z-6aec2fa3b5c9.md",
+      "mode": "100644",
+      "sha": "446bffa6f5ac601572584647888892c0b2504729"
+    },
+    {
+      "from": "checkpoints/2026-12-19T13-08-55-685Z-2805006c53e8.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T13-08-55-685Z-2805006c53e8.md",
+      "mode": "100644",
+      "sha": "7734ac525ccae2a6831c670f0a490a645723a37e"
+    },
+    {
+      "from": "checkpoints/2026-12-19T13-14-14-457Z-0cede2dbd26a.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T13-14-14-457Z-0cede2dbd26a.md",
+      "mode": "100644",
+      "sha": "5fa966bb14b724142d190629644470062e193fb3"
+    },
+    {
+      "from": "checkpoints/2026-12-19T13-15-16-305Z-8fb4f9be8232.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T13-15-16-305Z-8fb4f9be8232.md",
+      "mode": "100644",
+      "sha": "8013391f948e46c804d914b637534b1f19cefda0"
+    },
+    {
+      "from": "checkpoints/2026-12-19T13-16-12-561Z-b43d6dc9cd2c.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T13-16-12-561Z-b43d6dc9cd2c.md",
+      "mode": "100644",
+      "sha": "ab7793f8dbc9bcf3976e8d1dccc732e1456d6597"
+    },
+    {
+      "from": "checkpoints/2026-12-19T13-18-05-759Z-03b9a17edabb.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T13-18-05-759Z-03b9a17edabb.md",
+      "mode": "100644",
+      "sha": "6c5c63e76731d07aeb1a32a93b7c76e6d81b3df3"
+    },
+    {
+      "from": "checkpoints/2026-12-19T13-21-24-458Z-ea95b8c213c5.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T13-21-24-458Z-ea95b8c213c5.md",
+      "mode": "100644",
+      "sha": "67f0b7fb92152d1b76770b35eb5f8725ceba7e42"
+    },
+    {
+      "from": "checkpoints/2026-12-19T13-23-31-239Z-7af0bf1cc002.md",
+      "to": "checkpoints-progress/2026-12-19/2026-12-19T13-23-31-239Z-7af0bf1cc002.md",
+      "mode": "100644",
+      "sha": "f1d57919ab88471c5e8b0c8ec3808c65c81d40b6"
+    },
+    {
+      "from": "checkpoints/2026-12-20T01-04-49-796Z-176f08e46a3e.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T01-04-49-796Z-176f08e46a3e.md",
+      "mode": "100644",
+      "sha": "63cbc5d3844faa3e998072335a69a820cec128fe"
+    },
+    {
+      "from": "checkpoints/2026-12-20T01-07-29-168Z-34bff745da82.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T01-07-29-168Z-34bff745da82.md",
+      "mode": "100644",
+      "sha": "d4ed44dc924b046639c3c3e2becb269405526d8b"
+    },
+    {
+      "from": "checkpoints/2026-12-20T01-09-56-903Z-53882f805107.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T01-09-56-903Z-53882f805107.md",
+      "mode": "100644",
+      "sha": "34408d100f4cd25822d3ca59d3e49fbdeaafa3ed"
+    },
+    {
+      "from": "checkpoints/2026-12-20T01-17-41-018Z-d94498377079.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T01-17-41-018Z-d94498377079.md",
+      "mode": "100644",
+      "sha": "f68156376e6ab0ff8934358e750d67af79bfc9a8"
+    },
+    {
+      "from": "checkpoints/2026-12-20T01-19-48-004Z-d6bf1d77ad80.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T01-19-48-004Z-d6bf1d77ad80.md",
+      "mode": "100644",
+      "sha": "5a8a21013ecdd4b4a228db92024c7ca24363e519"
+    },
+    {
+      "from": "checkpoints/2026-12-20T01-34-08-462Z-678008ef6c8e.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T01-34-08-462Z-678008ef6c8e.md",
+      "mode": "100644",
+      "sha": "20cab537f97b966946aad9b4b20e0db7a312aea4"
+    },
+    {
+      "from": "checkpoints/2026-12-20T01-34-41-538Z-c8cb1afb9ad7.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T01-34-41-538Z-c8cb1afb9ad7.md",
+      "mode": "100644",
+      "sha": "ab2df1431081e340feb77a95448bb2eb301701d7"
+    },
+    {
+      "from": "checkpoints/2026-12-20T01-35-34-726Z-190c3aa72170.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T01-35-34-726Z-190c3aa72170.md",
+      "mode": "100644",
+      "sha": "6b90fa0da0df740c3bc1e231fe44577f9f55e85e"
+    },
+    {
+      "from": "checkpoints/2026-12-20T02-38-46-110Z-3830544e1015.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T02-38-46-110Z-3830544e1015.md",
+      "mode": "100644",
+      "sha": "1fb011bd9b5ccf0055ea3867caace2c5fcbc941c"
+    },
+    {
+      "from": "checkpoints/2026-12-20T02-53-54-354Z-2cedf89c61a7.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T02-53-54-354Z-2cedf89c61a7.md",
+      "mode": "100644",
+      "sha": "15614dc8c360f29722bedf7c97f8367046bdca57"
+    },
+    {
+      "from": "checkpoints/2026-12-20T02-56-13-016Z-15776940159a.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T02-56-13-016Z-15776940159a.md",
+      "mode": "100644",
+      "sha": "4822966ec410fe53661fa36452f9a51acfebc75e"
+    },
+    {
+      "from": "checkpoints/2026-12-20T03-09-43-527Z-24937f3540ab.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T03-09-43-527Z-24937f3540ab.md",
+      "mode": "100644",
+      "sha": "0a283ba383a32fe9753c0ba3451448e1d47f23cf"
+    },
+    {
+      "from": "checkpoints/2026-12-20T03-19-17-193Z-a41087c4deac.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T03-19-17-193Z-a41087c4deac.md",
+      "mode": "100644",
+      "sha": "e338984b2f7e55306049bde600ed542a21bb2e4d"
+    },
+    {
+      "from": "checkpoints/2026-12-20T03-22-23-231Z-71ee19031f9f.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T03-22-23-231Z-71ee19031f9f.md",
+      "mode": "100644",
+      "sha": "d00987aaa1bae86a7925a6c8aaaad6fb89c4941e"
+    },
+    {
+      "from": "checkpoints/2026-12-20T03-26-11-520Z-edd0dae0afb9.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T03-26-11-520Z-edd0dae0afb9.md",
+      "mode": "100644",
+      "sha": "95c355846bc58d6ef7fefb5ce4e6faa2fa1467bd"
+    },
+    {
+      "from": "checkpoints/2026-12-20T03-29-49-162Z-13c507a29cf7.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T03-29-49-162Z-13c507a29cf7.md",
+      "mode": "100644",
+      "sha": "80ec7b87c96585d04c1fb7a846d08910bc4edb2e"
+    },
+    {
+      "from": "checkpoints/2026-12-20T03-33-27-566Z-28c9ca29afc3.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T03-33-27-566Z-28c9ca29afc3.md",
+      "mode": "100644",
+      "sha": "53b1db6138b12bef0f51dba04aab154885d540a2"
+    },
+    {
+      "from": "checkpoints/2026-12-20T03-34-52-690Z-8b5505883cd5.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T03-34-52-690Z-8b5505883cd5.md",
+      "mode": "100644",
+      "sha": "0b6afaf9bf9cf9ee17f90cc0f70254de118e39d6"
+    },
+    {
+      "from": "checkpoints/2026-12-20T03-35-54-158Z-0c73700c860d.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T03-35-54-158Z-0c73700c860d.md",
+      "mode": "100644",
+      "sha": "991f2c33f48117c089c65963c27e102556f38c21"
+    },
+    {
+      "from": "checkpoints/2026-12-20T03-37-53-302Z-6660ba40fb2e.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T03-37-53-302Z-6660ba40fb2e.md",
+      "mode": "100644",
+      "sha": "f971e7826b5bd50752af73d39858663ca61565db"
+    },
+    {
+      "from": "checkpoints/2026-12-20T03-38-53-665Z-a5fbc3c0a25d.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T03-38-53-665Z-a5fbc3c0a25d.md",
+      "mode": "100644",
+      "sha": "a437ca3ba6e1e785e360e33e9a4d7d75cecfbdbf"
+    },
+    {
+      "from": "checkpoints/2026-12-20T03-40-32-051Z-2e37e13ca616.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T03-40-32-051Z-2e37e13ca616.md",
+      "mode": "100644",
+      "sha": "9d5326c95af6fd2bd2e045bfac961263399bee61"
+    },
+    {
+      "from": "checkpoints/2026-12-20T03-46-10-037Z-29f653d4019e.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T03-46-10-037Z-29f653d4019e.md",
+      "mode": "100644",
+      "sha": "cc26adbbad2ca70d5252a9d7c33a13484b851799"
+    },
+    {
+      "from": "checkpoints/2026-12-20T03-47-45-999Z-ac2bef098770.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T03-47-45-999Z-ac2bef098770.md",
+      "mode": "100644",
+      "sha": "f1b4f6fefac7d75974001ab162f959287aba10c7"
+    },
+    {
+      "from": "checkpoints/2026-12-20T03-58-43-603Z-b7df01f30631.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T03-58-43-603Z-b7df01f30631.md",
+      "mode": "100644",
+      "sha": "a19ad96b3ad0379081ca7806230cce929f54cebd"
+    },
+    {
+      "from": "checkpoints/2026-12-20T03-59-52-085Z-6482028dcbe5.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T03-59-52-085Z-6482028dcbe5.md",
+      "mode": "100644",
+      "sha": "d477b2345c9030fd029ea39cfc6a136b9eadfe2a"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-04-21-962Z-f5f5ab8d314b.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-04-21-962Z-f5f5ab8d314b.md",
+      "mode": "100644",
+      "sha": "b8743832c12c3878eb9b2f798b9c0df5b02a4a3f"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-06-59-338Z-48748332edaa.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-06-59-338Z-48748332edaa.md",
+      "mode": "100644",
+      "sha": "94da3d43f028afbec057c4ebba156ffee2074cd6"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-08-02-119Z-16318a0a644e.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-08-02-119Z-16318a0a644e.md",
+      "mode": "100644",
+      "sha": "f03333e50567684380647056924624c42ca2bb6e"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-09-37-836Z-1bf7b0516887.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-09-37-836Z-1bf7b0516887.md",
+      "mode": "100644",
+      "sha": "ff774ff0964e20251d093c6eb8de45c593f0c814"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-10-56-079Z-e8293b83c43e.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-10-56-079Z-e8293b83c43e.md",
+      "mode": "100644",
+      "sha": "a77038ebd9d9e4d7c7ccb7c0e36109ed27c86cbd"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-11-45-057Z-8854db2ff553.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-11-45-057Z-8854db2ff553.md",
+      "mode": "100644",
+      "sha": "18ae4604a1a4c9c67d3a5a58966966ebb5f22768"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-12-40-426Z-84dbe15f3a7c.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-12-40-426Z-84dbe15f3a7c.md",
+      "mode": "100644",
+      "sha": "1318329411f39aa002f2883e75d9ae56946a0b8d"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-13-38-737Z-2b4b16a7d226.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-13-38-737Z-2b4b16a7d226.md",
+      "mode": "100644",
+      "sha": "eb416172bb410914b4fe0044082e6899d810572e"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-16-58-448Z-1c2736d0e884.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-16-58-448Z-1c2736d0e884.md",
+      "mode": "100644",
+      "sha": "d85dd61c4b80ddceda5c016b0546af2b010bea6e"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-23-00-857Z-9d790896115f.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-23-00-857Z-9d790896115f.md",
+      "mode": "100644",
+      "sha": "902ebc27d3c5f4456702c10fb039dc17ccdbcaec"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-24-34-023Z-21028f3d3ea4.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-24-34-023Z-21028f3d3ea4.md",
+      "mode": "100644",
+      "sha": "33aeb7ccddbc8b463479177210479e1808672e50"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-25-23-071Z-76490b76c3aa.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-25-23-071Z-76490b76c3aa.md",
+      "mode": "100644",
+      "sha": "e3e89864b9b175c4f1e602c51a06650979598995"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-26-35-939Z-1d84e5d39aaf.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-26-35-939Z-1d84e5d39aaf.md",
+      "mode": "100644",
+      "sha": "f18dca6a1ac50eb8de90facad5dfffcdbd9894f8"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-28-38-709Z-2be64abb5c48.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-28-38-709Z-2be64abb5c48.md",
+      "mode": "100644",
+      "sha": "8743dfd4ba67fa6853abab0a94d4ff6be78e0d7d"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-29-55-159Z-a0afcae1100d.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-29-55-159Z-a0afcae1100d.md",
+      "mode": "100644",
+      "sha": "8de37c5a88280d32ea1a159fa530b09d73c368a5"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-31-45-937Z-56b9c5a0b104.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-31-45-937Z-56b9c5a0b104.md",
+      "mode": "100644",
+      "sha": "dbc0d0f11c988015df158f91c15bf024bd73c1e5"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-32-19-307Z-cce6dbe1ffb0.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-32-19-307Z-cce6dbe1ffb0.md",
+      "mode": "100644",
+      "sha": "3d63b7e0092a47c7466577e6f66b70be5c3615a5"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-33-14-181Z-df62fba115cd.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-33-14-181Z-df62fba115cd.md",
+      "mode": "100644",
+      "sha": "42f0b5f02a74e0c4f5e2442861712fd7ab78025e"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-36-09-541Z-0de6fc10e559.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-36-09-541Z-0de6fc10e559.md",
+      "mode": "100644",
+      "sha": "db001509d5d68545fffea0a38a5bd963619d9857"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-38-16-140Z-ebf15d9580c6.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-38-16-140Z-ebf15d9580c6.md",
+      "mode": "100644",
+      "sha": "63e3c8152e244866a8a2f8289f9c3854b8e8b8f9"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-40-28-288Z-be2e5e889503.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-40-28-288Z-be2e5e889503.md",
+      "mode": "100644",
+      "sha": "00f071e3616aa356db2631741ff2750161be8eb7"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-42-55-053Z-9cea3a0bc94f.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-42-55-053Z-9cea3a0bc94f.md",
+      "mode": "100644",
+      "sha": "821baa6ce64dc19489cc8f0c2f0e8fc190f2413f"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-45-37-723Z-7ac0ec74394c.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-45-37-723Z-7ac0ec74394c.md",
+      "mode": "100644",
+      "sha": "1dbc2f681d1be350c73c04c8d02d0fc64195e868"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-46-33-165Z-99378425ed87.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-46-33-165Z-99378425ed87.md",
+      "mode": "100644",
+      "sha": "b1be8a6688da99c810c253303708733496439957"
+    },
+    {
+      "from": "checkpoints/2026-12-20T04-47-29-118Z-35b81fd5c737.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T04-47-29-118Z-35b81fd5c737.md",
+      "mode": "100644",
+      "sha": "b0e8374f89e8aa77f0dfcce77a4267a896950cc8"
+    },
+    {
+      "from": "checkpoints/2026-12-20T05-13-32-613Z-d1bc72653698.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T05-13-32-613Z-d1bc72653698.md",
+      "mode": "100644",
+      "sha": "ccfc610947ced692a970aa255f4a47b3d0b6cb3e"
+    },
+    {
+      "from": "checkpoints/2026-12-20T05-15-10-906Z-2cd8886f8857.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T05-15-10-906Z-2cd8886f8857.md",
+      "mode": "100644",
+      "sha": "ffa28edc01c5daef05840b376ac917cce4c23e8f"
+    },
+    {
+      "from": "checkpoints/2026-12-20T05-16-15-275Z-2d8b6d3ae5ec.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T05-16-15-275Z-2d8b6d3ae5ec.md",
+      "mode": "100644",
+      "sha": "999da742a9f61f6a6e55ddb74871cd9c3a23505b"
+    },
+    {
+      "from": "checkpoints/2026-12-20T05-25-55-685Z-31d744a47388.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T05-25-55-685Z-31d744a47388.md",
+      "mode": "100644",
+      "sha": "da1e07001c15491c76af2607611d8e03c9770831"
+    },
+    {
+      "from": "checkpoints/2026-12-20T05-26-42-895Z-f044698c8a34.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T05-26-42-895Z-f044698c8a34.md",
+      "mode": "100644",
+      "sha": "ef4917a366211b0d3bf7e14507394223cc3d6ba7"
+    },
+    {
+      "from": "checkpoints/2026-12-20T05-27-04-328Z-11c03744462d.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T05-27-04-328Z-11c03744462d.md",
+      "mode": "100644",
+      "sha": "8fdc22bdf44b990c26d6f94857669d6fb6a0e99b"
+    },
+    {
+      "from": "checkpoints/2026-12-20T05-27-54-331Z-266b8e183edb.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T05-27-54-331Z-266b8e183edb.md",
+      "mode": "100644",
+      "sha": "0180dd7b7d88b21df3567f47cfa301b58869944a"
+    },
+    {
+      "from": "checkpoints/2026-12-20T05-44-14-494Z-9148241aad45.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T05-44-14-494Z-9148241aad45.md",
+      "mode": "100644",
+      "sha": "99e6e246e50b3c1bb2615d69ed4802a51baf4292"
+    },
+    {
+      "from": "checkpoints/2026-12-20T05-48-08-741Z-1c01f8ed6a68.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T05-48-08-741Z-1c01f8ed6a68.md",
+      "mode": "100644",
+      "sha": "7200d65fbebe48f54b160f8a058918d3ac57ca7a"
+    },
+    {
+      "from": "checkpoints/2026-12-20T05-49-23-746Z-97f38b0a17a5.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T05-49-23-746Z-97f38b0a17a5.md",
+      "mode": "100644",
+      "sha": "96005d4b0c67bffd7e539d18d53d586d6f8a85aa"
+    },
+    {
+      "from": "checkpoints/2026-12-20T05-49-46-410Z-95f35a18b648.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T05-49-46-410Z-95f35a18b648.md",
+      "mode": "100644",
+      "sha": "641baa2601a06690e20697bec3d528a0d4363a0f"
+    },
+    {
+      "from": "checkpoints/2026-12-20T05-50-56-233Z-948c04040148.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T05-50-56-233Z-948c04040148.md",
+      "mode": "100644",
+      "sha": "1e7946148cda1d4e4f64ea28c65fa52acbc18d7d"
+    },
+    {
+      "from": "checkpoints/2026-12-20T05-52-44-397Z-8c1f19f03ff6.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T05-52-44-397Z-8c1f19f03ff6.md",
+      "mode": "100644",
+      "sha": "0ea9709515915ce9de41870914a15803f7aafbae"
+    },
+    {
+      "from": "checkpoints/2026-12-20T05-53-09-223Z-5ea7f9c4e19b.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T05-53-09-223Z-5ea7f9c4e19b.md",
+      "mode": "100644",
+      "sha": "5166bdeb8b3d321802cbb9b9a945404a510267d1"
+    },
+    {
+      "from": "checkpoints/2026-12-20T05-54-08-578Z-627ab883f75e.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T05-54-08-578Z-627ab883f75e.md",
+      "mode": "100644",
+      "sha": "af8c974352edaa36ec5c0fcc53151bf83f9c30d0"
+    },
+    {
+      "from": "checkpoints/2026-12-20T05-58-45-582Z-b2441ef1037d.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T05-58-45-582Z-b2441ef1037d.md",
+      "mode": "100644",
+      "sha": "dd47eaddb2c4cd60fc18a7e7ec82d538daae0f51"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-06-10-369Z-1a72098acb82.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-06-10-369Z-1a72098acb82.md",
+      "mode": "100644",
+      "sha": "2a803c67b2c4a5c39b03517b5daa4bac9963c0b8"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-08-21-232Z-fbd3ac7ca97a.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-08-21-232Z-fbd3ac7ca97a.md",
+      "mode": "100644",
+      "sha": "bbf474808c7197520325fc65d700b37ed4a244f2"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-09-39-812Z-1907aa45746e.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-09-39-812Z-1907aa45746e.md",
+      "mode": "100644",
+      "sha": "c661c08febd53a86685b0ac971f2dec75d0ca24b"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-10-10-420Z-7af68254a6f4.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-10-10-420Z-7af68254a6f4.md",
+      "mode": "100644",
+      "sha": "e44c2ca523d9d3bd7c07bc3c15ff259bd3b28075"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-14-22-555Z-2bbb4cb8861a.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-14-22-555Z-2bbb4cb8861a.md",
+      "mode": "100644",
+      "sha": "ca416867ca93c983f5a3bba31e7e4ad280e76abc"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-15-37-575Z-d83127ccbe12.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-15-37-575Z-d83127ccbe12.md",
+      "mode": "100644",
+      "sha": "9363c8dad4aa91fe76087abb6a39d4476116e526"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-16-49-848Z-f2064165c669.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-16-49-848Z-f2064165c669.md",
+      "mode": "100644",
+      "sha": "4eebb6776d0d65dcf6b008a452f811670419e85c"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-17-21-454Z-98cf0e30c52c.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-17-21-454Z-98cf0e30c52c.md",
+      "mode": "100644",
+      "sha": "0616c29a133acfba2e1e20663fe56f47bff0aeb8"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-18-27-602Z-8d1fa5784cb8.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-18-27-602Z-8d1fa5784cb8.md",
+      "mode": "100644",
+      "sha": "2d055b7917853ca32dd19f4d0310bb52e01e8eae"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-19-51-979Z-9cc4d4a61d4f.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-19-51-979Z-9cc4d4a61d4f.md",
+      "mode": "100644",
+      "sha": "bab13f30fd15d2f5affb976aad8c2a7f604ff6af"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-20-25-526Z-9cc4d4a61d4f.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-20-25-526Z-9cc4d4a61d4f.md",
+      "mode": "100644",
+      "sha": "17e83a158b2527178b52aecbf8d69ffa0f9bcca3"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-21-16-228Z-21cdac383bd7.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-21-16-228Z-21cdac383bd7.md",
+      "mode": "100644",
+      "sha": "b2eaebe0bda3ef17bbe494ed26f0c291eb98d268"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-33-57-178Z-76938bfd4d0d.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-33-57-178Z-76938bfd4d0d.md",
+      "mode": "100644",
+      "sha": "9785440eb0515992c91c75aaae0ed554feb2f7eb"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-40-49-325Z-95daec3972ba.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-40-49-325Z-95daec3972ba.md",
+      "mode": "100644",
+      "sha": "85fce9f7f5525df9960da1ba40ded8bf5b02be5c"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-45-41-118Z-28c93e406cfd.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-45-41-118Z-28c93e406cfd.md",
+      "mode": "100644",
+      "sha": "1df93b43df33124860f69af4c31d5c623a141bd2"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-47-04-637Z-b3210fc57886.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-47-04-637Z-b3210fc57886.md",
+      "mode": "100644",
+      "sha": "6b70d5490b31dd472cd206636ffaec9b905568d9"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-53-42-967Z-59b8bd71ce10.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-53-42-967Z-59b8bd71ce10.md",
+      "mode": "100644",
+      "sha": "b1b584721fe81e0048b738f7c1e7052e82ab2db8"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-54-39-187Z-e890fbc5fc19.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-54-39-187Z-e890fbc5fc19.md",
+      "mode": "100644",
+      "sha": "84e978277e8c3bbe7647877962038661878b2ae7"
+    },
+    {
+      "from": "checkpoints/2026-12-20T06-59-49-068Z-2a188a3420e6.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T06-59-49-068Z-2a188a3420e6.md",
+      "mode": "100644",
+      "sha": "536e74e63596d2c63d18cf07b7f8ef7911f31ac3"
+    },
+    {
+      "from": "checkpoints/2026-12-20T07-01-09-776Z-5a2f54cf1f0f.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T07-01-09-776Z-5a2f54cf1f0f.md",
+      "mode": "100644",
+      "sha": "0bdff6e713b2e3ab9adce853bf3cc231285cc289"
+    },
+    {
+      "from": "checkpoints/2026-12-20T07-07-33-167Z-1895073a9900.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T07-07-33-167Z-1895073a9900.md",
+      "mode": "100644",
+      "sha": "68fd22355e5b35ad7d1a18e248b01e530d0f6b2d"
+    },
+    {
+      "from": "checkpoints/2026-12-20T07-24-46-320Z-88c51a94b5b1.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T07-24-46-320Z-88c51a94b5b1.md",
+      "mode": "100644",
+      "sha": "ef5717664834ee4ae11b759123c579c1bde4b706"
+    },
+    {
+      "from": "checkpoints/2026-12-20T07-27-20-385Z-d5349a047d1a.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T07-27-20-385Z-d5349a047d1a.md",
+      "mode": "100644",
+      "sha": "06ef094ca591504ef503c0b5b0c94eb3a69fd4a5"
+    },
+    {
+      "from": "checkpoints/2026-12-20T07-30-24-625Z-90f9bd34089b.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T07-30-24-625Z-90f9bd34089b.md",
+      "mode": "100644",
+      "sha": "742508d2fcd8b7576bf1a150667188a65e84cc9b"
+    },
+    {
+      "from": "checkpoints/2026-12-20T07-34-26-216Z-5c5ed2e407f1.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T07-34-26-216Z-5c5ed2e407f1.md",
+      "mode": "100644",
+      "sha": "7a3b5fe52a583e7357e06dd5fb9fb55d0ea53d81"
+    },
+    {
+      "from": "checkpoints/2026-12-20T07-37-09-831Z-dcc655c5812e.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T07-37-09-831Z-dcc655c5812e.md",
+      "mode": "100644",
+      "sha": "1a35df5e69caf3b8b1ffd8f156e2321dfb376cdf"
+    },
+    {
+      "from": "checkpoints/2026-12-20T07-43-34-458Z-2426acc06d88.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T07-43-34-458Z-2426acc06d88.md",
+      "mode": "100644",
+      "sha": "cb0e29e89e0fc1cb7dc435c5ff853673eab0e6d5"
+    },
+    {
+      "from": "checkpoints/2026-12-20T07-50-09-145Z-88c51a94b5b1.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T07-50-09-145Z-88c51a94b5b1.md",
+      "mode": "100644",
+      "sha": "a6ed26e13d41afcc3ec93507160dcc5cbca6a81d"
+    },
+    {
+      "from": "checkpoints/2026-12-20T08-31-05-014Z-58d16bf876b5.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T08-31-05-014Z-58d16bf876b5.md",
+      "mode": "100644",
+      "sha": "a9eb23bebdd84fd2e2e585135dec1b3a915f5e2c"
+    },
+    {
+      "from": "checkpoints/2026-12-20T09-18-28-760Z-d0a803739d34.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T09-18-28-760Z-d0a803739d34.md",
+      "mode": "100644",
+      "sha": "f70fc83d383121e060bef902fc7533dabe554f55"
+    },
+    {
+      "from": "checkpoints/2026-12-20T10-20-26-736Z-276f6064861f.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T10-20-26-736Z-276f6064861f.md",
+      "mode": "100644",
+      "sha": "b694646587b527608f4b077f1fde30d2f83fc624"
+    },
+    {
+      "from": "checkpoints/2026-12-20T12-55-12-134Z-7aac97a3b699.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T12-55-12-134Z-7aac97a3b699.md",
+      "mode": "100644",
+      "sha": "2added12f1da8ad198130dd753d1101950d7c538"
+    },
+    {
+      "from": "checkpoints/2026-12-20T12-56-00-000Z-a0c0f7a505d4.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T12-56-00-000Z-a0c0f7a505d4.md",
+      "mode": "100644",
+      "sha": "14e284d203bd6d4d52c793f4d159d06be892841c"
+    },
+    {
+      "from": "checkpoints/2026-12-20T13-21-27-753Z-118ee5bad352.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T13-21-27-753Z-118ee5bad352.md",
+      "mode": "100644",
+      "sha": "50db5332540f619a333ef1a8b6d158dde0800171"
+    },
+    {
+      "from": "checkpoints/2026-12-20T13-36-43-073Z-310d6637b00a.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T13-36-43-073Z-310d6637b00a.md",
+      "mode": "100644",
+      "sha": "4c77fd6a6073318b04dc568e4d2307020779032f"
+    },
+    {
+      "from": "checkpoints/2026-12-20T13-38-11-532Z-cb6d88e72a15.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T13-38-11-532Z-cb6d88e72a15.md",
+      "mode": "100644",
+      "sha": "e2c24cad7c991ca3d5ebc4e4055efdd2ac4105a7"
+    },
+    {
+      "from": "checkpoints/2026-12-20T13-39-20-216Z-8c2a454a8d1f.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T13-39-20-216Z-8c2a454a8d1f.md",
+      "mode": "100644",
+      "sha": "efb734854898ba7f6bd080db066327019ae8aef6"
+    },
+    {
+      "from": "checkpoints/2026-12-20T13-41-02-502Z-8d13a75b3d5b.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T13-41-02-502Z-8d13a75b3d5b.md",
+      "mode": "100644",
+      "sha": "2b6b52c4214e7e9a19b1a38074c79ba0b408d148"
+    },
+    {
+      "from": "checkpoints/2026-12-20T13-42-35-905Z-70eb369d7dad.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T13-42-35-905Z-70eb369d7dad.md",
+      "mode": "100644",
+      "sha": "f720f9cd012ac222b729d3f67271ed6993b56df7"
+    },
+    {
+      "from": "checkpoints/2026-12-20T13-47-27-511Z-9cf0df77e26d.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T13-47-27-511Z-9cf0df77e26d.md",
+      "mode": "100644",
+      "sha": "faa66760f97beda31f547f6ed2046ca868759c03"
+    },
+    {
+      "from": "checkpoints/2026-12-20T13-51-04-537Z-75a49d0b8ed7.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T13-51-04-537Z-75a49d0b8ed7.md",
+      "mode": "100644",
+      "sha": "ea017823ae0e421920bcd8b4911b0908d811cdad"
+    },
+    {
+      "from": "checkpoints/2026-12-20T14-27-05-447Z-785577eabc97.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T14-27-05-447Z-785577eabc97.md",
+      "mode": "100644",
+      "sha": "d59e8151c16ee776f295294ddd1e7de1d777ea9e"
+    },
+    {
+      "from": "checkpoints/2026-12-20T16-18-20-626Z-1ffcb8ebc622.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T16-18-20-626Z-1ffcb8ebc622.md",
+      "mode": "100644",
+      "sha": "0b6aa90593b854baa653458b1fa077ed34a5f41d"
+    },
+    {
+      "from": "checkpoints/2026-12-20T17-36-03-444Z-0dabbd9c5f7d.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T17-36-03-444Z-0dabbd9c5f7d.md",
+      "mode": "100644",
+      "sha": "f93658c3ecf4bb70b266c000cb65d6003a6b2ef4"
+    },
+    {
+      "from": "checkpoints/2026-12-20T19-06-10-578Z-b07cd68294ec.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T19-06-10-578Z-b07cd68294ec.md",
+      "mode": "100644",
+      "sha": "14596e4fb264fa739cd4cbdc396649e538c1d5cf"
+    },
+    {
+      "from": "checkpoints/2026-12-20T19-40-10-285Z-174d17fd9be9.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T19-40-10-285Z-174d17fd9be9.md",
+      "mode": "100644",
+      "sha": "6306cd55a621ef89f29357b3be00510292c5acd1"
+    },
+    {
+      "from": "checkpoints/2026-12-20T20-42-40-259Z-335b2bc176cb.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T20-42-40-259Z-335b2bc176cb.md",
+      "mode": "100644",
+      "sha": "e154328fcaef46cfccb4d890f3e4b6fea3b4b15b"
+    },
+    {
+      "from": "checkpoints/2026-12-20T21-35-24-844Z-dbddcfa2e64f.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T21-35-24-844Z-dbddcfa2e64f.md",
+      "mode": "100644",
+      "sha": "3e17a338ebc64276b7b66646b84ae876df13322c"
+    },
+    {
+      "from": "checkpoints/2026-12-20T23-44-13-759Z-8741825721ac.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T23-44-13-759Z-8741825721ac.md",
+      "mode": "100644",
+      "sha": "b47f8784ff9b56784aa4fee65728c01732c96ecf"
+    },
+    {
+      "from": "checkpoints/2026-12-20T23-46-14-431Z-8952bad27c60.md",
+      "to": "checkpoints-progress/2026-12-20/2026-12-20T23-46-14-431Z-8952bad27c60.md",
+      "mode": "100644",
+      "sha": "327dcbdc6ea029b76cb1ab534b8dfbd9432eb6cf"
+    },
+    {
+      "from": "checkpoints/2026-12-21T00-07-30-031Z-68f8d855a292.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T00-07-30-031Z-68f8d855a292.md",
+      "mode": "100644",
+      "sha": "dfd296b85e29d2cc502f09ec884ee1d3e0c78d37"
+    },
+    {
+      "from": "checkpoints/2026-12-21T00-09-12-983Z-02dd5f04fdfc.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T00-09-12-983Z-02dd5f04fdfc.md",
+      "mode": "100644",
+      "sha": "406c0b0ea37efbd2993921af65f2afb59b74129e"
+    },
+    {
+      "from": "checkpoints/2026-12-21T00-11-52-611Z-ace6e2da17a4.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T00-11-52-611Z-ace6e2da17a4.md",
+      "mode": "100644",
+      "sha": "55cc7ecf3df02bdb95056f446364b8a3f280655d"
+    },
+    {
+      "from": "checkpoints/2026-12-21T00-14-14-293Z-cd85356f28df.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T00-14-14-293Z-cd85356f28df.md",
+      "mode": "100644",
+      "sha": "be76e444f972d46a2a0e0310e2779d69f8c74080"
+    },
+    {
+      "from": "checkpoints/2026-12-21T00-15-52-796Z-c108141b7c83.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T00-15-52-796Z-c108141b7c83.md",
+      "mode": "100644",
+      "sha": "624d1b37a4101da7099e39b56dfbae7b83ae86c7"
+    },
+    {
+      "from": "checkpoints/2026-12-21T00-19-18-828Z-4d03c304a82d.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T00-19-18-828Z-4d03c304a82d.md",
+      "mode": "100644",
+      "sha": "877834f12ffe044e6cec4e8f9e20dc36ef1f5ebe"
+    },
+    {
+      "from": "checkpoints/2026-12-21T00-21-06-938Z-0fe85d69934a.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T00-21-06-938Z-0fe85d69934a.md",
+      "mode": "100644",
+      "sha": "688152ec9d2d682cb47bf96701fdc6885d341854"
+    },
+    {
+      "from": "checkpoints/2026-12-21T00-33-06-084Z-a5f96fe848ca.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T00-33-06-084Z-a5f96fe848ca.md",
+      "mode": "100644",
+      "sha": "8dd1ad4ffe3cec9bc28515c120456c6e5b888a86"
+    },
+    {
+      "from": "checkpoints/2026-12-21T00-34-09-626Z-10b9009c3ef8.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T00-34-09-626Z-10b9009c3ef8.md",
+      "mode": "100644",
+      "sha": "9c7b9b1fa84b19577605542189c064ec089b75ea"
+    },
+    {
+      "from": "checkpoints/2026-12-21T00-35-11-538Z-1c54959e0c21.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T00-35-11-538Z-1c54959e0c21.md",
+      "mode": "100644",
+      "sha": "d7a42a785d741f38d36c61b6e7378c8ce15fcba7"
+    },
+    {
+      "from": "checkpoints/2026-12-21T00-38-02-190Z-7da6b6d35440.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T00-38-02-190Z-7da6b6d35440.md",
+      "mode": "100644",
+      "sha": "19822a4cd56ca4e45313f74557dc06a6c342a589"
+    },
+    {
+      "from": "checkpoints/2026-12-21T00-40-25-180Z-abacf9d4fa16.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T00-40-25-180Z-abacf9d4fa16.md",
+      "mode": "100644",
+      "sha": "d64c2d883d8aadf20c6b4a9f152faeaa0ee465cb"
+    },
+    {
+      "from": "checkpoints/2026-12-21T00-53-45-834Z-186a7165a3d9.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T00-53-45-834Z-186a7165a3d9.md",
+      "mode": "100644",
+      "sha": "860f4aaad8c335746ff0b118a7789ca248dd1f4b"
+    },
+    {
+      "from": "checkpoints/2026-12-21T00-57-17-793Z-3bed3efec920.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T00-57-17-793Z-3bed3efec920.md",
+      "mode": "100644",
+      "sha": "f4a4babf36f895d2723ed3e39140f7aca5b8a1b1"
+    },
+    {
+      "from": "checkpoints/2026-12-21T00-59-44-403Z-28d9c3f49ec7.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T00-59-44-403Z-28d9c3f49ec7.md",
+      "mode": "100644",
+      "sha": "970b4604fe15f9e82733ff1fa052f15bc260d778"
+    },
+    {
+      "from": "checkpoints/2026-12-21T01-03-21-405Z-268460d4f2b0.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T01-03-21-405Z-268460d4f2b0.md",
+      "mode": "100644",
+      "sha": "9373f89e2e50bf8e0a962f5c19bb9ee9d500b895"
+    },
+    {
+      "from": "checkpoints/2026-12-21T02-23-47-961Z-a44b8c68c285.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T02-23-47-961Z-a44b8c68c285.md",
+      "mode": "100644",
+      "sha": "873518e2f20b46769358a2df89ab0ce531bfbbf9"
+    },
+    {
+      "from": "checkpoints/2026-12-21T02-27-31-716Z-ec9c485d1da6.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T02-27-31-716Z-ec9c485d1da6.md",
+      "mode": "100644",
+      "sha": "02dcc861e550b7c335a5bd209db1c98115d7b7b6"
+    },
+    {
+      "from": "checkpoints/2026-12-21T02-30-02-072Z-42e15f8c1c75.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T02-30-02-072Z-42e15f8c1c75.md",
+      "mode": "100644",
+      "sha": "8680ad795a8f840f9f5aa976b2cbcdd187bfa593"
+    },
+    {
+      "from": "checkpoints/2026-12-21T02-32-05-824Z-8c2da3116cf0.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T02-32-05-824Z-8c2da3116cf0.md",
+      "mode": "100644",
+      "sha": "ff50db8f882f3071c8fe47e96fbc217f62d35ea3"
+    },
+    {
+      "from": "checkpoints/2026-12-21T02-33-07-793Z-a5e8723b1f45.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T02-33-07-793Z-a5e8723b1f45.md",
+      "mode": "100644",
+      "sha": "383f87c1975aa1ca295540ce0aea021dd7c2723c"
+    },
+    {
+      "from": "checkpoints/2026-12-21T02-35-45-109Z-dfbfeb181133.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T02-35-45-109Z-dfbfeb181133.md",
+      "mode": "100644",
+      "sha": "60bdbf2db7d66bfef2a58b0812abf46bed7136eb"
+    },
+    {
+      "from": "checkpoints/2026-12-21T02-40-52-043Z-43aa573e3f84.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T02-40-52-043Z-43aa573e3f84.md",
+      "mode": "100644",
+      "sha": "493de2a312acfa68274c1b53d64f5392f2df2e8f"
+    },
+    {
+      "from": "checkpoints/2026-12-21T03-00-27-250Z-52f16043aed6.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T03-00-27-250Z-52f16043aed6.md",
+      "mode": "100644",
+      "sha": "e325ed889c700ae8ca583342895f74af02ed3283"
+    },
+    {
+      "from": "checkpoints/2026-12-21T03-43-30-131Z-43aa573e3f84.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T03-43-30-131Z-43aa573e3f84.md",
+      "mode": "100644",
+      "sha": "0b8f35d4205c87ef3a93f2a9cd03af3c90b99e08"
+    },
+    {
+      "from": "checkpoints/2026-12-21T03-44-28-767Z-43aa573e3f84.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T03-44-28-767Z-43aa573e3f84.md",
+      "mode": "100644",
+      "sha": "bdea937c5e3af8a7ae11b6573b22af339797f69b"
+    },
+    {
+      "from": "checkpoints/2026-12-21T03-48-20-175Z-e12380e08b19.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T03-48-20-175Z-e12380e08b19.md",
+      "mode": "100644",
+      "sha": "974f902f8eb5fd0815f18077b9d6087129833f8b"
+    },
+    {
+      "from": "checkpoints/2026-12-21T03-53-01-286Z-d3c3f52c9063.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T03-53-01-286Z-d3c3f52c9063.md",
+      "mode": "100644",
+      "sha": "8286ccecf1b2cf5fcc5cb9e103d5a7ae5f09e9b2"
+    },
+    {
+      "from": "checkpoints/2026-12-21T03-59-08-096Z-0b5dcf3b857c.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T03-59-08-096Z-0b5dcf3b857c.md",
+      "mode": "100644",
+      "sha": "d34f03be3ae89d737f3e8d82fbe951c1123f5713"
+    },
+    {
+      "from": "checkpoints/2026-12-21T04-05-54-102Z-25f27643623d.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T04-05-54-102Z-25f27643623d.md",
+      "mode": "100644",
+      "sha": "fe7f8e0254fd2a5a6dee51df1c0d34f072206bce"
+    },
+    {
+      "from": "checkpoints/2026-12-21T04-08-46-004Z-774c7eb92083.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T04-08-46-004Z-774c7eb92083.md",
+      "mode": "100644",
+      "sha": "213b960449465e579fc4e83720646f91eb5814fa"
+    },
+    {
+      "from": "checkpoints/2026-12-21T04-43-00-998Z-18c58b6f92eb.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T04-43-00-998Z-18c58b6f92eb.md",
+      "mode": "100644",
+      "sha": "d6b6398f7b411e0501242435cbd3c70197203b38"
+    },
+    {
+      "from": "checkpoints/2026-12-21T05-10-40-013Z-02c0a48b5e06.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T05-10-40-013Z-02c0a48b5e06.md",
+      "mode": "100644",
+      "sha": "8c502d2226cc41678b849506c61b2ae0cbb59938"
+    },
+    {
+      "from": "checkpoints/2026-12-21T05-51-38-061Z-73880a634344.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T05-51-38-061Z-73880a634344.md",
+      "mode": "100644",
+      "sha": "92e4035c060a1ffbddc1088bcc6e0d75486bb2cc"
+    },
+    {
+      "from": "checkpoints/2026-12-21T07-28-18-421Z-41c14ded7da1.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T07-28-18-421Z-41c14ded7da1.md",
+      "mode": "100644",
+      "sha": "e764a5e1e46f35f5bd110a1b307ad8e59b051157"
+    },
+    {
+      "from": "checkpoints/2026-12-21T07-29-42-871Z-0d18e1a0d299.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T07-29-42-871Z-0d18e1a0d299.md",
+      "mode": "100644",
+      "sha": "00c961c1024d997e5506b6dbf8b269e958e4b8d4"
+    },
+    {
+      "from": "checkpoints/2026-12-21T07-32-43-323Z-32b9c857a4e3.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T07-32-43-323Z-32b9c857a4e3.md",
+      "mode": "100644",
+      "sha": "dd0af8ed01f13dd1edc076304b4eeb93dc8500b5"
+    },
+    {
+      "from": "checkpoints/2026-12-21T08-02-26-180Z-7cd234450723.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T08-02-26-180Z-7cd234450723.md",
+      "mode": "100644",
+      "sha": "f782b4f50260089a7cc696b12cf2fb1544ca6135"
+    },
+    {
+      "from": "checkpoints/2026-12-21T08-03-41-783Z-4a550c00182f.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T08-03-41-783Z-4a550c00182f.md",
+      "mode": "100644",
+      "sha": "adb8de00f622dccb8bc8155c1b3175352cc0da4e"
+    },
+    {
+      "from": "checkpoints/2026-12-21T08-32-39-240Z-a1ebae7228fb.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T08-32-39-240Z-a1ebae7228fb.md",
+      "mode": "100644",
+      "sha": "21a10da4f600d3aab29d311519ba1fecd8c0fefd"
+    },
+    {
+      "from": "checkpoints/2026-12-21T08-33-41-185Z-9cca785ae6d3.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T08-33-41-185Z-9cca785ae6d3.md",
+      "mode": "100644",
+      "sha": "eb922126cb6942e1aa89ceeb9cb3ec0f144bba61"
+    },
+    {
+      "from": "checkpoints/2026-12-21T08-35-31-409Z-44249f593fd2.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T08-35-31-409Z-44249f593fd2.md",
+      "mode": "100644",
+      "sha": "8e0de2f48ccea0a1aa35da1129bc26314e110ffa"
+    },
+    {
+      "from": "checkpoints/2026-12-21T08-37-55-376Z-cfb6769cdbc6.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T08-37-55-376Z-cfb6769cdbc6.md",
+      "mode": "100644",
+      "sha": "f76264d6640197333cb9d6342b35bcc049cd918e"
+    },
+    {
+      "from": "checkpoints/2026-12-21T09-32-25-680Z-1d7e006787e5.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T09-32-25-680Z-1d7e006787e5.md",
+      "mode": "100644",
+      "sha": "6c683e1ee3e62fed22e4899ec3644de79485bfff"
+    },
+    {
+      "from": "checkpoints/2026-12-21T09-35-21-663Z-71aa19ed0e91.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T09-35-21-663Z-71aa19ed0e91.md",
+      "mode": "100644",
+      "sha": "3245e4d15f7b6ceb453651e445775da837d43136"
+    },
+    {
+      "from": "checkpoints/2026-12-21T09-36-40-245Z-a80c6b4f35ae.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T09-36-40-245Z-a80c6b4f35ae.md",
+      "mode": "100644",
+      "sha": "507e7bf9cfbd3f9b54ad82760d05e0fb3ddb2ec3"
+    },
+    {
+      "from": "checkpoints/2026-12-21T09-51-41-169Z-6bc4cca243aa.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T09-51-41-169Z-6bc4cca243aa.md",
+      "mode": "100644",
+      "sha": "87f35b11411837ed70cc0a3ea4fd4c5327f82a3a"
+    },
+    {
+      "from": "checkpoints/2026-12-21T09-53-49-444Z-e13438352771.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T09-53-49-444Z-e13438352771.md",
+      "mode": "100644",
+      "sha": "15a038ff843272f28e52d13b65ef0230683cb4a1"
+    },
+    {
+      "from": "checkpoints/2026-12-21T09-56-41-182Z-2702541653c6.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T09-56-41-182Z-2702541653c6.md",
+      "mode": "100644",
+      "sha": "a35fecfb90fd7459469a83ed79808800797495fc"
+    },
+    {
+      "from": "checkpoints/2026-12-21T09-57-26-370Z-a3a5e8e3145f.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T09-57-26-370Z-a3a5e8e3145f.md",
+      "mode": "100644",
+      "sha": "ea113e045c378e1a652885e80adaa324aab06433"
+    },
+    {
+      "from": "checkpoints/2026-12-21T09-58-28-682Z-07bd31722867.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T09-58-28-682Z-07bd31722867.md",
+      "mode": "100644",
+      "sha": "d7459730eaf6ed673b9175dbd5577a46af3d3857"
+    },
+    {
+      "from": "checkpoints/2026-12-21T09-59-30-924Z-125396f2d502.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T09-59-30-924Z-125396f2d502.md",
+      "mode": "100644",
+      "sha": "8174824d9bc6dd062a7d0e299c51336f7cd12293"
+    },
+    {
+      "from": "checkpoints/2026-12-21T10-02-11-417Z-88ba39688531.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T10-02-11-417Z-88ba39688531.md",
+      "mode": "100644",
+      "sha": "b45735b91fb17f716d5d2a0604fa041088dc90ac"
+    },
+    {
+      "from": "checkpoints/2026-12-21T10-18-39-778Z-4295e48fda63.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T10-18-39-778Z-4295e48fda63.md",
+      "mode": "100644",
+      "sha": "5332bbfc47bce644b52700e8fbab0f03013aa7de"
+    },
+    {
+      "from": "checkpoints/2026-12-21T10-19-57-568Z-096318b8705d.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T10-19-57-568Z-096318b8705d.md",
+      "mode": "100644",
+      "sha": "435bf2a0157a4383b9516c292a81ab071050d45a"
+    },
+    {
+      "from": "checkpoints/2026-12-21T10-21-02-816Z-16854e8fbe90.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T10-21-02-816Z-16854e8fbe90.md",
+      "mode": "100644",
+      "sha": "886265691ea15c8fd5c5f1a177a47ec58f2d6c93"
+    },
+    {
+      "from": "checkpoints/2026-12-21T10-22-48-117Z-59b6fe900f14.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T10-22-48-117Z-59b6fe900f14.md",
+      "mode": "100644",
+      "sha": "6a41115faec2e11940d4080f9251ad6081b72170"
+    },
+    {
+      "from": "checkpoints/2026-12-21T10-25-12-300Z-34f47a8a9cea.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T10-25-12-300Z-34f47a8a9cea.md",
+      "mode": "100644",
+      "sha": "18ab0cf69f0fb7a2517a167fee15e93f27ec6b65"
+    },
+    {
+      "from": "checkpoints/2026-12-21T10-34-47-673Z-de7f47343d39.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T10-34-47-673Z-de7f47343d39.md",
+      "mode": "100644",
+      "sha": "db011730e6c4fb2a4483449b468e6880b5a44a8f"
+    },
+    {
+      "from": "checkpoints/2026-12-21T10-37-41-032Z-761380684036.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T10-37-41-032Z-761380684036.md",
+      "mode": "100644",
+      "sha": "e559933f7c02d2a4e4c75edfabe2e5d1fc3c5f9f"
+    },
+    {
+      "from": "checkpoints/2026-12-21T10-38-10-691Z-67e780c2c827.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T10-38-10-691Z-67e780c2c827.md",
+      "mode": "100644",
+      "sha": "29758e77240677738169d639d33504358fee4ff9"
+    },
+    {
+      "from": "checkpoints/2026-12-21T11-54-52-369Z-bec15be21b85.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T11-54-52-369Z-bec15be21b85.md",
+      "mode": "100644",
+      "sha": "f772ea9e0e589112e6ca36b70b975a1f084580d0"
+    },
+    {
+      "from": "checkpoints/2026-12-21T11-56-48-490Z-a331735047b2.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T11-56-48-490Z-a331735047b2.md",
+      "mode": "100644",
+      "sha": "1ef58a493d9bfcaf71f0cc7c0cfc50dfec364e54"
+    },
+    {
+      "from": "checkpoints/2026-12-21T11-58-13-216Z-dc21e8da7e39.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T11-58-13-216Z-dc21e8da7e39.md",
+      "mode": "100644",
+      "sha": "9c331be11d16d5b4006c3abba18537b008209b2b"
+    },
+    {
+      "from": "checkpoints/2026-12-21T12-00-00-847Z-fe6fac1bd324.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T12-00-00-847Z-fe6fac1bd324.md",
+      "mode": "100644",
+      "sha": "951e4274579acf3366f2550faa4efde0010ddfab"
+    },
+    {
+      "from": "checkpoints/2026-12-21T12-01-11-734Z-53a1b6b270da.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T12-01-11-734Z-53a1b6b270da.md",
+      "mode": "100644",
+      "sha": "6798cad101aa4c5fd316522c939cd6c99e152532"
+    },
+    {
+      "from": "checkpoints/2026-12-21T12-02-42-528Z-20e247434556.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T12-02-42-528Z-20e247434556.md",
+      "mode": "100644",
+      "sha": "1a7014286470433604bd5cb286727fbe59add3c2"
+    },
+    {
+      "from": "checkpoints/2026-12-21T12-04-25-435Z-8da1d5d3a888.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T12-04-25-435Z-8da1d5d3a888.md",
+      "mode": "100644",
+      "sha": "a947901f834cc7928f214a1d1897dda649f546a1"
+    },
+    {
+      "from": "checkpoints/2026-12-21T12-06-45-269Z-257771ad2eb9.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T12-06-45-269Z-257771ad2eb9.md",
+      "mode": "100644",
+      "sha": "0744f05c81d527347fb50138cc16c2224329591c"
+    },
+    {
+      "from": "checkpoints/2026-12-21T12-09-13-117Z-1c05e8f13860.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T12-09-13-117Z-1c05e8f13860.md",
+      "mode": "100644",
+      "sha": "9d25b45642e0977f70cf5ceb8264bac77e91f5c4"
+    },
+    {
+      "from": "checkpoints/2026-12-21T12-11-07-308Z-e579559ef3e4.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T12-11-07-308Z-e579559ef3e4.md",
+      "mode": "100644",
+      "sha": "d2bc6f5640585ff20facff368cf54f2f7cf63286"
+    },
+    {
+      "from": "checkpoints/2026-12-21T12-13-58-660Z-7b45931ed8be.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T12-13-58-660Z-7b45931ed8be.md",
+      "mode": "100644",
+      "sha": "b0da2059c6e1ab8297c8eee7fa3c1733b1958cd4"
+    },
+    {
+      "from": "checkpoints/2026-12-21T12-15-09-703Z-7ef307d88b69.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T12-15-09-703Z-7ef307d88b69.md",
+      "mode": "100644",
+      "sha": "a515af804d65c4a92dde30c5c9eb4d5cbf08d914"
+    },
+    {
+      "from": "checkpoints/2026-12-21T12-33-40-071Z-eef8ab7ca20a.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T12-33-40-071Z-eef8ab7ca20a.md",
+      "mode": "100644",
+      "sha": "6822d396d33ecedf9191d2a8ab316ffaed180dd7"
+    },
+    {
+      "from": "checkpoints/2026-12-21T12-38-33-708Z-1c23a158ae33.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T12-38-33-708Z-1c23a158ae33.md",
+      "mode": "100644",
+      "sha": "73796831ab3a800570a05e3839936fd772e218a9"
+    },
+    {
+      "from": "checkpoints/2026-12-21T12-40-09-840Z-b4a71ea7bb1f.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T12-40-09-840Z-b4a71ea7bb1f.md",
+      "mode": "100644",
+      "sha": "1a2e276cbab67cea92e422aa49a217df8bac20f3"
+    },
+    {
+      "from": "checkpoints/2026-12-21T12-42-09-178Z-511da7f4b8e2.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T12-42-09-178Z-511da7f4b8e2.md",
+      "mode": "100644",
+      "sha": "749a34a9bca7401fcbcad6cecbe616eaf35b96e3"
+    },
+    {
+      "from": "checkpoints/2026-12-21T12-43-47-042Z-0d383f947b58.md",
+      "to": "checkpoints-progress/2026-12-21/2026-12-21T12-43-47-042Z-0d383f947b58.md",
+      "mode": "100644",
+      "sha": "138f3191088e3c8583dcc4825b95f00d9bffaf2c"
+    },
+    {
+      "from": "checkpoints/2026-12-22T01-30-47-187Z-61962126a522.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T01-30-47-187Z-61962126a522.md",
+      "mode": "100644",
+      "sha": "f59a88f6b31c3a6c168346d41ec811ef3145e067"
+    },
+    {
+      "from": "checkpoints/2026-12-22T01-34-08-417Z-a5e572413934.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T01-34-08-417Z-a5e572413934.md",
+      "mode": "100644",
+      "sha": "f6264140eb48789e46b67147be9ed6343955c500"
+    },
+    {
+      "from": "checkpoints/2026-12-22T01-37-33-486Z-b930232e2b2e.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T01-37-33-486Z-b930232e2b2e.md",
+      "mode": "100644",
+      "sha": "1bfe71181c470da5edd91d7caf4305edfe2c0716"
+    },
+    {
+      "from": "checkpoints/2026-12-22T01-39-31-395Z-60a0c77fdfde.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T01-39-31-395Z-60a0c77fdfde.md",
+      "mode": "100644",
+      "sha": "afa971588ede86b419b1702415bd4d9642196b7e"
+    },
+    {
+      "from": "checkpoints/2026-12-22T01-42-06-255Z-591333b76c28.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T01-42-06-255Z-591333b76c28.md",
+      "mode": "100644",
+      "sha": "a94b656ea48afa3a1720a2db273da7407c6a1abd"
+    },
+    {
+      "from": "checkpoints/2026-12-22T02-41-12-909Z-e7f8f09672ac.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T02-41-12-909Z-e7f8f09672ac.md",
+      "mode": "100644",
+      "sha": "c8f8c1cc8b470e0e8588c21722fc2e445461d512"
+    },
+    {
+      "from": "checkpoints/2026-12-22T02-42-15-939Z-9cc28b360ee1.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T02-42-15-939Z-9cc28b360ee1.md",
+      "mode": "100644",
+      "sha": "f4db5e0e1761df2f9e574f3311db572b42495ff5"
+    },
+    {
+      "from": "checkpoints/2026-12-22T02-44-16-269Z-e53873da106c.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T02-44-16-269Z-e53873da106c.md",
+      "mode": "100644",
+      "sha": "ae62e8805226df23c00e9acdfc73e7de4f29be88"
+    },
+    {
+      "from": "checkpoints/2026-12-22T02-44-59-230Z-bb8c24762d2b.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T02-44-59-230Z-bb8c24762d2b.md",
+      "mode": "100644",
+      "sha": "a781d56eb59c761ca788880a6fb982ee130c1482"
+    },
+    {
+      "from": "checkpoints/2026-12-22T02-46-10-987Z-9585a53febd7.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T02-46-10-987Z-9585a53febd7.md",
+      "mode": "100644",
+      "sha": "347ebd98bab3de01613e10c2c5010af90671c407"
+    },
+    {
+      "from": "checkpoints/2026-12-22T02-47-57-972Z-625c1d24ab43.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T02-47-57-972Z-625c1d24ab43.md",
+      "mode": "100644",
+      "sha": "cf117e020c94fbc9c2bfe81cad7941cbbee3297e"
+    },
+    {
+      "from": "checkpoints/2026-12-22T02-49-30-826Z-62b1c4b62ac8.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T02-49-30-826Z-62b1c4b62ac8.md",
+      "mode": "100644",
+      "sha": "90b3f2dea5b9577f35031fa290df3bd125728f71"
+    },
+    {
+      "from": "checkpoints/2026-12-22T02-50-52-450Z-a37c11f04be6.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T02-50-52-450Z-a37c11f04be6.md",
+      "mode": "100644",
+      "sha": "3e6fd6ca6f6936d5d75058e2e63923151a0f7f6f"
+    },
+    {
+      "from": "checkpoints/2026-12-22T02-52-13-241Z-c7f0072a7408.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T02-52-13-241Z-c7f0072a7408.md",
+      "mode": "100644",
+      "sha": "7107c414ea9e435b8f618ef77a7645b9886fce5d"
+    },
+    {
+      "from": "checkpoints/2026-12-22T02-53-24-743Z-78b76d42a05c.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T02-53-24-743Z-78b76d42a05c.md",
+      "mode": "100644",
+      "sha": "5b1f86c021d78d9a668e778427ab79f5e4d17097"
+    },
+    {
+      "from": "checkpoints/2026-12-22T02-54-36-240Z-c066d5f6d22d.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T02-54-36-240Z-c066d5f6d22d.md",
+      "mode": "100644",
+      "sha": "0246d188c890899587ad38a017529fb843f479c0"
+    },
+    {
+      "from": "checkpoints/2026-12-22T03-07-08-000Z-2292aa638ee5.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T03-07-08-000Z-2292aa638ee5.md",
+      "mode": "100644",
+      "sha": "2e0da45ae2d0b70c9757ce9e5729cf722814d35b"
+    },
+    {
+      "from": "checkpoints/2026-12-22T03-57-18-000Z-8b4ad70c72af.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T03-57-18-000Z-8b4ad70c72af.md",
+      "mode": "100644",
+      "sha": "b5994113921ef63bd87e2b96421131daa59c5664"
+    },
+    {
+      "from": "checkpoints/2026-12-22T03-58-18-000Z-2889e66010a5.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T03-58-18-000Z-2889e66010a5.md",
+      "mode": "100644",
+      "sha": "9236aaae372b49884b9a7e0b3de450f44cb526f2"
+    },
+    {
+      "from": "checkpoints/2026-12-22T04-48-03-000Z-ba19275059c8.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T04-48-03-000Z-ba19275059c8.md",
+      "mode": "100644",
+      "sha": "5d276bd2a7dda57f7a8f38e38227541e95d5e117"
+    },
+    {
+      "from": "checkpoints/2026-12-22T04-49-20-000Z-31c9d740c3e1.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T04-49-20-000Z-31c9d740c3e1.md",
+      "mode": "100644",
+      "sha": "14154d0a276e807561c7265eb222689e8bbf1505"
+    },
+    {
+      "from": "checkpoints/2026-12-22T04-53-17-000Z-62d69ae4107e.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T04-53-17-000Z-62d69ae4107e.md",
+      "mode": "100644",
+      "sha": "ec45900dc19ee62a61cf02369695cf20719fdea4"
+    },
+    {
+      "from": "checkpoints/2026-12-22T04-54-44-000Z-4b738a08a4ea.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T04-54-44-000Z-4b738a08a4ea.md",
+      "mode": "100644",
+      "sha": "6e5e7f5cc5e6c3ceee53f8eb8381ce66c9381267"
+    },
+    {
+      "from": "checkpoints/2026-12-22T04-56-00-000Z-f103c77733eb.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T04-56-00-000Z-f103c77733eb.md",
+      "mode": "100644",
+      "sha": "59398dd1394944e3e362db6595cbeec75318cccf"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-04-12-000Z-5bd9afa02aa4.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-04-12-000Z-5bd9afa02aa4.md",
+      "mode": "100644",
+      "sha": "73cd1a19398a0841e16f8df0cd4a40f13454ac00"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-06-08-000Z-96160438e417.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-06-08-000Z-96160438e417.md",
+      "mode": "100644",
+      "sha": "b18909f3ffe5fe6f26a93f0c6b6716e085a4e4a5"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-07-33-000Z-351f2b32918a.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-07-33-000Z-351f2b32918a.md",
+      "mode": "100644",
+      "sha": "b3a405db65e77793ea8ee36bb8158a4d93320735"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-08-50-000Z-3d338a63098c.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-08-50-000Z-3d338a63098c.md",
+      "mode": "100644",
+      "sha": "2812bd3cdaf022071e05828ea7fcb8d101ab876f"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-10-36-000Z-dd24459a8be2.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-10-36-000Z-dd24459a8be2.md",
+      "mode": "100644",
+      "sha": "c7cb3727a76841ae684073d26ce905cfdef2b7c3"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-12-16-000Z-9c713ae65fe0.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-12-16-000Z-9c713ae65fe0.md",
+      "mode": "100644",
+      "sha": "266dc0bcd8d7f30d3e711afb199f747400a83d39"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-17-06-000Z-cc24bfe50f92.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-17-06-000Z-cc24bfe50f92.md",
+      "mode": "100644",
+      "sha": "4df8e541881650dccbbbb13f302fe2e3d40e47f8"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-19-29-000Z-1bcfe59a3326.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-19-29-000Z-1bcfe59a3326.md",
+      "mode": "100644",
+      "sha": "1bf7e6a59db5dea383f683f6f06c1922c9606af2"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-21-24-000Z-001472261d97.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-21-24-000Z-001472261d97.md",
+      "mode": "100644",
+      "sha": "2082d7bc72b6bacaf09e1b7023046b9fe109ac99"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-22-32-000Z-f300006b4683.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-22-32-000Z-f300006b4683.md",
+      "mode": "100644",
+      "sha": "3e8298eacfebb6ba890ec35061f49bcc3961fb33"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-23-36-000Z-46c8abb44c97.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-23-36-000Z-46c8abb44c97.md",
+      "mode": "100644",
+      "sha": "6c400e922b2fb62c7935bface6682d8a24203332"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-26-15-000Z-fee54a08b33a.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-26-15-000Z-fee54a08b33a.md",
+      "mode": "100644",
+      "sha": "6e2a53029278abeb277baca474a5f9ce5d310813"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-29-04-000Z-66b49f92f9ce.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-29-04-000Z-66b49f92f9ce.md",
+      "mode": "100644",
+      "sha": "e94d558157b77a90d74422694c28f5dcd4064a03"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-31-26-000Z-1fc0d2386de2.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-31-26-000Z-1fc0d2386de2.md",
+      "mode": "100644",
+      "sha": "3e1d9a5302518ed58b797e3b14360c24d126cf8a"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-34-02-000Z-857d112653d5.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-34-02-000Z-857d112653d5.md",
+      "mode": "100644",
+      "sha": "06e2140ed2210cb1d75e5ae6c4e43405591d0330"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-34-58-000Z-b6b7a8e30111.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-34-58-000Z-b6b7a8e30111.md",
+      "mode": "100644",
+      "sha": "a47ad776ef8d43f92c37f0c1f6192e1c21b52663"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-35-57-000Z-6a014406228f.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-35-57-000Z-6a014406228f.md",
+      "mode": "100644",
+      "sha": "1abc59185cf65e3e369e4cba244fe839b2e9a056"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-36-14-000Z-e9ce7c75565b.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-36-14-000Z-e9ce7c75565b.md",
+      "mode": "100644",
+      "sha": "b34c6a1013dd4d2b69d5682cf7dd6868ebb320ab"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-37-16-000Z-abc4d4bc7f19.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-37-16-000Z-abc4d4bc7f19.md",
+      "mode": "100644",
+      "sha": "6ed67cb29d4491eb0219b2b9a43876dbcbbca19a"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-44-14-000Z-9ccc65e51d62.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-44-14-000Z-9ccc65e51d62.md",
+      "mode": "100644",
+      "sha": "5dd91a1f8985add9461d3a5a8ea44e3c46117622"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-46-04-000Z-0f2d5db7a0e2.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-46-04-000Z-0f2d5db7a0e2.md",
+      "mode": "100644",
+      "sha": "104130b229574ccadc2f4aa5fbd1c4cc0db28d8e"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-50-40-000Z-c4eb06668e7a.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-50-40-000Z-c4eb06668e7a.md",
+      "mode": "100644",
+      "sha": "a358cd7835a77a751864b325b4977f438ea27818"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-53-18-000Z-183fe57733ff.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-53-18-000Z-183fe57733ff.md",
+      "mode": "100644",
+      "sha": "e56504c6adb840a51d67b9bd1cf1b27e94389463"
+    },
+    {
+      "from": "checkpoints/2026-12-22T05-54-48-000Z-7b9fc69d008c.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T05-54-48-000Z-7b9fc69d008c.md",
+      "mode": "100644",
+      "sha": "d09d2ed09c05f95640fa0d0e69e60d1be4fcd006"
+    },
+    {
+      "from": "checkpoints/2026-12-22T06-04-29-000Z-357e9633533a.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T06-04-29-000Z-357e9633533a.md",
+      "mode": "100644",
+      "sha": "7536e2574b19cae364daf540aca3956768ca9950"
+    },
+    {
+      "from": "checkpoints/2026-12-22T06-06-11-000Z-a7880ad987ec.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T06-06-11-000Z-a7880ad987ec.md",
+      "mode": "100644",
+      "sha": "cbccf1b9d2032d400cdc8b96392dd7ddcbb2b1e3"
+    },
+    {
+      "from": "checkpoints/2026-12-22T06-09-01-000Z-e74fb26962eb.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T06-09-01-000Z-e74fb26962eb.md",
+      "mode": "100644",
+      "sha": "770ddd8ba46a5cbb67570959dd79d5f3c8770a74"
+    },
+    {
+      "from": "checkpoints/2026-12-22T06-10-47-000Z-e88d1e230f36.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T06-10-47-000Z-e88d1e230f36.md",
+      "mode": "100644",
+      "sha": "3c519a5128630f5a2d351f87bd493777c8ce02b3"
+    },
+    {
+      "from": "checkpoints/2026-12-22T06-34-15-000Z-b80900ff612d.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T06-34-15-000Z-b80900ff612d.md",
+      "mode": "100644",
+      "sha": "589299dd9b635278ab91373e09f84f2b8345347a"
+    },
+    {
+      "from": "checkpoints/2026-12-22T06-37-34-000Z-961104123a7c.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T06-37-34-000Z-961104123a7c.md",
+      "mode": "100644",
+      "sha": "c85ea33af5b6d3af30deb568c7656e3bd40003f7"
+    },
+    {
+      "from": "checkpoints/2026-12-22T06-38-48-000Z-60cdcd23be86.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T06-38-48-000Z-60cdcd23be86.md",
+      "mode": "100644",
+      "sha": "1b59d52c3b1d1b2225e84603f8a160ac88310949"
+    },
+    {
+      "from": "checkpoints/2026-12-22T06-54-14-866Z-a9380a5d793f.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T06-54-14-866Z-a9380a5d793f.md",
+      "mode": "100644",
+      "sha": "8736bfb16db0ba30defe0b37a2eed638eb16e9a5"
+    },
+    {
+      "from": "checkpoints/2026-12-22T06-54-39-995Z-5821038c93d4.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T06-54-39-995Z-5821038c93d4.md",
+      "mode": "100644",
+      "sha": "e8c117a53480fda9d84da96974f64fe16f06dbe9"
+    },
+    {
+      "from": "checkpoints/2026-12-22T06-56-29-682Z-740497e28143.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T06-56-29-682Z-740497e28143.md",
+      "mode": "100644",
+      "sha": "c7861b4cdc7bad4289bd12ceb31f3b4ee8072b45"
+    },
+    {
+      "from": "checkpoints/2026-12-22T06-56-50-301Z-1b6487b78c9d.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T06-56-50-301Z-1b6487b78c9d.md",
+      "mode": "100644",
+      "sha": "b87c61160205cec2f09aeaa12cb84a0f874793cc"
+    },
+    {
+      "from": "checkpoints/2026-12-22T06-58-43-858Z-a8cd4dd67f0c.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T06-58-43-858Z-a8cd4dd67f0c.md",
+      "mode": "100644",
+      "sha": "73d171ceb866912be76ec3665c12e2fdc6316f41"
+    },
+    {
+      "from": "checkpoints/2026-12-22T07-00-07-650Z-29f3954c6fce.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T07-00-07-650Z-29f3954c6fce.md",
+      "mode": "100644",
+      "sha": "cfd5fe5c0c4088af365608841750184c3d653085"
+    },
+    {
+      "from": "checkpoints/2026-12-22T07-14-17-092Z-13034c5d16cb.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T07-14-17-092Z-13034c5d16cb.md",
+      "mode": "100644",
+      "sha": "4d2e564dadb0ddac0b2894267eb5d1533ea8adc0"
+    },
+    {
+      "from": "checkpoints/2026-12-22T07-15-13-318Z-0f215978a92f.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T07-15-13-318Z-0f215978a92f.md",
+      "mode": "100644",
+      "sha": "3ef3016fe1e1eab8afebb57e9d2e0a782d9f3091"
+    },
+    {
+      "from": "checkpoints/2026-12-22T07-16-05-421Z-2f390f4b823c.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T07-16-05-421Z-2f390f4b823c.md",
+      "mode": "100644",
+      "sha": "dd47236606ec1063631cdc19a1e6f6c0966a3d54"
+    },
+    {
+      "from": "checkpoints/2026-12-22T07-17-56-741Z-1623e9220bfb.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T07-17-56-741Z-1623e9220bfb.md",
+      "mode": "100644",
+      "sha": "0fc557139a648f7d22fd082b62fb6007f72af583"
+    },
+    {
+      "from": "checkpoints/2026-12-22T07-18-56-756Z-e1c178e32a9d.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T07-18-56-756Z-e1c178e32a9d.md",
+      "mode": "100644",
+      "sha": "1e90b224df2241529b0a8393607425fe021b2fd6"
+    },
+    {
+      "from": "checkpoints/2026-12-22T07-30-47-389Z-143b8714c9d1.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T07-30-47-389Z-143b8714c9d1.md",
+      "mode": "100644",
+      "sha": "0d0b09ef92eb116165f70476377382098c47d0ba"
+    },
+    {
+      "from": "checkpoints/2026-12-22T07-32-25-330Z-2119c6cab3a8.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T07-32-25-330Z-2119c6cab3a8.md",
+      "mode": "100644",
+      "sha": "9f984fb06ed98fc0f4c58dfbd1bb80c7f0e2ac7a"
+    },
+    {
+      "from": "checkpoints/2026-12-22T07-34-31-739Z-c95d072a0e90.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T07-34-31-739Z-c95d072a0e90.md",
+      "mode": "100644",
+      "sha": "c79d8ad813f338414cd1cdb5b072ec6048ed1798"
+    },
+    {
+      "from": "checkpoints/2026-12-22T07-35-52-013Z-cecd27205499.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T07-35-52-013Z-cecd27205499.md",
+      "mode": "100644",
+      "sha": "e02b44075befb613e82bfa70aa9aee56c07a3539"
+    },
+    {
+      "from": "checkpoints/2026-12-22T07-37-08-836Z-6f7e99742a38.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T07-37-08-836Z-6f7e99742a38.md",
+      "mode": "100644",
+      "sha": "a3146518c2b8e4990947df1196b8367834890920"
+    },
+    {
+      "from": "checkpoints/2026-12-22T07-38-29-245Z-7b931c73e82b.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T07-38-29-245Z-7b931c73e82b.md",
+      "mode": "100644",
+      "sha": "3d6d802471c73538507438e25089e58df4ca748c"
+    },
+    {
+      "from": "checkpoints/2026-12-22T07-39-33-438Z-04c0d55f5d20.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T07-39-33-438Z-04c0d55f5d20.md",
+      "mode": "100644",
+      "sha": "6b8834ad37583f41c1e5d630de524c10b35a9f7b"
+    },
+    {
+      "from": "checkpoints/2026-12-22T08-14-01-542Z-5edf221f4fca.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T08-14-01-542Z-5edf221f4fca.md",
+      "mode": "100644",
+      "sha": "7ad7f70f0c2ea346a944bf28a53912651e6737e7"
+    },
+    {
+      "from": "checkpoints/2026-12-22T08-16-46-740Z-5db0b487eccc.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T08-16-46-740Z-5db0b487eccc.md",
+      "mode": "100644",
+      "sha": "2ecd8bbf2da6a559fde298dfb6826084b9eefa93"
+    },
+    {
+      "from": "checkpoints/2026-12-22T08-18-46-721Z-6fa7cec9e59b.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T08-18-46-721Z-6fa7cec9e59b.md",
+      "mode": "100644",
+      "sha": "d2a6daf0ac7c10c3518a8cc85f034f292d050ab2"
+    },
+    {
+      "from": "checkpoints/2026-12-22T09-02-31-672Z-b2b19af118c5.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T09-02-31-672Z-b2b19af118c5.md",
+      "mode": "100644",
+      "sha": "2be01ed52851ed03deb42998a7a0dc9dfc7444a4"
+    },
+    {
+      "from": "checkpoints/2026-12-22T09-03-26-613Z-ac78ab20d0a0.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T09-03-26-613Z-ac78ab20d0a0.md",
+      "mode": "100644",
+      "sha": "1fbf37046510a2c6ddf135e74e8fa2b295b953f9"
+    },
+    {
+      "from": "checkpoints/2026-12-22T09-04-14-250Z-7d80856d9782.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T09-04-14-250Z-7d80856d9782.md",
+      "mode": "100644",
+      "sha": "b594a77583ccd46be2b262cd98663f6ecf0c73d2"
+    },
+    {
+      "from": "checkpoints/2026-12-22T09-10-30-916Z-61d0ba4c3324.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T09-10-30-916Z-61d0ba4c3324.md",
+      "mode": "100644",
+      "sha": "f1866db286f7d1ce8fa8490b6b728cec8fbf8206"
+    },
+    {
+      "from": "checkpoints/2026-12-22T09-14-00-895Z-efaa7bc32b0a.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T09-14-00-895Z-efaa7bc32b0a.md",
+      "mode": "100644",
+      "sha": "f56ff9fce8743751a90ed031e13e2060b89b76fa"
+    },
+    {
+      "from": "checkpoints/2026-12-22T09-23-30-143Z-a374e68ac855.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T09-23-30-143Z-a374e68ac855.md",
+      "mode": "100644",
+      "sha": "d20044d589843ab28b322da8f7cd211e4aca579a"
+    },
+    {
+      "from": "checkpoints/2026-12-22T09-25-35-947Z-1521fc459497.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T09-25-35-947Z-1521fc459497.md",
+      "mode": "100644",
+      "sha": "8e84a30e684fdebd303f4bd0e693132d59aa6968"
+    },
+    {
+      "from": "checkpoints/2026-12-22T09-30-25-946Z-e9a8d45aeefe.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T09-30-25-946Z-e9a8d45aeefe.md",
+      "mode": "100644",
+      "sha": "7522282f9a1f55eeafb8e7a0cc5b9a669cfecac7"
+    },
+    {
+      "from": "checkpoints/2026-12-22T09-34-13-329Z-d12cb79970c2.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T09-34-13-329Z-d12cb79970c2.md",
+      "mode": "100644",
+      "sha": "3fc399293db4c928e9645e23eda7aeb5e69f6665"
+    },
+    {
+      "from": "checkpoints/2026-12-22T09-35-28-599Z-db19037dea59.md",
+      "to": "checkpoints-progress/2026-12-22/2026-12-22T09-35-28-599Z-db19037dea59.md",
+      "mode": "100644",
+      "sha": "6efebfcc9ceb5b34a96d28c05e72d39a53d6543d"
+    },
+    {
+      "from": "checkpoints/README.md",
+      "to": "checkpoints-progress/HISTORICAL_INDEX_PRE_REORGANIZATION.md",
+      "mode": "100644",
+      "sha": "bf5987c47144be5d28e34c9002c15a1a0a7b6a48"
+    }
+  ]
+}

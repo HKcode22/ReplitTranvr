@@ -6,7 +6,15 @@ import {qualifyPreIssueEvidence} from './temporal-evidence.mjs';
 
 export const WEATHER_JOIN_SCHEMA='travnr-pilot-shadow-noaa-time-window-v1';
 const SHA=/^[0-9a-f]{64}$/;
-const AIRPORTS=Object.freeze({STL:'KSTL',BOS:'KBOS'});
+const LEGACY_STATIONS=Object.freeze(['KSTL','KBOS']);
+const EXPANDED_STATIONS=Object.freeze(['KSTL','KBOS','KORD','KATL','KDEN','KDFW','KLAX']);
+export function noaaRequestedStations(report){
+ if(report?.schema==='travnr-pilot-noaa-research-originals-v1'&&!Object.hasOwn(report,'requestedStations'))return LEGACY_STATIONS;
+ if(report?.schema==='travnr-pilot-noaa-research-originals-v2'&&
+    Array.isArray(report.requestedStations)&&JSON.stringify(report.requestedStations)===JSON.stringify(EXPANDED_STATIONS))
+  return EXPANDED_STATIONS;
+ throw Error('NOAA_SHADOW_JOIN_REFUSED: Unknown original station scope');
+}
 const WINDOWS=Object.freeze([
  ['T_MINUS_24',24*3600000],['T_MINUS_6',6*3600000],
  ['T_MINUS_2',2*3600000],['T_MINUS_90',90*60000]
@@ -20,7 +28,8 @@ function instant(value){
 }
 function refuse(message){throw Error('NOAA_SHADOW_JOIN_REFUSED: '+message);}
 export function validateNoaaSourceReport(r){
- if(r?.schema!=='travnr-pilot-noaa-research-originals-v1'||
+ const stations=noaaRequestedStations(r);
+ if(
     r.status!=='PROSPECTIVE_PUBLIC_SOURCE_CUSTODY_ONLY_NO_MODEL'||
     r.provider!=='NOAA_AWC_EXISTING_PUBLIC_SOURCE'||
     r.customerReady!==false||r.promotionAllowed!==false||
@@ -30,13 +39,23 @@ export function validateNoaaSourceReport(r){
     !Array.isArray(r.products)||r.products.length!==2||
     r.products.map(x=>x?.product).sort().join(',')!=='metar,taf')
   refuse('Unknown/forged source report or missing research-only limits');
+ const ordered=r.attemptClockPolicy==='LOCAL_ATTEMPT_CLOCKS_V1';
+ if(Object.hasOwn(r,'attemptClockPolicy')&&!ordered)refuse('Unknown attempt clock policy');
  for(const product of r.products){
+  if(ordered&&(instant(product.fetchedStartedUtc)===null||instant(product.fetchedFinishedUtc)===null||
+    new Date(instant(product.fetchedStartedUtc)).toISOString()!==product.fetchedStartedUtc||
+    new Date(instant(product.fetchedFinishedUtc)).toISOString()!==product.fetchedFinishedUtc||
+    instant(product.fetchedStartedUtc)>instant(product.fetchedFinishedUtc)))
+   refuse('Invalid observed attempt clock');
   if(!Array.isArray(product.rows)||product.rows.length>400)
    refuse('Unbounded or missing product rows');
   if(product.status==='SOURCE_UNAVAILABLE'||product.status==='NO_SOURCE_ROWS'){
    if(product.rows.length!==0||product.originalFile!==null||
       product.originalBytesVerifiedAfterFsync!==false)
     refuse('Missing product has invented original data');
+   if(ordered&&(product.durableReadbackUtc!==null||product.originalBodySha256!==null||product.originalBytes!==0||
+      (product.status==='NO_SOURCE_ROWS'&&product.httpStatus!==204)))
+    refuse('Missing attempt falsely claims original custody');
    continue;
   }
   if(product.status!=='ORIGINAL_FETCHED_RESEARCH_ONLY'||
@@ -52,7 +71,7 @@ export function validateNoaaSourceReport(r){
    refuse('Original product custody/timestamps not verified');
   for(const row of product.rows){
    if(!row||typeof row!=='object'||!SHA.test(row.originalRowSha256||'')||
-     (row.stationIcao!==null&&!/^K[A-Z]{3}$/.test(row.stationIcao||''))||
+     (row.stationIcao!==null&&!stations.includes(row.stationIcao))||
      typeof row.clockCandidate!=='boolean'||
      row.asOfFlightEligible!==false||
      row.airlineScheduleAuthenticated!==false||
@@ -74,6 +93,11 @@ export function latestStationRow(product,station,start){
   return {row:null,status:'UNRESOLVED_STATION_ROW_CLOCK'};
  const available=timed.filter(x=>x.clock<=start);
  if(!available.length)return {row:null,status:'NO_PRE_FETCH_ROW_CLOCK'};
+ // A row issued/observed after the declared fetch-start clock is present in
+ // these same retained original bytes. Its order/eligibility is unqualified;
+ // do not silently backfill an older row as the latest candidate.
+ if(timed.some(x=>x.clock>start))
+  return {row:null,status:'NEWER_ROW_AFTER_FETCH_START_HOLD'};
  const latest=Math.max(...available.map(x=>x.clock));
  const tied=available.filter(x=>x.clock===latest).map(x=>x.row);
  const key=r=>JSON.stringify([r.originalRowSha256,r.clockCandidate,
@@ -87,16 +111,31 @@ export function latestStationRow(product,station,start){
 }
 export function reviewNoaaForSchedule(observation,sourceReport,decisionTime=new Date()){
  const capture=validateProspectiveObservation(observation);
+ const common=reviewNoaaAtScheduleClock({origin:capture.flight.origin,availableAtUtc:capture.observedAtUtc,
+  scheduledDepartureUtc:capture.flight.scheduledDepartureUtc},sourceReport,decisionTime);
+ const synthetic=capture.sourceKind==='SYNTHETIC_EXAMPLE';
+ return {...common,syntheticSchedule:synthetic,manualScheduleOnly:!synthetic,
+  note:'Actual public NOAA originals can be timestamped, but the local schedule was manual or synthetic. No proof of airline-issued schedule, TAF forecast segment, external rights or operating-leg identity. No risk score.'};
+}
+// Clock/airport feasibility only; callers must verify their own schedule custody.
+// This helper does not authenticate a provider or grant any feature eligibility.
+export function reviewNoaaAtScheduleClock(schedule,sourceReport,decisionTime){
  validateNoaaSourceReport(sourceReport);
+ if(typeof schedule?.origin!=='string'||!/^[A-Z]{3}$/.test(schedule.origin))
+  refuse('Invalid schedule origin');
  if(!(decisionTime instanceof Date)||!Number.isFinite(decisionTime.getTime()))
   refuse('Invalid decision clock');
  const decision=decisionTime.toISOString(),now=decisionTime.getTime();
- const at=instant(capture.observedAtUtc),departure=instant(capture.flight.scheduledDepartureUtc);
+ const at=instant(schedule.availableAtUtc),departure=instant(schedule.scheduledDepartureUtc);
  if(at===null||departure===null||now<at||now>=departure)
   refuse('Decision clock cannot precede schedule capture or follow departure');
+ // Optional arrival-validity target is distinct from the departure decision clock.
+ const validityTarget=schedule.forecastValidAtUtc===undefined?departure:instant(schedule.forecastValidAtUtc);
+ if(validityTarget===null||validityTarget<departure)
+  refuse('Forecast validity target cannot precede scheduled departure');
  const leadMs=departure-now;
  const horizonCandidates=WINDOWS.filter(([,ms])=>Math.abs(leadMs-ms)<=15*60000).map(([name])=>name);
- const station=AIRPORTS[capture.flight.origin]||null;
+ const station=noaaRequestedStations(sourceReport).includes('K'+schedule.origin)?'K'+schedule.origin:null;
  let tafCandidates=0,metarCandidates=0,sourceOriginalRows=0;
  const unavailable=[],selection={};
  for(const product of sourceReport.products){
@@ -127,7 +166,7 @@ export function reviewNoaaForSchedule(observation,sourceReport,decisionTime=new 
      validUntilUtc:row.validUntilUtc};
     const result=qualifyPreIssueEvidence(evidence,{
      airportIcao:station,issueUtc:decision,
-     scheduledDepartureUtc:capture.flight.scheduledDepartureUtc});
+     scheduledDepartureUtc:new Date(validityTarget).toISOString()});
     if(result.eligible&&
        result.independentPayloadAuthenticationVerifiedByThisFunction===false&&
        result.licensingRightsVerifiedByThisFunction===false)tafCandidates++;
@@ -140,12 +179,11 @@ export function reviewNoaaForSchedule(observation,sourceReport,decisionTime=new 
    }
   }
  }
- const synthetic=capture.sourceKind==='SYNTHETIC_EXAMPLE';
  return {schema:WEATHER_JOIN_SCHEMA,
   status:station===null?'ABSTAIN_UNSUPPORTED_STATION_RESEARCH_ONLY':
    tafCandidates||metarCandidates?'RESEARCH_SOURCE_TIME_CANDIDATES_NOT_MODEL_FEATURES':
    'RESEARCH_NO_SOURCE_TIME_CANDIDATES',
-  stationIcao:station,syntheticSchedule:synthetic,manualScheduleOnly:!synthetic,
+  stationIcao:station,
   decisionObservedAtUtc:decision,
   leadMinutes:Number((leadMs/60000).toFixed(3)),
   horizonWindowCandidates:horizonCandidates,
@@ -163,5 +201,5 @@ export function reviewNoaaForSchedule(observation,sourceReport,decisionTime=new 
   genuineFlightTMinusQualified:false,
   actualOutcomeLabelAvailable:false,
   modelInferencePerformed:false,customerReady:false,
-  note:'Actual public NOAA originals can be timestamped, but the local schedule was manual or synthetic. No proof of airline-issued schedule, TAF forecast segment, external rights or operating-leg identity. No risk score.'};
+  note:'Clock and airport feasibility only. No independent schedule or source authentication, model feature admission or risk score.'};
 }

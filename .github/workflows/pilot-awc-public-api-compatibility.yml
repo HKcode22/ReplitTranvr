@@ -1,0 +1,33 @@
+name: Pilot — bounded actual NOAA AWC site vs legacy weather API
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-awc-public-api-compatibility.yml'
+      - 'scripts/pilot_awc_endpoint_probe.mjs'
+      - 'tests/pilot-awc-endpoint-probe.test.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  only-public-weather:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Test original clock and negative source cases offline
+        run: node --test tests/pilot-awc-endpoint-probe.test.mjs
+      - name: Four serial public KSTL METAR and TAF calls with no auth or paid source
+        run: node scripts/pilot_awc_endpoint_probe.mjs awc-api-compatibility.json
+      - name: Preserve aggregate-only original response status/source receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pilot-original-public-awc-endpoint-compatibility
+          path: awc-api-compatibility.json
+          retention-days: 14
+          if-no-files-found: warn

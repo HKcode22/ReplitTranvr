@@ -4,7 +4,7 @@ on:
   push:
     branches: [pilot]
     paths:
-      - '.github/workflows/pilot-bts-taf-join.yml'
+      # Workflow-only path maintenance does not replay completed historical research.
       - 'scripts/export-taf-bts-schedules.mjs'
       - 'scripts/bts_taf_join.py'
       - 'scripts/test_bts_taf_join.py'
@@ -12,8 +12,8 @@ on:
       - 'scripts/test_bts_faa_horizon_join.py'
       - 'scripts/materialize_pilot_multisource_proxy_features.py'
       - 'scripts/test_materialize_pilot_multisource_proxy_features.py'
-      - 'research/model-showdown/round2/data/faa_events.parquet'
-      - 'research/model-showdown/round2/data/faa_plans.parquet'
+      - 'data/faa_events.parquet'
+      - 'data/faa_plans.parquet'
       - 'scripts/iem_taf_asof_candidates.py'
       - 'scripts/probe_iem_taf_archive.py'
       - 'scripts/test_probe_iem_taf_archive.py'

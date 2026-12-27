@@ -11,8 +11,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openStore, readJson } from './live/store.mjs';
 import { verifyChain } from './live/scoring.mjs';
-import { LEVELS } from './live/alerts.mjs';
+import { LEVELS, researchOnlyAdvisorCard, advisorReadbackCard } from './live/alerts.mjs';
 import { readTrips } from './booking/store.mjs';
+import {resolveAdvisorTrip} from './booking/advisor-trip-lookup.mjs';
+import {matchesAdvisorSchedule,matchesAdvisorReview,uniqueAdvisorAlert,parseAdvisorReviewBody} from './booking/advisor-schedule-binding.mjs';
 import { rulesCheck, ENGINE_VERSION } from './booking/rules-engine.mjs';
 import { publicResult } from './booking/rules-routes.mjs';
 
@@ -43,7 +45,12 @@ const store = await openStore();
 /** Advisor screen data: alerts sorted by level, then departure. */
 export async function alertList() {
   const cur = await readJson(store, 'alerts/current.json', {});
-  return Object.values(cur).sort((a, b) => LEVELS[b.level] - LEVELS[a.level] || a.schedDep - b.schedDep);
+  // Historical cached cards can predate the safe source-cause contract.
+  // Sanitize on READ, not just when the card was originally constructed.
+  // Freshness is evaluated on EACH read, not just when the feed last ran.
+  // Stored scores are immutable and remain available to scientific audit.
+  return Object.values(cur).map(card => advisorReadbackCard(card, Date.now()))
+    .sort((a, b) => LEVELS[b.level] - LEVELS[a.level] || a.schedDep - b.schedDep);
 }
 
 const server = createServer(async (req, res) => {
@@ -60,21 +67,33 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (req.method === 'POST' && url === '/api/rules-check') {
-      if (req.headers['x-travnr-local'] !== '1' || !String(req.headers['content-type'] || '').startsWith('application/json')) { json(res, 403, { error: 'Same-page JSON request required' }); return; }
+      if (req.headers['x-travnr-local'] !== '1' || String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase()!=='application/json') { json(res, 403, { error: 'Same-page JSON request required' }); return; }
       let size = 0; const chunks = [];
       for await (const c of req) { size += c.length; if (size > 65536) throw Error('Request exceeds 64 KiB'); chunks.push(c); }
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      const alert = (await alertList()).find(a => a.id === body.alertId);
+      const body = parseAdvisorReviewBody(Buffer.concat(chunks));
+      if (!body) { json(res, 400, { error: 'Invalid rules-check request envelope' }); return; }
+      const alert = uniqueAdvisorAlert(await alertList(),body.alertId);
       if (!alert?.rulesCheck) { json(res, 404, { error: 'No rules check for this alert' }); return; }
-      const trip = readTrips().find(t => t.id === alert.rulesCheck.tripId);
+      if (!matchesAdvisorReview(alert,body)) { json(res, 409, { error: 'Alert changed or review snapshot missing; refresh and reopen the rules check' }); return; }
+      // Dormant by default. Only operator-provided 0600 local mailbox schedule
+      // may join an already-authenticated advisor alert; never opens IMAP.
+      const trip = resolveAdvisorTrip(alert.rulesCheck.tripId,{
+        operatorTrips:readTrips(),
+        mailboxPath:process.env.PILOT_ADVISOR_MAILBOX_TRIPS||null
+      });
       if (!trip) { json(res, 404, { error: 'Trip is not in the private booking index' }); return; }
-      const check = { ...alert.rulesCheck.check, ticket: body.ticket, client: body.client || null, agency: body.agency || 'travelplex', options: body.options };
+      if (!matchesAdvisorSchedule(alert,trip)) { json(res, 409, { error: 'Itinerary changed or alert lacks exact schedule binding; refresh the watched flight before checking ticket rules' }); return; }
+      // Harden the actual private POST boundary as well. A cached alert's
+      // prior weather/FAA hint or poisoned confirmed status cannot silently
+      // become booking-policy authority, even on a legacy score snapshot.
+      const checkedAlert = researchOnlyAdvisorCard(alert);
+      const check = { ...checkedAlert.rulesCheck.check, ticket: body.ticket, client: body.client || null, agency: body.agency || 'travelplex', options: body.options };
       const out = rulesCheck(trip, check);
-      if (!out.ok) { json(res, 422, { error: 'Check refused', details: out.errors.slice(0, 20) }); return; }
+      if (!out.ok) { json(res, 422, { error: 'Check refused', details: ['Verify the permitted ticket, option and client fields. Do not enter traveler identifiers.'] }); return; }
       json(res, 200, { status: out.status, engineVersion: ENGINE_VERSION, result: publicResult(out.result) });
       return;
     }
     json(res, 404, { error: 'Not found' });
-  } catch (e) { json(res, 422, { error: String(e.message).slice(0, 160) }); }
+  } catch { json(res, 422, { error: 'Request could not be processed; verify the current flight and permitted inputs' }); }
 });
 server.listen(port, host, () => console.log(`Travnr advisor alerts on http://${host}:${port} (token required; advisor-only)`));

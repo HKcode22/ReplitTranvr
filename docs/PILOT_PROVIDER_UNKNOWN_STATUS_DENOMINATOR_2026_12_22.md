@@ -1,0 +1,11 @@
+# Actual source-feature engineering — explicit Unknown must stay unknown
+
+The original Mahid/Almurtada/Travnr operational source stack already qualified flight identity and source-receive clocks, but contained two scientifically meaningful defaults. First, a flight board with `status: "Unknown"` could become a **witnessed late departure and arrival** if it was received after schedule, even though the provider had NOT actually said the aircraft remained on the ground. Second, original airport cancellation-rate features included all non-cancelled rows as known negatives, including `Unknown` and old predeparture statuses never reconfirmed after the flight was due.
+
+Updated **actual feature construction** in `server/live/normalize.mjs` and `server/live/inputs.mjs`. Unknown/unrecognized explicit source statuses cannot prove departure or arrival delay. Known still-open statuses received at/after the 15-minute threshold continue to demonstrate delay; genuine observed actuals, cancellation and diverted outcomes continue. Airport cancellation-pressure denominators now count explicitly witnessed cancellations and only contemporaneously observed noncancellations after scheduled departure. The originally received schedule still contributes to schedule/bank counts. This avoids inventing an "all clear" denominator when a provider does not know the current flight state.
+
+Yesterday's prior-aircraft feature `z_prev_any_canc` also preserves a proved true cancellation, but returns **unknown/null** if there are no positives and any other previous leg's cancellation is uncertain or Unknown, instead of incorrectly claiming a known zero. Positive cancellation and definitive no-cancellation histories remain supported.
+
+Four adversarial Node tests check the flight/arrival state, airport positive cancellation rates without unknown dilution, source timing and prior-aircraft positive/unknown hierarchy.
+
+**Evidence level:** Source-free implementation and tests, not measured prospective model lift. Original saved V1/V2/V3 combined-team weights unchanged; the separately running 21-month original BTS LightGBM four-fit experiment is not interrupted. Real provider service terms and source issue/receipt completeness must be qualified before TravelPlex deployment; customerReady=false.

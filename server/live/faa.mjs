@@ -2,7 +2,7 @@
 // Same source and the same parsing rules as the training data (research/model-showdown/scripts/round2/
 // faa_adv_scrape.py, faa_adv_parse.py, build_extra_live.py): an advisory counts only from its send (signature) time.
 const BASE = 'https://www.fly.faa.gov';
-const SKIP = /VOLCANIC|OCEANIC|NATOTS|HOTLINE|TCA\/|SWAP|CDRS|ROUTE RQD|FCA RQD|REROUTE|EXTENDED FLIGHT PLAN|NRP|OUTLOOK|ROUTE CLOSURE|ROUTE RQD|ROUTE FYI|CTP|SPACE|LAUNCH|RVSM|TEST/;
+const SKIP = /VOLCANIC|OCEANIC|NATOTS|HOTLINE|TCA\/|SWAP|CDRS|ROUTE RQD|FCA RQD|REROUTE|EXTENDED FLIGHT PLAN|NRP|OUTLOOK|ROUTE CLOSURE|ROUTE RQD|ROUTE FYI|ROUTE RMD|CTP|SPACE|LAUNCH|RVSM|TEST/;
 const HDR = /ADVZY\s+(\d+)\s+(\S+)\s+(\d\d)\/(\d\d)\/(\d{2,4})\s+(.*)/;
 const SIG = /(\d\d)\/(\d\d)\/(\d\d)\s+(\d\d):(\d\d)/;
 const HR = 3_600_000;
@@ -34,9 +34,11 @@ function ddhhmm(tok, ref) {
   const m = /(\d\d)\/(\d\d)(\d\d)/.exec(tok);
   if (!m) return null;
   const [day, hh, mm] = m.slice(1).map(Number);
+  // Reject civil rollover, including ambiguous 2400 (do not invent a date).
+  if(day<1||day>31||hh>23||mm>59||!Number.isFinite(ref))return null;
   const r = new Date(ref);
   for (const off of [0, 1, -1]) {
-    const c = Date.UTC(r.getUTCFullYear(), r.getUTCMonth() + off, day, hh % 24, mm);
+    const c = Date.UTC(r.getUTCFullYear(), r.getUTCMonth() + off, day, hh, mm);
     const cd = new Date(c);
     if (cd.getUTCDate() !== day) continue;
     if (Math.abs(c - ref) < 20 * 86_400_000) return c;
@@ -67,12 +69,9 @@ export function parseAdvisory(rawLines) {
   const h = HDR.exec(L[0]);
   if (!h) return res;
   const elem = h[2], title = h[6].trim();
-  let sig = null;
-  L.forEach((x, i) => {
-    if (x.startsWith('SIGNATURE') && i + 1 < L.length) { const s = SIG.exec(L[i + 1]); if (s) sig = sigTime(s); }
-  });
-  if (sig === null) for (const x of L.slice(-3).reverse()) { const s = new RegExp('^' + SIG.source).exec(x); if (s) { sig = sigTime(s); break; } }
-  if (sig === null) return res;
+  const identity=advisoryIdentity(L);
+  if(!identity)return res;
+  const sig=identity.sig;
   const apt = elem.split('/')[0];
   const T = title.toUpperCase(), txt = L.join(' ').toUpperCase();
   if (T.includes('OPERATIONS PLAN')) {
@@ -117,11 +116,78 @@ export function parseAdvisory(rawLines) {
     const m = /(?:UP TO|OF)\s+(\d+)(?:\s+TO\s+(\d+))?\s+MINUTES/.exec(txt);
     if (m) avg = Number(m[2] ?? m[1]);
   }
-  const start = a ?? sig;
-  res.events.push({ apt, fam, kind, sig, start, end: b ?? start + 3 * HR, avg, staff: txt.includes('STAFFING') ? 1 : 0 });
+  // Signature time proves the source's claimed issuance, NOT the program
+  // validity interval. Never invent a start or a three-hour end.
+  res.events.push({ apt, fam, kind, sig, start: a, end: b, avg, staff: txt.includes('STAFFING') ? 1 : 0 });
   return res;
 }
-function sigTime(s) { const [yy, mo, dd, hh, mi] = s.slice(1).map(Number); return Date.UTC(2000 + yy, mo - 1, dd, hh, mi); }
+function civilUtc(year,month,day,hour=0,minute=0){
+ if(year<2000||year>2099||month<1||month>12||day<1||day>31||hour<0||hour>23||minute<0||minute>59)return null;
+ const n=Date.UTC(year,month-1,day,hour,minute),d=new Date(n);
+ return d.getUTCFullYear()===year&&d.getUTCMonth()===month-1&&d.getUTCDate()===day&&
+  d.getUTCHours()===hour&&d.getUTCMinutes()===minute?n:null;
+}
+function sigTime(s) { const [yy, mo, dd, hh, mi] = s.slice(1).map(Number); return civilUtc(2000+yy,mo,dd,hh,mi); }
+// Match identity and actual civil signature clock; explicit conflicting or
+// malformed signatures cannot be rescued by a guessed trailing clock.
+function advisoryIdentity(raw){
+ if(!Array.isArray(raw)||raw.some(x=>typeof x!=='string'))return null;
+ const L=raw.filter(x=>x!=='ATCSCC Advisory'),h=HDR.exec(L[0]??'');
+ if(!h)return null;
+ const mo=Number(h[3]),day=Number(h[4]),year=Number(h[5])+(h[5].length===2?2000:0);
+ const headerClock=civilUtc(year,mo,day);
+ if(headerClock===null)return null;
+ const marks=L.map((x,i)=>x.startsWith('SIGNATURE')?i:-1).filter(i=>i>=0);
+ const candidates=[];
+ if(marks.length){
+  for(const i of marks){
+   const match=SIG.exec(L[i].slice('SIGNATURE'.length))??SIG.exec(L[i+1]??'');
+   if(!match)return null;
+   candidates.push(sigTime(match));
+  }
+ }else{
+  // Existing operations-plan footer convention; no arbitrary date line.
+  for(const x of L.slice(-3)){
+   const m=new RegExp('^'+SIG.source+'\\s+DCCOPS(?:\\.[A-Za-z0-9_-]{1,32})?\\s*$').exec(x);
+   if(m)candidates.push(sigTime(m));
+  }
+ }
+ if(!candidates.length||candidates.some(x=>x===null)||new Set(candidates).size!==1)return null;
+ const sig=candidates[0];
+ if(new Date(sig).toISOString().slice(0,10)!==new Date(headerClock).toISOString().slice(0,10))return null;
+ return {number:Number(h[1]),day:new Date(headerClock).toISOString().slice(0,10),sig};
+}
+/** Source-only classification of a retained HTML detail original.
+ * Returns bounded aggregate categories, not an identity for a live flight.
+ * Keeps the source parser's existing fail-closed identity contract unchanged.
+ */
+export function inspectAdvisoryDetailOriginal(html,expectedDay,expectedNumber){
+ if(typeof html!=='string'||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(expectedDay)||
+    !Number.isSafeInteger(expectedNumber)||expectedNumber<0||expectedNumber>999)
+   throw Error('FAA_DETAIL_DIAGNOSTIC_SCOPE');
+ const lines=advisoryLines(html);
+ if(!HDR.exec(lines[0]??''))return 'HEADER_UNQUALIFIED';
+ const id=advisoryIdentity(lines);
+ if(!id)return 'SIGNATURE_OR_DATE_UNQUALIFIED';
+ if(id.day!==expectedDay)return 'DAY_MISMATCH';
+ if(id.number!==expectedNumber)return 'NUMBER_MISMATCH';
+ return 'IDENTITY_MATCH';
+}
+function qualifiedList(html,day){
+ const plain=unescape(html.replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ');
+ if(!plain.toUpperCase().includes('ATCSCC ADVISORIES FOR '+day))return null;
+ const expected=day.slice(5,7)+day.slice(8,10)+day.slice(0,4);
+ const links=[...html.matchAll(/\/adv\/adv_otherdis\?adv_date=(\d+)&(?:amp;)?advn=(\d+)/g)];
+ // A legitimate empty or unrecognized list is still unknown, not no programs.
+ if(!links.length||links.some(m=>m[1]!==expected||!/^\d{1,3}$/.test(m[2])))return null;
+ // Every dated link must be represented by a recognized table row, including
+ // explicitly skipped categories; otherwise an omitted program is possible.
+ const rows=[...html.matchAll(/href="(\/adv\/adv_otherdis\?adv_date=\d+&(?:amp;)?advn=\d+)"[^>]*>\s*(\d+)\s*<\/a>([\s\S]*?)<\/tr>/g)];
+ const keys=new Set(rows.map(m=>m[1].replace('&amp;','&')));
+ if(rows.some(m=>Number(m[2])!==Number(m[1].split('advn=')[1]))||
+  links.some(m=>!keys.has('/adv/adv_otherdis?adv_date='+m[1]+'&advn='+m[2])))return null;
+ return parseAdvisoryList(html);
+}
 
 const FAM2 = { ARR: 'DLY', SCH: 'DLY', AFP: 'GDP', CTOP: 'GDP', GS: 'GS', GDP: 'GDP', DLY: 'DLY' };
 
@@ -129,21 +195,59 @@ const FAM2 = { ARR: 'DLY', SCH: 'DLY', AFP: 'GDP', CTOP: 'GDP', GS: 'GS', GDP: '
  * z_ inputs for one flight at scoring time T. dep / arr: scheduled departure and arrival instants.
  * Mirrors build_extra_live.py; an advisory sent after T is invisible.
  */
-export function faaFeatures({ events, plans }, { origin, dest, T, dep, arr }) {
+export function faaFeatures(source, { origin, dest, T, dep, arr }) {
+  // Failed FAA list/detail requests can omit a real ground stop. The response
+  // is incomplete and must not become a confident zero-program feature set.
+  if (!source || source.complete === false ||
+      (source.fetchedAt != null && (!Number.isFinite(source.fetchedAt) || source.fetchedAt > T)) ||
+      !Array.isArray(source.events) ||
+      !Array.isArray(source.plans)) {
+    const unknown = { z_nas_prog3h: null };
+    for(const side of ['o','d']) {
+      for(const family of ['gs','gdp','dly']) {
+        const k=`z_${side}_${family}`;
+        unknown[k]=null;unknown[k+'_avg']=null;unknown[k+'_age']=null;
+        if(family!=='dly')unknown[k+'_staff']=null;
+      }
+      unknown[`z_${side}_prog24`]=null; unknown[`z_${side}_plan`]=null;
+    }
+    return unknown;
+  }
+  const {events,plans}=source;
   const z = {};
-  const seen = events.filter(e => e.sig <= T);
-  const tgt = { o: dep, d: arr ?? dep };
+  const seen = events.filter(e => Number.isFinite(e.sig) && e.sig <= T);
+  const tgt = { o: dep, d: Number.isFinite(arr) && arr > dep ? arr : null };
   for (const [side, apt] of [['o', origin], ['d', dest]]) {
     for (const fam of ['GS', 'GDP', 'DLY']) {
       const X = fam === 'GS' ? dep : tgt[side];
+      // Preserve departure-time ground-stop and aggregate issued-program
+      // evidence, but do not infer arrival-specific coverage at an invented time.
+      if (!Number.isFinite(X)) {
+        const k = `z_${side}_${fam.toLowerCase()}`;
+        z[k] = null; z[k + '_avg'] = null; z[k + '_age'] = null;
+        if (fam !== 'DLY') z[k + '_staff'] = null;
+        continue;
+      }
       const list = seen.filter(e => e.apt === apt && FAM2[e.fam] === fam).sort((a, b) => a.sig - b.sig);
       const e = list.at(-1);
       let v = 0, avg = NaN, age = 48, stf = 0;
       if (e) {
-        const cover = e.start - HR <= X && X <= e.end + (fam === 'GS' ? HR : 0);
-        v = e.kind === 'cnx' ? 0 : cover ? (e.kind === 'prop' ? 0.5 : 1) : 0;
-        if (v > 0) { avg = Number.isFinite(e.avg) ? e.avg : NaN; stf = e.staff; }
-        age = Math.min((T - e.sig) / HR, 48);
+        const sameIssued = list.filter(item=>item.sig===e.sig);
+        const conflicting = new Set(sameIssued.map(item=>
+          JSON.stringify([item.kind,item.start,item.end,
+            Number.isFinite(item.avg)?item.avg:null,item.staff??null]))).size>1;
+        const validInterval = Number.isFinite(e.start) && Number.isFinite(e.end) &&
+          e.end>e.start;
+        // An explicit issued cancellation is distinct from an unverifiable
+        // source program period. Conflicting same-minute updates are unknown.
+        const cover = validInterval && e.start-HR<=X &&
+          X<=e.end+(fam==='GS'?HR:0);
+        v = conflicting ? null : e.kind==='cnx' ? 0 :
+          !validInterval ? null : cover ? (e.kind==='prop' ? 0.5 : 1) : 0;
+        if(v!==null && v>0) {
+          avg=Number.isFinite(e.avg)?e.avg:NaN;stf=e.staff;
+        } else if(v===null) stf=null;
+        age = Math.min((T-e.sig)/HR,48);
       }
       const k = `z_${side}_${fam.toLowerCase()}`;
       z[k] = v; z[k + '_avg'] = Number.isFinite(avg) ? avg : null; z[k + '_age'] = age;
@@ -167,36 +271,88 @@ export function faaFeatures({ events, plans }, { origin, dest, T, dep, arr }) {
  * Reads today's and yesterday's (UTC) advisories. Detail pages never change once sent, so they are cached in the store.
  * cache: { get(url) -> lines|null, set(url, lines) }
  */
-export async function fetchAdvisories(now, { fetch = globalThis.fetch, cache, maxPages = 400 } = {}) {
+export async function fetchAdvisories(now, {
+  fetch = globalThis.fetch, cache, maxPages = 400,
+  collectionDeadlineMs = 20000, requestDeadlineMs = 6000,
+  receivedAt = () => Date.now()
+} = {}) {
+  if (!Number.isSafeInteger(collectionDeadlineMs) || collectionDeadlineMs < 25 ||
+      collectionDeadlineMs > 60000 || !Number.isSafeInteger(requestDeadlineMs) ||
+      requestDeadlineMs < 25 || requestDeadlineMs > 30000 ||
+      !Number.isSafeInteger(maxPages) || maxPages < 0 || !Number.isFinite(now))
+    throw Error('Invalid FAA acquisition limits');
+  const expires = performance.now() + collectionDeadlineMs;
+  const remaining = () => expires - performance.now();
+  const read = url => getText(fetch, url, Math.min(expires, performance.now() + requestDeadlineMs));
   const days = [0, 1].map(k => new Date(now - k * 86_400_000).toISOString().slice(0, 10));
   const events = [], plans = [];
-  let pages = 0, failed = 0;
+  let pages = 0, failed = 0, truncated = false;
   const done = new Set();
   for (const d of days) {
-    const list = await getText(fetch, `${BASE}/adv/adv_list?whichAdvisories=ATCSCC&advisoryCategory=All&date=${d}`);
+    if (remaining() <= 0) { truncated = true; break; }
+    const list = await read(`${BASE}/adv/adv_list?whichAdvisories=ATCSCC&advisoryCategory=All&date=${d}`);
     if (list === null) { failed++; continue; }
-    for (const link of parseAdvisoryList(list)) {
+    const selected=qualifiedList(list,d);
+    if(selected===null){failed++;continue;}
+    for (const link of selected) {
+      if (remaining() <= 0) { truncated = true; break; }
       if (done.has(link)) continue;
       done.add(link);
       let lines = cache ? await cache.get(link) : null;
       if (!lines) {
-        if (pages >= maxPages) break;
-        const h = await getText(fetch, BASE + link); pages++;
+        if (pages >= maxPages) { truncated=true;break; }
+        const h = await read(BASE + link); pages++;
         if (h === null) { failed++; continue; }
         lines = advisoryLines(h);
+        const id=advisoryIdentity(lines);
+        if(!id||id.day!==d||id.number!==Number(link.split('advn=')[1])){failed++;continue;}
         if (cache) await cache.set(link, lines);
       }
+      const id=advisoryIdentity(lines);
+      if(!id||id.day!==d||id.number!==Number(link.split('advn=')[1])){failed++;continue;}
       const r = parseAdvisory(lines);
       events.push(...r.events); plans.push(...r.plans);
     }
   }
-  return { events, plans, fetchedAt: now, pagesFetched: pages, failed };
+  if (remaining() <= 0) truncated = true;
+  const fetchedAt = receivedAt();
+  if (!Number.isFinite(fetchedAt) || fetchedAt < now)
+    throw Error('FAA source clock reversed');
+  return { events, plans, fetchedAt, pagesFetched: pages, failed,
+    truncated, complete: failed===0 && !truncated };
 }
 
-async function getText(fetch, url) {
+// Bound the full response, including body reads. A stalled injected transport
+// may ignore AbortSignal, so an explicit race is required as well.
+async function getText(fetch, url, expires) {
   for (let k = 0; k < 3; k++) {
-    try { const r = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (travnr-pilot-live-feed)' } }); if (r.ok) return await r.text(); } catch { /* retry */ }
-    await new Promise(res => setTimeout(res, 1500 * (k + 1)));
+    const left = Math.ceil(expires - performance.now());
+    if (left <= 0) return null;
+    const controller = new AbortController();
+    let timer;
+    try {
+      return await Promise.race([
+        (async () => {
+          const r = await fetch(url, {
+            headers: { 'user-agent': 'Mozilla/5.0 (travnr-pilot-live-feed)' },
+            signal: controller.signal
+          });
+          if (!r.ok) throw Error('FAA HTTP failure');
+          return await r.text();
+        })(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(Error('FAA response deadline exceeded'));
+          }, left);
+        })
+      ]);
+    } catch { /* bounded retry only */ }
+    finally { clearTimeout(timer); controller.abort(); }
+    if (k < 2) {
+      const pause = Math.min(1500 * (k + 1), Math.max(0, expires - performance.now()));
+      if (pause > 0) await new Promise(res => setTimeout(res, pause));
+    }
   }
   return null;
 }

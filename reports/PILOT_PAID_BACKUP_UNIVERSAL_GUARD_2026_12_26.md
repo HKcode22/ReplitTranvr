@@ -1,0 +1,10 @@
+# Travnr pilot — eight-day supervised backup guard
+**UTC:** 2026-12-26T14:50:50.453Z  
+**Pacific:** 12/26/2026, 06:50:50 PST  
+**Parent pilot:** `f11aa6e78e9236da2733c7213b3104d94f8f959d`
+
+Owner Replit fast-forwarded prior `pilot`, verified 920/920 Node tests, 569 archived checkpoints; with `AERODATABOX_PROVIDER=rapidapi`, `--check` reported `ready=false`, key set, both paid/retention owner authorizations disabled, `LIVE_BACKUP=none`, no data dir, no spent experiment units, predicted 8512/10000 units, 1064/day vs 1200 cap. Exact parent [offline CI #51963559925](https://github.com/HKcode22/ReplitTranvr/actions/runs/51963559925) SUCCESS **921/921**, 570 checkpoints; team synthetic advisor and preview also SUCCESS.
+
+**Actual preflight defect:** backup was mandatory only under `REPLIT_DEPLOYMENT`. Starting the eight-day paid supervisor from the workspace shell could bypass backup validation after payment locks were enabled; local loss could destroy evidence and spend ledger. **Actual repair:** require `LIVE_BACKUP=replit` for any supervised paid run in the shared `capacityPreflight`, used by both `--check` and `--run`. Native regression covers workspace and deployment, absent and bad backup configuration and configured mode. Previous remote SHA census remains. This does not configure a bucket, grant source rights, perform paid calls or authorize owners' lock changes.
+
+No new full ML fit/source data/prospective target was created. Historic 170 full retrospective fits plus four calibrators preserved; most recent eight-fit schedule-clock challenger negative, no promotion. P0 flight-original issuance/receipt and status, inbound aircraft, FAA/NOAA cutoff-qualified flight join, actual prospective frozen/outcome grade, source retention rights, private Replit deployment and genuine TravelPlex/traveler consent still open. `LIVE_CUSTOMER_HOLD`. **Successor CI pending.** Science freeze Dec 27 18:00 PST; code freeze Dec 28 20:00 PST; hard delivery Dec 28 23:59 PST. No main/UV022/customer message/database/paid-provider change.
