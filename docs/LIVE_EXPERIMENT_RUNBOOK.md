@@ -291,3 +291,27 @@ Changes:
 - The feed now asks for the same 29 days in pieces of `AERODATABOX_HISTORY_MAX_DAYS` days (default 14:
   three requests, 18 units per flight, once per flight and date). Each piece is cached on its own.
 - A history request that fails is stored under `history/refused/` and not requested again the same UTC day.
+
+## Dec 27: national feed (server/live/national.mjs)
+
+Training read each airline's whole-network record, each plane's 30-day record and each airline's
+60-day record on an aircraft model from US DOT on-time data. Live, the feed builds the same counts
+from AeroDataBox boards at the 30 busiest US airports (`TOP30`).
+
+- `LIVE_NATIONAL_FEED=on`: each day, both half-day boards of yesterday after 04:00 local (final
+  outcomes) and of tomorrow (schedule) at the 30 airports: 120 board calls, about 240 units a day.
+- `LIVE_NATIONAL_BACKFILL_DAYS=60`: fills past days, newest first, at most
+  `LIVE_NATIONAL_BACKFILL_CALLS` board calls per cycle (default 240, about 480 units). 60 days is
+  3,600 calls, about 7,200 units. Raise `AERODATABOX_DAILY_UNIT_CAP` for the backfill day.
+- Daily summaries: `national/<date>.json` (per airline, per plane registration, per airline and
+  aircraft model, and scheduled flights per airline). A summary counts only when all 30 airports'
+  boards for that day were received after the day ended.
+- Inputs: z_car_d1, z_car_d3, z_car_day_vs_typ, z_tail30_*, z_tail7_rate, z_type60_*, z_ftyp_type60.
+  A window with any uncovered day stays unknown, and a strict run logs it as a gap.
+- Coverage limit: flights that neither depart nor arrive at one of the 30 airports are not counted.
+- Aircraft model groups use AeroDataBox's model names; training grouped by the FAA registry's
+  manufacturer and model. z_model (the registry model code) stays unknown: the training list is not
+  in the repository.
+- Keeping 60 days needs a plan with Extended caching (api.market Ultra 2 or Mega). Declare it with
+  `AERODATABOX_CACHING=extended` and set `LIVE_RETENTION_DAYS=62`. On a 7-day plan the retention
+  purge removes boards and summaries after 6 days, so the 30 and 60-day inputs stay unknown.
