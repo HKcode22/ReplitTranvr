@@ -122,9 +122,23 @@ try{
  const check=await runTurnoverStep(admin,{step:"check-turnover"});
  assert.equal(check.cycle.manifestSha256,first.input.manifestSha256);
  assert.equal(check.rowCounts["clean.adb_phase6_calendar_day"],31);
+ assert.deepEqual(check.blockers,["CYCLE_NOT_FINISHED"]);
  const move={step:"turnover",approvedManifestSha256:first.input.manifestSha256,abandonUnfinished:true};
  await assert.rejects(runTurnoverStep(admin,{...move,approvedManifestSha256:"0".repeat(64)}),/FINISHED_CYCLE_NOT_APPROVED/);
  await assert.rejects(runTurnoverStep(admin,{...move,abandonUnfinished:false}),/CYCLE_NOT_FINISHED/);
+ // A private packet of the finished cycle must be deleted before its row moves.
+ if((await admin.query("SELECT to_regclass('phase6_private.frozen_native_packet_v39') t")).rows[0].t){
+  const bytes=Buffer.alloc(120,"x");
+  await admin.query("INSERT INTO phase6_private.frozen_native_packet_v39(logical_path,run_day_index,shard_index,kind,content_sha256,reviewed_code_sha,"+
+   "manifest_sha256,rights_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes) VALUES "+
+   "('data-collection/phase5/frozen/source_cistage01.json',1,1,'SOURCE_DAY_REGISTRY',$1,$2,$3,$4,$4,now(),now()+interval '1 hour',$5)",
+   [createHash("sha256").update(bytes).digest("hex"),"f".repeat(40),first.input.manifestSha256,digest("ci-rights"),bytes]);
+  assert.ok((await runTurnoverStep(admin,{step:"check-turnover"})).blockers.includes("PRIVATE_PACKETS_STILL_HELD"));
+  await assert.rejects(runTurnoverStep(admin,move),/PRIVATE_PACKETS_STILL_HELD/);
+  await admin.query("SET session_replication_role=replica");
+  await admin.query("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path='data-collection/phase5/frozen/source_cistage01.json'");
+  await admin.query("SET session_replication_role=origin");
+ }
  assert.equal((await runTurnoverStep(admin,move)).status,"CYCLE_TURNED_OVER");
  const back={step:"turnover-restore",approvedManifestSha256:first.input.manifestSha256};
  assert.equal((await runTurnoverStep(admin,back)).status,"CYCLE_RESTORED");

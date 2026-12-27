@@ -42,6 +42,10 @@ CREATE TABLE IF NOT EXISTS uv022_history.cycle_row (
 REVOKE ALL ON ALL TABLES IN SCHEMA uv022_history FROM PUBLIC;
 `;
 
+// Private packets are deleted by a job that only accepts the cycle whose row is
+// current, so they must be gone before that row moves.
+export const PRIVATE_PACKETS = "phase6_private.frozen_native_packet_v39";
+
 const SHA = /^[a-f0-9]{64}$/;
 export class TurnoverHold extends Error {
   constructor(code) { super("HOLD_UV022_CYCLE_TURNOVER_" + code); this.code = code; }
@@ -49,6 +53,14 @@ export class TurnoverHold extends Error {
 const need = (ok, code) => { if (!ok) throw new TurnoverHold(code); };
 const count = async (client, table) =>
   Number((await client.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n);
+const present = async (client, name) => (await client.query("SELECT to_regclass($1) IS NOT NULL AS ok", [name])).rows[0].ok;
+async function heldPackets(client, manifestSha256) {
+  if (!await present(client, PRIVATE_PACKETS)) return { count: 0, lastDeletionDueUtc: null };
+  const row = (await client.query(
+    `SELECT count(*)::int AS n, max(retention_not_after_utc) AS last FROM ${PRIVATE_PACKETS} WHERE manifest_sha256=$1`,
+    [manifestSha256])).rows[0];
+  return { count: row.n, lastDeletionDueUtc: row.last };
+}
 
 async function transaction(client, apply, work) {
   await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
@@ -74,6 +86,7 @@ export async function turnOverCycle(client, {
   need(SHA.test(manifestSha256 ?? "") && SHA.test(calendarSha256 ?? ""), "CYCLE_IDENTITY_REQUIRED");
   return transaction(client, apply, async () => {
     for (const table of MUST_BE_EMPTY) need(await count(client, table) === 0, "SIGNED_INDEX_BYTES_STILL_HELD");
+    need((await heldPackets(client, manifestSha256)).count === 0, "PRIVATE_PACKETS_STILL_HELD");
     const authorizations = (await client.query(
       "SELECT manifest_sha256,calendar_hash,enabled FROM clean.adb_phase6_authorization")).rows;
     need(authorizations.every((a) => a.manifest_sha256 === manifestSha256 && a.calendar_hash === calendarSha256),
@@ -133,11 +146,10 @@ export async function restoreCycle(client, { batchId, apply = false } = {}) {
 export async function inspectTurnover(client) {
   await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   try {
-    const present = async (name) => (await client.query("SELECT to_regclass($1) IS NOT NULL AS ok", [name])).rows[0].ok;
     const rowCounts = {};
     const missingTables = [];
     for (const name of [...TURNOVER_TABLES.map((t) => t.name), ...MUST_BE_EMPTY]) {
-      if (await present(name)) rowCounts[name] = await count(client, name);
+      if (await present(client, name)) rowCounts[name] = await count(client, name);
       else missingTables.push(name);
     }
     const row = missingTables.includes("clean.adb_phase6_authorization") ? undefined : (await client.query(
@@ -146,10 +158,18 @@ export async function inspectTurnover(client) {
     const unfinishedDays = missingTables.includes("clean.adb_phase6_calendar_day") ? null : Number((await client.query(
       "SELECT count(*)::int AS n FROM clean.adb_phase6_calendar_day WHERE scheduled_start_utc IS NULL OR active_duration_minutes IS NULL " +
       "OR scheduled_start_utc + make_interval(mins => active_duration_minutes) > clock_timestamp()")).rows[0].n);
-    const historyInstalled = await present("uv022_history.cycle_batch");
+    const historyInstalled = await present(client, "uv022_history.cycle_batch");
     const batches = historyInstalled ? (await client.query(
       "SELECT batch_id,manifest_sha256,turned_over_at_utc,restored_at_utc FROM uv022_history.cycle_batch ORDER BY turned_over_at_utc")).rows : [];
-    return { cycle, unfinishedDays, rowCounts, missingTables, historyInstalled, batches };
+    const privatePackets = cycle ? await heldPackets(client, cycle.manifestSha256) : null;
+    const blockers = [
+      !cycle && "NOTHING_TO_TURN_OVER",
+      cycle?.enabled && "SWITCHED_ON_RUN_DISABLE_FIRST",
+      unfinishedDays > 0 && "CYCLE_NOT_FINISHED",
+      rowCounts[MUST_BE_EMPTY[0]] > 0 && "SIGNED_INDEX_BYTES_STILL_HELD",
+      privatePackets?.count > 0 && "PRIVATE_PACKETS_STILL_HELD",
+    ].filter(Boolean);
+    return { blockers, cycle, unfinishedDays, privatePackets, rowCounts, missingTables, historyInstalled, batches };
   } finally {
     await client.query("ROLLBACK").catch(() => {});
   }
