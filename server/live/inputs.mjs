@@ -608,7 +608,8 @@ export function buildInput(ctx) {
   missing.push('V3 predecessor-origin NWS not retained');
   const input = {
     carrier: target.carrier, origin: target.origin, dest: target.dest, flight: target.flight, date,
-    depMin: localMinutes(target.schedDep, tz), distanceMiles: target.distanceMiles ?? 0,
+    // Dec 27: an unknown distance stays unknown (null), never a silent zero.
+    depMin: localMinutes(target.schedDep, tz), distanceMiles: Number.isFinite(target.distanceMiles) ? target.distanceMiles : null,
     recent: fh.recent,
     inboundBucket: inb.inboundBucket, inboundDelayMin: inb.inboundDelayMin, slackBucket: inb.slackBucket,
     chainDelayMin: inb.chainDelayMin, chainCancelled: inb.chainCancelled,
@@ -619,7 +620,24 @@ export function buildInput(ctx) {
       z_legs_today: inb.legsToday, z_ftyp_seats: fh.z_ftyp_seats, z_ftyp_age: fh.z_ftyp_age,
     },
   };
-  return { input, missing: [...new Set(missing)], hoursUntilDeparture: (target.schedDep - T) / HOUR };
+  const latestSeen = rows => { const t = (rows ?? []).map(l => l?.seenAt).filter(Number.isFinite); return t.length ? Math.max(...t) : null; };
+  const nwsAt = apt => Number.isFinite(ctx.nws?.[apt]?.fetchedAt) ? ctx.nws[apt].fetchedAt : null;
+  const faaSigned = (ctx.faa?.events ?? []).map(e => e.sig).filter(t => Number.isFinite(t) && t <= T);
+  // Dec 27: where each input family came from, when we received it, and the time the data
+  // describes. Times are epoch ms UTC; null means the feed holds no receipt for that family.
+  const sourceTimes = {
+    targetFlight: { fetchedAt: Number.isFinite(target.seenAt) ? target.seenAt : null, dataTime: Number.isFinite(target.seenAt) ? target.seenAt : null },
+    weatherOrigin: { observedAt: Number.isFinite(wxo.obsTime) ? wxo.obsTime : null, forecastIssuedAt: Number.isFinite(wxfo.issueTime) ? wxfo.issueTime : null },
+    weatherDest: { observedAt: Number.isFinite(wxd.obsTime) ? wxd.obsTime : null, forecastIssuedAt: Number.isFinite(wxfd.issueTime) ? wxfd.issueTime : null },
+    faaAdvisories: { fetchedAt: Number.isFinite(ctx.faa?.fetchedAt) ? ctx.faa.fetchedAt : null, latestSignedAt: faaSigned.length ? Math.max(...faaSigned) : null },
+    nwsOrigin: { fetchedAt: nwsAt(target.origin) }, nwsDest: { fetchedAt: nwsAt(target.dest) },
+    flightHistory: { fetchedAt: latestSeen(ctx.history) },
+    planeLegs: { fetchedAt: latestSeen([...(ctx.planeLegs ?? []), ...(ctx.planeLegsYesterday ?? [])]) },
+    inboundLeg: { fetchedAt: Number.isFinite(inb.prevLeg?.seenAt) ? inb.prevLeg.seenAt : null },
+    aircraft: { fetchedAt: Number.isFinite(ctx.aircraft?.receiverObservedAtMs) ? ctx.aircraft.receiverObservedAtMs : null },
+    ownOutcomeLog: { fetchedAt: latestSeen((ctx.log ?? []).filter(l => legSeenBy(l, T))) },
+  };
+  return { input, missing: [...new Set(missing)], sourceTimes, hoursUntilDeparture: (target.schedDep - T) / HOUR };
 }
 
 /** Scheduled departure instant of a booking-index flight ({date, departureLocal}) at its origin time zone. */

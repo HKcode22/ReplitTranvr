@@ -61,12 +61,7 @@ test('all three actual saved model heads report numeric and explicit-input cover
 });
 test('only live model health presentation changes: frozen original peer scores and parity unchanged',()=>{
  const r=score(loadModel(),input,6),direct=scoreCombined(bundle,input,6);
- // Dec 27: live fills inputs it cannot know with saved medians (LIVE_UNKNOWN_INPUT_DEFAULTS).
- // The score without those defaults still equals the direct peer score.
- const w=r.scoreWithoutDefaults;
- assert.deepEqual([w.dot,w.cancel,w.material],[direct.dot,direct.cancel,direct.material]);
- const filled=scoreCombined(bundle,r.qualifiedInput,6);
- assert.deepEqual([r.dot,r.cancel,r.material],[filled.dot,filled.cancel,filled.material]);
+ assert.deepEqual([r.dot,r.cancel,r.material],[direct.dot,direct.cancel,direct.material]);
  assert.deepEqual(r.coverageByHead,inputCoverageByHead(bundle,input,6));
  assert.throws(()=>score(bundle,input,6),/LOADED_MODEL_IDENTITY_MISSING/);
  assert.ok(['dot','cancel','material'].every(k=>

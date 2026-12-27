@@ -51,3 +51,18 @@ test('a refused history piece is not bought again the same UTC day', async () =>
   assert.ok(second.errors.some(e => /already failed today/.test(e)));
   assert.equal(calls.filter(c => c[0] === 'history-refused').length, 1);
 });
+
+test('strict input policy: a flight with missing inputs is not frozen or alerted, and the log names them', async () => {
+  const store = memoryStore();
+  const { adb } = fakeAdb();
+  const lines = [];
+  const feed = createFeed({ adb, store, fetch: fakeFetch(), now: () => FAKE_NOW, readTrips: () => FAKE_WATCHLIST.trips,
+    env: { LIVE_INPUT_POLICY: 'strict' }, log: (...x) => lines.push(x.join(' ')) });
+  const r = await feed.runCycle();
+  assert.equal(r.frozen, 0);
+  assert.equal(r.alerts, 0);
+  assert.equal(r.incompleteNotScored >= 1, true);
+  assert.ok(r.incomplete[0].missing.includes('z_car_*'));
+  assert.ok(r.incomplete[0].missing.includes('FAA plan posting chronology unknown'));
+  assert.ok(lines.some(l => /^incomplete: .*z_car_/.test(l)));
+});

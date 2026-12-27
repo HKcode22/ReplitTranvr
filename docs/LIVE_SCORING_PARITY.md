@@ -108,3 +108,21 @@ for the live feed only, with the posting-clock check, is a call for Hamza.
 ## Independent reliability review (Dec 27)
 
 The packaging scripts explicitly generate V2 and V3 parity fixtures from **October 2026**, after the manifest's September calibration month. These medians are not training-set medians. They were selected and checked on the same small fixture archive, potentially repeated across heads. The fixed constants do not use a new flight's outcome, but this does not establish generalization. Treat the change as a shadow candidate; evaluate the stored paired predictions (`scoreWithoutDefaults` versus filled score) against the exact same later grade. Do not treat a fixture drift check as accuracy. The unchanged artifact hash and policy name do not uniquely identify pre/post imputation behavior. The verified read-only experiment report now separates them and withholds pooled metrics when mixed. Existing scoring and runtime are not changed by this review. FAA plan quarantine remains in place. Inbound FAA lookup fetches current and prior UTC day only; completeness for that fetch is not proof of a full 24h notice window at an earlier inbound cutoff. A live-only original-source review and a separately versioned policy are needed before changing those predictors. No automatic backup resume or fresh-prefix spend reset approved.
+
+## Dec 27 (later): no fill-ins
+
+Karim's rule for the live test: every input is real live data, each score records where its inputs came
+from and when, and a flight with any input missing is not scored.
+
+- The parity-row medians are no longer applied (policy `strict-all-inputs-v1`). The constants stay in
+  `scoring.mjs` only so frozen records from the prefix -6 run can still be read.
+- A supervised live run (or `LIVE_INPUT_POLICY=strict`) does not score, freeze or alert a flight whose
+  input sources did not all arrive. It logs `incomplete: <flight> missing <sources>` instead.
+  A NaN the saved model also saw in training (for example, no FAA program in force, so no program
+  length) is a real value, not a gap.
+- Each frozen score carries `inputProvenance`: per input family, the source, the endpoint, when the
+  feed received it and the time the data describes (`server/live/provenance.mjs`).
+- An unknown distance now stays unknown, or comes from the great-circle distance between the two
+  airports' coordinates, never a silent zero.
+- Until the national feed, the FAA plan times and the inbound-origin weather are built, every flight
+  in a strict run is incomplete. The log lists the gaps.
