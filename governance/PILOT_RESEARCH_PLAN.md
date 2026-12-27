@@ -1,5 +1,7 @@
 # Travnr pilot — multi-season scientific and engineering protocol
 
+**CURRENT OWNER DEADLINE — Dec 27, 2026: eight-calendar-day extension.** Scientific freeze **Jan 4, 2027 18:00 PST**, code/evidence freeze **Jan 5 20:00 PST**, hard delivery **Jan 5 23:59 PST (Jan 6 07:59 UTC)**. See the authoritative [current schedule](PILOT_CURRENT_DELIVERY_SCHEDULE.md). All earlier dates below are superseded historical milestones, not erased. No cancellation, deletion, active test interruption, budget/retention extension or UV022 change. Continue combined-team historical research, not automatic promotion. LIVE_CUSTOMER_HOLD until evidence. Parent exact offline 969/969 and seven checks green; four Material60 source-specialist fits completed, cancellation sibling pending at inspection; eight new corrected FAA/weather fusion fits intended. New exact CI pending. 
+
 **Version:** 2026-12-17. Scope: public BTS retrospective study and manually supervised travel-agency shadow feasibility. This is a pilot-specific decision under [PILOT_CONTRACT.md](PILOT_CONTRACT.md), **not** a correction to the original signed UV022 f.8 / Phase 6B paid study. Keep the historical pilot results distinct.
 
 ## Objective and estimand

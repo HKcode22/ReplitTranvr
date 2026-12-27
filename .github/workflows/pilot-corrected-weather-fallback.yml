@@ -1,0 +1,75 @@
+name: Pilot ML — corrected FAA and METAR fusion/fallback (8 fits)
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-corrected-weather-fallback.yml'
+      - 'scripts/pilot_corrected_weather_fallback.py'
+      - 'scripts/test_pilot_corrected_weather_fallback.py'
+concurrency:
+  group: pilot-corrected-weather-fallback
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  corrected-weather:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test peer weather cutoff, missingness and origin isolation
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_corrected_weather_fallback.py -v
+          python -m py_compile scripts/pilot_corrected_weather_fallback.py
+      - name: Rebuild pinned public BTS cohort
+        run: |
+          python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
+          python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
+          node --max-old-space-size=4096 scripts/export-six-hub-weather.mjs joint-six-hub-cohort pilot-data
+      - name: Corrected FAA, public historical METAR, concurrent target fits
+        run: PYTHONPATH=scripts python scripts/pilot_corrected_weather_fallback.py joint-six-hub-cohort data/faa_events.parquet data/faa_plans.parquet corrected-weather-results
+      - name: Verify exact cohort, source receipts and native fitting
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('corrected-weather-results/report.json'))
+          s=json.load(open('corrected-weather-results/source-receipts.json'))
+          assert r['sourceRequests']==s['completed']==s['expected']==42
+          assert len({(x['airport'],x['month']) for x in s['records']})==42
+          assert r['variants']=={'FAA_SCHEDULE':45,'ORIGIN_WEATHER':63,'FULL_WEATHER':76,'WEATHER_FALLBACK':52}
+          assert not r['customerReady'] and not r['promotionAllowed']
+          if r['status']=='SOURCE_SUPPORT_HOLD_NO_FIT':
+              assert r['actualModelFitCount']==0
+          else:
+              assert r['status']=='MATCHED_RESEARCH' and r['actualModelFitCount']==8
+              for t in r['targets'].values():
+                  assert t['nativeReloadParity'] and t['knownRowsByRole']=={'train':104438,'calibration':26126,'development':51878}
+                  for scenario in ('available','allFaaMissing'):
+                      c=t[scenario]['capacity']['capacities']['0.1']
+                      assert c['scheduledFlights']==51878 and c['reviewSlots']==5215
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: travnr-pilot-corrected-weather-fallback
+          path: |
+            corrected-weather-results/report.json
+            corrected-weather-results/source-receipts.json
+            corrected-weather-results/*/report.json
+            corrected-weather-results/*/partial-fit-receipts.json
+            corrected-weather-results/*/*.txt
+          retention-days: 30
+          if-no-files-found: warn
