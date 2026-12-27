@@ -524,6 +524,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           if(!targetBoardScheduleOriginalResponse)report.boardScheduleWitnessMissing=(report.boardScheduleWitnessMissing??0)+1;
         }
         const s = score(bundle, input, leadAtCapture);
+        report.scoringPolicy = s.modelVersion;
         report.scored++;
         if (due) {
           const fs = score(bundle, input, leadAtCapture, due);
@@ -546,6 +547,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
               ...(targetBoardScheduleOriginalResponse ? {targetBoardScheduleOriginalResponse} : {}),
               qualifiedLivePrediction: false, modelVersion: fs.modelVersion,
               modelArtifactSetSha256:modelIdentity.artifactSetSha256,
+              faaPlanStatus: fs.faaPlanStatus,
               score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },
               coverage: fs.coverage, coverageByHead: fs.coverageByHead, missing, input });
             frozenRows.horizons.push(due);
