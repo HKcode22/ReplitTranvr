@@ -70,3 +70,26 @@ test('no fill-ins: a missing input stays unknown and the score lists it as missi
   assert.equal(r.complete, false);
   for (const k of ['z_o_plan', 'z_d_plan', 'z_in_o_plan']) assert.equal(r.qualifiedInput.extra[k], null);
 });
+
+// Dec 27: inbound-origin weather alerts at the inbound cutoff.
+import { v3InboundOriginNws } from '../server/live/inputs.mjs';
+const iso = t => new Date(t).toISOString().replace('.000Z', 'Z');
+const spcRow = (prod, level = 'SLGT') => ({ utc_issue: iso(prev.schedDep - 6 * H), utc_expire: iso(prev.schedDep + 6 * H), utc_product_issue: iso(prod), threshold: level });
+const point = (spc1, vtec = [], fetchedAt = T - 60_000) => ({ spc1, spc2: [], spc3: [], vtec, fetchedAt });
+const Tin = prev.schedDep - 2 * H;
+
+test('inbound origin: an outlook issued by the inbound cutoff counts, a later one does not', () => {
+  const early = v3InboundOriginNws({ DEN: point([spcRow(Tin - H)]) }, target, inbound, T);
+  assert.equal(early.z_in_o_spc, 3);
+  const late = v3InboundOriginNws({ DEN: point([spcRow(Tin + 30 * 60_000)]) }, target, inbound, T);
+  assert.equal(late.z_in_o_spc, 0);
+  const warn = v3InboundOriginNws({ DEN: point([], [{ issue: iso(Tin - H), expire: iso(prev.schedDep + H), phenomena: 'WS', significance: 'W' }]) }, target, inbound, T);
+  assert.equal(warn.z_in_o_nws_winter, 3);
+  assert.equal(warn.z_in_o_nws_svr, 0);
+});
+
+test('inbound origin weather is unknown when the point arrived after scoring or is missing', () => {
+  const nullsW = { z_in_o_spc: null, z_in_o_nws_svr: null, z_in_o_nws_winter: null, z_in_o_nws_trop: null };
+  assert.deepEqual(v3InboundOriginNws({ DEN: point([], [], T + 1) }, target, inbound, T), nullsW);
+  assert.deepEqual(v3InboundOriginNws({}, target, inbound, T), nullsW);
+});

@@ -138,3 +138,12 @@ from and when, and a flight with any input missing is not scored.
 - The live feed reads three UTC days of advisories, so an inbound leg's earlier cutoff still has its
   18 hours. Other callers keep two days.
 - `faaPlanStatus` on a score reads `POSTED_BY_CUTOFF` when the plan inputs were used.
+
+## Dec 27 (later): inbound-origin weather alerts
+
+- When the inbound plane is known, the feed reads the free Iowa State IEM point service (SPC outlooks
+  and NWS VTEC events) for the airport it left from, plus one AeroDataBox airport lookup (1 unit,
+  cached) if that airport is new.
+- `inputs.mjs v3InboundOriginNws` computes z_in_o_spc, z_in_o_nws_svr, z_in_o_nws_winter and
+  z_in_o_nws_trop at the inbound cutoff, as training did. The point must arrive before scoring; a row
+  counts only once issued by the inbound cutoff.
