@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {memoryStore,writeJson,appendJsonl} from '../server/live/store.mjs';
 import {freeze,OFFICIAL_SHADOW_POLICY,OFFICIAL_SHADOW_ARTIFACT_SHA256} from '../server/live/scoring.mjs';
-import {readExperimentEvidence} from '../server/live/experiment-evidence.mjs';
+import {readExperimentEvidence,frozenShadowInputCoverage} from '../server/live/experiment-evidence.mjs';
 const dep=Date.parse('2026-12-27T18:00:00Z'),at=dep+3600000;
 const binding={policy:OFFICIAL_SHADOW_POLICY,artifactSetSha256:OFFICIAL_SHADOW_ARTIFACT_SHA256};
 const score={dot:.7,cancel:.2,material:.4,abstain:false,outOfSupport:[]};
@@ -55,4 +55,23 @@ test('empty new store reports no actual results and no writes',async()=>{
  const store=memoryStore(),r=await readExperimentEvidence(store,{at});
  assert.equal(r.evidence.chain.count,0);assert.equal(r.summary,null);
  assert.equal(store.files.size,0);
+});
+
+test('frozen input census preserves zeros and unknown, separates per-head explicit coverage and T24 scope',()=>{
+ const a={horizon:2,flightKey:'fictional-a',score:{dot:.6,material:.4,cancel:.1,abstain:false},input:{extra:{z_in_turn:0,z_in_left:0,z_o_plan:null,z_d_plan:0}},
+  coverageByHead:{cancel:{known:8,total:10,explicitInputKnown:5}}};
+ const b={horizon:2,flightKey:'fictional-b',score:{dot:.1,material:.2,cancel:.3},input:{extra:{z_in_left:null,z_in_turn:NaN}}};
+ const r=frozenShadowInputCoverage([a,b,{...a,horizon:24}]);
+ const h=r.byHorizon[2];
+ assert.equal(h.frozenRecords,2);assert.equal(h.distinctFlightKeyCount,2);
+ assert.equal(h.numericalInbound.z_in_left.finiteNumericRecords,1);
+ assert.equal(h.numericalInbound.z_in_turn.unknownOrNonNumericRecords,1);
+ assert.equal(h.finitePlanValueRecords,1);
+ assert.equal(h.advisorUnscoredRecords,1);
+ assert.equal(h.allHeadCoverage.cancel.numericFeatureShare,.8);
+ assert.equal(h.allHeadCoverage.cancel.explicitInputFeatureShare,.5);
+ assert.equal(h.allHeadCoverage.cancel.missingOrInvalidCoverageRecords,1);
+ assert.equal(r.byHorizon[24].numericalInbound,null);
+ assert.equal(r.byHorizon[6].planFields.z_o_plan.finiteShare,null);
+ assert.equal(r.sourceReceiptQualificationEstablished,false);
 });

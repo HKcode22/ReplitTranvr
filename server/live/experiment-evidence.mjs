@@ -6,6 +6,7 @@ import {recoverGradeReceipts} from './grade-receipt-recovery.mjs';
 import {gradeRows,conflictingFrozenHashes,frozenOutcomeCoverage,modelArtifactIdentity} from './grading.mjs';
 import {frozenReviewCapacity} from './frozen-review-capacity.mjs';
 import {calibrationReport} from './experiment-report.mjs';
+import {levelOf} from './alerts.mjs';
 const sha=/^[a-f0-9]{64}$/;
 const H=[24,6,2],HEADS=['dot','cancel','material'];
 const fail=m=>{throw Error('PILOT_EXPERIMENT_EVIDENCE_REFUSED: '+m);};
@@ -14,6 +15,43 @@ function rows(raw){
  if(typeof raw!=='string')fail('missing listed evidence file');
  return raw.split('\n').filter(x=>x.trim()).map(x=>JSON.parse(x));
 }
+// Coverage on actual frozen model inputs, not raw provider data. Counts are
+// raw frozen receipts, not independent flights. A finite value is never
+// evidence of a contemporaneous assignment, verified source or accuracy.
+const inboundNumeric=['z_in_turn','z_in_left','z_in_depdelay','z_in_overdue','z_in_late_vs_turn'];
+const predecessorOrigin=['z_in_o_gs','z_in_o_gdp','z_in_o_dly','z_in_o_dly_avg','z_in_o_prog24','z_in_o_plan','z_in_o_spc','z_in_o_nws_svr','z_in_o_nws_winter','z_in_o_nws_trop'];
+const planFields=['z_o_plan','z_d_plan','z_in_o_plan'];
+export function frozenShadowInputCoverage(frozen){
+ const byHorizon={};
+ for(const horizon of H){
+  const rows=frozen.filter(s=>s.horizon===horizon);
+  const counts=keys=>Object.fromEntries(keys.map(k=>{
+   const numeric=rows.filter(s=>Number.isFinite(s.input?.extra?.[k])).length;
+   return [k,{finiteNumericRecords:numeric,unknownOrNonNumericRecords:rows.length-numeric,
+     finiteShare:rows.length?numeric/rows.length:null}];
+  }));
+  const coverageByHead={};
+  for(const head of HEADS){
+   const cards=rows.map(s=>s.coverageByHead?.[head]).filter(c=>Number.isSafeInteger(c?.known)&&Number.isSafeInteger(c?.total)&&
+     c.total>0&&c.known>=0&&c.known<=c.total&&Number.isSafeInteger(c.explicitInputKnown)&&c.explicitInputKnown>=0&&c.explicitInputKnown<=c.known);
+   const total=cards.reduce((n,c)=>n+c.total,0),known=cards.reduce((n,c)=>n+c.known,0),explicit=cards.reduce((n,c)=>n+c.explicitInputKnown,0);
+   coverageByHead[head]={validCoverageRecords:cards.length,missingOrInvalidCoverageRecords:rows.length-cards.length,
+    numericFeatureCells:known,explicitInputFeatureCells:explicit,totalFeatureCells:total,
+    numericFeatureShare:total?known/total:null,explicitInputFeatureShare:total?explicit/total:null};
+  }
+  byHorizon[horizon]={frozenRecords:rows.length,distinctFlightKeyCount:new Set(rows.map(s=>s.flightKey)).size,
+   advisorUnscoredRecords:rows.filter(s=>levelOf(s.score)==='unscored').length,
+   v3InboundFieldsUsedByModel:horizon!==24,
+   numericalInbound:horizon===24?null:counts(inboundNumeric),
+   predecessorOrigin:horizon===24?null:counts(predecessorOrigin),
+   rowsWithFiniteAnyNumericalInbound:horizon===24?null:rows.filter(s=>inboundNumeric.some(k=>Number.isFinite(s.input?.extra?.[k]))).length,
+   planFields:counts(planFields),finitePlanValueRecords:rows.filter(s=>planFields.some(k=>Number.isFinite(s.input?.extra?.[k]))).length,
+   allHeadCoverage:coverageByHead};
+ }
+ return {denominator:'RAW_FROZEN_RECORDS_NOT_ALL_ENROLLED_FLIGHTS',byHorizon,
+  sourceReceiptQualificationEstablished:false,customerReady:false};
+}
+
 export async function readExperimentEvidence(store,{at=Date.now()}={}){
  if(!Number.isSafeInteger(at)||at<=0)fail('invalid readback clock');
  // Check the captured head both before and after copying. An in-progress
@@ -88,6 +126,7 @@ export async function readExperimentEvidence(store,{at=Date.now()}={}){
   frozenReviewCapacity:frozenReviewCapacity(frozen,admitted,statuses),
   officialBoundFrozenOutcomeCoverage:validBinding?frozenOutcomeCoverage(official,statuses):null,
   officialBoundGradeRecords:officialGrades.length,
+  officialFrozenInputCoverage:validBinding?frozenShadowInputCoverage(official):null,
   independentOutcomeTruthVerified:false,allEligibleFlightCoverage:null,customerReady:false,
   note:stateMatch?'Descriptive outcomes from locally joined grade receipts only; frozen denominator excludes never-frozen flights.':'Experiment model missing or mismatched: pooled accuracy withheld. Inspect partitions and frozen coverage.'
  };
