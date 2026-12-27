@@ -1,0 +1,10 @@
+{
+  "schema": "travnr-official-shadow-release-v1",
+  "active": {
+    "policy": "travnr-combined-v3.1-faa-plan",
+    "artifactSetSha256": "49789cc5ebad6a09615bade42c827d027a36c8e653d807d41b17fd11f7593693"
+  },
+  "reviewKeyPem": null,
+  "promotionEvidence": null,
+  "customerReady": false
+}
