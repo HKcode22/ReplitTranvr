@@ -10,7 +10,7 @@ import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, readdir
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { experimentSettings, estimateUnits, unitsSpent, classifyCycle, clearDeadLease, deadLease, acquireSupervisorLock,
-  storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, objectStorageClient, backupOnce, auditBackupSnapshot, restoreIfEmpty } from '../server/live/experiment.mjs';
+  storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, objectStorageClient, backupOnce, auditBackupSnapshot, restoreIfEmpty, defaultBucketId } from '../server/live/experiment.mjs';
 import { planRetention, applyRetention } from '../server/live/retention.mjs';
 import { pickDepartures, watchlistTrip, mergeWatchlist, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
 import { readExperimentEvidence } from '../server/live/experiment-evidence.mjs';
@@ -46,8 +46,9 @@ if (mode === '--check') {
   const inDeployment = Boolean(env.REPLIT_DEPLOYMENT);
   let backup = { mode: cfg.backup };
   if (cfg.backup === 'replit') {
-    try { const c = await objectStorageClient(); const audit = await auditBackupSnapshot(cfg.dataDir,c); backup = { mode: 'replit', reachable: true, filesBackedUp: audit.remoteObjects, audit }; }
-    catch (e) { backup = { mode: 'replit', reachable: false, error: e.message }; }
+    let c = null;
+    try { c = await objectStorageClient(); const audit = await auditBackupSnapshot(cfg.dataDir,c); backup = { mode: 'replit', prefix: c.prefix, prefixFromEnv: Boolean(env.LIVE_OBJECT_PREFIX), bucketId: await defaultBucketId(), reachable: true, filesBackedUp: audit.remoteObjects, audit }; }
+    catch (e) { backup = { mode: 'replit', prefix: c?.prefix ?? null, reachable: false, error: e.message }; }
   }
   let commit = null; try { commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }
   const overdue = storage.exists ? planRetention(cfg.dataDir, { days: cfg.retentionDays }) : [];
@@ -99,14 +100,27 @@ if (problems.length) { console.error('EXPERIMENT_NOT_READY:\n- ' + problems.join
 mkdirSync(cfg.dataDir, { recursive: true, mode: 0o700 });
 const releaseLock = acquireSupervisorLock(cfg.dataDir);
 process.once('exit', () => releaseLock());
+// Dec 27: in a Replit deployment an exit makes Replit restart the process every second, and the
+// restart then trips a different refusal. Hold instead: log the reason once, make no paid call,
+// stay up until someone fixes the cause and republishes. Outside a deployment, exit as before.
+async function holdOrExit(message) {
+  console.error(message);
+  if (!env.REPLIT_DEPLOYMENT) process.exit(2);
+  console.error('EXPERIMENT_HOLD: no paid calls; holding until the cause is fixed and the deployment is republished');
+  setInterval(() => console.error('EXPERIMENT_HOLD (still holding):', message), 3_600_000);
+  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => process.exit(0));
+  await new Promise(() => {});
+}
 let backup = null;
 if (cfg.backup === 'replit') {
   backup = await objectStorageClient();
+  // Dec 27: say exactly where this process reads and writes, before any restore.
+  say('backup target:', JSON.stringify({ prefix: backup.prefix, prefixFromEnv: Boolean(env.LIVE_OBJECT_PREFIX), bucketId: await defaultBucketId(), dataDir: cfg.dataDir, dataDirFromEnv: Boolean(env.LIVE_DATA_DIR) }));
   const r = await restoreIfEmpty(cfg.dataDir, backup);
-  say('backup restore:', JSON.stringify(r));
-  if (r.reviewRequired) { console.error('EXPERIMENT_RESTORE_REVIEW_REQUIRED: reconcile provider spend, snapshot and retention before paid resume'); process.exit(2); }
+  say('backup restore:', JSON.stringify({ ...r, prefix: backup.prefix }));
+  if (r.reviewRequired) await holdOrExit(`EXPERIMENT_RESTORE_REVIEW_REQUIRED: restored ${r.restored} objects from backup prefix ${backup.prefix}; reconcile provider spend, snapshot and retention before paid resume, or start a new run with a new LIVE_OBJECT_PREFIX`);
   try{say('backup integrity:',JSON.stringify(await auditBackupSnapshot(cfg.dataDir,backup)));}
-  catch(e){console.error('EXPERIMENT_BACKUP_AUDIT_REFUSED:',e.message);process.exit(2);}
+  catch(e){await holdOrExit('EXPERIMENT_BACKUP_AUDIT_REFUSED: '+e.message);}
 }
 // Enforce provider-content retention before the first paid sample/score,
 // rather than discovering an overdue/invalid original after acquiring data.

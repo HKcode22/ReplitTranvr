@@ -255,6 +255,18 @@ export function storageFacts(dataDir) {
 // Only Derived Works and our own records go to the bucket; raw AeroDataBox answers stay on the VM and expire there.
 export const BACKUP_DIRS = ['scores', 'frozen', 'grades', 'grading', 'alerts', 'ledger', 'status', 'retention', 'experiment', 'outbox'];
 
+/** Object names under `prefix`, with the prefix removed. Names under any other prefix are dropped. */
+export function namesUnderPrefix(objects, prefix) {
+  return objects.map(o => String(o?.name ?? o?.key ?? o)).filter(n => n.startsWith(prefix)).map(n => n.slice(prefix.length));
+}
+/** The Repl's default Object Storage bucket id from the local Replit sidecar, or null. For logs only. */
+export async function defaultBucketId() {
+  try {
+    const r = await fetch('http://127.0.0.1:1106/object-storage/default-bucket', { signal: AbortSignal.timeout(3000) });
+    const j = r.ok ? await r.json() : null;
+    return typeof j?.bucketId === 'string' ? j.bucketId : null;
+  } catch { return null; }
+}
 export async function objectStorageClient(prefix = process.env.LIVE_OBJECT_PREFIX || 'travnr-live-experiment/') {
   let mod;
   try { mod = await import('@replit/object-storage'); }
@@ -265,7 +277,9 @@ export async function objectStorageClient(prefix = process.env.LIVE_OBJECT_PREFI
     prefix,
     put: async (key, text) => val(await c.uploadFromText(prefix + key, text)),
     get: async key => { const r = await c.downloadAsText(prefix + key); return r && r.ok === false ? null : val(r); },
-    list: async () => (val(await c.list({ prefix })) ?? []).map(o => (o.name ?? o.key ?? String(o)).slice(prefix.length)),
+    // Dec 27: keep only names under this prefix, even if the storage client ignores the prefix option,
+    // so a fresh LIVE_OBJECT_PREFIX never restores another run's objects.
+    list: async () => namesUnderPrefix(val(await c.list({ prefix })) ?? [], prefix),
   };
 }
 
