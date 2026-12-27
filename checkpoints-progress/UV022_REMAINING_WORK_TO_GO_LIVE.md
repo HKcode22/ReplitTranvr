@@ -9,6 +9,14 @@ must then run without daily owner commands.
 **Status (2026-12-27):** Cycle 2 is loaded and switched off. Day preparation and publication are
 released and ran once in production with nothing due. The preservation review for T-6h and T-90m is
 re-issued for Cycle 2 (S-1); the preserved record itself has not yet been written in production.
+The T-6h/T-90m preservation and enrollment jobs admit Cycle 2 in production (nothing due).
+
+**Owner decisions that block collection:**
+1. Switch Cycle 2 on (section 6, step 7). Without it no airport is drawn. Deadline Dec 30 16:00 Pacific.
+2. Arm paid requests. The paid source job needs the secret `V39_P5_APPROVED_CODE_SHA` to equal the
+   release; it still holds a value from Nov 24, so no paid request can be sent. First request is due
+   Dec 31 15:45 Pacific. Every later release has to move this pin too.
+
 Still missing: the T24 witness, settled outcome labels (S-2, S-3), recovery, alerts and a full
 mock-provider rehearsal. UV022 is not yet proven end to end.
 
@@ -94,7 +102,7 @@ Past failures that each need a test before go-live:
 
 ## 6. Production steps for Cycle 2 (after the last code change and release)
 
-Run from the workflow `phase6-private-transport-two-login-readonly-manual.yml`, confirm
+Release checks: five CI jobs, then actors 9 scopes and 1 session. Run from the workflow `phase6-private-transport-two-login-readonly-manual.yml`, confirm
 `UV022_CYCLE_STAGE_NO_PROVIDER`. Writes run only on the released commit.
 
 | Step | `stage_mode` | Writes | Needs |
