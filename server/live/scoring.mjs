@@ -201,14 +201,18 @@ export function score(bundle, input, hoursLeft, fixedH) {
   // The existing live FAA parser does not independently retain complete posting-clock
   // custody. Unknown is NaN in the saved encoder, never a no-plan numeric zero.
   const extra={...input.extra};
-  for(const key of ['z_o_plan','z_d_plan','z_in_o_plan'])extra[key]=null;
+  // Dec 27: plan inputs are kept only when the FAA posting time and our receipt time
+  // prove each plan was public before the cutoff (faa.mjs planClockQualified).
+  const planOk=input.faaPlanClock==='POSTED_BY_CUTOFF',inboundPlanOk=input.faaInboundPlanClock==='POSTED_BY_CUTOFF';
+  if(!planOk){extra.z_o_plan=null;extra.z_d_plan=null;}
+  if(!inboundPlanOk)extra.z_in_o_plan=null;
   // Dec 27: strict-all-inputs-v1. Nothing is filled in. missingInputs lists every model
   // value that is unknown or silently defaulted; the feed decides from its source gaps.
   const qualifiedInput={...input,extra};
   const s=scoreCombined(bundle,qualifiedInput,fixedH??hoursLeft);
   const coverageByHead=inputCoverageByHead(bundle,qualifiedInput,s.horizonHours);
   const missingInputs=missingModelInputs(coverageByHead);
-  return {...s,modelVersion:OFFICIAL_SHADOW_POLICY,faaPlanStatus:'UNKNOWN_POSTING_CLOCK',qualifiedInput,
+  return {...s,modelVersion:OFFICIAL_SHADOW_POLICY,faaPlanStatus:planOk?'POSTED_BY_CUTOFF':'UNKNOWN_POSTING_CLOCK',qualifiedInput,
     unknownInputPolicy:LIVE_UNKNOWN_INPUT_POLICY,missingInputs,complete:missingInputs.length===0,
     coverage:inputCoverage(bundle,qualifiedInput,s.horizonHours),coverageByHead};
 }

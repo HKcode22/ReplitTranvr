@@ -32,7 +32,7 @@ test('other airports do not count', () => {
 
 test('unknown when the FAA fetch finished after scoring, was incomplete, or the inbound does not feed this flight', () => {
   const ev = [gs(prev.schedDep - 3 * H, prev.schedDep - H, prev.schedDep + H)];
-  const nulls = { z_in_o_gs: null, z_in_o_gdp: null, z_in_o_dly: null, z_in_o_dly_avg: null, z_in_o_prog24: null };
+  const nulls = { z_in_o_gs: null, z_in_o_gdp: null, z_in_o_dly: null, z_in_o_dly_avg: null, z_in_o_prog24: null, z_in_o_plan: null };
   assert.deepEqual(v3InboundOriginFaa({ ...source(ev), fetchedAt: T + 1 }, target, inbound, T), nulls);
   assert.deepEqual(v3InboundOriginFaa({ ...source(ev), complete: false }, target, inbound, T), nulls);
   assert.deepEqual(v3InboundOriginFaa(source(ev), target, { known: true, prevLeg: { ...prev, dest: 'MDW' } }, T), nulls);

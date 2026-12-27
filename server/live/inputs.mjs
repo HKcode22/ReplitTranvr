@@ -4,7 +4,7 @@
 import { localDate, localMinutes, MIN, HOUR, DAY, addDays, zonedToUtc } from './util.mjs';
 import { depStateAt, arrStateAt, outcomeOf, legSeenBy, mergeLegs } from './normalize.mjs';
 import { metarAt, tafAt } from './weather.mjs';
-import { faaFeatures } from './faa.mjs';
+import { faaFeatures, planClockQualified } from './faa.mjs';
 import { nwsFeatures, NWS_CATEGORIES } from './nws.mjs';
 
 const r2 = (b, n) => (b + 2) / (n + 10);
@@ -140,7 +140,7 @@ export function v3InboundFields(target,inbound,T){
  * because the feed holds no inbound-origin NWS history.
  */
 export function v3InboundOriginFaa(faa, target, inbound, T) {
-  const keys = ['z_in_o_gs','z_in_o_gdp','z_in_o_dly','z_in_o_dly_avg','z_in_o_prog24'];
+  const keys = ['z_in_o_gs','z_in_o_gdp','z_in_o_dly','z_in_o_dly_avg','z_in_o_prog24','z_in_o_plan'];
   const unknown = Object.fromEntries(keys.map(k => [k, null]));
   const p = inbound?.prevLeg;
   if (!faa || faa.complete === false || !Number.isFinite(faa.fetchedAt) || faa.fetchedAt > T ||
@@ -151,8 +151,12 @@ export function v3InboundOriginFaa(faa, target, inbound, T) {
   if (!(Tin <= T)) return unknown;
   const z = faaFeatures({ events: faa.events, plans: faa.plans, complete: true },
     { origin: p.origin, dest: p.dest, T: Tin, dep: p.schedDep, arr: validArrival(p) ? p.schedArr : null });
-  return { z_in_o_gs: z.z_o_gs, z_in_o_gdp: z.z_o_gdp, z_in_o_dly: z.z_o_dly,
-    z_in_o_dly_avg: z.z_o_dly_avg, z_in_o_prog24: z.z_o_prog24 };
+  const clock = planClockQualified(faa, Tin);
+  const out = { z_in_o_gs: z.z_o_gs, z_in_o_gdp: z.z_o_gdp, z_in_o_dly: z.z_o_dly,
+    z_in_o_dly_avg: z.z_o_dly_avg, z_in_o_prog24: z.z_o_prog24, z_in_o_plan: clock ? z.z_o_plan : null };
+  // Not a model input: whether the inbound plan value rests on known FAA posting times.
+  Object.defineProperty(out, 'planClock', { value: clock, enumerable: false });
+  return out;
 }
 
 /** A schedule bank/day needs an actual receipt for every relevant local
@@ -584,6 +588,9 @@ export function buildInput(ctx) {
   };
   const faa = ctx.faa ? faaFeatures(ctx.faa, { origin: target.origin, dest: target.dest, T, dep: target.schedDep, arr: arrT }) : null;
   if (!faa || ctx.faa?.complete === false) missing.push('FAA advisories');
+  // Dec 27: FAA plan inputs count only when every plan carries the FAA posting time and our receipt time.
+  const planClock = Boolean(faa) && planClockQualified(ctx.faa, T);
+  if (faa && !planClock) { faa.z_o_plan = null; faa.z_d_plan = null; missing.push('FAA plan posting times'); }
   const nwsO = nwsFeatures(ctx.nws?.[target.origin], target.schedDep, T), nwsD = nwsFeatures(arrivalKnown ? ctx.nws?.[target.dest] : null, arrT, T);
   if (!nwsO.spcKnown) missing.push('NWS SPC origin');
   if (!nwsO.vtecKnown) missing.push('NWS VTEC origin');
@@ -603,8 +610,10 @@ export function buildInput(ctx) {
   if (!fh.known) missing.push('flight number history');
   const inboundV3=v3InboundFields(target,inb,T);
   const inboundOriginFaa=v3InboundOriginFaa(ctx.faa,target,inb,T);
+  const inboundPlanClock = inboundOriginFaa.planClock === true;
   if(Object.values(inboundV3).some(v=>v===null))missing.push('V3 inbound state partially unknown');
-  if(Object.values(inboundOriginFaa).some(v=>v===null))missing.push('V3 predecessor-origin FAA unknown');
+  if(['z_in_o_gs','z_in_o_gdp','z_in_o_dly','z_in_o_dly_avg','z_in_o_prog24'].some(k=>inboundOriginFaa[k]===null))missing.push('V3 predecessor-origin FAA unknown');
+  if(!inboundPlanClock)missing.push('V3 predecessor-origin FAA plan posting times');
   missing.push('V3 predecessor-origin NWS not retained');
   const input = {
     carrier: target.carrier, origin: target.origin, dest: target.dest, flight: target.flight, date,
@@ -614,6 +623,7 @@ export function buildInput(ctx) {
     inboundBucket: inb.inboundBucket, inboundDelayMin: inb.inboundDelayMin, slackBucket: inb.slackBucket,
     chainDelayMin: inb.chainDelayMin, chainCancelled: inb.chainCancelled,
     counts, weather: { wxo: strip(wxo), wxd: strip(wxd), wxfo: strip(wxfo), wxfd: strip(wxfd) },
+    faaPlanClock: planClock ? 'POSTED_BY_CUTOFF' : 'UNKNOWN', faaInboundPlanClock: inboundPlanClock ? 'POSTED_BY_CUTOFF' : 'UNKNOWN',
     extra: {
       ...extra, h_days_to_holiday: daysToHoliday(date),
       ...(faa ?? {}), ...zn, ...lf.z, ...plane, ...eve, ...inboundV3, ...inboundOriginFaa,
