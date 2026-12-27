@@ -129,6 +129,32 @@ export function v3InboundFields(target,inbound,T){
  return out;
 }
 
+/**
+ * Dec 27: v3 inbound-origin FAA inputs (z_in_o_gs, _gdp, _dly, _dly_avg, _prog24), live.
+ * Training (scripts/combined-round2/build_inbound.py) copies the inbound leg's OWN z_o_* row,
+ * computed at the inbound's own cutoff T_in = inbound scheduled departure - H. Live, H is the
+ * time from scoring to this flight's departure, so T_in = inbound departure - (departure - T) <= T.
+ * Only advisories signed by T_in count. The FAA fetch itself must finish by the scoring time T
+ * (not by T_in): everything it holds was posted before T, so nothing after T reaches the score.
+ * z_in_o_plan stays null (the official policy nulls plan fields); the four NWS fields stay null
+ * because the feed holds no inbound-origin NWS history.
+ */
+export function v3InboundOriginFaa(faa, target, inbound, T) {
+  const keys = ['z_in_o_gs','z_in_o_gdp','z_in_o_dly','z_in_o_dly_avg','z_in_o_prog24'];
+  const unknown = Object.fromEntries(keys.map(k => [k, null]));
+  const p = inbound?.prevLeg;
+  if (!faa || faa.complete === false || !Number.isFinite(faa.fetchedAt) || faa.fetchedAt > T ||
+      !inbound?.known || !p || p.identityConflict || !legSeenBy(p, T) || p.dest !== target?.origin ||
+      !Number.isFinite(p.schedDep) || !Number.isFinite(target?.schedDep) || p.schedDep >= target.schedDep ||
+      target.schedDep - p.schedDep > 20 * HOUR || !p.origin) return unknown;
+  const Tin = p.schedDep - (target.schedDep - T);
+  if (!(Tin <= T)) return unknown;
+  const z = faaFeatures({ events: faa.events, plans: faa.plans, complete: true },
+    { origin: p.origin, dest: p.dest, T: Tin, dep: p.schedDep, arr: validArrival(p) ? p.schedArr : null });
+  return { z_in_o_gs: z.z_o_gs, z_in_o_gdp: z.z_o_gdp, z_in_o_dly: z.z_o_dly,
+    z_in_o_dly_avg: z.z_o_dly_avg, z_in_o_prog24: z.z_o_prog24 };
+}
+
 /** A schedule bank/day needs an actual receipt for every relevant local
  * board half. Unlike outcome coverage, a future half with no due movements
  * cannot prove that its future timetable is empty. Restrict bank windows
@@ -576,8 +602,10 @@ export function buildInput(ctx) {
   const fh = flightHistory(target, ctx.history, ctx.aircraftByReg, T);
   if (!fh.known) missing.push('flight number history');
   const inboundV3=v3InboundFields(target,inb,T);
+  const inboundOriginFaa=v3InboundOriginFaa(ctx.faa,target,inb,T);
   if(Object.values(inboundV3).some(v=>v===null))missing.push('V3 inbound state partially unknown');
-  missing.push('V3 predecessor-origin historical FAA and NWS cutoff not retained');
+  if(Object.values(inboundOriginFaa).some(v=>v===null))missing.push('V3 predecessor-origin FAA unknown');
+  missing.push('V3 predecessor-origin NWS not retained');
   const input = {
     carrier: target.carrier, origin: target.origin, dest: target.dest, flight: target.flight, date,
     depMin: localMinutes(target.schedDep, tz), distanceMiles: target.distanceMiles ?? 0,
@@ -587,7 +615,7 @@ export function buildInput(ctx) {
     counts, weather: { wxo: strip(wxo), wxd: strip(wxd), wxfo: strip(wxfo), wxfd: strip(wxfd) },
     extra: {
       ...extra, h_days_to_holiday: daysToHoliday(date),
-      ...(faa ?? {}), ...zn, ...lf.z, ...plane, ...eve, ...inboundV3,
+      ...(faa ?? {}), ...zn, ...lf.z, ...plane, ...eve, ...inboundV3, ...inboundOriginFaa,
       z_legs_today: inb.legsToday, z_ftyp_seats: fh.z_ftyp_seats, z_ftyp_age: fh.z_ftyp_age,
     },
   };
