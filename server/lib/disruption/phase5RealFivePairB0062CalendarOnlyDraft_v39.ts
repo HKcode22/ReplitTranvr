@@ -12,6 +12,7 @@
  * seven-category freeze, paid API request or Phase6 release.
  */
 import {createHash} from "node:crypto";
+import {STUDY_DESIGN} from "./phase5StudyDesign_v39.mjs";
 import {
  proposeP5Adaptive31ShapeEnvelope
 } from "./phase5Prospective31DayShapeEnvelope_v39";
@@ -133,7 +134,7 @@ export function buildP5ActualFivePairB0062CalendarOnlyDraft(
  if(envelope.status!=="PROVISIONAL_SHAPE_ENVELOPE_ONLY_21_ADAPTIVE_DRAWS_PENDING"||
     envelope.days.length!==31||
     envelope.actualCorrectedB0062SelectionSha256!==
-     "f5112a9ca432d9d3fede96a9805030d68e05ced5a19d029aa896805746c21592"||
+     STUDY_DESIGN.correctedPairSelectionSha256||
     envelope.all21AdaptiveDrawsAuthentic!==false||
     envelope.phase5ScientificFreezePassed!==false||
     envelope.phase6PaidGo!==false)

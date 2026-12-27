@@ -2,6 +2,7 @@
 // signed roster, existing field proof, actual original and V0131 scoped
 // task/fragment read. No historical read after cutoff or source expiry.
 import {createHash} from "node:crypto";
+import {productionActors} from "./roles.mjs";
 import {readProductionEnrollmentPacket,readProductionPreReviewMaterial} from "./production.mjs";
 import {createPreFieldProofVerifier,readPreProofBatchWithinWindow,readOptionalPreSupplementalWithinWindow} from "./pre.mjs";
 import {bindReviewedPreSupplementalConnection} from "./adsb-pre.mjs";
@@ -20,7 +21,7 @@ const notIssued=reason=>{need(detachedPreNotIssuedReasons.includes(reason),"NOT_
 const actual=new WeakSet();
 export function requireActualDetachedPreEvidence(value){need(actual.has(value),"ACTUAL_SCOPED_READBACK_REQUIRED");return value.privateEvidence}
 export const detachedPreScopedSignature="phase7_private.read_detached_t6_pre_commit_v39(text,text,text,text,integer,text,text,text,text)";
-const role="phase7_post_scoped_prod20261120";
+const role=productionActors.POST_SCOPED.login;
 const relations=["phase7_private.pre_fragment_v39","phase7_private.pre_source_link_v39","phase7_private.pre_preservation_policy_v39","phase7_private.derived_release_bundle_v39","clean.flight_snapshots","clean.flight_population","clean.fids_query_response","clean.phase5_fids_original_binding_v39","clean.phase5_fids_allowed_query_v39","clean.phase5_cd_pre_task_v39","clean.phase5_t24_postcommit_witness_v39"];
 // Exact dedicated read-only actor. No direct source/snapshot/task or
 // fragment privileges, public EXECUTE or caller-supplied database actor.

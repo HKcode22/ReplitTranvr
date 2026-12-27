@@ -23,6 +23,9 @@ permissions:
 # on the authorized development branch. Do not create/change that file as
 # part of ordinary engineering. Node, PG16 and complete-main jobs remain.
 # This workflow does not authorize deployment or a paid source call.
+env:
+  # The one reviewed main commit the overlay build is made from.
+  UV022_MAIN_BASE_SHA: 7c17d960b1188ae5ef48dc0cb3021007d9402016
 jobs:
   regression:
     runs-on: ubuntu-24.04
@@ -144,7 +147,7 @@ jobs:
       - name: Retrieve exact prior production SQL contracts (fixtures only)
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016
+          ref: ${{ env.UV022_MAIN_BASE_SHA }}
           path: .uv022-contracts
           persist-credentials: false
           sparse-checkout: |
@@ -190,7 +193,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016
+          ref: ${{ env.UV022_MAIN_BASE_SHA }}
           path: .uv022-main
           persist-credentials: false
       - name: Reproduce unsigned Cycle 2 date proposal using exact original native solver
@@ -203,7 +206,7 @@ jobs:
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET"
           test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = 0:0:0
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git -C .uv022-main rev-parse HEAD)" = 7c17d960b1188ae5ef48dc0cb3021007d9402016
+          test "$(git -C .uv022-main rev-parse HEAD)" = "$UV022_MAIN_BASE_SHA"
           mapfile -t source_paths < <(git ls-tree -r --name-only HEAD -- server/collection tests scripts migrations config/phase6b/cycle-01 config/phase6b/cycle-02 checkpoints-progress/2026-12-25/S223_CYCLE2_OWNER_FRAME_READBACK.json GOVERNANCE.md CURRENT_GOVERNANCE)
           added=()
           test_paths=()
@@ -246,7 +249,7 @@ jobs:
           bash scripts/uv022-integration-plan.sh --connect-physical-target .uv022-main
           test "$(git -C .uv022-main diff --cached --name-only --diff-filter=M | LC_ALL=C sort)" = "$(bash scripts/uv022-integration-plan.sh --expected-modified-paths | LC_ALL=C sort)"
           git -C .uv022-main -c user.name='UV022 offline fixture' -c user.email='uv022-fixture@example.invalid' -c commit.gpgsign=false commit -m "Disposable UV022 compatibility overlay and exact SOURCE/retention/PREPARE/watchdog connections"
-          test "$(git -C .uv022-main rev-parse HEAD^)" = 7c17d960b1188ae5ef48dc0cb3021007d9402016
+          test "$(git -C .uv022-main rev-parse HEAD^)" = "$UV022_MAIN_BASE_SHA"
           # Export the exact complete-main overlay tree, not the CI commit SHA
           # (whose author/message/timestamp differ from owner local staging).
           # The reviewed owner's --stage command emits STAGED_COMPLETE_MAIN_TREE.
@@ -264,7 +267,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET"
           test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = 0:0:0
-          base=7c17d960b1188ae5ef48dc0cb3021007d9402016
+          base="$UV022_MAIN_BASE_SHA"
           test "$(git -C .uv022-main rev-parse HEAD^)" = "$base"
           # Only fetch the already-reviewed local fixture commit into the
           # disposable CI checkout. No new branch, remote push or merge.
@@ -502,7 +505,7 @@ jobs:
           # Protected roles, rights, STOP, retention and owner GO are separate.
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET"
           test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = 0:0:0
-          base=7c17d960b1188ae5ef48dc0cb3021007d9402016
+          base="$UV022_MAIN_BASE_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git -C .uv022-main rev-parse HEAD^)" = "$base"
           tree="$(git -C .uv022-main rev-parse 'HEAD^{tree}')"

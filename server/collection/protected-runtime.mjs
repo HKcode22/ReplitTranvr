@@ -5,7 +5,7 @@ import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {createProtectedSignedReviewTick} from "./review-wake.mjs";
 import {snapshotWorkerReceipt,copyBoundedSourceBytes} from "./receipt.mjs";
-import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
+import {createRestrictedRolePool,inspectRestrictedContracts,productionActors} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult,optionalEnrichmentLane,hasIndependentNonEnrichmentLane,configurationHoldBlocks} from "./runtime.mjs";
 import {privateRetentionAfterVerifiedPrimary} from "./worker.mjs";
 export {privateRetentionAfterVerifiedPrimary};
@@ -229,7 +229,7 @@ export function bindProtectedConditionalBundleRole(ports,mode,input,signal){
   // before either pool is selected. Legacy bundle-only callers are unchanged.
   need(!joint||typeof ports.expectedLogin==="function","RESEARCH_CANDIDATE_CONFIG");
   const expectedLogin=joint?ports.expectedLogin("FRAGMENT_READER"):undefined;
-  need(!joint||typeof expectedLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(expectedLogin)&&expectedLogin!=="phase7_pre_reader_prod20261120","RESEARCH_CANDIDATE_CONFIG");
+  need(!joint||typeof expectedLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(expectedLogin)&&expectedLogin!==productionActors.FRAGMENT_READER.login,"RESEARCH_CANDIDATE_CONFIG");
   const reader=ports.get("BUNDLE_READER"),fragmentReader=joint?ports.get("FRAGMENT_READER"):undefined;
   need(!joint||fragmentReader!==reader,"RESEARCH_INVENTORY_ACTORS");
   const admit=joint?assertCommissioned:combined(ports,names,assertCommissioned);

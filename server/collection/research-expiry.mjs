@@ -2,7 +2,8 @@
 // Reuse installed V0116/Phase7 due-only SQL; no source table, new scheduler,
 // grant, expiry extension, per-row identifiers, or mutation retry.
 import {performance} from "node:perf_hooks";
-const roles=Object.freeze({read:"phase7_expiry_reader_prod20261120",write:"phase7_expiry_writer_prod20261120"});
+import {productionActors} from "./roles.mjs";
+const roles=Object.freeze({read:productionActors.RESEARCH_EXPIRY_READER.login,write:productionActors.RESEARCH_EXPIRY_WRITER.login});
 const statusFns=["phase7_private.pre_link_expiry_status_v39()","phase7_private.research_expiry_status_v39()"];
 const sweepFns=["phase7_private.sweep_due_pre_links_v39(integer)","phase7_private.sweep_due_research_outputs_v39(integer)"];
 const need=(v,s)=>{if(!v)throw Error("HOLD_P7_EXPIRY_"+s)};

@@ -2,6 +2,7 @@
 // No credential, DB call, role grant, review signature or approval.
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
+import {productionActors} from "../server/collection/roles.mjs";
 import {buildDetachedPostCustodyCensusCandidate,detachedPostCustodyCensusSignature} from "./uv022-post-custody-census.mjs";
 const h=x=>createHash("sha256").update(x).digest("hex");
 const norm=s=>typeof s==="string"?s.replace(/timestamp with time zone/g,"timestamptz").replace(/, +/g,","):"";
@@ -23,6 +24,6 @@ export function installedScientificReaderPins(){
 }
 export function scientificReaderPlanMatches(plan,alias){
  const p=installedScientificReaderPins()[alias],a=plan?.roles?.[alias];
- const expected=alias==="POST_CENSUS"?["SOURCE","V39_P5_SOURCE_DATABASE_URL","phase5_p5_source_login_20261108"]:alias==="POST_SCOPED"?["POST_SCOPED","P6_PHASE7_POST_SCOPED_DATABASE_URL","phase7_post_scoped_prod20261120"]:null;
+ const expected=alias==="POST_CENSUS"?["SOURCE","V39_P5_SOURCE_DATABASE_URL",productionActors.SOURCE.login]:alias==="POST_SCOPED"?["POST_SCOPED","P6_PHASE7_POST_SCOPED_DATABASE_URL",productionActors.POST_SCOPED.login]:null;
  return !!p&&!!expected&&a?.actor===expected[0]&&a.databaseUrlEnv===expected[1]&&a.expectedLogin===expected[2]&&Array.isArray(a.functions)&&a.functions.filter(f=>norm(f.signature)===p.signature).length===1&&a.functions.some(f=>norm(f.signature)===p.signature&&f.bodySha256===p.bodySha256&&f.execute===true&&f.securityDefiner===true);
 }

@@ -6,10 +6,11 @@
 // no session/transaction mutation beyond a single read-only check.
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
+import {productionActors} from "../server/collection/roles.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_PRE_ROLE_SHAPE_"+c)};
 const one=r=>{need(r?.rowCount===1&&r.rows?.length===1,"EXACT_ROW");return r.rows[0]};
 const SIGNATURE="phase7_private.read_detached_t6_pre_commit_v39(text,text,text,text,integer,text,text,text,text)";
-const ROLE="phase7_post_scoped_prod20261120";
+const ROLE=productionActors.POST_SCOPED.login;
 const RELATIONS=["phase7_private.pre_fragment_v39","phase7_private.pre_source_link_v39","phase7_private.pre_preservation_policy_v39","phase7_private.derived_release_bundle_v39","clean.flight_snapshots","clean.flight_population","clean.fids_query_response","clean.phase5_fids_original_binding_v39","clean.phase5_fids_allowed_query_v39","clean.phase5_cd_pre_task_v39","clean.phase5_t24_postcommit_witness_v39"];
 export async function inspectPreScopedRoleShape({pool}){
  need(typeof pool?.connect==="function","POOL");

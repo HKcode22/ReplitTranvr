@@ -47,11 +47,12 @@ extended. Flight data tables are already keyed by manifest and are not touched.
 | ID | Work | Proof needed | State |
 |---|---|---|---|
 | P-1 | Port the producer libraries (61 files) into UV022 | imports resolve, unit tests pass | DONE (S286): 60 files unchanged from `main` plus a refusing `server/db.ts`; all import; 29 `main` suites, 283 tests pass, 30 PG tests skipped (`npm run test:producer`) |
-| P-2 | Early airport draw job on UV022 | PG16: draws for day 1, refuses a redraw | TODO |
-| P-3 | Calendar and budget staging from the signed cycle package | PG16: 31 days staged from the Cycle 2 package bytes | TODO |
+| P-2 | Early airport draw job on UV022 | PG16: draws for day 1, refuses a redraw | BUILT (S288): `scripts/uv022-cycle-draw.mjs`, one job in the branch workflow, started by the relay wake; off switch `UV022_DRAW_INTENT_DISABLED=1`. Left: read back one production run |
+| P-3 | Calendar and budget staging from the signed cycle package | PG16: 31 days staged from the Cycle 2 package bytes | BUILT (S288): `scripts/uv022-cycle-stage.mjs`, `config/phase6b/cycle-02/stage-settings.json`; CI stages two synthetic cycles; Cycle 2 package compiles to its signed manifest. Left: production login check, production run (owner yes) |
 | P-4 | Day prepare and signed publication job | PG16: a day is prepared, published and read by the UV022 SOURCE consumer | TODO |
 | P-5 | Cycle turnover command (section 3), with reverse | PG16: Cycle 1 shelved, Cycle 2 staged, reversed, staged again | BUILT (S287): `scripts/uv022-cycle-turnover.mjs`; turnover and exact restore pass on `main`'s real schema in CI. Left: install and run in production (owner yes), and staging the real Cycle 2 package (P-3) |
 | P-6 | Cycle package generator: day plans, daily policy, signing policy, trust, secret values, all from one signed input | same input gives same bytes; no date or hash typed by hand | TODO |
+| P-10 | **Switch the staged cycle on** (authorization `enabled`). `main`'s enable step is tied to one old commit and an approval ledger, and is not on UV022. Nothing draws or collects until this exists | PG16: staged cycle enabled, refused without approval, reversible | TODO, next |
 | P-7 | T24 witness job (T-24h horizon is not commissioned on UV022) | PG16: T24 fragment witnessed | TODO |
 | P-8 | Stuck-task recovery (`main` lease watchdog) or proof UV022 already covers it | fault test: killed worker's task is finished or marked lost | TODO |
 | P-9 | Coordinator dispatches draw, prepare/publish and witness on the relay clock | a relay tick starts each job with no owner command | TODO |
@@ -80,6 +81,9 @@ libraries, and date literals left unreachable behind the closed gate.
 | `uv022-primary-cycle-intent-scheduler.mjs` is Cycle 1 only | none: no workflow runs it | owner to decide on removal |
 | Cycles `1 or 2` candidate migration scripts | none: never applied; superseded by turnover | owner to decide on removal |
 | Cycle 2 package generator reads `cycle-02` and one checkpoint | no Cycle 3 package | P-6 |
+| Calendar writer required exactly 3 pairs control-first, 2 alternative-first (Cycle 1's direction) | Cycle 2 (2 and 3) refused | fixed (S288): 3/2 either way. The package generator (P-6) must keep 3/2 |
+| Cost writer and its readback counted every cycle's ledger rows | second cycle refused | fixed (S288): counted per manifest |
+| Draw washout had no window end for an airport last picked in an earlier cycle | Cycle 2 Day 1 refused | fixed (S288): 6 h upper bound; an unmatched pick inside a cycle is still refused |
 | Airport-pair selection hash pinned in four libraries | changing the study's airports needs a code change | kept: it is the frozen study design |
 | Commit and file-content pins, seed-beacon chain id | integrity checks | kept on purpose |
 
@@ -102,26 +106,35 @@ Not covered by the scan: numeric limits (31 days, daily units) that also sit in 
 
 | When | Action |
 |---|---|
-| After P-5 rehearses (planned Dec 28) | Say yes to the production turnover |
+| After the last code change and release, ideally Dec 29 before 16:00 Pacific | Say yes to the production turnover, then calendar staging, cost staging and switching the cycle on |
 | Planned Dec 28 | Approve the content of S-1, S-2 and S-4 (I draft it) |
 | If a package step needs the calendar signing key | Run one signing command |
 
+The staged record stores the release commit and the readback refuses a different one, so staging comes
+after the last code change. The first draw can run from Dec 29 16:00 Pacific once the cycle is on; the
+signed deadline is Dec 30 16:00 Pacific.
+
 ## 7. Plan by day (Pacific)
 
-- **Dec 26:** this list, P-1.
-- **Dec 27:** P-2, P-3, P-4, P-5 on PG16. P-6.
-- **Dec 28:** owner approvals, production turnover and Cycle 2 staging. P-7, P-8, P-9, S-1 to S-4.
-- **Dec 29:** O-1, O-2, fix what it finds, release, freeze the branch.
-- **Dec 30, before 16:00:** first draw runs and is read back.
+- **Dec 26:** this list, P-1, P-2, P-3, P-5.
+- **Dec 27:** P-10, P-4, P-6, P-9. Confirm the relay lease renewal (below).
+- **Dec 28:** owner approvals, P-7, P-8, S-1 to S-4.
+- **Dec 29:** O-1, O-2, fix what it finds, release, freeze the branch, turnover, staging, switch on.
+- **Dec 29 after 16:00 to Dec 30 16:00:** the first draw runs and is read back.
 
 If the draw, day preparation and source collection are ready but POST or T24 is not, those three
 still start on time and the missing lane is reported, not hidden.
 
+**Relay lease.** Both managed Cron leases end **2026-12-30T08:00Z**, before the first draw. The relay's
+daily `cron-lease-rolling.yml` (09:23 UTC, armed, ceiling 2027-02-21) should renew them to
+2027-01-13. Manual dry runs on Dec 26 say it would; no real renewal has run yet. Read back the Dec 27
+scheduled run.
+
 ## 8. Not verified yet
 
-Which migrations and Cycle 1 rows production actually holds; whether the old `main` database logins
-still work; whether the ported code runs unchanged outside `main`'s workflow identity. P-1 and P-5
-start by checking these.
+Which migrations and Cycle 1 rows production actually holds; whether the two staging logins and the
+draw login still work (their secrets exist, dated November); whether production grants let the draw
+login read the authorization row.
 
 ## 9. Later, not part of UV022
 

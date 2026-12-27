@@ -8,6 +8,7 @@ import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
 import {protectedUv022WorkflowRefApproved,registeredUv022ManualDispatchPath,UV022_INERT_MAIN_APPROVAL_INPUT} from "./uv022-branch-workflow-identity.mjs";
 import {nativePreModeApproved} from "./uv022-branch-pre-runtime.mjs";
+import {collectionWindow,readCycleWindows} from "../server/collection/cycle-window.mjs";
 
 const TARGET="HKcode22/ReplitTranvr",BRANCH="phase6b/uv022-clean-restart";
 const WORKFLOW="phase6-autonomous-gh-controller-heartbeat-no-provider.yml";
@@ -143,16 +144,20 @@ export function branchWakeExitCode(r){
   return r.selected>0&&r.unknown===0?0:2;
  return 2;
 }
-export async function dispatchIndependentBranchWake(e,code,{fetcher=fetch}={}){
+// Jobs that collect for a running cycle. POST lanes are not listed: outcomes of
+// flights already collected are settled whether or not a cycle is running.
+const CYCLE_LANES=Object.freeze(["DRAW","SOURCE_BATCH","PREPARE","PRE","PRE_ATTESTATION"]);
+export async function dispatchIndependentBranchWake(e,code,{fetcher=fetch,window={open:true}}={}){
  need(protectedBranchWakeHostApproved(e,code)&&typeof fetcher==="function","HOST_NO_GO");
- const selected=selectIndependentBranchWakeModes(e,code);
+ const choose=()=>selectIndependentBranchWakeModes(e,code).filter(x=>window.open!==false||!CYCLE_LANES.includes(x.lane));
+ const selected=choose();
  if(!selected.length)return result("BRANCH_WAKE_NO_ENABLED_CHILDREN_NO_GO");
  // Pin the exact authenticated owner before any network await. All other
  // independent children must be on the same reviewed immutable branch SHA.
  const keys=["GITHUB_ACTIONS","GITHUB_REPOSITORY","GITHUB_REF","GITHUB_WORKFLOW_REF",
   "GITHUB_JOB","GITHUB_EVENT_NAME","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID",
   "GITHUB_SHA","UV022_BRANCH_WAKE_CONFIRM","UV022_BRANCH_WAKE_INTENT_ONLY","UV022_BRANCH_WAKE_DISPATCH_TOKEN",
-  "ADB_AUTO_COLLECT","NODE_TLS_REJECT_UNAUTHORIZED","V39_PHASE6_PROCESS_ARMED","UV022_POST_LIFECYCLE_INTENT_ENABLED","UV022_POST_SETTLEMENT_INTENT_ENABLED","UV022_PRE_ATTESTATION_INTENT_ENABLED","UV022_DRAW_INTENT_DISABLED",
+  "ADB_AUTO_COLLECT","NODE_TLS_REJECT_UNAUTHORIZED","V39_PHASE6_PROCESS_ARMED","UV022_POST_LIFECYCLE_INTENT_ENABLED","UV022_POST_SETTLEMENT_INTENT_ENABLED","UV022_PRE_ATTESTATION_INTENT_ENABLED","UV022_DRAW_INTENT_DISABLED","UV022_WAKE_WINDOW_GATE_DISABLED",
   "V39_PHASE5_FREEZE_SIGNED","V39_PHASE5_SOURCE_RIGHTS_APPROVED",
   "P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","V39_P5_APPROVED_CODE_SHA",
   "V39_P5_SOURCE_OWNER_APPROVED","V39_P5_SEVEN_REST_BUDGET_SIGNED",
@@ -167,7 +172,7 @@ export async function dispatchIndependentBranchWake(e,code,{fetcher=fetch}={}){
  const pinned=keys.map(k=>e[k]),token=e.UV022_BRANCH_WAKE_DISPATCH_TOKEN;
  const stable=()=>protectedBranchWakeHostApproved(e,code)&&
   keys.every((k,i)=>e[k]===pinned[i])&&
-  JSON.stringify(selectIndependentBranchWakeModes(e,code))===JSON.stringify(selected);
+  JSON.stringify(choose())===JSON.stringify(selected);
  let head;
  try{
   const response=await fetcher(ROOT+"/git/ref/heads/"+BRANCH,{
@@ -208,8 +213,10 @@ async function main(){
  need(process.argv.length===3&&process.argv[2]==="--once","USAGE");
  const e=process.env,code=execFileSync("git",["rev-parse","HEAD"],{
   encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
- const r=await dispatchIndependentBranchWake(e,code);
- console.log(JSON.stringify(r));
+ const window=e.UV022_WAKE_WINDOW_GATE_DISABLED==="1"?{open:true,reason:"GATE_SWITCHED_OFF"}:
+  collectionWindow(readCycleWindows("."),Date.now());
+ const r=await dispatchIndependentBranchWake(e,code,{window});
+ console.log(JSON.stringify({...r,collectionWindow:window}));
  process.exitCode=branchWakeExitCode(r);
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){

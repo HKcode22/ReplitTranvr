@@ -80,7 +80,7 @@ export function inspectBranchRelease({root=process.cwd(),tracked,read,exists,ver
    if(!target.startsWith(prefix)||!has(target.slice(prefix.length)))missing.push({file:p,specifier:m[1]});
   }
  }
- return {status:"BRANCH_STRUCTURE_INVENTORY_NOT_DEPLOYMENT",runtimeInventory,trackedFiles:files.length,counts:Object.fromEntries(["scripts/","server/","tests/","migrations/","config/phase6b/cycle-01/","config/phase6b/cycle-02/",".github/workflows/"].map(p=>[p,files.filter(x=>x.startsWith(p)).length])),
+ return {status:"BRANCH_STRUCTURE_INVENTORY_NOT_DEPLOYMENT",runtimeInventory,trackedFiles:files.length,counts:Object.fromEntries(["scripts/","server/","tests/","migrations/",...[...new Set(files.map(x=>/^config\/phase6b\/cycle-\d\d\//.exec(x)?.[0]).filter(Boolean))].sort(),".github/workflows/"].map(p=>[p,files.filter(x=>x.startsWith(p)).length])),
   executableFiles:code.length,missingLiteralRelativeImports:missing,workflow:wf,
   cycle2NativeDayPlans:files.filter(p=>/^config\/phase6b\/cycle-02\/phase6-source-day-\d\d\.json$/.test(p)).length,
   branchTrainingEntrypoints:files.filter(p=>/^(scripts|server)\//.test(p)&&/train|model-fit/i.test(p)),providerCalls:0,databaseWrites:0,paidGo:false,scientificAcceptance:false};

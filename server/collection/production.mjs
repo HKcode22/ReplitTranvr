@@ -10,7 +10,7 @@ import {classifySource} from "./policy.mjs";
 import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers,compileFidsPost,draftConditionalPostMembers} from "./fids.mjs";
 import {selectBoundPreFeatures} from "./pre.mjs";
 import {snapshotReviewedPostRouteRows,copyBoundedSourceBytes} from "./receipt.mjs";
-import {authorizeRestrictedRoleClientReuse,isDirectRestrictedRoleClient,restrictedSessionDatabaseMatches} from "./roles.mjs";
+import {authorizeRestrictedRoleClientReuse,isDirectRestrictedRoleClient,productionActors,restrictedSessionDatabaseMatches} from "./roles.mjs";
 const digest=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[0-9a-f]{64}$/.test(x);
 const runId=x=>typeof x==="string"&&/^[0-9]{5,25}$/.test(x)&&x!=="00000";
@@ -23,8 +23,8 @@ const dbMs=x=>x instanceof Date&&Number.isFinite(x.getTime())?x.getTime():fail("
 const validReviewEnd=x=>x===null||Number.isSafeInteger(x)&&x>0;
 const reviewLive=(end,at)=>end===null||at<end;
 const utcDay=x=>new Date(x).toISOString().slice(0,10);
-const group=Object.freeze({SOURCE:"phase5_fids_source_prod_20261107",POST:"phase5_other_rest_reserve_prod_20261108",POST_REVIEW:"phase5_other_rest_review_prod_20261108"});
-const login=Object.freeze({SOURCE:"phase5_p5_source_login_20261108",POST:"phase5_p5_other_rest_reserve_login_20261110",POST_REVIEW:"phase5_p5_other_rest_review_login_20261110"});
+const group=Object.freeze({SOURCE:productionActors.SOURCE.group,POST:productionActors.POST_RESERVE.group,POST_REVIEW:productionActors.POST_REVIEW.group});
+const login=Object.freeze({SOURCE:productionActors.SOURCE.login,POST:productionActors.POST_RESERVE.login,POST_REVIEW:productionActors.POST_REVIEW.login});
 const bindings=new WeakSet();
 function localMinute(ms,zone){
  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:zone,calendar:"iso8601",numberingSystem:"latn",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(ms);
@@ -305,7 +305,7 @@ export function createProductionReservationPort({binding:p,pool,custodyReady,liv
 // Different units: primary originals vs private packets AND index revisions.
 // Never infer a private-index deletion from a packet count. Keep the two
 // lanes independent; do not require any paid, PRE or POST work to complete.
-const expiryRoles={writer:"phase5_primary_fids_expiry_prod20261116",reader:"phase5_retention_reader_prod20261114"};
+const expiryRoles={writer:productionActors.RETENTION_WRITER.login,reader:productionActors.RETENTION_READER.login};
 const expiryNames={primary:"phase5_primary_fids_expiry_",private:"phase6_private_epoch_expiry_"};
 const expiryRun={primary:/^P5-PRIMARY-FIDS-SWEEP-[a-f0-9-]{36}$/,private:/^P6-PRIVATE-SWEEP-[a-f0-9-]{36}$/};
 const count=x=>Number.isSafeInteger(x)&&x>=0;
@@ -788,7 +788,7 @@ function selectPermitReviewCandidates(p,{limit,afterFlightInstanceId},a,rows,at)
    v.expectedSourcePopulationQueryId!==k.populationQueryId||v.expectedSourceResponseSha256!==k.sourceResponseSha256||v.expectedReviewedSourceRightsSha256!==p.rightsSha256||p.rightsSha256!==k.rightsSha256||
    v.flightInstanceId!==k.flightInstanceId||v.horizon!==p.horizon||v.horizon!==k.horizon||v.selectedTNativeUtc!==k.selectedNativeTUtc||native<p.from||native>=p.to||
    v.runDayIndex!==p.runDayIndex||v.slot!==p.slot||v.airportIcao!==p.airportIcao||v.expectedGithubSourceRunId!==p.githubRunId||v.expectedReviewedReleaseSha256!==p.reviewedReleaseSha256||v.expectedProviderContractSha256!==p.providerContractSha256||v.expectedEarlyDrawSha256!==p.earlyDrawSha256||
-   v.expectedRestrictedPreWriterRole!=="phase5_fids_pre_writer_prod_20261107"||
+   v.expectedRestrictedPreWriterRole!==productionActors.PRE.group||
    ![v.reviewedFrameSha256,v.reviewedConfigSha256,v.independentlyReviewedOperatingLegEvidenceSha256,v.independentlyReviewedNativeTEvidenceSha256,v.independentlyReviewedRunAndRetentionEvidenceSha256,v.frozenBuilderSha256,cfg?.artifactHash].every(sha)||
    !cfg||cfg.verifiedProviderNativeSchedule!==true||cfg.milestone!=="departure.scheduledTime.utc"||cfg.semanticsEvidenceSha256!==v.independentlyReviewedNativeTEvidenceSha256||typeof cfg.version!=="string"||!cfg.version.trim()||cfg.version.length>160||utc(v.builderFrozenAtUtc)>cutoff||
    !Number.isSafeInteger(v.maxPopulationStalenessSeconds)||v.maxPopulationStalenessSeconds<1||v.maxPopulationStalenessSeconds>86400||
@@ -976,7 +976,7 @@ export async function runProductionSourceChild({binding:p,pool,credential,assert
 // Existing V0091/V0100/V0114 PREPARE contract. Exact installed body pins
 // verified against V0114's historical predecessor pins and the owner's
 // 2026-12-14 read-only production catalog. No new queue or role.
-const prepareRole="phase5_fids_prepare_prod_20261107",prepareLogin="phase5_p30_prepare_login_20261107";
+const prepareRole=productionActors.PREPARE.group,prepareLogin=productionActors.PREPARE.login;
 const registrationOwner="phase5_cd_source_registration_owner_v39";
 const registrationSig="text,text,text,text,timestamptz,text,text,text,text,integer";
 export const enrollmentFunctionPins=Object.freeze({

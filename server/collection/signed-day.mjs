@@ -3,7 +3,7 @@
 // One restricted repeatable-read snapshot for the current and prior index.
 import {createHash,createPublicKey,verify} from "node:crypto";
 import {copyBoundedSourceBytes,mergeRosterReconciliationCodes} from "./receipt.mjs";
-import {restrictedSessionDatabaseMatches} from "./roles.mjs";
+import {productionActors,restrictedSessionDatabaseMatches} from "./roles.mjs";
 import {isDeepStrictEqual} from "node:util";
 import {translateSignedSourceChild} from "./signed-source.mjs";
 import {runProductionSourceChild,createProductionEnrollmentTick,readProductionDueSourceCandidates,planProductionSourceWake,detachedPostReviewPreimage,inspectDetachedPostReviewForCustody,reconcileProductionDetachedPostCapture} from "./production.mjs";
@@ -514,7 +514,7 @@ function compileT24Policy({policyBytes,policySha256,reviewerPublicKeyPem,prospec
  policyBytes=copyBoundedSourceBytes(policyBytes,35000);
  need(Buffer.isBuffer(policyBytes)&&sha(policySha256)&&hash(policyBytes)===policySha256,"T24_POLICY_PIN");
  const p=json(policyBytes,100,35000),v=p.nativeLaterReview,sc=v?.selectedTConfig,f=p.nativePreFeatureReview;
- need(p.schema==="v39.phase6.delegated-daily-source-review-policy.v1"&&p.delegatedDailyPacketProductionApproved===true&&p.approvedCodeSha===t.reviewedCodeSha&&["manifestSha256","calendarSha256","releaseSha256","rightsSha256"].every(k=>p[k]===t[k])&&v?.approved===true&&v.nativeT24ReviewApproved===true&&v.independentT24WitnessProtocolReviewed===true&&v.reviewedWitnessOnlyRole==="phase5_fids_t24_witness_prod_20261107"&&[v.frameSha256,v.configSha256,v.laterReviewerFingerprintSha256,sc?.artifactHash,sc?.semanticsEvidenceSha256].every(sha)&&v.frameSha256===p.frameSha256&&v.configSha256===p.configSha256&&sc?.verifiedProviderNativeSchedule===true&&sc.milestone==="departure.scheduledTime.utc"&&typeof sc.version==="string"&&sc.version.length>0&&int(v.maximumPrivateRetentionHours,1,168)&&![t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256].includes(v.laterReviewerFingerprintSha256)&&f?.approved===true&&f.rightsSha256===t.rightsSha256&&sha(f.externalContentUseReviewSha256),"T24_POLICY_SCOPE");
+ need(p.schema==="v39.phase6.delegated-daily-source-review-policy.v1"&&p.delegatedDailyPacketProductionApproved===true&&p.approvedCodeSha===t.reviewedCodeSha&&["manifestSha256","calendarSha256","releaseSha256","rightsSha256"].every(k=>p[k]===t[k])&&v?.approved===true&&v.nativeT24ReviewApproved===true&&v.independentT24WitnessProtocolReviewed===true&&v.reviewedWitnessOnlyRole===productionActors.WITNESS.group&&[v.frameSha256,v.configSha256,v.laterReviewerFingerprintSha256,sc?.artifactHash,sc?.semanticsEvidenceSha256].every(sha)&&v.frameSha256===p.frameSha256&&v.configSha256===p.configSha256&&sc?.verifiedProviderNativeSchedule===true&&sc.milestone==="departure.scheduledTime.utc"&&typeof sc.version==="string"&&sc.version.length>0&&int(v.maximumPrivateRetentionHours,1,168)&&![t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256].includes(v.laterReviewerFingerprintSha256)&&f?.approved===true&&f.rightsSha256===t.rightsSha256&&sha(f.externalContentUseReviewSha256),"T24_POLICY_SCOPE");
  const from=utc(v.validFromUtc),until=utc(v.validUntilUtc);need(from<until,"T24_POLICY_CLOCK");
  need(typeof reviewerPublicKeyPem==="string"&&reviewerPublicKeyPem.startsWith("-----BEGIN PUBLIC KEY-----")&&reviewerPublicKeyPem.length<=4096,"T24_POLICY_KEY");
  const key=createPublicKey(reviewerPublicKeyPem);need(key.asymmetricKeyType==="ed25519"&&hash(key.export({type:"spki",format:"der"}))===v.laterReviewerFingerprintSha256,"T24_POLICY_KEY");

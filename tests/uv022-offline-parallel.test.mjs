@@ -39,7 +39,10 @@ test("S009/S011: source/PG16/authentic-main/complete-main CI are independent fau
  assert.doesNotMatch(disposable,/production-contract-pg16\.sh/);
  assert.match(authentic,/bash tests\/production-contract-pg16\.sh/);
  assert.doesNotMatch(authentic,/run: bash tests\/pg16\.sh/);
- assert.match(authentic,/ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016/);
+ // The reviewed main commit is named once for the whole workflow.
+ assert.match(workflow,/\n  UV022_MAIN_BASE_SHA: 7c17d960b1188ae5ef48dc0cb3021007d9402016\n/);
+ assert.match(authentic,/ref: \$\{\{ env\.UV022_MAIN_BASE_SHA \}\}/);
+ assert.match(disposable+authentic+section("regression","pg16-disposable"),/persist-credentials: false/);
  for(const block of [disposable,authentic]){
   assert.match(block,/POSTGRES_DB: uv022_offline/);
   assert.match(block,/uv022_disposable_fixture_only/);

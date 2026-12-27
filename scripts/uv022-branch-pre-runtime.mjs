@@ -7,6 +7,7 @@ import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identit
 import {createHash,createPublicKey} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
+import {productionActors} from "../server/collection/roles.mjs";
 import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
 import {createProductionLaterPreLanes} from "../server/collection/signed-day.mjs";
 import {loadPacketBPolicy} from "../server/collection/packet.mjs";
@@ -32,7 +33,7 @@ export function selectOptionalNativeT24Witness(e,calendar,trust,plan){
  const role=plan?.roles?.WITNESS;
  const tables=role?.tables??[],witness=tables.find(x=>x.relation==="clean.phase5_t24_postcommit_witness_v39"),snapshot=tables.find(x=>x.relation==="clean.flight_snapshots");
  const safe=x=>x?.update===false&&x.delete===false&&x.truncate===false;
- if(review.status!=="T24_ENROLLMENT_REVIEW_CONFIGURED"||role?.actor!=="WITNESS"||role.expectedLogin!=="phase5_p30_witness_login_20261107"||role.databaseUrlEnv!=="P5_V39_T24_WITNESS_DATABASE_URL"||typeof e.P5_V39_T24_WITNESS_DATABASE_URL!=="string"||e.P5_V39_T24_WITNESS_DATABASE_URL.length===0||!safe(witness)||witness.select!==true||witness.insert!==true||!safe(snapshot)||snapshot.select!==true||snapshot.insert!==false||!tables.every(x=>safe(x)&&(x.relation===witness.relation||x.insert===false)))
+ if(review.status!=="T24_ENROLLMENT_REVIEW_CONFIGURED"||role?.actor!=="WITNESS"||role.expectedLogin!==productionActors.WITNESS.login||role.databaseUrlEnv!=="P5_V39_T24_WITNESS_DATABASE_URL"||typeof e.P5_V39_T24_WITNESS_DATABASE_URL!=="string"||e.P5_V39_T24_WITNESS_DATABASE_URL.length===0||!safe(witness)||witness.select!==true||witness.insert!==true||!safe(snapshot)||snapshot.select!==true||snapshot.insert!==false||!tables.every(x=>safe(x)&&(x.relation===witness.relation||x.insert===false)))
   return Object.freeze({status:"T24_EXECUTION_CONFIGURATION_HELD"});
  return Object.freeze({status:"T24_EXECUTION_REVIEW_CONFIGURED",t24ReviewerPublicKeyPem:review.t24ReviewerPublicKeyPem});
 }

@@ -11,6 +11,7 @@
  * their separate release gates; only ten known paired days are materialized.
  */
 import {createHash} from "node:crypto";
+import {STUDY_DESIGN} from "./phase5StudyDesign_v39.mjs";
 import type {P5Crossover40ReviewResult} from "./phase5Crossover40WindowEvidenceReview_v39";
 
 const DAY=86_400_000,HOUR=3_600_000,MIN=60_000;
@@ -18,12 +19,8 @@ const SHA=/^[0-9a-f]{64}$/;
 const UTC=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 const SLOTS=["HUB","MID_A","MID_B","REGIONAL"] as const;
 const PAIRS=["pair-1","pair-2","pair-3","pair-4","pair-5"] as const;
-const EXPECTED_SELECTION="f5112a9ca432d9d3fede96a9805030d68e05ced5a19d029aa896805746c21592";
-const OLD_SEEDS=new Set([
- "71c2e5b845c8fce696c5371e05c3b5f06a43e2378a4a308867eb9a0a5f4be1e0",
- "0490ed38116b3951b2cb5be213e3266938bcb5dbf18979b5aca4cf9d29b45a0d",
- "20a8aa4420d301673e7ff2fe472387578cf943772b5ada9e5208facd8984e182"
-]);
+const EXPECTED_SELECTION=STUDY_DESIGN.correctedPairSelectionSha256;
+const OLD_SEEDS=new Set<string>(STUDY_DESIGN.usedTreatmentSeeds);
 const HORIZONS=[
  {name:"T-24h" as const,ms:24*HOUR},
  {name:"T-6h" as const,ms:6*HOUR},
@@ -85,7 +82,7 @@ export interface P5PairedHorizonCutoffGroup {
 export interface P5TreatmentSourcePreviewResult {
  schema:typeof P5_TREATMENT_SOURCE_PREVIEW_SCHEMA;
  status:"PROVISIONAL_EXACT_PAIRED_SEGMENTS_NOT_RELEASE";
- correctedSelectedAirportSha256:typeof EXPECTED_SELECTION;
+ correctedSelectedAirportSha256:string;
  candidateDateMapSha256:string;
  reviewWindowIdentitySha256:string;
  announcedCommitmentSha256:string;

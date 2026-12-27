@@ -11,15 +11,13 @@
  * The candidate still needs the independent formal f.8 calendar/source audit.
  */
 import {createHash} from "node:crypto";
+import {STUDY_DESIGN} from "./phase5StudyDesign_v39.mjs";
 
 export const P5_REAL_PAIR_DATE_CANDIDATE_SCHEMA =
  "v39.phase5.corrected-owner-five-pair-date-geometry-proposal.v1" as const;
-const EXPECTED_CORRECTED =
- "f5112a9ca432d9d3fede96a9805030d68e05ced5a19d029aa896805746c21592";
-const EXPECTED_ORIGINAL =
- "3dbcc18dd44bdbb7e5323766a9a6bfacacc0bb2e38e3ccce9aff442611738763";
-const EXPECTED_FRAME =
- "02ec6e78ba1fe3c2923d5a32cc7bd61ed6016a5ed4cfa13ce000a9f52db37c94";
+const EXPECTED_CORRECTED=STUDY_DESIGN.correctedPairSelectionSha256;
+const EXPECTED_ORIGINAL=STUDY_DESIGN.originalPairProposalSha256;
+const EXPECTED_FRAME=STUDY_DESIGN.frameSha256;
 const SLOTS=["HUB","MID_A","MID_B","REGIONAL"] as const;
 const HOURS=[0,4,8,12,16,20] as const;
 const DAY=86_400_000, HOUR=3_600_000, CONSERVATIVE_MAX=6*HOUR;

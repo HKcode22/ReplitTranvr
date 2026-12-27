@@ -7,6 +7,7 @@
  * REVIEWER CLAIM, never source-native coverage proof and never an ML feature.
  */
 import {createHash} from "node:crypto";
+import {STUDY_DESIGN} from "./phase5StudyDesign_v39.mjs";
 import {
  proposeP5RealCorrectedPairDateGeometry,
  type P5DateOnlyCandidateInput
@@ -63,8 +64,7 @@ export interface P5Crossover40ReviewResult{
  schema:typeof P5_CROSSOVER_40_WINDOW_REVIEW_SCHEMA;
  status:"HOLD_ALL_40_PROVIDER_NATIVE_WINDOWS_UNVERIFIED";
  calendarInputStatus:"DATE_GEOMETRY_CANDIDATE_ONLY_NOT_SCIENCE_FREEZE";
- correctedOwnerSelectedIcaosSha256:
-  "f5112a9ca432d9d3fede96a9805030d68e05ced5a19d029aa896805746c21592";
+ correctedOwnerSelectedIcaosSha256:string;
  firstRunDateUtc:string;
  candidateDateMapSha256:string;
  windowIdentitySha256:string;
@@ -193,7 +193,7 @@ export function buildP5Crossover40WindowReview(
   status:"HOLD_ALL_40_PROVIDER_NATIVE_WINDOWS_UNVERIFIED",
   calendarInputStatus:"DATE_GEOMETRY_CANDIDATE_ONLY_NOT_SCIENCE_FREEZE",
   correctedOwnerSelectedIcaosSha256:
-   "f5112a9ca432d9d3fede96a9805030d68e05ced5a19d029aa896805746c21592",
+   STUDY_DESIGN.correctedPairSelectionSha256,
   firstRunDateUtc:input.firstRunDateUtc,
   candidateDateMapSha256:dateMapSha256,
   windowIdentitySha256:sha(basic),

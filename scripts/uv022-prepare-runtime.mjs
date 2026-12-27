@@ -5,7 +5,7 @@ import {createHash,createPublicKey} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
-import {createRestrictedRolePool} from "../server/collection/roles.mjs";
+import {createRestrictedRolePool,productionActors} from "../server/collection/roles.mjs";
 import {createProductionLaterPreLanes} from "../server/collection/signed-day.mjs";
 import {summarizeRuntimeResult} from "../server/collection/runtime.mjs";
 import {workerReceiptConcern,unresolvedWorkerStatus} from "../server/collection/worker.mjs";
@@ -206,7 +206,7 @@ export function selectBranchT24Enrollment(e,calendar,trust,mode="ENROLLMENT"){
   need(e.P5_CD_GH_T24_PREPARE_APPROVED==="1"&&e.P5_CD_GH_T24_WITNESS_APPROVED==="1","T24_EXISTING_APPROVALS");
   need(Buffer.isBuffer(calendar?.policyBytes)&&sha(calendar.policySha256)&&hash(calendar.policyBytes)===calendar.policySha256&&calendar.policySha256===e.P6_NONPAID_DAILY_POLICY_SHA256,"T24_POLICY_PIN");
   const p=JSON.parse(calendar.policyBytes.toString("utf8")),v=p.nativeLaterReview;
-  need(p.approvedCodeSha===trust.reviewedCodeSha&&["manifestSha256","calendarSha256","releaseSha256","rightsSha256"].every(k=>p[k]===trust[k]&&sha(p[k]))&&v?.nativeT24ReviewApproved===true&&v.independentT24WitnessProtocolReviewed===true&&v.reviewedWitnessOnlyRole==="phase5_fids_t24_witness_prod_20261107"&&sha(v.laterReviewerFingerprintSha256)&&![trust.dayReviewerFingerprintSha256,trust.queryReviewerFingerprintSha256].includes(v.laterReviewerFingerprintSha256),"T24_REVIEW_SCOPE");
+  need(p.approvedCodeSha===trust.reviewedCodeSha&&["manifestSha256","calendarSha256","releaseSha256","rightsSha256"].every(k=>p[k]===trust[k]&&sha(p[k]))&&v?.nativeT24ReviewApproved===true&&v.independentT24WitnessProtocolReviewed===true&&v.reviewedWitnessOnlyRole===productionActors.WITNESS.group&&sha(v.laterReviewerFingerprintSha256)&&![trust.dayReviewerFingerprintSha256,trust.queryReviewerFingerprintSha256].includes(v.laterReviewerFingerprintSha256),"T24_REVIEW_SCOPE");
   const pem=v.laterReviewerPublicKeyPem;
   need(typeof pem==="string"&&pem.length<=4096&&pem.startsWith("-----BEGIN PUBLIC KEY-----"),"T24_KEY");
   const key=createPublicKey(pem);

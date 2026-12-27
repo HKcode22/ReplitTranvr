@@ -311,3 +311,14 @@ test("intent-only root asks for the day draw unless it is switched off",()=>{
  assert.deepEqual(selectIndependentBranchWakeModes(x,code)[0],{lane:"DRAW",confirm:"UV022_DRAW_DUE_DAY_AIRPORTS_NO_PROVIDER"});
  assert.ok(!selectIndependentBranchWakeModes({...x,UV022_DRAW_INTENT_DISABLED:"1"},code).some(v=>v.lane==="DRAW"));
 });
+
+test("between cycles the wake starts no collection job but still settles collected outcomes",async()=>{
+ const x={...env(),UV022_BRANCH_WAKE_INTENT_ONLY:"1",UV022_POST_SETTLEMENT_INTENT_ENABLED:"1"};
+ for(const k of Object.keys(x))if(/^(V39_|P5_|P6_)/.test(k))delete x[k];
+ const m=mock(),out=await dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher,window:{open:false}});
+ assert.deepEqual(out.children.map(c=>c.lane),["POST_SETTLE"]);
+ assert.equal(branchWakeExitCode(out),0);
+ delete x.UV022_POST_SETTLEMENT_INTENT_ENABLED;
+ const quiet=await dispatchIndependentBranchWake(x,code,{fetcher:mock().fetcher,window:{open:false}});
+ assert.equal(quiet.selected,0);assert.equal(branchWakeExitCode(quiet),0);
+});

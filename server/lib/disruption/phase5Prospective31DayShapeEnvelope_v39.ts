@@ -8,6 +8,7 @@
  * This is NOT a frozen 31-day source request grid or Phase6 GO.
  */
 import {createHash} from "node:crypto";
+import {STUDY_DESIGN} from "./phase5StudyDesign_v39.mjs";
 import {verifyPreparedDailyDraw,
  type PreparedDayForReadback,type PreparedDrawRow
 } from "./phase5EarlyPreselectionReadback_v39";
@@ -68,8 +69,7 @@ export interface P5Adaptive31ShapeDay {
 export interface P5Adaptive31ShapeEnvelope {
  schema:"v39.phase5.31day-shape-with-prospective-adaptive-draws.v1";
  status:"PROVISIONAL_SHAPE_ENVELOPE_ONLY_21_ADAPTIVE_DRAWS_PENDING";
- actualCorrectedB0062SelectionSha256:
-  "f5112a9ca432d9d3fede96a9805030d68e05ced5a19d029aa896805746c21592";
+ actualCorrectedB0062SelectionSha256:string;
  dateMapSha256:string;
  crossoverReview40Sha256:string;
  claimedTreatmentAssignmentSha256:string;
@@ -230,7 +230,7 @@ export function proposeP5Adaptive31ShapeEnvelope(
   schema:"v39.phase5.31day-shape-with-prospective-adaptive-draws.v1",
   status:"PROVISIONAL_SHAPE_ENVELOPE_ONLY_21_ADAPTIVE_DRAWS_PENDING",
   actualCorrectedB0062SelectionSha256:
-   "f5112a9ca432d9d3fede96a9805030d68e05ced5a19d029aa896805746c21592",
+   STUDY_DESIGN.correctedPairSelectionSha256,
   dateMapSha256:candidate.dateMapSha256 as string,
   crossoverReview40Sha256:review.windowIdentitySha256,
   claimedTreatmentAssignmentSha256:treatment.assignmentSha256,
