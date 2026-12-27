@@ -3,9 +3,10 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const when=ms=>new Date(ms).toLocaleString([], {weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const LABEL={act:'Act now',watch:'Watch',normal:'Normal',unscored:'Not scored'};
-let alerts=[],current=null,reviewEpoch=0,loadEpoch=0;
-const TICKET={validatingCarrier:'',ticketStock:'',issueDate:'',fareBrand:'',cabin:'economy',ticketType:'published',totalPaidUsd:0,merchantOfRecord:'airline'};
-const OPTIONS=[{id:'OPTION-1',priceUsd:0,segments:[{carrier:'',flightNumber:'',date:'',origin:'',dest:'',departureLocal:'',arrivalLocal:''}]}];
+let alerts=[],current=null,reviewed=null,reviewEpoch=0,loadEpoch=0;
+const TICKET={validatingCarrier:'',ticketStock:null,issueDate:'',fareBrand:'',cabin:'economy',ticketType:'published',totalPaidUsd:null,merchantOfRecord:'unknown'};
+const OPTIONS=[];
+const OPT_FIELDS=['carrier','flight','date','origin','dest','dep','arr','price','seats'];
 
 const reviewable=a=>Boolean(a?.rulesCheck&&['act','watch'].includes(a.level)&&
   typeof a.rulesCheck.scheduleBinding==='string'&&/^[a-f0-9]{64}$/.test(a.rulesCheck.scheduleBinding)&&Number.isSafeInteger(a.scoredAt));
@@ -16,8 +17,30 @@ const uniqueAlert=id=>{
 const sameReview=(a,b)=>reviewable(a)&&reviewable(b)&&a.id===b.id&&a.scoredAt===b.scoredAt&&
   a.rulesCheck.scheduleBinding===b.rulesCheck.scheduleBinding;
 function clearReview(){
-  reviewEpoch++;current=null;$('check').hidden=true;$('ticket').value='';$('options').value='';$('client').value='';
+  reviewEpoch++;current=null;reviewed=null;$('check').hidden=true;$('ticket').value='';$('options').value='';$('client').value='';
+  for(const k of OPT_FIELDS)$('opt-'+k).value='';$('option-message').textContent='';
   $('check-flight').textContent='';$('result').textContent='';$('run').disabled=false;
+}
+function invalidateReview(){reviewEpoch++;reviewed=null;$('result').textContent='';$('run').disabled=false;renderAlerts();}
+function addOption(){
+ if(!reviewable(current))return;
+ const read=k=>$('opt-'+k).value.trim(),carrier=read('carrier').toUpperCase(),flightNumber=read('flight'),date=read('date'),origin=read('origin').toUpperCase(),dest=read('dest').toUpperCase(),departureLocal=read('dep'),arrivalLocal=read('arr');
+ const day=Date.parse(date+'T00:00:00Z'),clock=/^(?:[01]\\d|2[0-3]):[0-5]\\d$/;
+ const price=read('price'),seats=read('seats');
+ if(!/^[A-Z0-9]{2}$/.test(carrier)||!/^\\d{1,4}$/.test(flightNumber)||Number(flightNumber)===0||!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==date||! /^[A-Z]{3}$/.test(origin)||! /^[A-Z]{3}$/.test(dest)||origin===dest||!clock.test(departureLocal)||!clock.test(arrivalLocal)||
+    (price!==''&&(!Number.isFinite(Number(price))||Number(price)<0||Number(price)>=100000))||(seats!==''&&(!Number.isSafeInteger(Number(seats))||Number(seats)<0))){$('option-message').textContent='Enter a valid complete flight and optional nonnegative quote/seat count.';return;}
+ let opts;try{opts=JSON.parse($('options').value)}catch{$('option-message').textContent='Repair alternatives JSON first.';return;}
+ if(!Array.isArray(opts)||opts.length>=10){$('option-message').textContent='Up to ten alternatives allowed.';return;}
+ let n=1;while(opts.some(o=>o?.id==='OPTION-'+n))n++;
+ opts.push({id:'OPTION-'+n,priceUsd:price===''?null:Number(price),seatsAvailable:seats===''?null:Number(seats),segments:[{carrier,flightNumber,date,origin,dest,departureLocal,arrivalLocal}]});
+ $('options').value=JSON.stringify(opts,null,1);invalidateReview();$('option-message').textContent='Alternative added. Run the rules check to see its review.';
+ for(const k of OPT_FIELDS)$('opt-'+k).value='';
+}
+function optionMarkup(o){
+ const segments=Array.isArray(o.segments)?o.segments:[];
+ const quote=Number.isFinite(o.enteredPriceUsd)?'Advisor-entered quote: $'+o.enteredPriceUsd.toFixed(2):'Quote not entered';
+ const seats=Number.isSafeInteger(o.enteredSeatCount)?'; advisor-entered seats: '+o.enteredSeatCount:'';
+ return `<div class="opt"><b>${esc(o.optionId)}</b><ul>${segments.map(s=>`<li>${esc(s.carrier)}${esc(s.flightNumber)} · ${esc(s.origin)}–${esc(s.dest)} · ${esc(s.date)} · ${esc(s.departureLocal)}–${esc(s.arrivalLocal)} local</li>`).join('')}</ul><p class="muted">${esc(quote+seats)}. Neither fare nor seats verified.</p><p>${esc(o.headline)}</p><ul>${(Array.isArray(o.checks)?o.checks:[]).slice(0,8).map(c=>`<li>${esc(c)}</li>`).join('')}</ul></div>`;
 }
 async function load(){
   const epoch=++loadEpoch;
@@ -27,6 +50,13 @@ async function load(){
   if(current&&!sameReview(current,uniqueAlert(current.id))){
     clearReview();$('review-notice').textContent='Alert changed or expired. Reopen the current flight and verify ticket details again.';
   }
+  renderAlerts();
+  const statusResponse=await fetch('/api/status');if(!statusResponse.ok)throw Error('Unable to refresh status');
+  const s=await statusResponse.json();if(epoch!==loadEpoch)return;
+  const g=s.grades?.byHorizon?.['2'];
+  $('status').textContent=`Last update ${s.lastCycle?when(s.lastCycle.at):'never'}. Model ${s.lastCycle?.scoringPolicy??'not yet recorded'}. AeroDataBox units today: ${s.unitsToday}. Saved scores intact: ${s.chain.ok?'yes':'NO'} (${s.chain.count}). Graded flights: ${s.grades?.gradedFlights??0}${g?.note?'. '+g.note:''}`;
+}
+function renderAlerts(){
   const box=$('alerts');
   if(!alerts.length){box.innerHTML='<p class="muted">No watched flights in the next 26 hours.</p>';}
   else box.innerHTML=alerts.map(a=>`<article class="card ${a.level}">
@@ -37,19 +67,18 @@ async function load(){
     ${a.precisionNote?`<p class="muted">${esc(a.precisionNote)}</p>`:''}
     ${a.reasons.length?`<ul>${a.reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
     <ol>${a.actions.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>
-    <p class="muted">Scored ${esc(when(a.scoredAt))} with the ${esc(a.horizonHours)} h model. Saved before departure: ${a.frozenHorizons.length?a.frozenHorizons.map(h=>h+' h').join(', '):'none yet'}.</p>
-    ${reviewable(a)&&uniqueAlert(a.id)===a?`<button type="button" data-check="${esc(a.id)}">Open rules check</button>`:''}
+    <p class="muted">Scored ${esc(when(a.scoredAt))} with ${esc(a.modelVersion??'unbound historical model')} · ${esc(a.horizonHours)} h. Saved before departure: ${a.frozenHorizons.length?a.frozenHorizons.map(h=>h+' h').join(', '):'none yet'}. ${a.faaPlanStatus==='UNKNOWN_POSTING_CLOCK'?'FAA plan levels withheld (posting chronology unknown).':''}</p>
+    ${reviewable(a)&&uniqueAlert(a.id)===a?`<button type="button" data-check="${esc(a.id)}">Review rebooking options</button><p class="muted">No automatic GDS inventory search. Enter alternatives to check.</p>`:''}
+    ${reviewed&&sameReview(reviewed.alert,a)&&uniqueAlert(a.id)===a?`<section class="reviewed-options"><h3>Reviewed alternatives — agent must verify</h3>${reviewed.options.length?reviewed.options.map(optionMarkup).join(''):'<p>No alternatives supplied.</p>'}</section>`:''}
   </article>`).join('');
   for(const b of box.querySelectorAll('[data-check]'))b.addEventListener('click',()=>openCheck(b.dataset.check));
-  const s=await (await fetch('/api/status')).json();if(epoch!==loadEpoch)return;
-  const g=s.grades?.byHorizon?.['2'];
-  $('status').textContent=`Last update ${s.lastCycle?when(s.lastCycle.at):'never'}. AeroDataBox units today: ${s.unitsToday}. Saved scores intact: ${s.chain.ok?'yes':'NO'} (${s.chain.count}). Graded flights: ${s.grades?.gradedFlights??0}${g?.note?'. '+g.note:''}`;
+
 }
 function openCheck(id){
   const selected=uniqueAlert(id);
   clearReview();$('review-notice').textContent='';
   if(!reviewable(selected))return;
-  current=selected;$('check').hidden=false;
+  current=selected;$('check').hidden=false;renderAlerts();
   $('check-flight').textContent=`${current.flight} ${current.origin} to ${current.dest}. ${current.rulesCheck.causeNote}`;
   $('ticket').value=JSON.stringify(TICKET,null,1);
   $('options').value=JSON.stringify(OPTIONS,null,1);
@@ -59,21 +88,28 @@ async function run(){
   if(!reviewable(current)||$('run').disabled)return;
   let ticket,options;
   try{ticket=JSON.parse($('ticket').value);options=JSON.parse($('options').value);}catch{ $('result').textContent='The ticket or options are not valid JSON.';return;}
+  reviewed=null;renderAlerts();
   const selected=current,epoch=reviewEpoch;
   $('run').disabled=true;$('result').textContent='Checking…';
   try{
   const r=await fetch('/api/rules-check',{method:'POST',headers:{'Content-Type':'application/json','X-Travnr-Local':'1'},body:JSON.stringify({alertId:selected.id,expectedScheduleBinding:selected.rulesCheck.scheduleBinding,expectedScoredAt:selected.scoredAt,client:$('client').value.trim()||null,ticket,options})});
   const j=await r.json();
   if(epoch!==reviewEpoch||!sameReview(selected,current))return;
-  if(r.status===409||r.status===404){clearReview();$('review-notice').textContent='Alert or itinerary changed. Refresh and reopen the current flight.';return;}
+  if(r.status===409||r.status===404){clearReview();renderAlerts();$('review-notice').textContent='Alert or itinerary changed. Refresh and reopen the current flight.';return;}
   if(!r.ok){$('result').innerHTML=`<p>${esc(j.error)}</p>${(j.details||[]).map(d=>`<p class="muted">${esc(d)}</p>`).join('')}`;return;}
+  const snapshot=j.reviewSnapshot;
+  if(snapshot?.alertId!==selected.id||snapshot.scoredAt!==selected.scoredAt||snapshot.scheduleBinding!==selected.rulesCheck.scheduleBinding||
+     j.inventoryVerified!==false||j.bookingActionAuthorized!==false||!Array.isArray(j.rebookingOptions)||j.rebookingOptions.some(o=>o.inventoryVerified!==false||o.bookable!==false||o.actionAuthorized!==false)){throw Error('Unverified review response');}
   const res=j.result;
-  $('result').innerHTML=`<p class="muted">Rules engine ${esc(j.engineVersion)}: ${esc(j.status)}.</p>`+
-    res.options.map(o=>`<div class="opt"><b>${esc(o.optionId)}</b>: ${esc(o.headline)}<ul>${o.policyFlags.map(f=>`<li>${esc(f.message)}</li>`).join('')}${o.agentChecks.slice(0,4).map(c=>`<li>${esc(c)}</li>`).join('')}</ul></div>`).join('')+
-    `<p><b>Next:</b> ${res.tasks.map(t=>esc(t.text)).join(' ')}</p>`;
+  reviewed={alert:selected,options:j.rebookingOptions};
+  $('result').innerHTML=`<p class="muted">Rules engine ${esc(j.engineVersion)}: ${esc(j.status)}. No booking action authorized.</p>`+
+    reviewed.options.map(optionMarkup).join('')+`<p><b>Next:</b> ${res.tasks.map(t=>esc(t.text)).join(' ')}</p>`;
+  renderAlerts();
   }catch{if(epoch===reviewEpoch)$('result').textContent='Rules check unavailable. Verify the current flight before retrying.';}
   finally{if(epoch===reviewEpoch)$('run').disabled=false;}
 }
-$('run').addEventListener('click',run);$('close').addEventListener('click',clearReview);
+$('run').addEventListener('click',run);$('close').addEventListener('click',()=>{clearReview();renderAlerts();});
+$('add-option').addEventListener('click',addOption);
+for(const k of ['ticket','options','client'])$(k).addEventListener('input',invalidateReview);
 const refresh=()=>load().catch(()=>{clearReview();$('review-notice').textContent='Unable to refresh alerts; verify current airline status before review.';});
 refresh();setInterval(refresh,60000);

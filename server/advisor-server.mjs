@@ -17,6 +17,7 @@ import {resolveAdvisorTrip} from './booking/advisor-trip-lookup.mjs';
 import {matchesAdvisorSchedule,matchesAdvisorReview,uniqueAdvisorAlert,parseAdvisorReviewBody} from './booking/advisor-schedule-binding.mjs';
 import { rulesCheck, ENGINE_VERSION } from './booking/rules-engine.mjs';
 import { publicResult } from './booking/rules-routes.mjs';
+import { advisorRebookingOptions } from './booking/advisor-options.mjs';
 
 const token = process.env.ADVISOR_TOKEN || '';
 if (token.length < 24) throw Error('ADVISOR_TOKEN must be at least 24 characters (add it in Replit Secrets)');
@@ -90,7 +91,11 @@ const server = createServer(async (req, res) => {
       const check = { ...checkedAlert.rulesCheck.check, ticket: body.ticket, client: body.client || null, agency: body.agency || 'travelplex', options: body.options };
       const out = rulesCheck(trip, check);
       if (!out.ok) { json(res, 422, { error: 'Check refused', details: ['Verify the permitted ticket, option and client fields. Do not enter traveler identifiers.'] }); return; }
-      json(res, 200, { status: out.status, engineVersion: ENGINE_VERSION, result: publicResult(out.result) });
+      const safeResult=publicResult(out.result);
+      json(res,200,{status:out.status,engineVersion:ENGINE_VERSION,result:safeResult,
+        reviewSnapshot:{alertId:alert.id,scoredAt:alert.scoredAt,scheduleBinding:alert.rulesCheck.scheduleBinding},
+        rebookingOptions:advisorRebookingOptions(safeResult,check.options),
+        inventoryVerified:false,bookingActionAuthorized:false});
       return;
     }
     json(res, 404, { error: 'Not found' });

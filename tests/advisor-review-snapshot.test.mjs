@@ -72,3 +72,20 @@ test('duplicate alert identities cannot open or preserve a rules review',async()
  assert.doesNotMatch(view.get('alerts').innerHTML,/data-check=/);
  view.api.openCheck('a');assert.equal(view.get('check').hidden,true);
 });
+
+test('accepted rebooking options appear only on the exact current alert and are cleared when the score changes',async()=>{
+ const b=browser();await b.api.load();b.api.openCheck('a');
+ const call=b.api.run();
+ b.pending[0].resolve({ok:true,json:async()=>({
+  reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64)},inventoryVerified:false,bookingActionAuthorized:false,
+  engineVersion:'rules',status:'ADVISOR_ONLY_AGENT_VERIFIES',result:{options:[],tasks:[]},
+  rebookingOptions:[{optionId:'OPTION-TEST',segments:[{carrier:'AA',flightNumber:'100',origin:'STL',dest:'ORD',date:'2026-12-28',departureLocal:'07:00',arrivalLocal:'08:00'}],
+   headline:'<script>unsafe</script>',checks:['Check GDS'],inventoryVerified:false,bookable:false,actionAuthorized:false}]
+ })});
+ await call;
+ assert.match(b.get('alerts').innerHTML,/OPTION-TEST/);
+ assert.match(b.get('alerts').innerHTML,/Neither fare nor seats verified/);
+ assert.doesNotMatch(b.get('alerts').innerHTML,/<script>unsafe/);
+ b.setRoster([card('a',101),card('b',200,'b'.repeat(64))]);await b.api.load();
+ assert.doesNotMatch(b.get('alerts').innerHTML,/OPTION-TEST/);
+});

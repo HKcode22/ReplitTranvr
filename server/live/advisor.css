@@ -13,3 +13,5 @@ button.quiet{background:#fff;color:var(--ink)}label{display:block;margin:10px 0}
 input,textarea{display:block;width:100%;font:13px ui-monospace,Menlo,monospace;padding:6px;border:1px solid var(--line);border-radius:6px;margin-top:4px}
 #check{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:16px 0}
 .opt{border-top:1px solid var(--line);padding:8px 0}#status{color:var(--muted);font-size:13px;margin-top:24px}
+
+.option-editor{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:14px 0}.option-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:0 12px}.option-grid label{margin:6px 0}.reviewed-options{border-top:1px solid var(--line);margin-top:10px}.reviewed-options h3{font-size:15px;margin:10px 0}#option-message{min-height:1em;color:var(--muted)}
