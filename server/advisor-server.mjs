@@ -109,4 +109,4 @@ const server = createServer(async (req, res) => {
     json(res, 404, { error: 'Not found' });
   } catch { json(res, 422, { error: 'Request could not be processed; verify the current flight and permitted inputs' }); }
 });
-server.listen(port, host, () => console.log(`Travnr advisor alerts on http://${host}:${port} (token required; advisor-only)`));
+server.listen(port, host, () => console.log(`Travnr advisor alerts on http://${host}:${server.address().port} (token required; advisor-only)`));
