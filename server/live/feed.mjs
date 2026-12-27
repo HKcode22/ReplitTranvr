@@ -2,6 +2,7 @@
 // update advisor alerts and grade finished flights. Run it every 15 minutes (scripts/live-feed.mjs --loop).
 // Spends AeroDataBox units only for airports and planes tied to a watched flight in the next 26 hours.
 import {readBoundedAuditFile,parseAuditJson} from '../../scripts/read-bounded-audit-file.mjs';
+import { readOrFetchAirport } from './airport-record.mjs';
 import {validateMailboxTripIndex} from '../booking/mailbox/intake.mjs';
 import { resolve } from 'node:path';
 import { localDate, localMinutes, addDays, zonedToUtc, MIN, HOUR, DAY } from './util.mjs';
@@ -200,27 +201,14 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   const state = { units: 0, errors: [] };
 
   async function airport(iata) {
-    const p = `cache/airports/${iata}.json`;
-    let a = await readJson(store, p);
-    if (!a) {
-      const r = await adb.airport(iata);
-      if (!r) throw Error(`Unknown airport ${iata}`);
-      if (r.iata != null && (typeof r.iata !== 'string' || r.iata.trim().toUpperCase() !== iata))
-        throw Error(`Airport response identity conflicts with requested ${iata}`);
-      // Only the provider's actual countryCode can prove domestic scope.
-      // Earlier cache rows wrote an inferred US default without provenance:
-      // never silently grandfather that guessed country into real scoring.
-      const country = typeof r.countryCode === 'string' ? r.countryCode.trim().toUpperCase() : null;
-      const verified = /^[A-Z]{2}$/.test(country ?? '');
-      a = { iata, icao: r.icao ?? null, tz: r.timeZone,
-        country: verified ? country : null, countryVerified: verified,
-        loc: r.location ? { lat: r.location.lat, lon: r.location.lon } : null };
-      await writeJson(store, p, a);
-    }
+    // Dec 27: one reader for the airport answer's country object (airport-record.mjs).
+    // Only the provider's actual country code can prove domestic scope.
+    // Earlier cache rows wrote an inferred US default without provenance:
+    // never silently grandfather that guessed country into real scoring.
     // Return UNKNOWN for legacy cache entries lacking the new explicit
     // provider-country proof. Keep their original bytes rather than
     // erasing, replacing or silently re-fetching paid source data.
-    return { ...a, country: a.countryVerified === true ? a.country : null };
+    return readOrFetchAirport(store, adb, iata, { readJson, writeJson });
   }
 
   const boardPath = (date, iata, half) => `boards/${date}/${iata}-${half}.json`;

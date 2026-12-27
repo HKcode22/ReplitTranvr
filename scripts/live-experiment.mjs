@@ -126,6 +126,8 @@ const save = () => {
 save();
 const watchPath = join(cfg.dataDir, 'experiment', 'watchlist.json');
 const SAMPLE_AIRPORT_LOOKUPS = 30;
+// Departures the boards sent vs legs the picker could read, for the last sample.
+let lastSampleRead = { departures: 0, legs: 0 };
 // False when the watchlist holds no flight dated yesterday (UTC) or later; then the supervisor
 // samples now instead of waiting out the 20 hours after an empty pick.
 function watchlistHasFutureFlights(now) {
@@ -158,6 +160,7 @@ async function sampleFlights() {
     const io = { readJson: readStoreJson, writeJson };
     const known = {};
     let lookups = 0;
+    lastSampleRead = { departures: 0, legs: 0 };
     for (const apt of cfg.airports) {
       known[apt] = await cachedAirport(store, adb, apt, io);
       const boards = [];
@@ -170,12 +173,11 @@ async function sampleFlights() {
       const all = { departures: boards.flatMap(([r]) => r.departures) };
       for (const iata of unknownDestinations(all, known)) {
         if (lookups >= SAMPLE_AIRPORT_LOOKUPS) break;
-        const cached = await readStoreJson(store, `cache/airports/${iata}.json`);
-        if (!cached) lookups++;
-        known[iata] = await cachedAirport(store, adb, iata, io);
+        known[iata] = await cachedAirport(store, adb, iata, { ...io, onFetch: () => lookups++ });
       }
       say(`board ${apt} ${date}:`, JSON.stringify({ ...boardCensus(all), airportLookups: lookups }));
       const legs = boards.flatMap(([r, seenAt]) => legsFromBoard(r, { airport: apt, seenAt, known }));
+      lastSampleRead.departures += all.departures.length; lastSampleRead.legs += legs.length;
       const picks = pickDepartures(legs, { airport: apt, date, count: cfg.perAirportPerDay, now:Date.now(),
         supported: l => outOfSupport(bundle, { carrier: l.carrier, origin: l.origin, dest: l.dest }).length === 0 });
       added.push(...picks.map(watchlistTrip));
@@ -221,6 +223,12 @@ while (!stopping) {
       if (due && now >= (retry?.nextAt ?? 0)) {
         const n = await sampleFlights();
         if (n > 0) { state.lastSampleAt = now; delete state.sampleRetry; say(`watchlist: ${n} new flights`); }
+        else if (lastSampleRead.departures > 0 && lastSampleRead.legs === 0) {
+          // The boards had flights but none could be read: a code or data-format problem that a
+          // retry cannot fix. Stop paying for retries until the next UTC day and say so.
+          state.sampleRetry = { ...nextSampleAfterEmpty(retry, now), nextAt: Date.parse(new Date(now).toISOString().slice(0, 10) + 'T00:00:00Z') + 86_400_000 };
+          console.error(`EXPERIMENT_SAMPLE_UNREADABLE: boards sent ${lastSampleRead.departures} departures but the picker read 0 legs; no more sample retries until ${new Date(state.sampleRetry.nextAt).toISOString()}`);
+        }
         else {
           state.sampleRetry = nextSampleAfterEmpty(retry, now);
           say(`watchlist: 0 new flights; empty try ${state.sampleRetry.tries} today, next try ${new Date(state.sampleRetry.nextAt).toISOString()}`);

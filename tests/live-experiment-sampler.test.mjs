@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { legsFromBoard } from '../server/live/normalize.mjs';
 import { pickDepartures, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty } from '../server/live/sample.mjs';
 import { memoryStore, readJson, writeJson } from '../server/live/store.mjs';
+import { airportRecord, providerAirportCountry } from '../server/live/airport-record.mjs';
 
 const NOW = Date.parse('2026-12-27T04:22:00Z');           // 10:22 PM Chicago, Dec 26
 const io = { readJson, writeJson };
@@ -48,7 +49,7 @@ test('airport lookups are cached in the feed\'s format and cost one call per air
   await cachedAirport(store, adb, 'STL', io);
   assert.deepEqual(adb.calls, ['STL']);
   assert.deepEqual(a, { iata: 'STL', icao: 'KSTL', tz: 'America/Chicago', country: 'US', countryVerified: true, loc: { lat: 38.7487, lon: -90.37 } });
-  assert.deepEqual(await readJson(store, 'cache/airports/STL.json'), a);
+  assert.deepEqual(await readJson(store, 'cache/airports/STL.v2.json'), a);
   await assert.rejects(cachedAirport(store, { airport: async () => ({ ...STL, iata: 'ORD' }) }, 'MDW', io), /identity conflicts/);
 });
 
@@ -72,4 +73,31 @@ test('an empty pick retries in 30 minutes, at most 6 times a UTC day', () => {
   assert.equal(r.tries, 6);
   assert.equal(r.nextAt, Date.parse('2026-12-28T00:00:00Z'));          // sixth empty try waits for the next UTC day
   assert.equal(nextSampleAfterEmpty(r, Date.parse('2026-12-28T01:00:00Z')).tries, 1);
+});
+
+// The airport endpoint's real shape (AirportContract): country is an object, no countryCode.
+const ORD_REAL = { icao: 'KORD', iata: 'ORD', shortName: "O'Hare", fullName: "Chicago O'Hare", municipalityName: 'Chicago',
+  location: { lat: 41.9786, lon: -87.9048 }, elevation: { feet: 672 }, country: { code: 'US', name: 'United States' },
+  continent: { code: 'NA', name: 'North America' }, timeZone: 'America/Chicago', urls: {} };
+
+test('the airport answer\'s country object counts as a verified US airport', () => {
+  assert.equal(providerAirportCountry(ORD_REAL), 'US');
+  assert.equal(providerAirportCountry({ countryCode: 'us' }), 'US');
+  assert.equal(providerAirportCountry({ country: { name: 'United States' } }), null);
+  assert.deepEqual(airportRecord(ORD_REAL, 'ORD'), { iata: 'ORD', icao: 'KORD', tz: 'America/Chicago', country: 'US', countryVerified: true, loc: { lat: 41.9786, lon: -87.9048 } });
+  assert.throws(() => airportRecord(ORD_REAL, 'MDW'), /identity conflicts/);
+});
+
+test('a stale unverified entry from the old reader is left alone and not read', async () => {
+  const store = memoryStore();
+  await writeJson(store, 'cache/airports/ORD.json', { iata: 'ORD', icao: 'KORD', tz: 'America/Chicago', country: null, countryVerified: false, loc: null });
+  const adb = { calls: 0, async airport() { this.calls++; return ORD_REAL; } };
+  const a = await cachedAirport(store, adb, 'ORD', io);
+  assert.equal(adb.calls, 1);
+  assert.equal(a.country, 'US');
+  assert.equal((await readJson(store, 'cache/airports/ORD.json')).countryVerified, false);   // old bytes kept
+  const b = board();
+  for (const f of b.departures) { f.arrival.airport.iata = 'DEN'; }
+  const legs = legsFromBoard(b, { airport: 'ORD', seenAt: NOW, known: { ORD: a } });
+  assert.equal(legs.length, 16);
 });

@@ -206,3 +206,18 @@ First-start `EXPERIMENT_BACKUP_AUDIT_REFUSED: unbacked local or missing manifest
 folder that the Object Storage manifest did not list, and refused, as designed. The restart began with an empty folder and
 passed. It recurs whenever the deployment starts with leftover files under `LIVE_DATA_DIR` (default `pilot-private/live`),
 for example files written there by a run in the workspace Shell that the deployment copied.
+
+## Dec 27 2026, second fix: airport country object
+
+After PR 1110 the census showed full boards (ORD 1,223 departures, 1,221 with a destination country) and still
+`picked 0 of 0 legs`. AeroDataBox's airport endpoint (`/airports/iata/{code}`, AirportContract) gives the country as an
+object, `country: {code, name}`, with no `countryCode`. Both the feed's `airport()` and the sampler read only
+`countryCode`, so STL and ORD were cached as `countryVerified: false` and every leg failed the US-domestic check.
+
+Fix: `server/live/airport-record.mjs` reads `countryCode`, `country.code` or a two-letter `country` string, and is the
+one reader for the feed and the sampler. New entries go to `cache/airports/<IATA>.v2.json`. The old file stays as it was:
+a verified old entry is reused, an old entry with no `countryVerified` flag stays unknown and is never re-fetched
+(Hamza's rule), and an old entry marked `countryVerified: false` gets one fresh lookup (1 unit) into the `.v2` file.
+
+When the boards send departures but the picker reads none, the supervisor logs `EXPERIMENT_SAMPLE_UNREADABLE` and makes
+no more sample retries until the next UTC day, since a retry cannot fix a format problem.
