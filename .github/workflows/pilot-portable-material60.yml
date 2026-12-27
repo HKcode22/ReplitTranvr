@@ -1,0 +1,78 @@
+name: Pilot ML — portable Material60 frozen research model (2 fits)
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-portable-material60.yml'
+      - 'scripts/pilot_portable_material60.py'
+      - 'scripts/test_pilot_portable_material60.py'
+concurrency:
+  group: pilot-portable-material60
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  portable-material:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Validate frozen aggregate, route, anonymity and tamper contracts
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_portable_material60.py -v
+          python -m py_compile scripts/pilot_portable_material60.py
+      - name: Reconstruct exact public BTS cohort
+        run: |
+          python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
+          python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
+          node --max-old-space-size=4096 scripts/export-six-hub-weather.mjs joint-six-hub-cohort pilot-data
+      - name: Actual two-model reproducibility refit and full development artifact replay
+        run: PYTHONPATH=scripts python scripts/pilot_portable_material60.py train joint-six-hub-cohort portable-material60
+      - name: Verify independent CLI readback without any source access
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.load(open('portable-material60/report.json'))
+          assert r['actualModelFitCount']==2 and r['parityRows']==51878 and r['referenceFeatureExactParityRows']==182442
+          assert r['reviewSlots']==5215 and all(v<=1e-10 for v in r['parityMaxAbs'].values())
+          assert not any(r[k] for k in ('customerReady','promotionAllowed','independentHoldoutEvaluated','historicalScheduleAsOfTMinusVerified','q2OutcomesUsedForFitOrEvaluation'))
+          # Anonymous hypothetical input is a serialization smoke test, not a data fit.
+          Path('anonymous-query.json').write_text(json.dumps([{'carrier':'AA','origin':'ORD','dest':'LAX','route':'ORD-LAX','month':'1','dow':'2','hour':'8','hourbin':'2','distancebin':'3'},{'carrier':'ZZZ','origin':'ZZZ','dest':'LAX','route':'ZZZ-LAX','month':'1','dow':'2','hour':'8','hourbin':'2','distancebin':'3'}]))
+          Path('manifest-pin.txt').write_text(r['manifestSha256'])
+          PY
+          PYTHONPATH=scripts python scripts/pilot_portable_material60.py score portable-material60 "$(cat manifest-pin.txt)" anonymous-query.json > portable-cli-readback.json
+          python - <<'PY'
+          import json
+          r=json.load(open('portable-cli-readback.json'))
+          assert not r['customerReady'] and not r['liveForecast'] and not r['actionAuthorized']
+          assert r['scores'][1]['researchProbability'] is None and r['scores'][1]['unsupportedCategories']
+          print('PORTABLE_MATERIAL60_INDEPENDENT_PROCESS_CLI_PASS')
+          PY
+      - name: Preserve reusable research weights, aggregate reference and exact manifest
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-portable-material60-research
+          path: |
+            portable-material60/reference.json
+            portable-material60/material-lightgbm.txt
+            portable-material60/material-catboost.cbm
+            portable-material60/manifest.json
+            portable-material60/report.json
+            portable-cli-readback.json
+          if-no-files-found: error
+          retention-days: 30
