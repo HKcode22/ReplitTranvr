@@ -24,11 +24,25 @@ import {recoverGradeReceipts} from './grade-receipt-recovery.mjs';
 const HALVES = [['00:00', '11:59', 0], ['12:00', '23:59', 720]];
 const LOOKAHEAD_H = 26, KEEP_AFTER_H = 12;
 
+/** The 29 days before a flight's date (date-29 .. date-1), split into requests of at most
+ * maxDays calendar days each, oldest first. */
+export function historyRanges(date, maxDays = 14) {
+  const n = Number.isSafeInteger(maxDays) && maxDays >= 1 && maxDays <= 30 ? maxDays : 14;
+  const out = [];
+  for (let back = 29; back >= 1; back -= n) {
+    const span = Math.min(n, back);
+    out.push([addDays(date, -back), addDays(date, -(back - span + 1))]);
+  }
+  return out;
+}
+
 export function settings(env = process.env) {
   return {
     boardRefreshMin: Number(env.LIVE_BOARD_REFRESH_MINUTES || 30),
     rollingRefreshMin: Number(env.LIVE_ROLLING_REFRESH_MINUTES || 120),
     maxAircraftLookups: Number(env.LIVE_MAX_AIRCRAFT_LOOKUPS || 10),
+    // AeroDataBox plan limit on one history request, in days (Ultra 14, Basic/Pro 7, Mega 30).
+    historyMaxDays: Number(env.AERODATABOX_HISTORY_MAX_DAYS || 14),
     emailMode: env.ALERT_EMAIL_MODE === 'send' ? 'send' : 'shadow',
     emailTo: (env.ALERT_EMAIL_TO || '').split(',').map(s => s.trim()).filter(Boolean),
     emailWebhook: env.ALERT_EMAIL_WEBHOOK_URL || '',
@@ -639,18 +653,53 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const startedAt = now();
     if (!Number.isFinite(startedAt)) throw Error('History request clock invalid');
     if (old) return historyReceiptRows(leg,old,startedAt);
-    const r = await adb.flightHistory(`${f.carrier}${f.flightNumber}`, addDays(date, -29), addDays(date, -1));
+    // Dec 27: AeroDataBox refuses a history range longer than the plan allows
+    // (Ultra: 14 days) with HTTP 400. Ask for the same 29 days in pieces, each
+    // cached on its own, so a later failure never re-buys a piece already received.
+    const legs = [], originals = [];
+    let pulledAt = startedAt;
+    for (const [from, to] of historyRanges(date, cfg.historyMaxDays)) {
+      const piece = await historyPiece(f, from, to, known);
+      for (const l of piece.legs) if (sameFlightHistory(leg, l)) legs.push(l);
+      if (piece.latestOriginalResponse) originals.push(piece.latestOriginalResponse);
+      pulledAt = Math.max(pulledAt, piece.pulledAt);
+    }
+    const record = { pulledAt, legs, ranges: historyRanges(date, cfg.historyMaxDays),
+      ...(originals.length ? { latestOriginalResponse: originals.at(-1), originalResponses: originals } : {}) };
+    await writeJson(store, p, record);
+    return historyReceiptRows(leg,record,pulledAt);
+  }
+
+  /** One history request, cached. A request that failed is not bought again the
+   * same UTC day: the stored refusal is reported instead. */
+  async function historyPiece(f, from, to, known) {
+    const number = `${f.carrier}${f.flightNumber}`;
+    const p = `history/pieces/${number}-${from}-${to}.json`;
+    const refusedPath = `history/refused/${number}-${from}-${to}.json`;
+    const cached = await readJson(store, p);
+    if (cached) return cached;
+    const startedAt = now();
+    if (!Number.isFinite(startedAt)) throw Error('History request clock invalid');
+    const today = new Date(startedAt).toISOString().slice(0, 10);
+    const refused = await readJson(store, refusedPath);
+    if (refused?.utcDay === today)
+      throw Error(`${refused.message} (already failed today; not requested again until the next UTC day)`);
+    let r;
+    try { r = await adb.flightHistory(number, from, to); }
+    catch (e) {
+      if (/^AeroDataBox history /.test(e.message))
+        await writeJson(store, refusedPath, { utcDay: today, at: now(), from, to, message: e.message });
+      throw e;
+    }
     // One HTTP response has one receiver clock. Per-row clocks would give
     // contradictory duplicates artificial precedence during reconciliation.
     const receivedAt = now();
     if (!Number.isFinite(receivedAt) || receivedAt < startedAt) throw Error('History source clock reversed or invalid');
-    const legs = (Array.isArray(r) ? r : r ? [r] : [])
-      .map(x => legFromAdb(x, { seenAt: receivedAt, known }))
-      .filter(l => sameFlightHistory(leg,l));
+    const legs = (Array.isArray(r) ? r : r ? [r] : []).map(x => legFromAdb(x, { seenAt: receivedAt, known }));
     const original = sourceReceiptFor(r,'history',receivedAt);
-    const record = { pulledAt: receivedAt, legs, ...(original ? { latestOriginalResponse: original } : {}) };
-    await writeJson(store, p, record);
-    return historyReceiptRows(leg,record,receivedAt);
+    const piece = { pulledAt: receivedAt, from, to, legs, ...(original ? { latestOriginalResponse: original } : {}) };
+    await writeJson(store, p, piece);
+    return piece;
   }
 
   async function finalPulls(T, known, report, qualified) {

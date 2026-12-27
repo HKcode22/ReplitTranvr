@@ -282,3 +282,12 @@ Changes:
 - v3 inbound origin FAA inputs are filled live at the inbound's own cutoff.
 - Frozen rows carry `unknownInputPolicy`, `defaultedInputs` and `scoreWithoutDefaults`.
 - `--check` reports `inboundOriginFaa` and `unknownInputPolicy` under `model`.
+
+## Dec 27: history request refused with HTTP 400
+
+- AeroDataBox limits one flight-history request to 14 days on the Ultra plan (7 on Basic/Pro, 30 on Mega).
+  The feed asked for 29 days in one request, got HTTP 400 for every flight, scored nothing, and bought the
+  same refused request every 15 minutes until the 1,200-unit daily cap.
+- The feed now asks for the same 29 days in pieces of `AERODATABOX_HISTORY_MAX_DAYS` days (default 14:
+  three requests, 18 units per flight, once per flight and date). Each piece is cached on its own.
+- A history request that fails is stored under `history/refused/` and not requested again the same UTC day.
