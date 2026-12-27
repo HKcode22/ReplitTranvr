@@ -22,7 +22,7 @@ export function frozenBookingBinding(tripId, flightIndex, flight) {
 }
 const isBookingBinding=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 export const FREEZE_WINDOW_H = 0.25;   // nominal H to H minus 15 minutes; actual lead is recorded
-export const MODEL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'models', 'combined', 'v2');
+export const MODEL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'models', 'combined', 'v3');
 
 // Identify the exact saved artifacts, not merely the friendly version string.
 // The loader uses .gz preferentially; hash the same physical bytes. A digest
@@ -44,6 +44,8 @@ export function savedModelIdentity(dir = MODEL_DIR) {
     componentCount:manifest.horizons.reduce((n,h)=>n+Object.values(h.heads).reduce((s,c)=>s+c.length,0),0),
     artifactCount:entries.length,artifactSetSha256:sha256(canonical(entries))};
 }
+// Saved V3 bundle approved for the V3.1 candidate. Replacement requires review.
+export const OFFICIAL_V31_ARTIFACT_SHA256 = '49789cc5ebad6a09615bade42c827d027a36c8e653d807d41b17fd11f7593693';
 let cached = null;
 const loadedIdentities=new WeakMap();
 export const loadModel = (dir = MODEL_DIR) => {
@@ -65,6 +67,9 @@ export const loadModel = (dir = MODEL_DIR) => {
     componentCount:bundle.horizons.reduce((n,h)=>n+Object.values(h.heads).reduce((s,c)=>s+c.length,0),0),
     artifactCount:entries.size,
     artifactSetSha256:sha256(canonical(['manifest.json',...names].map(name=>({name,sha256:entries.get(name)}))))});
+  if (dir === MODEL_DIR && identity.artifactSetSha256 !== OFFICIAL_V31_ARTIFACT_SHA256) {
+    throw Error('PILOT_OFFICIAL_MODEL_ARTIFACT_MISMATCH');
+  }
   loadedIdentities.set(bundle,identity);
   cached={dir,bundle};
   return bundle;
@@ -139,9 +144,14 @@ export function inputCoverageByHead(bundle, input, H) {
 
 /** Research only: keep historical legacy DOT coverage, add all-head visibility. */
 export function score(bundle, input, hoursLeft, fixedH) {
-  const s = scoreCombined(bundle, input, fixedH ?? hoursLeft);
-  return { ...s, coverage: inputCoverage(bundle, input, s.horizonHours),
-    coverageByHead: inputCoverageByHead(bundle, input, s.horizonHours) };
+  const extra = {...input.extra};
+  for (const key of ['z_o_plan', 'z_d_plan', 'z_in_o_plan']) extra[key] = null;
+  const qualifiedInput = {...input, extra};
+  const s = scoreCombined(bundle, qualifiedInput, fixedH ?? hoursLeft);
+  return { ...s, modelVersion: 'travnr-combined-v3.1-faa-plan',
+    faaPlanStatus: 'UNKNOWN_POSTING_CLOCK', qualifiedInput,
+    coverage: inputCoverage(bundle, qualifiedInput, s.horizonHours),
+    coverageByHead: inputCoverageByHead(bundle, qualifiedInput, s.horizonHours) };
 }
 
 
