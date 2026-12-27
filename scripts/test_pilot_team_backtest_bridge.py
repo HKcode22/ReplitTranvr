@@ -26,4 +26,42 @@ class Bridge(unittest.TestCase):
             with self.assertRaises(ValueError):compare(r,{'static':(p,m),'peer':(q,n)},360)
             p.write_text('key,date,p\n'+keys[0]+',2026-02-01,.5\n')
             with self.assertRaises(ValueError):compare(r,{'static':(p,{**m,'predictionSha256':sha(p)})})
+    def test_mixed_date_parquet_preserves_matched_roster(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            roster_path, peer_path, output = (
+                root / 'roster.csv', root / 'peer.parquet', root / 'scores.csv'
+            )
+            keys = [team_key('2026-02-01', 'AA', flight, 'ORD', 'LAX', 480)
+                    for flight in ('007', '7', '99')]
+            write_csv(roster_path, ('key', 'date', 'material_60', 'carrier', 'origin'),
+                      [(key, '2026-02-01', 1, 'AA', 'ORD') for key in keys])
+            peer = pd.DataFrame([
+                ('2026-01-31', 'AA007', .1),
+                ('2026-02-01', 'AA007', .8),
+                ('2026-02-01', 'AA7', .7),
+                ('2026-02-01', 'AA7', .6),
+                ('2026-02-01', 'AA123', .2),
+                ('2026-04-01', 'AA007', .9),
+            ], columns=['flight_date', 'flight', 'p']).assign(
+                carrier='AA', origin='ORD', dest='LAX', dep_min=480
+            )
+            peer.to_parquet(peer_path, index=False)
+            receipt = adapt_peer(peer_path, roster_path, output)
+            self.assertEqual(receipt['outsideComparisonDateRows'], 2)
+            self.assertEqual(receipt['outsideRosterRows'], 3)
+            self.assertEqual(receipt['duplicateKeysQuarantined'], 1)
+            self.assertEqual(receipt['matched'], 1)
+            scores = list(read_csv(output, KEYS))
+            self.assertEqual([row['key'] for row in scores], keys)
+            self.assertEqual(float(scores[0]['p']), .8)
+            self.assertEqual([row['p'] for row in scores[1:]], ['', ''])
+
+            peer.loc[0, 'flight_date'] = '2026-01-31T12:00:00'
+            peer.to_parquet(peer_path, index=False)
+            rejected_output = root / 'rejected.csv'
+            with self.assertRaisesRegex(ValueError, 'midnight civil date'):
+                adapt_peer(peer_path, roster_path, rejected_output)
+            self.assertFalse(rejected_output.exists())
+
 if __name__=='__main__':unittest.main()

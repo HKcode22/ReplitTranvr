@@ -34,3 +34,36 @@ Manifest schema is travnr-team-matched-backtest-interchange-v1. Do not commit pr
 ## Readiness and verification
 
 Prior research scorecard exact CI #52031849871 and preview #52031849854 SUCCESS. Portable two refits confirmed earlier; 204 reported historical full fits including refits and four separate calibrators. New bridge CI no fitting, actual artifact replay and aggregate validation intended. Corrected unified 12-fit workflow 52031408658 last in progress. Nine P0 real-customer acceptance dependencies remain open, LIVE_CUSTOMER_HOLD. No paid AeroDataBox, private customer data, deployment, main/UV022 changes. No owner action required for this batch. Science freeze Dec 27 18:00 PST; code/evidence freeze Dec 28 20:00 PST; hard delivery Dec 28 23:59 PST.
+
+## Follow-up — actual fusion and saved-model readback, December 26 Pacific
+
+Starting pilot SHA: `6c36befa87addd811b72762113c67531f67b9388`. The [exact saved-weight export](https://github.com/HKcode22/ReplitTranvr/actions/runs/52032756931) succeeded with 51,878 roster rows, 51,739 scored, 139 abstentions, archived full-replay Brier 0.09499275351411009, and zero refits. The earlier in-progress statement for unified fusion is superseded by [completed run #52031408658](https://github.com/HKcode22/ReplitTranvr/actions/runs/52031408658), SHA `0c91c4529e8ea5bf69b66db1f4b3bee07a0da140`. Independently downloaded and read both target reports from [artifact #17945700052](https://github.com/HKcode22/ReplitTranvr/actions/runs/52031408658/artifacts/17945700052). The exact run logged six fitted models per target, 104,438 fit rows per model, 26,126 calibration flights, and 51,878 development flights across 59 days. These are 12 additional actual historical fits over the last board total of 204, including that total's portable reproduction fits. Four separate calibrators remain tracked outside the fit count. The late blend averages existing scores and uses no additional fit.
+
+### Same-cohort model metrics and advisor workload
+
+All rows at the fixed 10% daily review budget use 5,215 review slots. The exposed six-hub cohort has 1,124 cancellations and 5,584 Material60 events, with zero unknown outcome labels in these heads.
+
+| Target | Candidate | Brier | ROC AUC | Average precision | ECE | Caught | False reviews | Missed |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Cancellation | Schedule | .021304 | .582564 | .027830 | .004336 | 175 | 5,040 | 949 |
+| Cancellation | Corrected FAA | .021970 | .793451 | .135045 | .038564 | 276 | 4,939 | 848 |
+| Cancellation | Early fusion | .022033 | .793274 | .137394 | .040488 | 277 | 4,938 | 847 |
+| Cancellation | Late fusion | .020415 | .787960 | .131130 | .022451 | 279 | 4,936 | 845 |
+| Material60 | Schedule | .094993 | .618251 | .154652 | .015142 | 924 | 4,291 | 4,660 |
+| Material60 | Corrected FAA | .083712 | .725004 | .354770 | .030452 | 1,325 | 3,890 | 4,259 |
+| Material60 | Early fusion | .083875 | .730762 | .361223 | .038713 | 1,342 | 3,873 | 4,242 |
+| Material60 | Late fusion | .086716 | .718172 | .335025 | .035293 | 1,293 | 3,922 | 4,291 |
+
+Cancellation late fusion gained three captures against corrected FAA and had a paired Brier difference of −.001555 (descriptive 95% day-block interval −.002860 to −.000296), with lower AUC and average precision. Material60 late fusion lost 32 captures and worsened Brier by .003004 (interval .001239 to .005513). Material60 early fusion gained 17 captures and had worse ECE, with the Brier interval crossing zero. Retain these target-specific research results and the corrected FAA posting-time treatment. Hold model promotion for independent, prediction-time evaluation.
+
+The team chat's 984 cancellation and 5,444 Material60 event counts refer to a different reported denominator. No matched per-flight export for that comparison was verified in this batch. Partner comparison still needs the actual dated target-specific peer outputs, original same-flight matching and model/fit/calibration commitments. The two current packaged V2/V3 training periods overlap the reported comparison months.
+
+### Peer interchange reliability and CI
+
+A regression using an actual Parquet file reproduced the old adapter abort on an otherwise valid mixed-date export. The adapter now checks that each input date is a valid unzoned midnight, counts and excludes days outside the frozen comparison before building identities, and retains every roster row in the output. The outside-date count is a subset of outside-roster rows. The regression covers both bounds, a foreign in-window flight, exact leading-zero identity, duplicate quarantine, abstentions and rejection of malformed clocks without an output file. Three local focused tests passed. Ordinary bridge push CI checks the interchange only. Manual dispatch retains the full saved-weight replay for a future reason to repeat it.
+
+### TravelPlex and customer delivery
+
+**LIVE_CUSTOMER_HOLD.** Internal offline engineering and the existing registered research preview are verified. Readiness remains open on all nine real acceptance dependencies in the [unified P0 table](PILOT_UNIFIED_TEAM_MODEL_PROGRESS_AND_READINESS_2026_12_26.md). These include lawful operating schedule/status and original aircraft identity, per-flight prediction-time FAA/weather receipts, a qualified frozen candidate and future independent labels, TravelPlex approval and traveler consent, approved private hosting and source rights, and advisor utility in an actual human-supervised trial. The interchange repair requires no Replit or owner operation. The owner/partner decision needed for a real trial is actual agency authorization and consent for the proposed four or five travelers, plus approval of the private hosting and data-use scope. A real utility evaluation requires actual enrolled predictions and matured outcomes. No paid calls, partner records, customer contact, live deployment or release-model changes in this batch.
+
+Science freeze Dec 27 at 6 PM PST. Code/evidence freeze Dec 28 at 8 PM PST. Hard delivery Dec 28 at 11:59 PM PST.

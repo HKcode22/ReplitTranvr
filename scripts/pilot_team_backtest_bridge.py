@@ -164,10 +164,15 @@ def adapt_peer(parquet,roster_path,out):
     r=roster(roster_path)
     d=pd.read_parquet(parquet,columns=['flight_date','carrier','flight','origin','dest','dep_min','p'])
     matches={};dupes=set();outside=0
+    outside_dates = 0
     for row in d.itertuples(index=False):
         ts=pd.Timestamp(row.flight_date)
         need(ts.tzinfo is None and ts==ts.normalize(),'Source service date not a midnight civil date')
         day=ts.strftime('%Y-%m-%d')
+        if not START <= day <= END:
+            outside += 1
+            outside_dates += 1
+            continue
         need(isinstance(row.carrier,str) and isinstance(row.flight,str) and row.flight.startswith(row.carrier),
              'Missing carrier-prefixed flight string')
         minute=row.dep_min
@@ -178,7 +183,7 @@ def adapt_peer(parquet,roster_path,out):
         v=float(row.p);need(math.isfinite(v) and 0<=v<=1,'Bad peer probability')
         matches[k]=v
     write_csv(out,KEYS,((k,v[0],format(matches[k],'.17g') if k in matches else '') for k,v in r.items()))
-    return {'rosterRows':len(r),'matched':len(matches),'duplicateKeysQuarantined':len(dupes),'outsideRosterRows':outside,'predictionSha256':sha(out),'rosterSha256':sha(roster_path)}
+    return {'rosterRows':len(r),'matched':len(matches),'duplicateKeysQuarantined':len(dupes),'outsideRosterRows':outside,'outsideComparisonDateRows':outside_dates,'predictionSha256':sha(out),'rosterSha256':sha(roster_path)}
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);s=p.add_subparsers(dest='cmd',required=True)
     a=s.add_parser('export');a.add_argument('cohort',type=Path);a.add_argument('bundle',type=Path);a.add_argument('out',type=Path)

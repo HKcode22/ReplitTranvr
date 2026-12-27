@@ -2,9 +2,29 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-26T01:06:03.000Z",
+  "verifiedThroughUtc": "2026-12-27T00:51:08.000Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily. Pushed pilot source eb133cdd4c038ee5f24cc334937471c81b63549f passed offline, immutable evidence trace and registered synthetic preview; the final evidence-publication head 1a99d74f25246bab8a7f1522ca0841f8176172de passed offline and immutable trace through 2026-12-24T04:47:50Z. December 24 10:29 UTC addendum: verified recent completed destination/earlier, expanded destination, FAA network, offline and bounded NOAA runs; still-running combined experiment intentionally excluded. 10:33 UTC: preserved both catalog cross-link failures and successful internal team/preview jobs; repair all missing links in both canonical Markdown references.",
   "runs": [
+    {
+      "runId": 52032756931,
+      "sha": "6c36befa87addd811b72762113c67531f67b9388",
+      "stage": "saved_material60_team_interchange_replay",
+      "conclusion": "success",
+      "what": "51,878 roster rows, 51,739 scored and 139 abstentions with zero refits.",
+      "how": "Exact Actions metadata and saved-weight replay job logs.",
+      "why": "Verify the static comparison reference while keeping the actual dated peer comparison open.",
+      "report": "reports/PILOT_SHARED_TEAM_BACKTEST_INTEGRATION_2026_12_26.md"
+    },
+    {
+      "runId": 52031408658,
+      "sha": "0c91c4529e8ea5bf69b66db1f4b3bee07a0da140",
+      "stage": "corrected_faa_schedule_fusion",
+      "conclusion": "success",
+      "what": "Twelve actual flights-based historical fits. Cancellation late fusion improves Brier and Material60 late fusion worsens Brier on exposed dates.",
+      "how": "Exact completed workflow, full fit logs and both downloaded target reports from artifact 17945700052.",
+      "why": "Preserve target-specific tradeoffs with no protected holdout use or model promotion.",
+      "report": "reports/PILOT_SHARED_TEAM_BACKTEST_INTEGRATION_2026_12_26.md"
+    },
     {
       "runId": 51872525110,
       "sha": "0bf5606b03ddb33e31ac3e87c9010aa696481a58",

@@ -1,5 +1,7 @@
 # Pilot ML & CI evidence — find the training, diagnosis, exact source and outcome
 
+- December 26 Pacific. [Corrected FAA fusion #52031408658](https://github.com/HKcode22/ReplitTranvr/actions/runs/52031408658) and [saved Material60 replay #52032756931](https://github.com/HKcode22/ReplitTranvr/actions/runs/52032756931) completed. The [joint team report](../reports/PILOT_SHARED_TEAM_BACKTEST_INTEGRATION_2026_12_26.md) records the actual fitted counts, metric tradeoffs and unverified peer comparison.
+
 ## December 26 UTC — current FAA body failure and T24 zero-fit readback
 
 - [Current FAA originals run #51872525110](https://github.com/HKcode22/ReplitTranvr/actions/runs/51872525110) — SUCCESS at `0bf5606b03ddb33e31ac3e87c9010aa696481a58` as a bounded workflow. Actual artifact **17882357841** independently downloaded and SHA-256 checked against GitHub metadata: `055be0b2af9889df0800d77aff2b1bf34e18b23c240c457330581892f78162cb`. Six HTTP 200 responses failed before any body was retained; all six old manifest errors were TypeError. Zero body bytes, detail pages or rows. The feed is incomplete, not an empty zero-event feed. New code records phase and bounded failure category.
