@@ -4,6 +4,10 @@ on:
     branches: [pilot]
     paths:
       - 'scripts/research-score-combined-v3-1.mjs'
+      - 'server/live/scoring.mjs'
+      - 'server/live/feed.mjs'
+      - 'tests/live-v3-1-selection.test.mjs'
+      - 'docs/PILOT_V3_1_FAA_PLAN_RESEARCH.md'
       - 'tests/research-score-combined-v3-1.test.mjs'
       - '.github/workflows/pilot-v3-1-research-review.yml'
 permissions:
