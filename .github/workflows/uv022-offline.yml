@@ -486,14 +486,12 @@ jobs:
         run: |
           set -Eeuo pipefail
           npm ci --ignore-scripts --no-audit --no-fund
-          # Fresh disposable database: earlier checks leave source rows that the
+          # Same schema, no rows: earlier checks leave source rows that the
           # inert-schema installers rightly refuse to migrate over.
-          psql 'postgresql://postgres:postgres@localhost:5432/postgres' -X -v ON_ERROR_STOP=1 \
-            -c 'DROP DATABASE neondb WITH (FORCE)' -c 'CREATE DATABASE neondb'
-          (cd .uv022-main
-           export DATABASE_URL="$UV022_STAGE_PG_URL" V39_DATABASE_RUNTIME_URL="$UV022_STAGE_PG_URL"
-           npx --no-install tsx scripts/apply_boot_migrations_v39.ts
-           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0079__phase5_fids_31day_physical_attempt_and_original_binding_v39.sql)
+          admin='postgresql://postgres:postgres@localhost:5432/postgres'
+          pg_dump "$UV022_STAGE_PG_URL" --schema-only > "$RUNNER_TEMP/uv022-stage-schema.sql"
+          psql "$admin" -X -v ON_ERROR_STOP=1 -c 'DROP DATABASE neondb WITH (FORCE)' -c 'CREATE DATABASE neondb'
+          psql "$UV022_STAGE_PG_URL" -X -q -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/uv022-stage-schema.sql" >/dev/null
           node --import tsx tests/cycle-stage-pg16.mjs
       - name: Package exact owner-review overlay, reconstruct tree (NONDEPLOYING)
         shell: bash
