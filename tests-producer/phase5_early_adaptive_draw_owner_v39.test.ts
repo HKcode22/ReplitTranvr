@@ -311,7 +311,8 @@ describe("Phase5 early adaptive DB owner (mock transaction, no provider)",()=>{
  });
 });
 
-describe("Phase6 exact incident-only late fixed pair transaction candidate",()=>{
+// UV022 does not carry main's one-off late registration (see the gate file).
+describe.skip("Phase6 exact incident-only late fixed pair transaction candidate",()=>{
  const digest=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
  const plan=readFileSync(new URL("../data-collection/phase5/planning/phase6-source-day-01.json",import.meta.url));
  const {publicKey,privateKey}=generateKeyPairSync("ed25519");

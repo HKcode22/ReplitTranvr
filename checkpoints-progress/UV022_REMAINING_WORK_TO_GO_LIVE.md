@@ -50,7 +50,7 @@ extended. Flight data tables are already keyed by manifest and are not touched.
 | P-2 | Early airport draw job on UV022 | PG16: draws for day 1, refuses a redraw | TODO |
 | P-3 | Calendar and budget staging from the signed cycle package | PG16: 31 days staged from the Cycle 2 package bytes | TODO |
 | P-4 | Day prepare and signed publication job | PG16: a day is prepared, published and read by the UV022 SOURCE consumer | TODO |
-| P-5 | Cycle turnover command (section 3), with reverse | PG16: Cycle 1 shelved, Cycle 2 staged, reversed, staged again | TODO |
+| P-5 | Cycle turnover command (section 3), with reverse | PG16: Cycle 1 shelved, Cycle 2 staged, reversed, staged again | BUILT (S287): `scripts/uv022-cycle-turnover.mjs`; turnover and exact restore pass on `main`'s real schema in CI. Left: install and run in production (owner yes), and staging the real Cycle 2 package (P-3) |
 | P-6 | Cycle package generator: day plans, daily policy, signing policy, trust, secret values, all from one signed input | same input gives same bytes; no date or hash typed by hand | TODO |
 | P-7 | T24 witness job (T-24h horizon is not commissioned on UV022) | PG16: T24 fragment witnessed | TODO |
 | P-8 | Stuck-task recovery (`main` lease watchdog) or proof UV022 already covers it | fault test: killed worker's task is finished or marked lost | TODO |
@@ -62,6 +62,11 @@ extended. Flight data tables are already keyed by manifest and are not touched.
 | A-1 | Cycle 3 onward: standing authorization applies turnover and package generation (AUTO-1c to 1f) | PG16 rehearsal of cycle N to N+1 with no new code | TODO, after first Cycle 2 day |
 | O-1 | Freshness alert and stall alert armed | a deliberately stopped collector raises an alert | TODO |
 | O-2 | Full rehearsal: draw, prepare, publish, SOURCE (mock provider), PRE, POST, label, expiry | one flight ends with features and a label after raw data expired | TODO |
+
+Hard-coded values (owner rule, section 2). Removed (S287): `main`'s one-off Day 1 late registration
+(gate refuses it; its fixed-date file deleted) and the budget stage's "no earlier cycle" assumption.
+Still to check in P-2 to P-6: fixed airport-pair selection hashes in the crossover and geometry
+libraries, and date literals left unreachable behind the closed gate.
 
 ## 5. Past failures that must have a test before go-live
 
