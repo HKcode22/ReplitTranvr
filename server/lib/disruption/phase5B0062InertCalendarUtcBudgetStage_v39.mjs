@@ -309,8 +309,12 @@ export async function commitP5InertB0062UtcStageOnce(pool,p,review){
    [packet.manifestSha256]);
   // Do not reinterpret historical flight tables: only the virgin Phase6
   // B0062/V0079/V0082 release surface must be empty.
+  // Manifest-keyed tables keep earlier cycles; only this cycle must be new.
+  // Day-numbered tables must be empty: scripts/uv022-cycle-turnover.mjs.
   const snapshot=(await client.query("SELECT "+[...STAGE_TABLES,...OTHER_TABLES].
-    map((table,i)=>"(SELECT COUNT(*)::int FROM "+table+") AS n"+i).join(","))).rows[0];
+    map((table,i)=>"(SELECT COUNT(*)::int FROM "+table+
+     (table.startsWith("clean.phase5_fids_")?" WHERE manifest_sha256=$1":"")+
+     ") AS n"+i).join(","),[packet.manifestSha256])).rows[0];
   if(!snapshot||[...STAGE_TABLES,...OTHER_TABLES].some((_,i)=>snapshot["n"+i]!==0))
    hold("NOT_AN_EMPTY_PHASE6_COLD_START_NEVER_OVERWRITE_OR_RETRY");
   const now=new Date(who.now_utc).getTime();

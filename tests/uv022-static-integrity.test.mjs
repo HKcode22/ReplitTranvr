@@ -162,6 +162,7 @@ const DDL_EMITTERS = Object.freeze([
  "scripts/uv022-cycle-authority-rollover-grant.mjs",
 ]);
 const REVIEWED_DESTRUCTIVE = new Map([
+ ["scripts/uv022-cycle-turnover.mjs", "moves a finished cycle's day-numbered rows to history before removing them; refusals and exact restore proved on PostgreSQL"],
  ["server/collection/closed-epoch-retirement.mjs", "fenced, exact closed-day retirement with inventory and count checks"],
  ["server/lib/disruption/phase6PrivateSourcePostReadOnce_v39.mjs", "ported from main: unlinks only the private 0600 packet file it just created with flag wx"],
  ...DDL_EMITTERS.map((f) => [f, "emits reviewed DDL text only; see the no-execution test"]),
