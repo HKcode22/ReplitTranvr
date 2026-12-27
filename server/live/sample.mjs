@@ -75,3 +75,56 @@ export function mergeWatchlist(old, added, { keepAfter, max = 200 }) {
   if(byId.size>max)throw Error('EXPERIMENT_WATCHLIST_REFUSED: capacity would discard active enrollment');
   return {trips:[...byId.values()]};
 }
+
+// ---- Dec 27 fix: the sampler must know its own airport.
+// AeroDataBox airport boards leave the queried airport out of each row (the
+// feed already handles this with its airport cache). Without it every leg has
+// no origin country or time zone, fails the US-domestic check, and the pick is
+// empty. These helpers give the sampler the same airport facts the feed uses.
+
+/** Same shape and cache file as the feed's airport(): cache/airports/<IATA>.json. 1 unit on a cache miss. */
+export async function cachedAirport(store, adb, iata, { readJson, writeJson }) {
+  const p = `cache/airports/${iata}.json`;
+  let a = await readJson(store, p);
+  if (!a) {
+    const r = await adb.airport(iata);
+    if (!r) throw Error(`Unknown airport ${iata}`);
+    if (r.iata != null && (typeof r.iata !== 'string' || r.iata.trim().toUpperCase() !== iata))
+      throw Error(`Airport response identity conflicts with requested ${iata}`);
+    const country = typeof r.countryCode === 'string' ? r.countryCode.trim().toUpperCase() : null;
+    const verified = /^[A-Z]{2}$/.test(country ?? '');
+    a = { iata, icao: r.icao ?? null, tz: r.timeZone,
+      country: verified ? country : null, countryVerified: verified,
+      loc: r.location ? { lat: r.location.lat, lon: r.location.lon } : null };
+    await writeJson(store, p, a);
+  }
+  return { ...a, country: a.countryVerified === true ? a.country : null };
+}
+
+/** Opposite airports on departure rows that carry no country code, busiest first. */
+export function unknownDestinations(board, known = {}) {
+  const n = new Map();
+  for (const f of board?.departures ?? []) {
+    const a = f?.arrival?.airport;
+    const iata = typeof a?.iata === 'string' ? a.iata.trim().toUpperCase() : null;
+    if (!iata || !/^[A-Z]{3}$/.test(iata) || known[iata]) continue;
+    if (typeof a.countryCode === 'string' && a.countryCode.trim()) continue;
+    n.set(iata, (n.get(iata) ?? 0) + 1);
+  }
+  return [...n.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([k]) => k);
+}
+
+/** Counts for the log, so an empty pick says why: rows, rows with a schedule, US-domestic legs. */
+export function boardCensus(board) {
+  const deps = board?.departures ?? [];
+  const sched = deps.filter(f => f?.departure?.scheduledTime ?? f?.movement?.scheduledTime).length;
+  const destCountry = deps.filter(f => typeof f?.arrival?.airport?.countryCode === 'string').length;
+  return { departures: deps.length, arrivals: (board?.arrivals ?? []).length, withSchedule: sched, destWithCountry: destCountry };
+}
+
+/** Empty-pick retry: try again in 30 minutes, at most `max` empty tries per UTC day, so a bad setup spends little. */
+export function nextSampleAfterEmpty(retry, now, { delayMin = 30, max = 6 } = {}) {
+  const day = new Date(now).toISOString().slice(0, 10);
+  const tries = retry && retry.day === day && Number.isSafeInteger(retry.tries) ? retry.tries + 1 : 1;
+  return { day, tries, nextAt: tries >= max ? Date.parse(day + 'T00:00:00Z') + 86_400_000 : now + delayMin * 60_000 };
+}

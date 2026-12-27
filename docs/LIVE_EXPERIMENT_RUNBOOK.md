@@ -182,3 +182,27 @@ The live registration endpoint now refuses the whole bounded response when any r
 ### December 26 UTC — FAA and weather model input integrity
 
 Same-signature FAA program updates now also compare average-delay and staffing model fields. Conflicting same-minute values hold the affected program instead of using provider order. Weather decoding refuses nonfinite or malformed visibility, invalid explicitly supplied weather fields, malformed latest forecast inventory and invalid active groups. An invalid newest eligible report does not fall back to older clear weather. Forecast groups outside the target time remain separate. These are offline safeguards, not a qualified original for a real flight or commercial readiness; no extra public or paid source calls made in this batch.
+
+## Dec 27 2026: empty flight pick on the first deployment
+
+What happened: the first Reserved VM run logged `picked 0 of 0 legs` at STL and ORD for Dec 28, then
+waited 20 hours with an empty watchlist.
+
+Cause: AeroDataBox airport boards leave the queried airport out of each row (`normalize.mjs` already notes this
+"board-side airport omission"). The feed fills it from its airport cache; the sampler did not. Every leg therefore had
+no origin country or time zone, failed the US-domestic check, and the pick was empty. Test:
+`tests/live-experiment-sampler.test.mjs`.
+
+Fix (`scripts/live-experiment.mjs`, `server/live/sample.mjs`):
+- The sampler loads each sample airport through the same `cache/airports/<IATA>.json` record the feed uses
+  (1 unit on a cache miss) and passes it to `legsFromBoard`.
+- Destinations the board sends without a country code are looked up, busiest first, at most 30 per sample.
+- Each airport logs a census line: `board STL <date>: {departures, arrivals, withSchedule, destWithCountry, airportLookups}`.
+  `departures: 0` means the provider sent an empty board for that date, which is a different problem.
+- An empty pick no longer counts as the day's sample: the supervisor tries again in 30 minutes, at most 6 empty tries per
+  UTC day (about 8 board units per try), and samples at once when the watchlist holds no current flight.
+
+First-start `EXPERIMENT_BACKUP_AUDIT_REFUSED: unbacked local or missing manifest file`: the run found files in its data
+folder that the Object Storage manifest did not list, and refused, as designed. The restart began with an empty folder and
+passed. It recurs whenever the deployment starts with leftover files under `LIVE_DATA_DIR` (default `pilot-private/live`),
+for example files written there by a run in the workspace Shell that the deployment copied.
