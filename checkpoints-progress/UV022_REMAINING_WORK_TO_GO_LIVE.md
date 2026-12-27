@@ -91,15 +91,16 @@ Run from the workflow `phase6-private-transport-two-login-readonly-manual.yml`, 
 | Step | `stage_mode` | Writes | Needs |
 |---|---|---|---|
 | 1 | `check-logins`, `preview`, `check-turnover`, `check-enable` | nothing | DONE Dec 26, results below |
-| 2 | `disable` | switches Cycle 1 off | owner yes |
-| 3 | `turnover` | moves Cycle 1 rows to history | owner yes, manifest digest from `check-turnover`; after Dec 26 20:00 Pacific |
-| 4 | `calendar`, then `readback-calendar` | 31 days, disabled | owner yes, stage digest from `preview` |
-| 5 | `cost`, then `readback` | cost ceilings, disabled | owner yes, both digests |
-| 6 | `check-enable` | nothing | must report `readyExceptSignature: true` |
-| 7 | `enable` | switches Cycle 2 on | owner yes, stage digest, owner calendar signature |
+| 2 | `disable` | switches Cycle 1 off | DONE Dec 26 |
+| 3 | `turnover` | moves Cycle 1 rows to history | DONE Dec 26, batch `daffa5c2-362a-48a4-b753-973d222d8dc0` |
+| 4 | `calendar`, then `readback-calendar` | 31 days, disabled | DONE Dec 26, read back |
+| 5 | `cost`, then `readback` | cost ceilings, disabled | DONE Dec 26, read back |
+| 6 | `check-enable` | nothing | DONE Dec 26: `readyExceptSignature: true` |
+| 7 | `enable` | switches Cycle 2 on | owner yes, stage digest `1a6015a8b8a65beea05b0e9747ec52489ea3ea3e347dac89032169ee97047543`, owner calendar signature |
 
 Reverse: `disable` (needs nothing, stops new draws). To bring Cycle 1's rows back, turn Cycle 2 over
-first, then `turnover-restore` with Cycle 1's manifest digest. No step calls the provider.
+first (before it has finished this needs the variable `UV022_ABANDON_UNFINISHED_CYCLE=1`), then
+`turnover-restore` with Cycle 1's manifest digest. No step calls the provider.
 
 The signature the owner made on Dec 26 (S266) was over the same calendar and manifest. To produce the
 line for step 7, on the machine that holds the key:
@@ -162,14 +163,14 @@ rows into insert-only history labelled by its manifest, and the next cycle is st
 tables. No table changes shape, any number of cycles works, and restore moves the rows back. Signed
 payload bytes are never copied into history. Flight data is keyed by manifest and is not touched.
 
-## 11. Read from production on 2026-12-26 (no writes), and not verified
+## 11. Production state on 2026-12-26, and not verified
 
-- Cycle 1 (manifest `a596feb9...`) is **still switched on**: 31 calendar rows, 112 draw rows, 23 day
-  claims, no signed index bytes. Turnover refuses until it is switched off.
-- No open incident, budget day, batch or subscription. The physical-request guard reads back OK.
-- Both staging logins work.
-- Private packets of Cycle 1 were not counted by that check. The next `check-turnover` counts them;
-  if any are held, turnover refuses until the expiry job has deleted them.
+- Cycle 1 switched off and moved to history. Cycle 2's calendar and cost ceilings are loaded,
+  switched off, and match an independent readback. No open work; the request guard reads back OK.
+- The first calendar signing key was lost with the Replit `/tmp`. The owner made a new one; its
+  fingerprint has to go into the cycle settings before switch-on.
+- The daily jobs' plan audit (`uv022-cycle-plan-audit.mjs`) still checks only Cycle 1's frozen files.
+  It does not block Cycle 2; it has to follow the cycle with P-6.
 - Not verified: the draw login in a real run, and a real relay lease renewal.
 
 ## 12. Later, not UV022
