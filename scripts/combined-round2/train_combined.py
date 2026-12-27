@@ -12,6 +12,11 @@ import numpy as np, pandas as pd
 from sklearn.model_selection import KFold
 from sklearn.isotonic import IsotonicRegression
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from live_feature_profile import PROFILE, effective_drops, check_roles, check_feature_inventory
+# The preserved round2 script was originally run in an external workspace.
+# In this repository the shared evaluator lives in combined-history.
+if importlib.util.find_spec('evaluate') is None:
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'combined-history'))
 import evaluate as ev
 
 ENC = {"carrier": 50.0, "origin": 50.0, "dest": 50.0, "route": 30.0, "flight": 20.0}
@@ -130,7 +135,14 @@ def main():
     ap.add_argument("--heads", default="dot,cancel,material"); ap.add_argument("--params", default="{}"); ap.add_argument("--no-plane", action="store_true")
     ap.add_argument("--max-fit-rows", type=int, default=4_000_000); ap.add_argument("--save-preds", action="store_true")
     ap.add_argument("--blind", action="store_true", help="sealed month: save and hash predictions only, never read outcomes here")
-    a = ap.parse_args(); os.makedirs(a.out, exist_ok=True); params = json.loads(a.params); t0 = time.time()
+    ap.add_argument("--source-profile", choices=["legacy", PROFILE], default="legacy",
+                    help="Opt-in research: omit live-unavailable and quarantined features, never promote automatically")
+    a = ap.parse_args()
+    if a.source_profile != "legacy":
+        check_roles(months(a.train), months(a.calib) if a.calib else [], months(a.eval))
+        if os.path.exists(a.out): raise ValueError("Source-limited profile requires a new output directory")
+        os.environ["DROP_FEATS"] = ",".join(effective_drops(a.source_profile, os.environ.get("DROP_FEATS", "")))
+    os.makedirs(a.out, exist_ok=True); params = json.loads(a.params); t0 = time.time()
     need = set(months(a.train) + months(a.eval) + (months(a.calib) if a.calib else []))
     parts = []
     lo = pd.Timestamp(min(need) + "-01"); hi = pd.Timestamp(max(need) + "-01") + pd.offsets.MonthBegin(1)
@@ -191,6 +203,7 @@ def main():
         rng = np.random.default_rng(0)
         idx = np.sort(rng.choice(len(tri), size=min(a.max_fit_rows, len(tri)), replace=False))
         Xtr = matrix(df.iloc[tri[idx]], {k: v[idx] for k, v in oof.items()}, prior, prior_bad, a.features, not a.no_plane)
+        check_feature_inventory(list(Xtr.columns), a.source_profile)
         model = fit_learner(a.learner, Xtr, ytr[idx], params); del Xtr
         cal = None
         if ca_m:
@@ -234,6 +247,7 @@ def main():
             json.dump({"prior": prior, "prior_bad": prior_bad, "encodings": {k: v.to_dict() for k, v in full.items()},
                        "features": feat_names, "label": lab, "train_months": tr_m, "calib_months": ca_m,
                        "drop_feats": os.environ.get("DROP_FEATS", ""), "holiday_mode": os.environ.get("HOLIDAY_MODE", ""),
+                       **({"source_profile": a.source_profile, "source_profile_research_only": True, "promotionAllowed": False} if a.source_profile != "legacy" else {}),
                        "isotonic": ({"x": [float(v) for v in cal.X_thresholds_], "y": [float(v) for v in cal.y_thresholds_]} if cal is not None else None)},
                       open(os.path.join(a.out, f"meta_{head}.json"), "w"))
         if hasattr(model, "feature_importance"):
