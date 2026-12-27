@@ -11,7 +11,7 @@ import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
 import { fetchPoint } from './nws.mjs';
 import { buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt, normalizedRegistration, aircraftResponseMatchesRegistration, historyReceiptRows, scheduleBoardCovered } from './inputs.mjs';
-import { loadModel, score, dueHorizon, missedHorizons, freeze, reconcileFrozenChainHead, restoreFrozenHorizonManifest, frozenBookingBinding, loadedModelIdentity } from './scoring.mjs';
+import { loadModel, score, dueHorizon, missedHorizons, freeze, reconcileFrozenChainHead, restoreFrozenHorizonManifest, frozenBookingBinding, loadedModelIdentity, officialShadowBinding, assertShadowBinding } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
 import {matchesAdvisorSchedule} from '../booking/advisor-schedule-binding.mjs';
 import { gradeRows, frozenOutcomeCoverage, conflictingFrozenHashes } from './grading.mjs';
@@ -270,6 +270,11 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
 
   async function runCycle() {
     const T = now();
+    // Model bytes are loaded and validated before airport/board/provider calls,
+    // even if this becomes an idle cycle.
+    const bundle=loadModel(),modelIdentity=loadedModelIdentity(bundle),binding=officialShadowBinding(bundle);
+    if(env.LIVE_EXPERIMENT_START_DAY!==undefined)assertShadowBinding(
+      {policy:env.LIVE_EXPERIMENT_MODEL_POLICY,artifactSetSha256:env.LIVE_EXPERIMENT_MODEL_SHA256},binding);
     const today = new Date(T).toISOString().slice(0, 10);
     const watch = await loadWatchlist({ readTrips, watchlistFile: cfg.watchlistFile });
     // An idle grade-only cycle can inspect old research/legacy frozen rows
@@ -281,7 +286,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       ? await reconcileFrozenChainHead(store, {includeHorizonIndex:true})
       : { recovered: false, verifiedHorizonIndex:new Map() };
     const known = {};
-    const report = { at: T, watched: 0, scored: 0, frozen: 0, alerts: 0, graded: 0, errors: [] };
+    const report = { at:T,scoringPolicy:binding.policy,modelArtifactSetSha256:binding.artifactSetSha256,watched:0,scored:0,frozen:0,alerts:0,graded:0,errors:[] };
     // Reconcile derived advisor cards against the whole successfully loaded
     // watchlist before any source calls, including empty/idle cycles. Never
     // delete original alert history or frozen score records.
@@ -365,9 +370,6 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const weather = await fetchWeather([...airports].map(i => known[i]?.icao ?? 'K' + i), { fetch, receivedAt: now }).catch(e => { report.errors.push('weather: ' + e.message); return {}; });
 
     // 3. per flight
-    const bundle = loadModel();
-    const modelIdentity=loadedModelIdentity(bundle);
-    report.modelArtifactSetSha256=modelIdentity.artifactSetSha256;
     for (const a of active) {
       // Once an immutable score append begins, ANY storage error must abort
       // this cycle. Continuing to another flight after an uncertain head or
@@ -546,8 +548,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
               ...(targetBoardScheduleOriginalResponse ? {targetBoardScheduleOriginalResponse} : {}),
               qualifiedLivePrediction: false, modelVersion: fs.modelVersion,
               modelArtifactSetSha256:modelIdentity.artifactSetSha256,
+              faaPlanStatus:fs.faaPlanStatus,
               score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },
-              coverage: fs.coverage, coverageByHead: fs.coverageByHead, missing, input });
+              coverage:fs.coverage,coverageByHead:fs.coverageByHead,missing:[...new Set([...missing,'FAA plan posting chronology unknown'])],input:fs.qualifiedInput });
             frozenRows.horizons.push(due);
             await writeJson(store, `frozen/${a.trip.id}-${a.flightIndex}-${a.f.date}.json`, frozenRows);
             immutableWriteStarted = false;
@@ -557,7 +560,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           }
         }
         const missed = missedHorizons(leadAtCapture, frozenRows.horizons);
-        const alert = buildAlert({ trip: a.trip, flightIndex: a.flightIndex, leg, score: s, input, missing, scoredAt: now(), frozen: frozenRows.horizons });
+        const alert = buildAlert({ trip: a.trip, flightIndex: a.flightIndex, leg, score:s,input:s.qualifiedInput,missing:[...new Set([...missing,'FAA plan posting chronology unknown'])],scoredAt:now(),frozen:frozenRows.horizons });
         alert.missedHorizons = missed;
         const prev = alerts[key];
         const sends = deliveries(prev, alert, { mode: cfg.emailMode, now: T });

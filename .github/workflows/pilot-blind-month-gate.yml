@@ -1,0 +1,28 @@
+name: Pilot — official model blind-month promotion gate
+on:
+  pull_request:
+    branches: [pilot]
+  push:
+    branches: [pilot]
+permissions:
+  contents: read
+jobs:
+  blind-month-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify signed evaluation policy and exact official loaded model
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
+          node --test tests/pilot-blind-month-gate.test.mjs
+          node scripts/pilot-blind-month-gate.mjs --check-release "$BASE_SHA"

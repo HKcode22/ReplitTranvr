@@ -1,5 +1,9 @@
 # Eight-day live shadow experiment: runbook and switch-on checklist
 
+**Verified outcome readback:** `--report` now rebuilds from the captured immutable score chain and exactly matched grade receipts rather than trusting a cached summary. Missing/mismatched state binding withholds pooled model metrics; pending and censored frozen outcomes remain in the denominator. No provider calls or writes. If a concurrent cycle changes the chain or grade pointer, retry after that cycle. [Actual implementation map and limitations](../reports/PILOT_V31_SOURCE_MAP_AND_VERIFIED_EXPERIMENT_REPORT_2026_12_26.md).
+
+**V3.1 handoff (2026-12-26):** [Engineering handoff and owner preflight](../reports/PILOT_V31_SHADOW_TEST_ENGINEERING_HANDOFF_2026_12_26.md). The supervisor scores the pinned V3 artifact under the V3.1 FAA policy. Never resume a different or unbound prior experiment. Do not start until exact CI and actual Replit readiness pass.
+
 **December 26 preflight/STOP correction:** `--run` refuses the same estimated budget-cap and mandatory Object Storage backup violations reported by `--check`, including a paid workspace-shell launch (not only a deployment). It executes retention BEFORE the first paid sample and refuses startup if retention fails; after a cycle, retention or active backup failures stop further paid cycles and record the error in state. This does not independently authorize paid-provider calls, rights or customer use, and the original feed reservation ledger is still the ultimate per-call STOP. The owner must review actual RapidAPI shared-account usage and provider retention rights before switching on anything.
 
 **Dec 26 operational integrity update:** never interpret a malformed/missing/negative/fractional ledger unit amount as zero spend. The supervisor must refuse continuation until repaired and independently accounted. `LIVE_RETENTION_DAYS` is restricted to whole 1–6; a provider-original receipt with missing, malformed or future receive timestamp cannot use filesystem mtime as its legal age, and is scheduled for immediate purge. These are software safeguards, not activation/rights grants. Paid experiment remains unrun and owner/partner permissions remain open.
@@ -41,9 +45,7 @@ aircraft, and log-based inputs that need 28 to 60 days of our own logs (see Rete
 Live vs training parity is checked by the existing feed tests; the experiment adds no new inputs.
 
 ### 4. Model
-`travnr-combined-v2` (`models/combined/v2`, 9 heads: on-time, cancel, material at 24/6/2 h).
-v3 (`models/combined/v3`) is **not** scored live: it needs inbound aircraft status frozen at each cut-off,
-and pilot marks it not ready for live. It can be added later as a second shadow score.
+The intended eight-day shadow candidate is **travnr-combined-v3.1-faa-plan**: the exact pinned V3 saved weights (24/6/2 h, three heads per horizon) with conservative FAA plan quarantine. The supervisor and feed must report the same policy and artifact set; an existing unbound or differently bound experiment refuses resume. Do not delete old state or reset spend. T24 retains the V2-derived head already included in V3. V3 numerical inbound fields use the existing qualified rotation where available; predecessor-origin FAA/NWS from its historical cutoff are unknown. The original live-source receipt/feature parity is incomplete: scores remain research-only, not independently qualified live predictions. No blind-month win or commercial approval is claimed. Use the no-paid dry run and --check before Mahid considers activation.
 
 ### 5. Airports, airlines and flight count
 Before this change no flights were configured: the feed scores only the booking index plus

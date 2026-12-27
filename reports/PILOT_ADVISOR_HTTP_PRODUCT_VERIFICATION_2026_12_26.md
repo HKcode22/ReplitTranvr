@@ -1,0 +1,5 @@
+# Pilot advisor — real loopback HTTP integration verification
+
+UTC 2026-12-27T03:41:07.118Z; Pacific Dec 26, 2026, 7:41:07 PM PST; parent 6e7b856ee7239863f87fe5ed4c8f8d27c7534b89.
+
+Exact prior commit 6e7b856 passed 947/947 offline (#52051811977) and all five other triggered checks: booking import #52051812027, zero-paid readiness #52051811997, preview #52051811975, team integration #52051811971, blind gate #52051812023. New integration test launches actual advisor process with a temporary synthetic private schedule and alert, using loopback port zero. It exercises authentication, stale snapshot, context envelope, actual rules engine same-ticket index validation and unverified output, preserves private index bytes, and refuses stale alert. Server logs actual bound port. Tests use synthetic data only, no actual customer/partner data or external provider, no production deployment. New exact CI pending. Parallel model jobs #52051364243 active; no new completed fits claimed. LIVE_CUSTOMER_HOLD.

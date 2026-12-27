@@ -9,7 +9,7 @@
 <body>
 <header>
   <h1>Flights to watch</h1>
-  <p id="sub">Travnr pilot. Scores are advice for the advisor; confirm everything in the GDS and with the airline.</p>
+  <p id="sub">Travnr shadow pilot. Research scores are not verified live probabilities. Verify schedules, fares, inventory and waivers in the authorized Travelport or Sabre system and with the airline.</p>
 </header>
 <main>
   <section id="alerts" aria-live="polite"><p>Loading…</p></section>
@@ -17,10 +17,49 @@
   <section id="check" hidden>
     <h2>Rebooking rules check</h2>
     <p id="check-flight"></p>
-    <p class="note">The disruption is filled in from the alert. Add the ticket facts and the options you found in the GDS. Nothing is booked or changed.</p>
+    <p class="note">The alert supplies a predicted disruption with unknown cause. Enter only ticket facts and alternatives found in your authorized GDS. No names, record locators, full ticket numbers or traveler details. Nothing is booked or changed.</p>
     <label>Client policy (for example washu, or blank)<input id="client" autocomplete="off"></label>
-    <label>Ticket (JSON)<textarea id="ticket" rows="6" spellcheck="false"></textarea></label>
-    <label>Options (JSON list)<textarea id="options" rows="8" spellcheck="false"></textarea></label>
+    <fieldset class="option-editor">
+      <legend>Ticket facts from authorized GDS</legend>
+      <div class="option-grid">
+        <label>Validating carrier<input id="ticket-carrier" maxlength="2" autocomplete="off"></label>
+        <label>Ticket stock (first 3 digits only)<input id="ticket-stock" maxlength="3" inputmode="numeric" autocomplete="off"></label>
+        <label>Issue date<input id="ticket-date" type="date"></label>
+        <label>Cabin<select id="ticket-cabin"><option value="">Choose recorded cabin</option><option value="economy">Economy</option><option value="premium_economy">Premium economy</option><option value="business">Business</option><option value="first">First</option></select></label>
+        <label>Ticket type<select id="ticket-type"><option value="unknown">Unknown</option><option value="published">Published</option><option value="corporate_negotiated">Corporate negotiated</option><option value="award">Award</option><option value="group">Group</option><option value="companion">Companion</option></select></label>
+        <label>Merchant of record<select id="ticket-merchant"><option value="unknown">Unknown</option><option value="airline">Airline</option><option value="agency">Agency</option></select></label>
+        <label>Fare brand (optional)<input id="ticket-brand" maxlength="40" autocomplete="off"></label>
+        <label>Original price USD (optional)<input id="ticket-price" type="number" min="0" max="99999" step="0.01"></label>
+      </div>
+      <button id="apply-ticket" type="button" class="quiet">Use entered ticket facts</button>
+      <p id="ticket-message" role="status"></p>
+    </fieldset>
+    <label>Ticket (editable JSON for advanced fields)<textarea id="ticket" rows="6" spellcheck="false"></textarea></label>
+    <fieldset class="option-editor">
+      <legend>Flights on this same ticket</legend>
+      <p class="muted">Only the affected flight is assumed by default. Verify additional same-ticket segments in your GDS.</p>
+      <button id="load-context" type="button" class="quiet">Load itinerary segments</button>
+      <div id="ticket-segments"></div>
+      <p id="scope-message" role="status"></p>
+    </fieldset>
+    <fieldset class="option-editor">
+      <legend>Add an alternative from Travelport or Sabre</legend>
+      <div class="option-grid">
+        <label>Carrier<input id="opt-carrier" maxlength="2" placeholder="AA" autocomplete="off"></label>
+        <label>Flight number<input id="opt-flight" maxlength="4" inputmode="numeric" autocomplete="off"></label>
+        <label>Service date<input id="opt-date" type="date"></label>
+        <label>From (IATA)<input id="opt-origin" maxlength="3" autocomplete="off"></label>
+        <label>To (IATA)<input id="opt-dest" maxlength="3" autocomplete="off"></label>
+        <label>Departure local<input id="opt-dep" type="time"></label>
+        <label>Arrival local<input id="opt-arr" type="time"></label>
+        <label>Quoted USD (optional)<input id="opt-price" type="number" min="0" max="99999" step="0.01"></label>
+        <label>Seats shown (optional)<input id="opt-seats" type="number" min="0" step="1"></label>
+      </div>
+      <button id="add-option" type="button" class="quiet">Add alternative</button>
+      <p id="option-message" role="status"></p>
+    </fieldset>
+    <label>Alternatives (editable JSON for connections, up to 10)<textarea id="options" rows="8" spellcheck="false"></textarea></label>
+    <p class="muted">An empty list checks the original itinerary only. Added alternatives are manually entered, not queried or confirmed by Travnr.</p>
     <button id="run" type="button">Run the check</button>
     <button id="close" type="button" class="quiet">Close</button>
     <div id="result"></div>

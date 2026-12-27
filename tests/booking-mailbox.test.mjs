@@ -185,7 +185,8 @@ test('network access is disabled by default and mail-issuer spoof is refused', a
 });
 
 test('settings and quoting', () => {
-  assert.equal(mailboxSettings({}).user, 'hello@travnr.com');
+  assert.equal(mailboxSettings({}).user, 'agency@travnr.com');
+  assert.equal(mailboxSettings({MAILBOX_IMAP_USER:'hello@travnr.com'}).user,'hello@travnr.com');
   assert.equal(settingsProblems(mailboxSettings({})).length, 3);
   assert.equal(quote('pa"ss\\word'), '"pa\\"ss\\\\word"');
   assert.throws(() => quote('a\r\nb'));
@@ -347,4 +348,16 @@ test('distinct booking locators hold before update or cancellation, while repeat
  const noLocator=intakeMessage(Buffer.from(head+'Subject: Trip\nMessage-ID: <no-locator@agency.example>\n\n'+rows),real.s,real.io);
  assert.deepEqual(noLocator,{status:'held',reason:'no unique booking locator for authorized mailbox intake'});
  assert.deepEqual(real.schedule(),[]);
+});
+
+test('Sabre-style verified agency copy imports only schedule; no locator or traveler survives',()=>{
+ const {s,run,index,schedule}=setup({MAILBOX_AUTHSERV_ID:'mx.agency.test'});
+ assert.equal(s.user,'agency@travnr.com');
+ const parsed=parseMail(raw('12-sabre-agency-copy.synthetic.eml'));
+ assert.equal(senderVerified(parsed,s).ok,true);
+ const result=run('12-sabre-agency-copy.synthetic.eml');
+ assert.equal(result.status,'imported');assert.equal(result.flights,2);
+ assert.deepEqual(schedule(),['AA1234 2026-12-22 STL-ORD 07:00','AA2345 2026-12-28 ORD-STL 09:15']);
+ const data=readFileSync(index,'utf8');
+ for(const x of ['XYZ456','Sample Person','test@example.invalid'])assert.ok(!data.includes(x));
 });

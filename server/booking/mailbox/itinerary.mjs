@@ -3,7 +3,7 @@
  *
  * Built for the emails a Travelport agency sends travelers: ViewTrip
  * itineraries (sent from Smartpoint), Smartpoint trip quotes and itineraries
- * pasted into the agent's own email, which use the classic terminal segment
+ * pasted into the agent's own email, including Sabre-style terminal rows, which use the classic terminal segment
  * lines ("1 UA 1234 Y 20DEC EWRORD HK1 0700 0845"), and e-ticket receipts.
  * It doesn't depend on one exact layout: it looks for a flight (airline code
  * and number), then its date, departure and arrival airports and times near
@@ -386,7 +386,7 @@ function mergeSegments(list) {
     return {segments:[...byKey.entries()].filter(([key])=>!conflicts.has(key)).map(([,v])=>v).sort((a,b)=>`${a.departureDate} ${a.departureTime ?? ""}`.localeCompare(`${b.departureDate} ${b.departureTime ?? ""}`)),conflictingSegmentCount:conflicts.size};
 }
 const LOCATOR_LABELS = [
-    /\b(?:Agency\s+)?Record\s+Locator\b|\bReservation\s+(?:ID|Code|Number|No\.?|Locator)\b|\bBooking\s+(?:Reference|Ref\.?|Code|Number|Locator|ID)\b|\bTrip\s+(?:Locator|ID)\b|\b(?:Galileo|Apollo|Worldspan|Travelport)\s+(?:Ref(?:erence)?|Record|Locator|PNR)\b|\bPNR\b/gi,
+    /\b(?:Agency\s+)?Record\s+Locator\b|\bReservation\s+(?:ID|Code|Number|No\.?|Locator)\b|\bBooking\s+(?:Reference|Ref\.?|Code|Number|Locator|ID)\b|\bTrip\s+(?:Locator|ID)\b|\b(?:Galileo|Apollo|Worldspan|Travelport|Sabre)\s+(?:Ref(?:erence)?|Record|Locator|PNR)\b|\bPNR\b/gi,
     /\bConfirmation\s+(?:Code|Number|No\.?|#)/gi,
 ];
 function locatorAfter(text, at) {

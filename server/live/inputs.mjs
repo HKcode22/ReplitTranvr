@@ -98,6 +98,37 @@ export function inboundState(target, planeLegs, T) {
     prevLeg: p, known: true };
 }
 
+/** V3 numerical predecessor fields, only from a rotation already associated
+ * with the target by the feed. A stale waiting observation does not prove
+ * no departure at a later cutoff; use observed overdue floor, never future
+ * actuals or a generic arrival. Earlier predecessor-origin FAA/NWS inputs
+ * require a different historical cutoff and remain unavailable. */
+export function v3InboundFields(target,inbound,T){
+ const unknown=Object.fromEntries(['z_in_turn','z_in_left','z_in_depdelay','z_in_overdue','z_in_late_vs_turn'].map(k=>[k,null]));
+ const p=inbound?.prevLeg;
+ if(!inbound?.known||!p||p.identityConflict||!legSeenBy(p,T)||!validArrival(p)||
+   !Number.isFinite(target?.schedDep)||p.dest!==target.origin||p.schedDep>=target.schedDep||
+   target.schedDep-p.schedDep>20*HOUR||p.schedArr>target.schedDep||
+   p.status==='CanceledUncertain')return unknown;
+ const turn=(target.schedDep-p.schedArr)/MIN;
+ const out={...unknown,z_in_turn:turn};
+ if(p.actDep!=null){
+   if(p.cancelled||!Number.isFinite(p.actDep)||p.actDep>p.seenAt||p.actDep>T)return out;
+   const delay=(p.actDep-p.schedDep)/MIN;
+   if(!Number.isFinite(delay)||delay< -1440||delay>2880)return out;
+   return {...out,z_in_left:1,z_in_depdelay:delay,z_in_late_vs_turn:delay-turn};
+ }
+ if(p.cancelled===true||['Scheduled','Delayed','Boarding','CheckIn','Expected'].includes(p.status)){
+   // At a known future scheduled departure, 0 is a legitimate overdue
+   // observation only when the status itself was received at/before T.
+   // Past scheduled departures require a contemporaneous observed status.
+   if(!p.cancelled&&p.schedDep<=T&&p.seenAt<p.schedDep)return out;
+   const overdue=Math.max(0,(p.seenAt-p.schedDep)/MIN);
+   return {...out,z_in_left:0,z_in_overdue:overdue,z_in_late_vs_turn:overdue-turn};
+ }
+ return out;
+}
+
 /** A schedule bank/day needs an actual receipt for every relevant local
  * board half. Unlike outcome coverage, a future half with no due movements
  * cannot prove that its future timetable is empty. Restrict bank windows
@@ -544,6 +575,9 @@ export function buildInput(ctx) {
   const eve = eveningBefore(target, T, ctx.planeLegsYesterday);
   const fh = flightHistory(target, ctx.history, ctx.aircraftByReg, T);
   if (!fh.known) missing.push('flight number history');
+  const inboundV3=v3InboundFields(target,inb,T);
+  if(Object.values(inboundV3).some(v=>v===null))missing.push('V3 inbound state partially unknown');
+  missing.push('V3 predecessor-origin historical FAA and NWS cutoff not retained');
   const input = {
     carrier: target.carrier, origin: target.origin, dest: target.dest, flight: target.flight, date,
     depMin: localMinutes(target.schedDep, tz), distanceMiles: target.distanceMiles ?? 0,
@@ -553,7 +587,7 @@ export function buildInput(ctx) {
     counts, weather: { wxo: strip(wxo), wxd: strip(wxd), wxfo: strip(wxfo), wxfd: strip(wxfd) },
     extra: {
       ...extra, h_days_to_holiday: daysToHoliday(date),
-      ...(faa ?? {}), ...zn, ...lf.z, ...plane, ...eve,
+      ...(faa ?? {}), ...zn, ...lf.z, ...plane, ...eve, ...inboundV3,
       z_legs_today: inb.legsToday, z_ftyp_seats: fh.z_ftyp_seats, z_ftyp_age: fh.z_ftyp_age,
     },
   };

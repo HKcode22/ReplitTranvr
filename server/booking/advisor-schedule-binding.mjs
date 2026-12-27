@@ -65,7 +65,7 @@ export function uniqueAdvisorAlert(alerts,id){
  }
  return match;
 }
-const REVIEW_FIELDS=new Set(['alertId','expectedScheduleBinding','expectedScoredAt','ticket','client','agency','options']);
+const REVIEW_FIELDS=new Set(['alertId','expectedScheduleBinding','expectedScoredAt','ticket','client','agency','options','sameTicketFlights']);
 export function parseAdvisorReviewBody(bytes){
  try{
   const body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
@@ -74,4 +74,22 @@ export function parseAdvisorReviewBody(bytes){
    typeof body.alertId!=='string'||body.alertId.length===0||body.alertId.length>256)return null;
   return body;
  }catch{return null;}
+}
+
+/** Exact current anonymous itinerary, not proof of ticket membership. */
+export function advisorReviewContext(alert,trip){
+ if(!matchesAdvisorSchedule(alert,trip))return null;
+ return {reviewSnapshot:{alertId:alert.id,scoredAt:alert.scoredAt,scheduleBinding:alert.rulesCheck.scheduleBinding},
+  affectedFlight:alert.rulesCheck.check.affectedFlight,
+  segments:trip.flights.map((f,index)=>({index,carrier:f.carrier,flightNumber:f.flightNumber,date:f.date,
+   origin:f.origin,dest:f.dest,departureLocal:f.departureLocal,arrivalLocal:f.arrivalLocal})),
+  ticketMembershipVerified:false,scheduleSourceVerified:false,bookingActionAuthorized:false};
+}
+export function advisorTicketScope(context,selected){
+ if(!context||!Array.isArray(context.segments)||!Number.isInteger(context.affectedFlight))return null;
+ if(selected===undefined)return [context.affectedFlight];
+ if(!Array.isArray(selected)||selected.length<1||selected.length>context.segments.length||
+    selected.some(i=>!Number.isInteger(i)||!context.segments.some(s=>s.index===i))||
+    new Set(selected).size!==selected.length||!selected.includes(context.affectedFlight))return null;
+ return [...selected].sort((a,b)=>a-b);
 }

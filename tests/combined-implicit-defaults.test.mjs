@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {loadCombined} from '../server/ml/combined/combined-model.mjs';
+import {loadCombined,scoreCombined} from '../server/ml/combined/combined-model.mjs';
 import {featureVector} from '../server/ml/combined/features.mjs';
 import {auditImplicitModelDefaults} from '../server/ml/combined/implicit-defaults.mjs';
-import {inputCoverageByHead,score} from '../server/live/scoring.mjs';
+import {inputCoverageByHead,score,loadModel} from '../server/live/scoring.mjs';
 import {buildAlert} from '../server/live/alerts.mjs';
 const dir=resolve(fileURLToPath(new URL('../models/combined/v3/',import.meta.url)));
 const bundle=loadCombined(dir);
@@ -60,8 +60,10 @@ test('all three actual saved model heads report numeric and explicit-input cover
  }
 });
 test('only live model health presentation changes: frozen original peer scores and parity unchanged',()=>{
- const r=score(bundle,input,6),direct=score(bundle,input,6);
- assert.deepEqual(r.coverageByHead,direct.coverageByHead);
+ const r=score(loadModel(),input,6),direct=scoreCombined(bundle,input,6);
+ assert.deepEqual([r.dot,r.cancel,r.material],[direct.dot,direct.cancel,direct.material]);
+ assert.deepEqual(r.coverageByHead,inputCoverageByHead(bundle,input,6));
+ assert.throws(()=>score(bundle,input,6),/LOADED_MODEL_IDENTITY_MISSING/);
  assert.ok(['dot','cancel','material'].every(k=>
   typeof r[k]==='number'&&Number.isFinite(r[k])));
  assert.equal(r.horizonHours,6);

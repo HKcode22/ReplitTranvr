@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Reads the booking mailbox (hello@travnr.com by default) that the agency BCCs on its itinerary emails and
+// Reads the booking mailbox (agency@travnr.com by default for TravelPlex) that the agency BCCs on its itinerary emails and
 // adds schedule-only trips to pilot-private/mailbox-trips.json. Point the live feed at it with
 // LIVE_WATCHLIST=pilot-private/mailbox-trips.json. Read-only on the mailbox; changes no other file.
+//   node scripts/read-booking-mailbox.mjs check-config     local-only configuration readiness, no mailbox access
 //   node scripts/read-booking-mailbox.mjs check            logs in, counts agency emails; opens and stores nothing
 //   node scripts/read-booking-mailbox.mjs once [--dry-run] one pass (dry run: shows results, writes nothing)
 //   node scripts/read-booking-mailbox.mjs loop             a pass every MAILBOX_EVERY_MINUTES (default 5)
@@ -20,6 +21,14 @@ const s = mailboxSettings();
 const stamp = () => new Date().toISOString();
 
 async function main() {
+  if(cmd==='check-config'){
+    const problems=settingsProblems(s);
+    if(s.user.toLowerCase()!=='agency@travnr.com')problems.push('TravelPlex intake expects MAILBOX_IMAP_USER=agency@travnr.com (or separately reviewed routing)');
+    if(!s.realMailboxAuthorized)problems.push('PILOT_REAL_MAILBOX_AUTHORIZED is not yes');
+    if(!s.requireVerifiedSender||!s.authservId)problems.push('Strict sender verification and receiving MAILBOX_AUTHSERV_ID required');
+    console.log(JSON.stringify({mode:'LOCAL_CONFIGURATION_ONLY',mailbox:s.user,expectedTravelPlexMailbox:'agency@travnr.com',passwordConfigured:Boolean(s.password),importKeyConfigured:s.secret.length>=32,senderConfigured:s.senders.length>0,strictSender:s.requireVerifiedSender,receivingAuthservConfigured:Boolean(s.authservId),mailboxAccessed:false,realBookingImported:false,ready:problems.length===0,problems},null,2));
+    process.exitCode=problems.length?1:0;return;
+  }
   if (cmd === 'file' && arg && !arg.startsWith('-')) {
     if (s.secret.length < 32) throw Error('BOOKING_IMPORT_KEY must be at least 32 characters');
     if (!dryRun && !s.realMailboxAuthorized) throw Error('Non-synthetic booking email import not authorized');

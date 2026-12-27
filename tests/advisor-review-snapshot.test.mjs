@@ -32,7 +32,7 @@ function browser(){
  };
  const source=readFileSync(new URL('../server/live/advisor.js',import.meta.url),'utf8');
  const api=runInNewContext(source.replace('refresh();setInterval(refresh,60000);','')+
-  '\n;({load,openCheck,run,clearReview})',{document:{getElementById:get},fetch});
+  '\n;({load,openCheck,run,clearReview,addOption,applyTicket,loadContext,setTicketSegment})',{document:{getElementById:get},fetch});
  return {api,get,pending,setRoster:v=>{roster=v}};
 }
 test('advisor browser clears prior booking draft, submits viewed snapshot and ignores late response',async()=>{
@@ -71,4 +71,59 @@ test('duplicate alert identities cannot open or preserve a rules review',async()
  assert.equal(view.get('ticket').value,'');
  assert.doesNotMatch(view.get('alerts').innerHTML,/data-check=/);
  view.api.openCheck('a');assert.equal(view.get('check').hidden,true);
+});
+
+test('accepted rebooking options appear only on the exact current alert and are cleared when the score changes',async()=>{
+ const b=browser();await b.api.load();b.api.openCheck('a');
+ const call=b.api.run();
+ b.pending[0].resolve({ok:true,json:async()=>({
+  reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64)},inventoryVerified:false,bookingActionAuthorized:false,
+  engineVersion:'rules',status:'ADVISOR_ONLY_AGENT_VERIFIES',result:{options:[],tasks:[]},
+  rebookingOptions:[{optionId:'OPTION-TEST',segments:[{carrier:'AA',flightNumber:'100',origin:'STL',dest:'ORD',date:'2026-12-28',departureLocal:'07:00',arrivalLocal:'08:00'}],
+   headline:'<script>unsafe</script>',checks:['Check GDS'],inventoryVerified:false,bookable:false,actionAuthorized:false}]
+ })});
+ await call;
+ assert.match(b.get('alerts').innerHTML,/OPTION-TEST/);
+ assert.match(b.get('alerts').innerHTML,/Neither fare nor seats verified/);
+ assert.doesNotMatch(b.get('alerts').innerHTML,/<script>unsafe/);
+ b.setRoster([card('a',101),card('b',200,'b'.repeat(64))]);await b.api.load();
+ assert.doesNotMatch(b.get('alerts').innerHTML,/OPTION-TEST/);
+});
+
+test('quick entry accepts actual valid flight and never invents quote or seats',async()=>{
+ const b=browser();await b.api.load();b.api.openCheck('a');
+ const vals={carrier:'aa',flight:'123',date:'2026-12-28',origin:'stl',dest:'ord',dep:'07:00',arr:'08:05',price:'',seats:''};
+ for(const [k,v] of Object.entries(vals))b.get('opt-'+k).value=v;
+ b.api.addOption();
+ const added=JSON.parse(b.get('options').value).filter(o=>o.segments?.[0]?.flightNumber==='123');
+ assert.equal(added.length,1);
+ assert.equal(added[0].priceUsd,null);assert.equal(added[0].seatsAvailable,null);
+ assert.deepEqual(added[0].segments,[{carrier:'AA',flightNumber:'123',date:'2026-12-28',origin:'STL',dest:'ORD',departureLocal:'07:00',arrivalLocal:'08:05'}]);
+ const saved=b.get('options').value;
+ for(const [k,v] of Object.entries({...vals,date:'2026-02-30'}))b.get('opt-'+k).value=v;
+ b.api.addOption();assert.equal(b.get('options').value,saved);assert.match(b.get('option-message').textContent,/valid complete flight/);
+});
+
+test('structured ticket entry requires explicit cabin and does not invent ticket type or price',async()=>{
+ const b=browser();await b.api.load();b.api.openCheck('a');
+ const vals={carrier:'aa',stock:'001',date:'2026-12-01',cabin:'',type:'unknown',merchant:'unknown',brand:'',price:''};
+ for(const [k,v] of Object.entries(vals))b.get('ticket-'+k).value=v;
+ b.api.applyTicket();assert.match(b.get('ticket-message').textContent,/recorded cabin/);
+ b.get('ticket-cabin').value='business';b.api.applyTicket();
+ const t=JSON.parse(b.get('ticket').value);
+ assert.equal(t.validatingCarrier,'AA');assert.equal(t.cabin,'business');assert.equal(t.ticketType,'unknown');assert.equal(t.totalPaidUsd,null);
+ b.get('ticket-stock').value='001123456789';b.api.applyTicket();assert.match(b.get('ticket-message').textContent,/Never enter/);
+});
+test('context only applies to current alert and explicit additional segment selection',async()=>{
+ const b=browser();await b.api.load();b.api.openCheck('a');
+ const p=b.api.loadContext();assert.equal(b.pending[0].body.alertId,'a');
+ const segment={carrier:'AA',flightNumber:'123',origin:'STL',dest:'ORD',date:'2026-12-28',departureLocal:'07:00',arrivalLocal:'08:00'};
+ b.pending[0].resolve({ok:true,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64)},
+  affectedFlight:0,segments:[{...segment,index:0},{...segment,index:1,origin:'ORD',dest:'LAX'}],ticketMembershipVerified:false,bookingActionAuthorized:false})});
+ await p;b.api.setTicketSegment(1,true);
+ const check=b.api.run();assert.deepEqual(b.pending[1].body.sameTicketFlights,[0,1]);
+ b.api.openCheck('b');
+ b.pending[1].resolve({ok:false,status:409,json:async()=>({})});await check;
+ const other=b.api.run();assert.equal(b.pending[2].body.sameTicketFlights,undefined);
+ b.pending[2].resolve({ok:false,status:422,json:async()=>({error:'test'})});await other;
 });

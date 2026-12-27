@@ -1,4 +1,4 @@
-// Booking mailbox intake: itinerary emails that the agency BCCs to the travnr mailbox (hello@travnr.com)
+// Booking mailbox intake: itinerary emails that the agency BCCs to the travnr mailbox (agency@travnr.com for TravelPlex)
 // become schedule-only trips in their own private file (pilot-private/mailbox-trips.json), in the
 // schedule-only watchlist format the live feed already reads (set LIVE_WATCHLIST to that file). It changes
 // no existing file or index. Read-only on the mailbox (EXAMINE + BODY.PEEK): nothing is marked read,
@@ -36,7 +36,7 @@ export function mailboxSettings(env = process.env) {
   return {
     host: (env.MAILBOX_IMAP_HOST || 'imap.hostinger.com').trim(),
     port: num(env.MAILBOX_IMAP_PORT, 993, 1),
-    user: (env.MAILBOX_IMAP_USER || 'hello@travnr.com').trim(),
+    user: (env.MAILBOX_IMAP_USER || 'agency@travnr.com').trim(),
     password: env.MAILBOX_IMAP_PASSWORD || '',
     mailbox: (env.MAILBOX_FOLDER || 'INBOX').trim(),
     senders: list(env.MAILBOX_AGENCY_SENDERS),

@@ -13,9 +13,9 @@ import { experimentSettings, estimateUnits, unitsSpent, classifyCycle, clearDead
   storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, objectStorageClient, backupOnce, auditBackupSnapshot, restoreIfEmpty } from '../server/live/experiment.mjs';
 import { planRetention, applyRetention } from '../server/live/retention.mjs';
 import { pickDepartures, watchlistTrip, mergeWatchlist } from '../server/live/sample.mjs';
-import { conflictingFrozenHashes } from '../server/live/grading.mjs';
-import { calibrationReport } from '../server/live/experiment-report.mjs';
-import { savedModelIdentity, MODEL_DIR, loadModel } from '../server/live/scoring.mjs';
+import { readExperimentEvidence } from '../server/live/experiment-evidence.mjs';
+import { fsStore } from '../server/live/store.mjs';
+import { MODEL_DIR,loadModel,loadedModelIdentity,officialShadowBinding,bindExperimentModel,assertShadowBinding } from '../server/live/scoring.mjs';
 import { outOfSupport } from '../server/ml/combined/combined-model.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -53,14 +53,20 @@ if (mode === '--check') {
   const overdue = storage.exists ? planRetention(cfg.dataDir, { days: cfg.retentionDays }) : [];
   const problems = gates();
   problems.push(...capacityPreflight(cfg,{inDeployment}));
-  try{readExperimentState(cfg);}catch(e){problems.push(e.message);}
+  let model=null;
+  try{
+    const bundle=loadModel(),binding=officialShadowBinding(bundle);
+    model={scored:'models/combined/v3',identity:loadedModelIdentity(bundle),binding,qualifiedLivePrediction:false,
+      faaPlanStatus:'UNKNOWN_POSTING_CLOCK',inboundParity:'PARTIAL_SOURCE_QUALIFIED_FIELDS_ONLY'};
+    bindExperimentModel(readExperimentState(cfg),binding,{existing:existsSync(join(cfg.dataDir,'experiment','state.json'))});
+  }catch(e){problems.push(e.message);}
   if (cfg.backup === 'replit' && !backup.reachable) problems.push('Object Storage backup is on but not reachable: ' + backup.error);
   if (existsSync(join(cfg.dataDir,'.pilot-experiment-supervisor.lock'))) problems.push('Existing supervisor lock: stop and verify the runtime before any owner recovery');
   if (backup.filesBackedUp > 0 && !existsSync(join(cfg.dataDir,'scores')) && !existsSync(join(cfg.dataDir,'ledger'))) problems.push('Remote backup exists without local scores or ledger: restore requires owner reconciliation before paid resume');
   if (deadLease(cfg.dataDir)) problems.push('A feed lock from a process that no longer runs is in the data folder (set LIVE_CLEAR_DEAD_PID_LEASE=YES to let the supervisor clear it)');
   const report = {
     pilotCommit: commit,
-    model: { scored: 'models/combined/v2', identity: savedModelIdentity(MODEL_DIR), v3: 'present in models/combined/v3, not wired into the live feed (needs the inbound plane status the feed does not yet freeze)' },
+    model,
     secrets: { keySet: Boolean(env.AERODATABOX_API_KEY), provider: env.AERODATABOX_PROVIDER || 'apimarket (default)', advisorTokenSet: (env.ADVISOR_TOKEN || '').length >= 24,
       paidLock: env.PILOT_LIVE_PAID_AUTHORIZED === 'YES', retentionLock: env.PILOT_ADB_ORIGINAL_RETENTION_AUTHORIZED === 'YES', emailMode: env.ALERT_EMAIL_MODE || 'shadow' },
     flights: { airports: cfg.airports, perAirportPerDay: cfg.perAirportPerDay, perDay: est.flightsPerDay, days: cfg.days, total: est.flightsPerDay * cfg.days },
@@ -75,16 +81,15 @@ if (mode === '--check') {
 }
 
 if (mode === '--report') {
-  const rows = [];
-  const dir = join(cfg.dataDir, 'grades');
-  if (existsSync(dir)) for (const f of readdirSync(dir).filter(x => x.endsWith('.jsonl')).sort())
-    for (const l of readFileSync(join(dir, f), 'utf8').split('\n').filter(Boolean)) rows.push(JSON.parse(l));
-  const frozen=[];
-  const scoreDir=join(cfg.dataDir,'scores');
-  if(existsSync(scoreDir))for(const f of readdirSync(scoreDir).filter(x=>x.endsWith('.jsonl')).sort())
-    for(const l of readFileSync(join(scoreDir,f),'utf8').split('\n').filter(Boolean))frozen.push(JSON.parse(l));
-  console.log(JSON.stringify({ experiment: readJson(join(cfg.dataDir, 'experiment', 'state.json'), null),
-    summary: readJson(join(cfg.dataDir, 'grades', 'summary.json'), null), calibration: calibrationReport(rows,{quarantinedFrozenHashes:conflictingFrozenHashes(frozen)}) }, null, 2));
+  // Read the exact bytes of the frozen chain once. Never trust a cached grade
+  // summary or report a mismatched grade as an independently observed outcome.
+  try {
+    const result=await readExperimentEvidence(fsStore(cfg.dataDir),{at:Date.now()});
+    console.log(JSON.stringify(result,null,2));
+  } catch(e) {
+    console.error('EXPERIMENT_REPORT_REFUSED:',e.message);
+    process.exit(2);
+  }
   process.exit(0);
 }
 
@@ -112,7 +117,8 @@ for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { stopping = true
 
 const statePath = join(cfg.dataDir, 'experiment', 'state.json');
 mkdirSync(dirname(statePath), { recursive: true, mode: 0o700 });
-const state=readExperimentState(cfg);
+const modelBinding=officialShadowBinding(loadModel());
+const state=bindExperimentModel(readExperimentState(cfg),modelBinding,{existing:existsSync(statePath)});
 const save = () => {
   writeFileSync(statePath+'.part',JSON.stringify(state,null,1)+'\n',{mode:0o600});
   renameSync(statePath+'.part',statePath);
@@ -163,7 +169,7 @@ async function sampleFlights() {
 function runFeedCycle() {
   return new Promise(res => {
     const child = spawn(process.execPath, [join(ROOT, 'scripts', 'live-feed.mjs')], {
-      cwd: ROOT, env: { ...env, LIVE_WATCHLIST: watchPath, LIVE_DATA_DIR: cfg.dataDir, LIVE_EXPERIMENT_START_DAY:state.startDay, AERODATABOX_EXPERIMENT_UNIT_CAP:String(cfg.experimentUnitCap) }, stdio: ['ignore', 'inherit', 'pipe'] });
+      cwd: ROOT, env: { ...env, LIVE_WATCHLIST: watchPath, LIVE_DATA_DIR: cfg.dataDir, LIVE_EXPERIMENT_START_DAY:state.startDay, AERODATABOX_EXPERIMENT_UNIT_CAP:String(cfg.experimentUnitCap),LIVE_EXPERIMENT_MODEL_POLICY:modelBinding.policy,LIVE_EXPERIMENT_MODEL_SHA256:modelBinding.artifactSetSha256 }, stdio: ['ignore', 'inherit', 'pipe'] });
     let stderr = '';
     child.stderr.on('data', d => { stderr += d; process.stderr.write(d); });
     child.on('error',e=>res({exitCode:1,stderr:e.message}));
@@ -192,6 +198,7 @@ while (!stopping) {
       const finishedAt = Date.now();
       const last = readJson(join(cfg.dataDir, 'status', 'last-cycle.json'), null);
       const receipt = verifyCycleReceipt({before,after:last,startedAt,finishedAt});
+      if(receipt.ok){try{assertShadowBinding({policy:last.scoringPolicy,artifactSetSha256:last.modelArtifactSetSha256},modelBinding);}catch{receipt.ok=false;receipt.reason='MODEL_BINDING_MISMATCH';}}
       if(!receipt.ok){
         // A nominally successful child without a NEW verified cycle receipt
         // must not be counted as a successful flight-collection cycle.

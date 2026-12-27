@@ -1,0 +1,13 @@
+From: Example Agency <agent@agency.example>
+To: Synthetic Customer <test@example.invalid>
+Subject: Sabre itinerary
+Date: Sat, 19 Dec 2026 18:00:00 +0000
+Message-ID: <synthetic-sabre-12@example.invalid>
+Authentication-Results: mx.agency.test; dmarc=pass header.from=agency.example
+Content-Type: text/plain; charset=utf-8
+
+Example Agency
+Sabre Record Locator: XYZ456
+Passenger: Sample Person
+ 1 AA 1234Y 22DEC TU STLORD HK1 700A 845A
+ 2 AA 2345Y 28DEC MO ORDSTL HK1 915A 1045A

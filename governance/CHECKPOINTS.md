@@ -1,5 +1,7 @@
 > **Current progress reporting:** [Timestamped checkpoints-progress folder](../checkpoints-progress/README.md). This file preserves the earlier consolidated evidence history; every substantive engineering commit adds its own dated report. [Actual CI source/run links](ML_CI_EVIDENCE.md).
 
+- December 26 Pacific. [Corrected fusion run](https://github.com/HKcode22/ReplitTranvr/actions/runs/52031408658) and [saved-model replay](https://github.com/HKcode22/ReplitTranvr/actions/runs/52032756931). [Verified evidence and engineering checkpoint](../checkpoints-progress/2026-12-27/2026-12-27T01-47-34-188Z-6c36befa87ad.md).
+
 ## December 26 UTC — FAA source receipt and T24 coverage readback
 
 [51872525110](https://github.com/HKcode22/ReplitTranvr/actions/runs/51872525110) — `0bf5606b03ddb33e31ac3e87c9010aa696481a58` SUCCESS as a bounded source job. Artifact 17882357841 independently SHA-256 verified; six HTTP 200 attempts failed before body retention, zero originals/rows, parser incomplete.
