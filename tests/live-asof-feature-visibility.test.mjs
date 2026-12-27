@@ -249,3 +249,33 @@ test('history source envelope rejects future rows and reconciles eligible aircra
  const contested=historyReceiptRows(target,{pulledAt:T,legs:[prior,{...prior,reg:'N54321'}]},T);
  assert.equal(contested.length,1);assert.equal(contested[0].reg,null);
 });
+
+test('with the FAA registry loaded, plane facts and the model code come from it, as in training',()=>{
+ const pastDep=target.schedDep-3*24*H;
+ const past={...target,key:'prior',schedDep:pastDep,schedArr:pastDep+2*H,
+   actDep:pastDep+20*M,actArr:pastDep+2*H,seenAt:T-M,status:'Arrived',cancelled:false,reg:'N12345'};
+ const facts=(reg,year)=>reg==='N12345'?{inRegistry:true,z_seats:189,z_age:year-2019,z_eng:2,z_mfr:1,z_model:17,model:'BOEING|737-8H4'}
+   :{inRegistry:false,z_seats:null,z_age:null,z_eng:null,z_mfr:null,z_model:null,model:null};
+ const registry={facts,list:['x'],fileDate:'2026-12-26T00:00:00',fetchedAt:T-H,from:'ReleasableAircraft.zip',listSource:'checked'};
+ const ctx={T,target:{...target,reg:'N12345'},history:[past],covered:()=>false,network:[],log:[],registry};
+ const r=buildInput(ctx);
+ assert.equal(r.input.extra.z_seats,189);
+ assert.equal(r.input.extra.z_model,17);
+ assert.equal(r.input.extra.z_ftyp_seats,189);
+ assert.ok(!r.missing.some(m=>m.startsWith('z_model')));
+ assert.ok(!r.missing.includes('plane facts'));
+ assert.equal(r.sourceTimes.aircraft.source.startsWith('FAA aircraft registry'),true);
+ // a tail the registry lacks: unknown, as training's NaN, and not a source gap
+ const unreg=buildInput({...ctx,target:{...target,reg:'N99999'}});
+ assert.equal(unreg.input.extra.z_model,null);
+ assert.ok(!unreg.missing.some(m=>m.startsWith('z_model')));
+ // no registration known: a gap
+ const noreg=buildInput({...ctx,target:{...target,reg:null}});
+ assert.ok(noreg.missing.some(m=>m.startsWith('z_model')));
+ // registry without a checked list: the model code stays a gap, plane facts still come through
+ const nolist=buildInput({...ctx,registry:{...registry,list:null}});
+ assert.equal(nolist.input.extra.z_seats,189);
+ assert.ok(nolist.missing.includes('z_model'));
+ // without the registry, nothing changes from before
+ assert.ok(buildInput({...ctx,registry:undefined}).missing.includes('z_model'));
+});

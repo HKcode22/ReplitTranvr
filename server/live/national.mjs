@@ -37,7 +37,9 @@ const add = (m, k, o) => { if (!k) return; const r = (m[k] ??= { n: 0, b: 0, c: 
  * were received after each half ended. scheduleCovered: airports with both halves of D received
  * at least once. Only a summary covering all 30 counts as national.
  */
-export function buildNationalDay(D, legs, B, { outcomeCovered = new Set(), scheduleCovered = new Set() } = {}) {
+// Dec 27: modelOf(reg) gives the FAA registry "mfr|model" string (training's type60 key) or null when the
+// tail is not in the registry; without it the summary keys aircraft models by AeroDataBox's model name.
+export function buildNationalDay(D, legs, B, { outcomeCovered = new Set(), scheduleCovered = new Set(), modelOf = null, modelKey = null } = {}) {
   const byCarrier = {}, byReg = {}, byCarrierModel = {}, schedByCarrier = {};
   const visible = legs.filter(l => !l.identityConflict && legSeenBy(l, B) && (TOP.has(l.origin) || TOP.has(l.dest)));
   for (const l of visible) {
@@ -47,13 +49,14 @@ export function buildNationalDay(D, legs, B, { outcomeCovered = new Set(), sched
     if (!o || !Number.isFinite(o.dot) || !Number.isFinite(o.cancel)) continue;
     add(byCarrier, l.carrier, o);
     add(byReg, l.reg, o);
-    if (l.model) add(byCarrierModel, `${l.carrier}|${l.model}`, o);
+    const m = modelOf ? (l.reg ? modelOf(l.reg) : null) : l.model;
+    if (m) add(byCarrierModel, `${l.carrier}|${m}`, o);
   }
   const missingAirports = TOP30.filter(a => !outcomeCovered.has(a));
   const missingScheduleAirports = TOP30.filter(a => !scheduleCovered.has(a));
   return { schema: 'travnr-national-day-v1', date: D, builtAt: B, complete: missingAirports.length === 0,
     scheduleComplete: missingScheduleAirports.length === 0, missingAirports, missingScheduleAirports,
-    legs: visible.length, byCarrier, byReg, byCarrierModel, schedByCarrier };
+    legs: visible.length, byCarrier, byReg, byCarrierModel, schedByCarrier, modelKey: modelOf ? (modelKey ?? 'faa-registry') : 'adb' };
 }
 
 const r2 = (b, n) => (b + 2) / (n + 10);
@@ -64,7 +67,7 @@ const rc = (c, n) => (c + 0.2) / (n + 10);
  * Returns { z, missing }. A window with any day not fully covered leaves its inputs unknown.
  * day1: the last day fully over by T (flight date minus the lag, as in logFeatures).
  */
-export function nationalFeatures(target, T, day1, flightDate, days, { tailReg = null, model = null, historyModels = [] } = {}) {
+export function nationalFeatures(target, T, day1, flightDate, days, { tailReg = null, model = null, historyModels = [], modelKey = 'adb' } = {}) {
   const z = {}, missing = [];
   const ok = d => { const s = days.get(d); return s && s.complete === true && Number.isFinite(s.builtAt) && s.builtAt <= T ? s : null; };
   const span = (n, end = day1) => Array.from({ length: n }, (_, k) => addDays(end, -k));
@@ -88,7 +91,9 @@ export function nationalFeatures(target, T, day1, flightDate, days, { tailReg = 
     } else { for (const k of ['z_tail30_rate', 'z_tail30_canc', 'z_tail30_n', 'z_tail7_rate']) z[k] = null; missing.push('z_tail* (national feed)'); }
   } else { for (const k of ['z_tail30_rate', 'z_tail30_canc', 'z_tail30_n', 'z_tail7_rate']) z[k] = null; missing.push('z_tail* (plane registration unknown)'); }
   // this airline's record on this aircraft model over 60 days (NaN when it flew none, as in training)
-  const type60 = m => { const s = sum(span(60), d => d.byCarrierModel[`${target.carrier}|${m}`]); return s ? (s.n > 0 ? { rate: r2(s.b, s.n), canc: rc(s.c, s.n) } : { rate: NaN, canc: NaN }) : null; };
+  // every day of the window must key models the same way as the model asked for
+  const sameKey = span(60).every(d => { const x = ok(d); return !x || (x.modelKey ?? 'adb') === modelKey; });
+  const type60 = m => { const s = sameKey ? sum(span(60), d => d.byCarrierModel[`${target.carrier}|${m}`]) : null; return s ? (s.n > 0 ? { rate: r2(s.b, s.n), canc: rc(s.c, s.n) } : { rate: NaN, canc: NaN }) : null; };
   if (model) {
     const t = type60(model);
     if (t) { z.z_type60_rate = Number.isNaN(t.rate) ? null : t.rate; z.z_type60_canc = Number.isNaN(t.canc) ? null : t.canc; }
