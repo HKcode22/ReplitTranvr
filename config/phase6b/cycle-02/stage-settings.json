@@ -2,6 +2,7 @@
   "schema": "travnr.uv022.cycle-stage-settings.v1",
   "cycle": 2,
   "signedManifestSha256": "271b98b9384d73249f37f2f9e8b872ab6864ec8f12eaabaf5a86857d8b3944db",
+  "signedCalendarSha256": "18651d8695d31efa5a4e339dbfcb1e57b62cf5d9aaaeeb05124d6d38e4706969",
   "packageSource": "cycle2-review-candidate",
   "apiUnitsRemainingAtReview": 57995,
   "seedWitness": "checkpoints-progress/2026-12-26/2026-12-26_S261_G11_FIRST_OWNER_SIGNED_SEED_WITNESS.json",

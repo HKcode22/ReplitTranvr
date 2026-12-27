@@ -64,7 +64,7 @@ function syntheticCycle(cycle,firstRunDateUtc){
  const base={manifestSha256,calendarSha256,configSha256,frameSha256,calendarDays,slotBudgetInput,
   expectedSignedSlotEnvelopeSha256:buildP5PrelaunchSlotBudgetEnvelope(slotBudgetInput).prelaunchEnvelopeSha256};
  const input=completeCycleStageInput({base,geometry,pairSelectionBytes:pairBytes,crossoverSeed:sha("seed"),
-  settings:{...settingsFile,cycle,signedManifestSha256:manifestSha256},codeSha40:"f".repeat(40)});
+  settings:{...settingsFile,cycle,signedManifestSha256:manifestSha256,signedCalendarSha256:calendarSha256},codeSha40:"f".repeat(40)});
  const stage={input,stageSha256:digest(input),costSha256:buildP5V0082UnknownAirportSevenCostOnlyDraft({
   schema:"v39.phase5.v0082-cost-only-from-slot-input.v1",slotBudgetInput,expectedReviewerSlotEnvelopeSha256:base.expectedSignedSlotEnvelopeSha256}).costOnlyCategoryDraftSha256};
  return {...stage,...checkStage(stage)};

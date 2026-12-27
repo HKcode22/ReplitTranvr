@@ -26,6 +26,7 @@ export function completeCycleStageInput({base,geometry,pairSelectionBytes,crosso
  need(base&&[base.manifestSha256,base.calendarSha256,base.configSha256,base.frameSha256].every(x=>HEX.test(x??""))&&
   Array.isArray(base.calendarDays)&&base.calendarDays.length===31,"PACKAGE");
  need(base.manifestSha256===settings.signedManifestSha256,"NOT_THE_SIGNED_MANIFEST");
+ need(base.calendarSha256===settings.signedCalendarSha256,"NOT_THE_SIGNED_CALENDAR");
  // The signed geometry names its pair-airport source by git blob; refuse any other bytes.
  need(Buffer.isBuffer(pairSelectionBytes)&&gitBlobSha1(pairSelectionBytes)===geometry?.basisOwnerPairBlobSha,"PAIR_SELECTION_NOT_THE_SIGNED_BASIS");
  const pairSelection=JSON.parse(pairSelectionBytes.toString("utf8"));

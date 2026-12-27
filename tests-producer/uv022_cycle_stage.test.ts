@@ -35,6 +35,7 @@ describe("UV022 cycle staging",()=>{
   const base={...stage.input};
   const args={base,geometry,pairSelectionBytes,crossoverSeed:"a".repeat(64),settings,codeSha40:code};
   expect(()=>completeCycleStageInput({...args,settings:{...settings,signedManifestSha256:"b".repeat(64)}})).toThrow("NOT_THE_SIGNED_MANIFEST");
+  expect(()=>completeCycleStageInput({...args,settings:{...settings,signedCalendarSha256:"b".repeat(64)}})).toThrow("NOT_THE_SIGNED_CALENDAR");
   expect(()=>completeCycleStageInput({...args,pairSelectionBytes:Buffer.concat([pairSelectionBytes,Buffer.from("\n")])})).toThrow("PAIR_SELECTION_NOT_THE_SIGNED_BASIS");
  });
 
