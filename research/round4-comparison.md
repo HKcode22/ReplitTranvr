@@ -4,7 +4,7 @@ Same flights, same outcomes, same horizon (2 hours before departure). Hamza's si
 February and March 2026: 51,878 flights. Both models trained only on data before January 2026 and calibrated on January 2026.
 
 - Hamza: his best finished model, the 69-input destination weather + FAA network ensemble (LightGBM + CatBoost, slope calibrated),
-  run here from his code as written (run_hamza_*.sh). The rebuilt flight set matched his fingerprint
+  run here from his code as written (scripts/combined-round4/run_hamza_*.sh). The rebuilt flight set matched his fingerprint
   0da6160a...9cac and the scores matched his CI to three decimals (cancellation AUC 0.825, Material60 AUC 0.739).
   His newer runs (training-only reference features, peer-hub METAR, unified FAA-schedule fusion, portable Material60) all score below it.
 - Ours: combined v3 recipe (train 2025-01..2025-12, calibrate 2026-01), and a second version with every plane input removed.
@@ -25,3 +25,5 @@ Ours leads at every airport and every airline with enough events, and on calm da
 A blend fit on one month and checked on the other gives Hamza's score a small weight and catches the same flights as ours alone (within 3).
 
 Not run: Hamza's April to June 2026 months are his protected holdout, so neither model was scored there.
+
+Files: comparison results in `reports/combined-round4/`, scripts in `scripts/combined-round4/`.
