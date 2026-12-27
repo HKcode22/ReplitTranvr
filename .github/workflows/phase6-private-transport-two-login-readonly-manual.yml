@@ -28,7 +28,7 @@ on:
       # Used only with confirm=UV022_CYCLE_STAGE_NO_PROVIDER.
       stage_mode:
         type: choice
-        options: [preview, check-logins, calendar, cost, readback-calendar, readback]
+        options: [preview, check-logins, calendar, cost, readback-calendar, readback, check-enable, enable, disable]
         default: preview
         required: false
       stage_settings:
@@ -38,7 +38,11 @@ on:
       approved_stage_sha256:
         type: string
         required: false
-        description: 'calendar and cost: the stage digest you reviewed in preview'
+        description: 'calendar, cost and enable: the stage digest you reviewed in preview'
+      calendar_signature:
+        type: string
+        required: false
+        description: 'enable only: your calendar signer output in base64 (public, not the key)'
       approved_cost_sha256:
         type: string
         required: false
@@ -1717,6 +1721,7 @@ jobs:
       UV022_STAGE_SETTINGS: ${{ inputs.stage_settings }}
       UV022_APPROVED_STAGE_SHA256: ${{ inputs.approved_stage_sha256 }}
       UV022_APPROVED_COST_SHA256: ${{ inputs.approved_cost_sha256 }}
+      UV022_CALENDAR_SIGNATURE: ${{ inputs.calendar_signature }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -1732,6 +1737,7 @@ jobs:
           P5_V39_B0062_PRELAUNCH_STAGE_DATABASE_URL: ${{ (inputs.stage_mode == 'calendar' || inputs.stage_mode == 'check-logins') && secrets.P5_V39_B0062_PRELAUNCH_STAGE_DATABASE_URL || '' }}
           P5_V39_V0093_COST_ONLY_BUDGET_DATABASE_URL: ${{ (inputs.stage_mode == 'cost' || inputs.stage_mode == 'check-logins') && secrets.P5_V39_V0093_COST_ONLY_BUDGET_DATABASE_URL || '' }}
           UV022_READBACK_DATABASE_URL: ${{ startsWith(inputs.stage_mode, 'readback') && secrets.V39_PRODUCTION_DATABASE_OWNER_URL || '' }}
+          UV022_OWNER_DATABASE_URL: ${{ (inputs.stage_mode == 'check-enable' || inputs.stage_mode == 'enable' || inputs.stage_mode == 'disable') && secrets.V39_PRODUCTION_DATABASE_OWNER_URL || '' }}
         run: |
           set -Eeuo pipefail
           set +x

@@ -3,7 +3,7 @@
 // Stages one synthetic future cycle with the two restricted logins, turns it
 // over, then stages the next one with no code change.
 import assert from "node:assert/strict";
-import {createHash} from "node:crypto";
+import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import pg from "pg";
@@ -19,6 +19,9 @@ import {commitP5V0093CostOnlySevenRestOnce} from "../server/lib/disruption/phase
 import {inspectP5B0062IndependentCalendarStage,inspectP5V0093IndependentExactPostStage} from "../server/lib/disruption/phase5V0093IndependentPostStageReadback_v39.mjs";
 import {commitEarlyPhase5Draw} from "../server/lib/disruption/phase5EarlyAdaptiveDrawOwner_v39.ts";
 import {runDueDraw} from "../scripts/uv022-cycle-draw.mjs";
+import {readStagedCodeSha} from "../scripts/uv022-cycle-stage.mjs";
+import {inspectSwitchOn,switchCycleOn,switchCycleOff,requirePhysicalRestGuard} from "../server/collection/cycle-switch.mjs";
+import {canonicalCalendarSignaturePreimage} from "../server/collection/cycle2-calendar-signature.mjs";
 
 const url=process.env.UV022_STAGE_PG_URL;
 assert.ok(url&&["localhost","127.0.0.1"].includes(new URL(url).hostname),"disposable localhost database only");
@@ -139,9 +142,47 @@ try{
    [icao,slot==="HUB"?"HUB":slot==="REGIONAL"?"REGIONAL":"MID",day1.slotRegions[slot]]);
   await admin.query("INSERT INTO clean.adb_airport_sampling_state(icao,last_selected_at,last_selected_run_day) VALUES($1,clock_timestamp()-interval '20 days',1)",[icao]);
  }
+ assert.equal(await readStagedCodeSha(reader),second.input.codeSha40,"later steps rebuild with the staged commit");
  const writerForDue=new pg.Pool({connectionString:url,max:1});pools.push(writerForDue);
  assert.equal((await runDueDraw(writerForDue)).status,"NO_ENABLED_CYCLE","a disabled cycle draws nothing");
- await admin.query("UPDATE clean.adb_phase6_authorization SET enabled=true");
+ // Switching on: the owner signature over this calendar, the real physical
+ // guard on PostgreSQL 16, then off and on again.
+ const {privateKey,publicKey}=generateKeyPairSync("ed25519");
+ const signed=input=>JSON.stringify({wire:{calendarDraftSha256:input.calendarSha256,manifestSha256:input.manifestSha256,
+  signerPublicKeyPem:publicKey.export({type:"spki",format:"pem"}),
+  signatureBase64:sign(null,canonicalCalendarSignaturePreimage({calendarDraftSha256:input.calendarSha256,manifestSha256:input.manifestSha256}),privateKey).toString("base64")}});
+ const fingerprint=createHash("sha256").update(publicKey.export({type:"spki",format:"der"})).digest("hex");
+ const owner=new pg.Pool({connectionString:url,max:1});pools.push(owner);
+ if(full){
+  const has_=async name=>(await admin.query("SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='clean' AND p.proname=$1",[name])).rows.length>0;
+  if(!await has_("phase5_physical_rest_live_guard_v39"))await assert.rejects(requirePhysicalRestGuard(admin),/GUARD_FUNCTION_MISSING/);
+  for(const [fn,file] of [["reserve_phase5_other_rest_once_v39","V0083__phase5_nonfids_five_category_physical_rest_reservation_v39.sql"],
+   ["phase5_primary_fids_expiry_stop_v39","V0103__phase5_bounded_primary_fids_expiry_inert_v39.sql"],
+   ["phase5_physical_rest_live_guard_v39","V0104__phase5_physical_rest_live_authority_retention_guard_v39.sql"]])
+   if(!await has_(fn))await admin.query(readFileSync(join(migrations,file),"utf8"));
+  await requirePhysicalRestGuard(admin);
+ }
+ const on={input:second.input,stageSha256:second.stageSha256,signerFingerprintSha256:fingerprint,signature:signed(second.input),
+  readback:async()=>{if(full)assert.equal((await inspectP5V0093IndependentExactPostStage(reader,second.input,second.review,second.freeze)).status,
+   "INDEPENDENT_EXACT_B0062_V0093_POST_STAGE_READONLY_MATCH_NO_GO")},...(full?{}:{checkGuard:async()=>{}})};
+ await assert.rejects(switchCycleOn(owner,{...on,signature:""}),/SIGNATURE_MISSING/);
+ await assert.rejects(switchCycleOn(owner,{...on,signature:signed(first.input)}),/SIGNATURE_IS_FOR_ANOTHER_CALENDAR/);
+ await assert.rejects(switchCycleOn(owner,{...on,signerFingerprintSha256:"0".repeat(64)}),/SIGNER_IS_NOT_THE_CONFIGURED_ONE/);
+ const inspect=()=>inspectSwitchOn(reader,{input:on.input,readback:on.readback,...(full?{}:{checkGuard:on.checkGuard})});
+ const before=await inspect();
+ assert.deepEqual([before.readyExceptSignature,before.stagedRow,before.openWork,before.guard,before.independentReadback],
+  [true,"STAGED_AND_OFF",[],"OK","OK"],JSON.stringify(before));
+ // Open work blocks switching on; a resolved row from an earlier cycle does not.
+ await admin.query("INSERT INTO clean.adb_incident_stop(id,cause) VALUES(900001,'deletion')");
+ assert.deepEqual((await inspect()).openWork,["incidents"]);
+ await assert.rejects(switchCycleOn(owner,on),/OPEN_WORK_INCIDENTS/);
+ await admin.query("UPDATE clean.adb_incident_stop SET resolved=true,resolved_at_utc=now() WHERE id=900001");
+ assert.equal((await switchCycleOn(owner,{...on,signature:Buffer.from(on.signature).toString("base64")})).status,"CYCLE_SWITCHED_ON");
+ assert.equal((await inspect()).stagedRow,"ALREADY_ON");
+ await assert.rejects(switchCycleOn(owner,on),/STAGED_ROW_IS_NOT_THE_EXPECTED_DISABLED_ONE|READBACK|REFUSED|HOLD/,"already on");
+ assert.equal((await switchCycleOff(owner)).status,"CYCLE_SWITCHED_OFF");
+ assert.equal((await switchCycleOff(owner)).status,"NO_CYCLE_WAS_ON");
+ assert.equal((await switchCycleOn(owner,on)).status,"CYCLE_SWITCHED_ON","switching off is reversible");
  const writer=new pg.Pool({connectionString:url,max:1});pools.push(writer);
  const pins={runDayIndex:1,expectedManifestSha256:second.input.manifestSha256,expectedCalendarHash:second.input.calendarSha256,
   expectedConfigHash:second.input.configSha256,expectedFrameHash:second.input.frameSha256,phase5FreezeApproved:true,githubOnlyApproved:true};
@@ -156,8 +197,8 @@ try{
  assert.equal((await commitEarlyPhase5Draw(writer,pins)).status,"EARLY_DRAW_IDEMPOTENT_READBACK");
  assert.equal((await admin.query("SELECT COUNT(*)::int n FROM clean.adb_sampling_draw WHERE run_day_index=1")).rows[0].n,4);
  assert.notEqual((await runDueDraw(writerForDue)).runDayIndex,1,"a drawn day is not drawn again");
- await admin.query("UPDATE clean.adb_phase6_authorization SET enabled=false");
- console.log("CYCLE_STAGE_PG_PASS "+(full?"calendar, cost, readbacks and day 1 draw for two successive cycles":"calendar and day 1 draw only: PostgreSQL below 16"));
+ assert.equal((await switchCycleOff(owner)).status,"CYCLE_SWITCHED_OFF");
+ console.log("CYCLE_STAGE_PG_PASS "+(full?"calendar, cost, readbacks, switch on/off and day 1 draw for two successive cycles":"calendar, switch and day 1 draw only: PostgreSQL below 16"));
 }finally{
  for(const p of pools)await p.end().catch(()=>{});
  await admin.end();

@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {describe,it,expect} from "vitest";
 import {completeCycleStageInput} from "../server/collection/cycle-stage-input.mjs";
-import {admitDatabaseUrl,admitStageEnvironment,buildStage,checkStage,runCycleStage} from "../scripts/uv022-cycle-stage.mjs";
+import {admitDatabaseUrl,admitStageEnvironment,buildStage,checkStage,runCycleStage,packageCodeShaFor} from "../scripts/uv022-cycle-stage.mjs";
 
 const root=resolve(__dirname,"..");
 const settingsPath="config/phase6b/cycle-02/stage-settings.json";
@@ -36,6 +36,21 @@ describe("UV022 cycle staging",()=>{
   const args={base,geometry,pairSelectionBytes,crossoverSeed:"a".repeat(64),settings,codeSha40:code};
   expect(()=>completeCycleStageInput({...args,settings:{...settings,signedManifestSha256:"b".repeat(64)}})).toThrow("NOT_THE_SIGNED_MANIFEST");
   expect(()=>completeCycleStageInput({...args,pairSelectionBytes:Buffer.concat([pairSelectionBytes,Buffer.from("\n")])})).toThrow("PAIR_SELECTION_NOT_THE_SIGNED_BASIS");
+ });
+
+ it("keeps the calendar, manifest and cost digests when only the code changes",async()=>{
+  const later=buildStage({root,settingsPath,codeSha40:"b".repeat(40)});
+  expect(later.stageSha256).not.toBe(stage.stageSha256);
+  expect([later.costSha256,later.input.manifestSha256,later.input.calendarSha256])
+   .toEqual([stage.costSha256,stage.input.manifestSha256,stage.input.calendarSha256]);
+  // Until a calendar is staged the running commit is used; afterwards the staged one.
+  for(const mode of ["preview","calendar"])expect(await packageCodeShaFor(mode,"b".repeat(40),async()=>code)).toBe("b".repeat(40));
+  for(const mode of ["cost","readback","check-enable","enable"])expect(await packageCodeShaFor(mode,"b".repeat(40),async()=>code)).toBe(code);
+ });
+
+ it("refuses a switch-on with no signature before any database is opened",async()=>{
+  const released={UV022_STAGE_MODE:"enable",UV022_STAGE_CODE_SHA:code,UV022_RELEASE_CODE_SHA:code};
+  await expect(runCycleStage(released,{root,settingsPath,codeSha40:code})).rejects.toThrow("SIGNATURE_MISSING");
  });
 
  it("commits only the released code and the approved digest, with no provider key",async()=>{

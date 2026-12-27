@@ -5,8 +5,14 @@
 //   check-logins       read-only; proves both existing restricted logins still work
 //   calendar | cost    one commit each, only for the exact approved digest
 //   readback-calendar | readback   independent read-only comparison
-// No provider key, no authorization enable, no retry. The writers themselves
-// refuse any state that is not empty or exactly disabled.
+//   check-enable       read-only; reports everything switching on would check
+//   enable             switches the staged cycle on; needs the calendar signature
+//   disable            switches off whatever is on (the stop; needs no package)
+// Once a calendar is staged, later steps rebuild the package with the commit
+// stored in that row, so a code fix does not force a new stage and the approved
+// digest stays the same. A changed package still has another digest.
+// No provider key, no retry. The writers themselves refuse any state that is
+// not empty or exactly disabled.
 import pg from "pg";
 import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
@@ -16,6 +22,7 @@ import {pathToFileURL} from "node:url";
 import {buildActualCycleTwoReviewCandidate} from "./uv022-cycle2-review-candidate.mjs";
 import {P5_TWO_STAGE_ROLES,verifyP5TwoStageOneLiveSession} from "./v39_phase5_two_stage_logins_independent_live_readonly_once.mjs";
 import {completeCycleStageInput} from "../server/collection/cycle-stage-input.mjs";
+import {inspectSwitchOn,switchCycleOn,switchCycleOff,verifyCalendarApproval} from "../server/collection/cycle-switch.mjs";
 import {compileP5InertB0062UtcStagePacket,commitP5InertB0062UtcStageOnce} from "../server/lib/disruption/phase5B0062InertCalendarUtcBudgetStage_v39.mjs";
 import {buildP5V0082UnknownAirportSevenCostOnlyDraft} from "../server/lib/disruption/phase5V0082UnknownAirportSevenCostOnlyDraft_v39.mjs";
 import {compileP5V0093CostOnlySevenRestReview,commitP5V0093CostOnlySevenRestOnce} from "../server/lib/disruption/phase5V0093CostOnlySevenRestFreezeWriter_v39.mjs";
@@ -24,7 +31,7 @@ import {inspectP5B0062IndependentCalendarStage,inspectP5V0093IndependentExactPos
 const HEX=/^[0-9a-f]{64}$/;
 const need=(v,c)=>{if(!v)throw Error("UV022_CYCLE_STAGE_"+c)};
 const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
-export const STAGE_MODES=Object.freeze(["preview","check-logins","calendar","cost","readback-calendar","readback"]);
+export const STAGE_MODES=Object.freeze(["preview","check-logins","calendar","cost","readback-calendar","readback","check-enable","enable","disable"]);
 const [CALENDAR_ROLE,COST_ROLE]=P5_TWO_STAGE_ROLES;
 
 // A later cycle adds a source here (or emits a package file); the stage rules above do not change.
@@ -75,7 +82,7 @@ export function admitStageEnvironment(env,mode){
  need(STAGE_MODES.includes(mode),"MODE");
  need(![env.AERODATABOX_API_KEY,env.AERODATABOX_WEBHOOK_SECRET,env.RAPIDAPI_KEY].some(Boolean),"PROVIDER_KEY_PRESENT");
  need(env.NODE_TLS_REJECT_UNAUTHORIZED!=="0"&&(env.ADB_AUTO_COLLECT??"0")==="0","UNSAFE_ENVIRONMENT");
- if(mode==="calendar"||mode==="cost")
+ if(["calendar","cost","enable"].includes(mode))
   need(/^[0-9a-f]{40}$/.test(env.UV022_STAGE_CODE_SHA??"")&&env.UV022_STAGE_CODE_SHA===env.UV022_RELEASE_CODE_SHA,"CODE_IS_NOT_THE_APPROVED_RELEASE");
 }
 
@@ -88,6 +95,16 @@ export function admitDatabaseUrl(raw,role){
  else need(!P5_TWO_STAGE_ROLES.some(r=>r.role===decodeURIComponent(u.username)),"READBACK_NEEDS_A_DIFFERENT_LOGIN");
  return raw;
 }
+
+export async function readStagedCodeSha(pool){
+ const row=(await pool.query("SELECT code_sha FROM clean.adb_phase6_authorization WHERE singleton_key=true")).rows[0];
+ need(/^[0-9a-f]{40}$/.test(row?.code_sha??""),"NOTHING_IS_STAGED");
+ return row.code_sha;
+}
+
+/** The commit the package is rebuilt with: the running one until a calendar is staged. */
+export const packageCodeShaFor=async(mode,runningCodeSha40,readStaged)=>
+ ["preview","calendar"].includes(mode)?runningCodeSha40:readStaged();
 
 async function withPool(url,readOnly,fn){
  const pool=new pg.Pool({connectionString:url,max:1,connectionTimeoutMillis:8000,query_timeout:40000,
@@ -104,21 +121,45 @@ export async function runCycleStage(env,{root,settingsPath,codeSha40}){
    results.push(await withPool(admitDatabaseUrl(env[spec.key],spec.role),true,p=>verifyP5TwoStageOneLiveSession(p,spec)));
   return {status:"BOTH_STAGE_LOGINS_VERIFIED_READ_ONLY",results};
  }
- const stage=buildStage({root,settingsPath,codeSha40}),{review,freeze,packet}=checkStage(stage);
- const facts={cycle:stage.settings.cycle,codeSha40,firstServiceStartUtc:stage.input.calendarDays[0].startUtc,
+ if(mode==="disable")
+  return withPool(admitDatabaseUrl(env.UV022_OWNER_DATABASE_URL,null),false,async pool=>({mode,...await switchCycleOff(pool)}));
+ // Manifest, calendar and cost digests do not depend on the commit, so a wrong
+ // cost digest or a missing signature is refused before any connection.
+ if(mode==="cost"||mode==="enable"){
+  const local=buildStage({root,settingsPath,codeSha40});
+  if(mode==="cost")need(env.UV022_APPROVED_COST_SHA256===local.costSha256,"COST_DIGEST_NOT_APPROVED");
+  else verifyCalendarApproval(env.UV022_CALENDAR_SIGNATURE,local.input,local.settings.calendarSignerFingerprintSha256);
+ }
+ const packageCodeSha40=await packageCodeShaFor(mode,codeSha40,()=>withPool(
+  mode==="cost"?admitDatabaseUrl(env[COST_ROLE.key],COST_ROLE.role):
+  admitDatabaseUrl(env[mode.startsWith("readback")?"UV022_READBACK_DATABASE_URL":"UV022_OWNER_DATABASE_URL"],null),true,readStagedCodeSha));
+ const stage=buildStage({root,settingsPath,codeSha40:packageCodeSha40}),{review,freeze,packet}=checkStage(stage);
+ const facts={cycle:stage.settings.cycle,codeSha40:packageCodeSha40,releaseCodeSha40:codeSha40,firstServiceStartUtc:stage.input.calendarDays[0].startUtc,
   // Day 1's T-24h request has to be preparable, so the writers refuse a later stage.
   stageBeforeUtc:new Date(Date.parse(stage.input.calendarDays[0].startUtc)-(24*60+50)*60000).toISOString(),
   stageSha256:stage.stageSha256,costSha256:stage.costSha256,cycleApiCeiling:packet.budget.cycleRestCeilingUnits};
  if(mode==="preview")return {status:"CYCLE_STAGE_PREVIEW_NOTHING_WRITTEN",...facts};
  if(mode==="calendar"||mode==="cost"){
   need(HEX.test(env.UV022_APPROVED_STAGE_SHA256??"")&&env.UV022_APPROVED_STAGE_SHA256===stage.stageSha256,"STAGE_DIGEST_NOT_APPROVED");
-  if(mode==="cost")need(env.UV022_APPROVED_COST_SHA256===stage.costSha256,"COST_DIGEST_NOT_APPROVED");
   const spec=mode==="calendar"?CALENDAR_ROLE:COST_ROLE;
   return withPool(admitDatabaseUrl(env[spec.key],spec.role),false,async pool=>{
    await verifyP5TwoStageOneLiveSession(pool,spec);
    const out=mode==="calendar"?await commitP5InertB0062UtcStageOnce(pool,stage.input,review):
     await commitP5V0093CostOnlySevenRestOnce(pool,stage.input,review,freeze);
    return {...facts,mode,status:out.status,independentReadbackStillRequired:true};
+  });
+ }
+ if(mode==="check-enable"||mode==="enable"){
+  if(mode==="enable")need(HEX.test(env.UV022_APPROVED_STAGE_SHA256??"")&&env.UV022_APPROVED_STAGE_SHA256===stage.stageSha256,"STAGE_DIGEST_NOT_APPROVED");
+  const url=admitDatabaseUrl(env.UV022_OWNER_DATABASE_URL,null);
+  return withPool(url,true,async reader=>{
+   const readback=async()=>{
+    const out=await inspectP5V0093IndependentExactPostStage(reader,stage.input,review,freeze);
+    need(out.status==="INDEPENDENT_EXACT_B0062_V0093_POST_STAGE_READONLY_MATCH_NO_GO","READBACK_DOES_NOT_MATCH");
+   };
+   if(mode==="check-enable")return {...facts,mode,...await inspectSwitchOn(reader,{input:stage.input,readback})};
+   return withPool(url,false,async writer=>({...facts,mode,...await switchCycleOn(writer,{input:stage.input,stageSha256:stage.stageSha256,
+    signature:env.UV022_CALENDAR_SIGNATURE,signerFingerprintSha256:stage.settings.calendarSignerFingerprintSha256,releaseCodeSha40:codeSha40,readback})}));
   });
  }
  return withPool(admitDatabaseUrl(env.UV022_READBACK_DATABASE_URL,null),true,async pool=>{
@@ -138,7 +179,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   console.log(JSON.stringify(await runCycleStage(process.env,{root,settingsPath:process.argv[2],codeSha40}),null,1));
  }catch(e){
   const s=String(e?.message??"");
-  console.error(/^(UV022|REFUSED_P5|HOLD_P5)_[A-Z0-9_]+$/.test(s)?s:"UV022_CYCLE_STAGE_UNKNOWN_FAILURE_READ_BACK_BEFORE_ANY_RETRY "+(e?.code??""));
+  console.error(/^(UV022|REFUSED_P5|HOLD_P5|REFUSED)_[A-Z0-9_]+$/.test(s)?s:"UV022_CYCLE_STAGE_UNKNOWN_FAILURE_READ_BACK_BEFORE_ANY_RETRY "+(e?.code??""));
   process.exitCode=1;
  }
 }

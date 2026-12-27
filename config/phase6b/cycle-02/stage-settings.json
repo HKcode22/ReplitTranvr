@@ -9,6 +9,7 @@
   "providerRights": "CURRENT_GOVERNANCE/REFERENCE/PROVIDER_RIGHTS_REVIEW.md",
   "geometry": "config/phase6b/cycle-02/unsigned-date-geometry.json",
   "pairSelection": "config/phase6b/pairs/owner-corrected-five-pair-selection.json",
+  "calendarSignerFingerprintSha256": "36cd0bb1aa0f6b7b73c19737db709b1111caf9ffac1b562bb64522a13b600617",
   "budgetDayIdPrefix": "p5-f8-",
   "alertSafety": {
     "unsettledBurstMarginCredits": 50,
