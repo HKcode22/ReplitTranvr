@@ -1,0 +1,38 @@
+name: Pilot — V3.1 FAA research candidate review
+on:
+  pull_request:
+    branches: [pilot]
+    paths:
+      - 'scripts/research-score-combined-v3-1.mjs'
+      - 'tests/research-score-combined-v3-1.test.mjs'
+      - '.github/workflows/pilot-v3-1-research-review.yml'
+permissions:
+  contents: read
+jobs:
+  scorer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify saved score boundaries and pilot regressions
+        run: npm test
+  archived-plan-census:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Read pinned original FAA archive and verify same-signature conflict census
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          PYTHONPATH=scripts python scripts/pilot_faa_plan_conflict_models.py source data/faa_plans.parquet faa-source-census
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          census = json.loads(Path('faa-source-census/source-preflight.json').read_text())
+          assert census['totalConflictMinutes'] == 1603
+          assert not census['customerReady'] and not census['modelTrained']
+          PY
