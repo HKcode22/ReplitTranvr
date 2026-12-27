@@ -1878,6 +1878,38 @@ jobs:
           set +x
           node --import tsx scripts/uv022-budget-audit.mjs
 
+  protected-branch-collection-yield:
+    # Read-only. Runs beside the quota audit (about every six hours) and fails,
+    # so GitHub emails the owner, when a finished day kept nothing.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_AUDIT_PROVIDER_QUOTA_FREE' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      ADB_AUTO_COLLECT: '0'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      DATABASE_URL: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Report each finished day
+        env:
+          UV022_OWNER_DATABASE_URL: ${{ secrets.V39_PRODUCTION_DATABASE_OWNER_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node --import tsx scripts/uv022-collection-yield.mjs
+
   protected-branch-cycle-package:
     # Writes the preparation package of the staged cycle as a reviewable
     # artifact (digests, public keys, role names, airport timezones). Reads the

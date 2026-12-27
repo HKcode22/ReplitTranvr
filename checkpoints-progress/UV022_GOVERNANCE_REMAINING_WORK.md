@@ -16,24 +16,27 @@ S039 appear only as references into the tier registers.
 Without these, data is lost for good.
 
 - [ ] 1. PRE needs a proof of each flight's details. New job that builds and signs it from the
-      stored source response, outside the outcome settings. *tested; not live*
+      stored source response, outside the outcome settings. *tested; released (4cbb14ad); not yet
+      seen on a real flight*
 - [ ] 2. That job runs often enough (a no-leg-ID flight must be proven 15 minutes before cutoff).
-      *tested; not live*
-- [ ] 3. Each cycle needs its own preservation-rule row in the database. Nothing created it. Cycle
-      stage modes `check-preservation` and `preservation` add it, and switching on now requires it.
-      *tested; row not yet added for Cycle 2*
-- [ ] 4. AeroDataBox sends no leg ID, so every flight depends on the no-leg-ID rules in the cycle
-      package. Day preparation now refuses a package without them. Cycle 2's package must be
-      rebuilt with them and its secrets installed. *written; package not rebuilt*
-- [ ] 5. Read back whether Cycle 2's stored field rules contain any "needs long-term rights" field.
-      One such field stops every PRE record. *not yet read*
+      *tested; released; not yet seen on a real flight*
+- [x] 3. Each cycle needs its own preservation-rule row in the database. Nothing created it, and
+      Cycle 2 had none. *added and read back as MATCH, run 52115112844; switch-on now requires it*
+- [x] 4. AeroDataBox sends no leg ID, so every flight depends on the no-leg-ID rules in the cycle
+      package. *package rebuilt (run 52113941394) and all 19 values installed; nine restricted
+      logins re-audited, run 52113609020*
+- [x] 5. Read back whether Cycle 2's stored field rules contain any "needs long-term rights" field.
+      *none: run 52113941394 reports an empty list and the proof signer accepts the rules*
 - [x] 6. Full practice run on a test database: source response, proof, enrollment, PRE record, with
       no source value kept. *passed, run 52107384255*
-- [ ] 7. Release the above to the collection branch: all CI green, code pins and role plan rebound.
+- [x] 7. Release the above to the collection branch: all CI green (run 52112358772), code pins and
+      role plan rebound to 4cbb14ad.
 - [ ] 8. **Your step:** sign the Cycle 2 calendar on your Mac.
 - [ ] 9. Switch Cycle 2 on, after items 1 to 8.
-- [ ] 10. Keep the outside timer alive: its lease ends Dec 30 08:00 UTC and the daily renewal has
-      not been read back.
+- [ ] 10. Keep the outside timer alive: its lease ends Dec 30 08:00 UTC. A read-only check
+      (run 52115930168) shows it would renew to Jan 13; the daily automatic renewal (09:23 UTC) did
+      not fire on Dec 27. Read back a renewal on Dec 28 or 29, or renew by hand (owner approval
+      click).
 - [ ] 11. Source copies allow 23 hours of access (fixed from 1 hour); confirm in production.
 
 ## B. First days of collection: proof on real flights
@@ -70,12 +73,15 @@ Without these, data is lost for good.
 
 - [ ] 27. A whole day runs with no manual command: draw, prepare, request, enroll, proof, PRE.
 - [ ] 28. Watchdog: notice a missed wake or dead worker and recover the work. *missing*
-- [ ] 29. Alerts to you on stall, repeated failure, low budget or missed deadline. *only GitHub's
-      failed-run email today*
+- [ ] 29. Alerts to you on stall, repeated failure, low budget or missed deadline. *GitHub's
+      failed-run email; the yield job now fails when a finished day kept nothing or the window is
+      open with no cycle on. No stall or deadline alert*
 - [ ] 30. Provider balance checked on a schedule. *one live run passed (57,995 of 60,000 units);
       first scheduled run not read back*
 - [ ] 31. Daily yield report per day, airport and horizon: planned, attempted, stored, PRE, Packet B,
-      labeled, missing and why (Phase 6B section 3). *missing*
+      labeled, missing and why (Phase 6B section 3). *first part written: per day, planned to
+      preserved (`scripts/uv022-collection-yield.mjs`); not yet per airport or horizon, no Packet B or
+      labels*
 - [ ] 32. Load test of overlapping cutoffs at 1, 2, 4, 8 and 16 lanes (C+D section 8). *missing*
 - [ ] 33. Cycle 3 and later start by themselves: package, stage, turnover, preservation row and
       switch-on from one standing authorization. *missing*

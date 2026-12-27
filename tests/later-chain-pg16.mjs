@@ -282,6 +282,17 @@ try{
  const kept=(await q("SELECT convert_from(packet_bytes,'UTF8') AS body FROM phase7_private.pre_fragment_v39")).rows.map(r=>r.body).join("\n");
  for(const value of ["WSSS","OMAA","SIA","SQ 123","SQ 789","SQ123",iso(service).slice(0,16)])assert.ok(!kept.includes(value),"a source value was kept: "+value);
  step("PASS_NO_SOURCE_VALUE_IN_THE_KEPT_RECORDS");
+ // The daily yield queries, against the real tables this chain just filled.
+ const {readDayCounts}=await import("../scripts/uv022-collection-yield.mjs");
+ let totals={published:0,requested:0,stored:0,enrolled:0,preserved:0};
+ for(const day of new Set([-1,0,1].map(n=>iso(Date.now()+n*86400000).slice(0,10)))){
+  const counts=await readDayCounts(admin,stable.manifestSha256,day);
+  for(const key of Object.keys(totals))totals[key]+=counts[key];
+ }
+ console.log(JSON.stringify(totals));
+ assert.equal(totals.enrolled,2);assert.equal(totals.preserved,2);
+ assert.ok(totals.published>0&&totals.requested>0&&totals.stored>0,"the yield report does not see the source steps");
+ step("YIELD_REPORT_COUNTS_MATCH");
 }finally{
  await Promise.allSettled([...pools,admin].map(p=>p.end()));
 }
