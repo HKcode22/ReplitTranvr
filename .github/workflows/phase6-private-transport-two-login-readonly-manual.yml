@@ -637,6 +637,7 @@ jobs:
       UV022_POST_LIFECYCLE_INTENT_ENABLED: ${{ vars.UV022_POST_LIFECYCLE_INTENT_ENABLED }}
       UV022_POST_SETTLEMENT_INTENT_ENABLED: ${{ vars.UV022_POST_SETTLEMENT_INTENT_ENABLED }}
       UV022_PRE_ATTESTATION_INTENT_ENABLED: ${{ vars.UV022_PRE_ATTESTATION_INTENT_ENABLED }}
+      UV022_DRAW_INTENT_DISABLED: ${{ vars.UV022_DRAW_INTENT_DISABLED }}
       ADB_AUTO_COLLECT: '0'
       AERODATABOX_API_KEY: ''
       AERODATABOX_WEBHOOK_SECRET: ''
@@ -1642,3 +1643,37 @@ jobs:
           path: ${{ runner.temp }}/uv022-role-plan-review/*.json
           if-no-files-found: ignore
           retention-days: 90
+
+  protected-branch-day-draw:
+    # Draws the next due day's four airports for the enabled cycle. No provider
+    # credential. Dispatched by the existing relay wake; exits cleanly when no
+    # cycle is enabled or no day is due.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_DRAW_DUE_DAY_AIRPORTS_NO_PROVIDER' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      ADB_AUTO_COLLECT: '0'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - name: Draw the next due day, at most one
+        env:
+          UV022_RELEASE_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          V39_P5_EARLY_DRAW_DATABASE_URL: ${{ secrets.V39_P5_EARLY_DRAW_DATABASE_URL }}
+          V39_P5_EARLY_DRAW_EFFECTIVE_ROLE: ${{ secrets.V39_P5_EARLY_DRAW_EFFECTIVE_ROLE }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node --import tsx scripts/uv022-cycle-draw.mjs

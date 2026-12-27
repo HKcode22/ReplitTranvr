@@ -313,11 +313,19 @@ async function commitDrawInternal(pool:Pick<Pool,"connect">,pins:EarlyDrawOwnerP
                        THEN prior.scheduled_start_utc
                           + prior.active_duration_minutes * interval '1 minute'
                      ELSE NULL END
+                  -- Picked in an earlier cycle, whose calendar rows were turned
+                  -- over. No window shape runs longer than 6h, so this bound is
+                  -- never earlier than the real end. Inside this cycle an
+                  -- unmatched pick still has no end and is refused.
+                  WHEN s.last_selected_at < day_one.scheduled_start_utc
+                   THEN s.last_selected_at + interval '6 hours'
                   ELSE NULL END AS last_window_end_utc
          FROM clean.adb_sampling_frame f
          LEFT JOIN clean.adb_airport_sampling_state s ON s.icao=f.icao
          LEFT JOIN clean.adb_phase6_calendar_day prior
            ON prior.run_day_index=s.last_selected_run_day
+         LEFT JOIN clean.adb_phase6_calendar_day day_one
+           ON day_one.run_day_index=1 AND day_one.calendar_hash=$2
         WHERE f.frame_version=$1 ORDER BY f.icao`,
       [registry.rows[0].active_frame_version,day.calendarHash],
     );

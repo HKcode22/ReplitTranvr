@@ -17,6 +17,8 @@ import {commitP5InertB0062UtcStageOnce} from "../server/lib/disruption/phase5B00
 import {buildP5V0082UnknownAirportSevenCostOnlyDraft} from "../server/lib/disruption/phase5V0082UnknownAirportSevenCostOnlyDraft_v39.mjs";
 import {commitP5V0093CostOnlySevenRestOnce} from "../server/lib/disruption/phase5V0093CostOnlySevenRestFreezeWriter_v39.mjs";
 import {inspectP5B0062IndependentCalendarStage,inspectP5V0093IndependentExactPostStage} from "../server/lib/disruption/phase5V0093IndependentPostStageReadback_v39.mjs";
+import {commitEarlyPhase5Draw} from "../server/lib/disruption/phase5EarlyAdaptiveDrawOwner_v39.ts";
+import {runDueDraw} from "../scripts/uv022-cycle-draw.mjs";
 
 const url=process.env.UV022_STAGE_PG_URL;
 assert.ok(url&&["localhost","127.0.0.1"].includes(new URL(url).hostname),"disposable localhost database only");
@@ -117,13 +119,45 @@ try{
  await turnOverCycle(admin,{manifestSha256:first.input.manifestSha256,calendarSha256:first.input.calendarSha256,
   apply:true,abandonUnfinished:true});
 
- const second=syntheticCycle(9,dateAfter(90));
+ // Day 1 of the next cycle starts inside the draw window (under 72h ahead).
+ const second=syntheticCycle(9,dateAfter(3));
  await stageBoth(second);
  const rows=(await admin.query("SELECT manifest_sha256 FROM clean.adb_phase6_authorization")).rows;
  assert.deepEqual(rows.map(r=>r.manifest_sha256),[second.input.manifestSha256]);
  const days=(await admin.query("SELECT COUNT(*)::int n,COUNT(*) FILTER (WHERE calendar_hash=$1)::int mine FROM clean.adb_phase6_calendar_day",[second.input.calendarSha256])).rows[0];
  assert.deepEqual(days,{n:31,mine:31});
- console.log("CYCLE_STAGE_PG_PASS "+(full?"calendar, cost and readbacks for two successive cycles":"calendar only: PostgreSQL below 16"));
+ // Day 1 draw, with the pair airports still carrying history from the earlier
+ // cycle. Its calendar rows are gone, which used to refuse every such draw.
+ const day1=second.input.calendarDays[0];
+ await admin.query("DELETE FROM clean.adb_sampling_frame_registry");
+ await admin.query("DELETE FROM clean.adb_sampling_frame WHERE frame_version='ci-stage'");
+ await admin.query("DELETE FROM clean.adb_airport_sampling_state");
+ await admin.query("INSERT INTO clean.adb_sampling_frame_registry(registry_key,active_frame_version,frame_hash) VALUES('ACTIVE','ci-stage',$1)",[second.input.frameSha256]);
+ for(const slot of SLOTS){
+  const icao=day1.pairAirportSet[slot].icao;
+  await admin.query("INSERT INTO clean.adb_sampling_frame(icao,tier,tier_source,region,feed_schedule,feed_live,pre_eligible,post_eligible,frame_version) VALUES($1,$2,'curated',$3,true,true,true,true,'ci-stage')",
+   [icao,slot==="HUB"?"HUB":slot==="REGIONAL"?"REGIONAL":"MID",day1.slotRegions[slot]]);
+  await admin.query("INSERT INTO clean.adb_airport_sampling_state(icao,last_selected_at,last_selected_run_day) VALUES($1,clock_timestamp()-interval '20 days',1)",[icao]);
+ }
+ const writerForDue=new pg.Pool({connectionString:url,max:1});pools.push(writerForDue);
+ assert.equal((await runDueDraw(writerForDue)).status,"NO_ENABLED_CYCLE","a disabled cycle draws nothing");
+ await admin.query("UPDATE clean.adb_phase6_authorization SET enabled=true");
+ const writer=new pg.Pool({connectionString:url,max:1});pools.push(writer);
+ const pins={runDayIndex:1,expectedManifestSha256:second.input.manifestSha256,expectedCalendarHash:second.input.calendarSha256,
+  expectedConfigHash:second.input.configSha256,expectedFrameHash:second.input.frameSha256,phase5FreezeApproved:true,githubOnlyApproved:true};
+ // A pick inside this cycle that matches no calendar day still has no known end.
+ const hub=day1.pairAirportSet.HUB.icao;
+ await admin.query("UPDATE clean.adb_airport_sampling_state SET last_selected_at=$2 WHERE icao=$1",[hub,new Date(Date.parse(day1.startUtc)+H)]);
+ await assert.rejects(commitEarlyPhase5Draw(writer,pins),/REFUSED_WASHOUT_PREVIOUS_WINDOW_END_UNVERIFIED/);
+ await admin.query("UPDATE clean.adb_airport_sampling_state SET last_selected_at=clock_timestamp()-interval '20 days' WHERE icao=$1",[hub]);
+ // The unattended job finds the cycle and day itself.
+ const drawn=await runDueDraw(writerForDue);
+ assert.deepEqual([drawn.status,drawn.runDayIndex,drawn.outcome],["DAY_AIRPORTS_DRAWN",1,"EARLY_DRAW_COMMITTED"]);
+ assert.equal((await commitEarlyPhase5Draw(writer,pins)).status,"EARLY_DRAW_IDEMPOTENT_READBACK");
+ assert.equal((await admin.query("SELECT COUNT(*)::int n FROM clean.adb_sampling_draw WHERE run_day_index=1")).rows[0].n,4);
+ assert.notEqual((await runDueDraw(writerForDue)).runDayIndex,1,"a drawn day is not drawn again");
+ await admin.query("UPDATE clean.adb_phase6_authorization SET enabled=false");
+ console.log("CYCLE_STAGE_PG_PASS "+(full?"calendar, cost, readbacks and day 1 draw for two successive cycles":"calendar and day 1 draw only: PostgreSQL below 16"));
 }finally{
  for(const p of pools)await p.end().catch(()=>{});
  await admin.end();
