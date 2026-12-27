@@ -1,0 +1,68 @@
+name: Pilot ML — correlated FAA source-outage robust training
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-faa-outage-robust-models.yml'
+      - 'scripts/pilot_faa_outage_robust_models.py'
+      - 'scripts/test_pilot_faa_outage_robust_models.py'
+permissions:
+  contents: read
+jobs:
+  robust-source-training:
+    if: github.ref == 'refs/heads/pilot'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [cancellation, material_60]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_faa_outage_robust_models.py -v
+          PYTHONPATH=scripts python scripts/pilot_faa_source_preflight.py
+      - name: Rebuild pinned BTS roster
+        run: |
+          python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
+          python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
+          node --max-old-space-size=4096 scripts/export-six-hub-weather.mjs joint-six-hub-cohort pilot-data
+      - name: Fit clean and outage-trained native models
+        run: PYTHONPATH=scripts python scripts/pilot_faa_outage_robust_models.py ${{ matrix.target }} joint-six-hub-cohort data/faa_events.parquet data/faa_plans.parquet robust-results
+      - name: Verify fitted models and same-roster evaluation
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('robust-results/report.json'))
+          assert r['actualModelFitCount']==4 and len(r['inputFeatures'])==45
+          assert r['knownRowsByRole']=={'train':104438,'calibration':26126,'development':51878}
+          assert all(x['nativeReloadParity'] and x['fitRows']==104438 for x in r['fits'])
+          assert not r['customerReady'] and not r['promotionAllowed']
+          assert len(r['scenarios'])==4
+          for s in r['scenarios'].values():
+              c=s['allScheduledAdvisorCapacity']['capacities']['0.1']
+              assert c['scheduledFlights']==51878 and c['reviewSlots']==5215
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: travnr-pilot-faa-outage-${{ matrix.target }}
+          path: |
+            robust-results/report.json
+            robust-results/partial-fit-receipts.json
+            robust-results/*.txt
+            robust-results/*.cbm
+          retention-days: 30
+          if-no-files-found: warn
