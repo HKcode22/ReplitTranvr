@@ -61,6 +61,9 @@ export function settings(env = process.env) {
     // boards daily; LIVE_NATIONAL_BACKFILL_DAYS (0..120) fills past days, at most
     // LIVE_NATIONAL_BACKFILL_CALLS board calls (2 units each) per cycle.
     nationalFeed: env.LIVE_NATIONAL_FEED === 'on',
+    // Dec 27: LIVE_SCORE_ONLY_AT_HORIZONS=on pulls and scores a flight only at its 24, 6 and 2 h marks
+    // (no first-sight or rolling refresh), to keep units for a 90-flight day.
+    horizonsOnly: env.LIVE_SCORE_ONLY_AT_HORIZONS === 'on',
     nationalBackfillDays: Math.max(0, Math.min(120, Math.floor(Number(env.LIVE_NATIONAL_BACKFILL_DAYS || 0)) || 0)),
     nationalBackfillCalls: Math.max(0, Math.min(2000, Math.floor(Number(env.LIVE_NATIONAL_BACKFILL_CALLS || 240)) || 0)),
     emailMode: env.ALERT_EMAIL_MODE === 'send' ? 'send' : 'shadow',
@@ -503,7 +506,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         const prevAlert = alerts[key];
         const rollingDue = a.hoursLeft > 0 && a.hoursLeft <= 12 && (!prevAlert || T - prevAlert.scoredAt >= cfg.rollingRefreshMin * MIN);
         const firstSight = !prevAlert && a.hoursLeft > 0;
-        if (!due && !rollingDue && !firstSight) continue;
+        if (!due && (cfg.horizonsOnly || (!rollingDue && !firstSight))) continue;
         // boards: the halves of the flight's date at both ends that have started (or hold the departure)
         const oDate = a.f.date, depMin = localMinutes(a.dep, a.o.tz);
         const wanted = [[a.o.iata, oDate, halfOf(depMin)], [a.d.iata, localDate(a.dep, a.d.tz), halfOf(localMinutes(a.dep, a.d.tz))]];

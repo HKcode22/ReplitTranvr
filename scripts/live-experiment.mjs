@@ -15,6 +15,7 @@ import { planRetention, applyRetention } from '../server/live/retention.mjs';
 import { pickDepartures, watchlistTrip, mergeWatchlist, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
 import { readExperimentEvidence } from '../server/live/experiment-evidence.mjs';
 import { fsStore } from '../server/live/store.mjs';
+import { TOP30 } from '../server/live/national.mjs';
 import { MODEL_DIR,loadModel,loadedModelIdentity,officialShadowBinding,bindExperimentModel,assertShadowBinding,LIVE_UNKNOWN_INPUT_POLICY } from '../server/live/scoring.mjs';
 import { outOfSupport } from '../server/ml/combined/combined-model.mjs';
 
@@ -31,7 +32,9 @@ const today = () => new Date().toISOString().slice(0, 10);
 function gates() {
   const problems = [];
   if (!env.AERODATABOX_API_KEY) problems.push('AERODATABOX_API_KEY is not set in this runtime (Replit Secrets)');
-  if ((env.AERODATABOX_PROVIDER || 'apimarket') !== 'rapidapi') problems.push('AERODATABOX_PROVIDER is not "rapidapi" (your key is from RapidAPI)');
+  // Dec 27: either marketplace works; the owner names the one the key came from. An unset
+  // provider is still refused, so a RapidAPI key is never sent to api.market by default.
+  if (!['rapidapi', 'apimarket'].includes(env.AERODATABOX_PROVIDER ?? '')) problems.push('AERODATABOX_PROVIDER must be "rapidapi" or "apimarket" (the marketplace your key came from)');
   if (env.PILOT_LIVE_PAID_AUTHORIZED !== 'YES') problems.push('Hamza\'s paid-call lock PILOT_LIVE_PAID_AUTHORIZED is not YES');
   if (env.PILOT_ADB_ORIGINAL_RETENTION_AUTHORIZED !== 'YES') problems.push('Hamza\'s retention lock PILOT_ADB_ORIGINAL_RETENTION_AUTHORIZED is not YES');
   if ((env.LIVE_STORE || 'fs') !== 'fs') problems.push('LIVE_STORE must be unset (the paid feed refuses Object Storage as its working store)');
@@ -197,7 +200,9 @@ async function sampleFlights() {
       lastSampleRead.departures += all.departures.length; lastSampleRead.legs += legs.length;
       say(`board ${apt} ${date} rows:`, JSON.stringify(dropReasons(all, { airport: apt, known })));
       const picks = pickDepartures(legs, { airport: apt, date, count: cfg.perAirportPerDay, now:Date.now(),
-        supported: l => outOfSupport(bundle, { carrier: l.carrier, origin: l.origin, dest: l.dest }).length === 0 });
+        // Dec 27: LIVE_EXPERIMENT_DEST_SCOPE=top30 keeps flights between two of the 30 national-feed airports.
+        supported: l => outOfSupport(bundle, { carrier: l.carrier, origin: l.origin, dest: l.dest }).length === 0 &&
+          (cfg.destScope !== 'top30' || TOP30.includes(l.dest)) });
       added.push(...picks.map(watchlistTrip));
       say(`picked ${picks.length} of ${legs.length} legs at ${apt} for ${date}`);
     }

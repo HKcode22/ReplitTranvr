@@ -315,3 +315,27 @@ from AeroDataBox boards at the 30 busiest US airports (`TOP30`).
 - Keeping 60 days needs a plan with Extended caching (api.market Ultra 2 or Mega). Declare it with
   `AERODATABOX_CACHING=extended` and set `LIVE_RETENTION_DAYS=62`. On a 7-day plan the retention
   purge removes boards and summaries after 6 days, so the 30 and 60-day inputs stay unknown.
+
+## Dec 27: the 90-flight real-world test settings
+
+Deployment secrets (Publishing > Adjust settings > Production app secrets), on a plan with Extended caching:
+
+| Secret | Value |
+|---|---|
+| `AERODATABOX_API_KEY` | the key for the plan in use |
+| `AERODATABOX_PROVIDER` | `apimarket` or `rapidapi`, whichever the key came from |
+| `AERODATABOX_CACHING` | `extended` |
+| `LIVE_RETENTION_DAYS` | `62` |
+| `LIVE_EXPERIMENT_AIRPORTS` | `TOP30` |
+| `LIVE_EXPERIMENT_FLIGHTS_PER_AIRPORT` | `3` (90 flights a day) |
+| `LIVE_EXPERIMENT_DEST_SCOPE` | `top30` |
+| `LIVE_NATIONAL_FEED` | `on` |
+| `LIVE_NATIONAL_BACKFILL_DAYS` | `60` |
+| `LIVE_SCORE_ONLY_AT_HORIZONS` | `on` |
+| `AERODATABOX_DAILY_UNIT_CAP` | `12000` on the backfill day, then `5000` |
+| `AERODATABOX_EXPERIMENT_UNIT_CAP` | `45000` |
+| `AERODATABOX_HISTORY_MAX_DAYS` | `14` (30 on Mega) |
+
+Expected: about 4,500 units a day (90 x 30 per flight, 30 x 52 per airport, 240 national) plus about
+7,200 once for the backfill: about 43,000 for 8 days. The supervised run is strict: a flight with any
+input gap is logged `incomplete:` and not scored.
