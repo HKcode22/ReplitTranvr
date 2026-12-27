@@ -82,22 +82,34 @@ export function frozenInputPolicyComparison(frozen,grades,statuses){
   const byHorizon={};
   for(const h of H){
    const rows=rs.filter(r=>r.horizon===h);
-   const metrics={};
+   const metrics={},affectedMetrics={},probabilityShift={};
    for(const head of HEADS){
-    let n=0,positive=0,filledLoss=0,rawLoss=0,filledMean=0,rawMean=0;
-    for(const row of rows){
-     const g=byHash.get(row.hash),y=g?.outcome?.[head],a=row.score?.[head],b=row.scoreWithoutDefaults?.[head];
-     if(policy!==MEDIAN_POLICY||row.score?.abstain||!(y===0||y===1)||!validP(a)||!validP(b))continue;
-     n++;positive+=y;filledLoss+=(a-y)**2;rawLoss+=(b-y)**2;filledMean+=a;rawMean+=b;
-    }
-    metrics[head]={matchedKnownOutcomes:n,positives:positive,medianBrier:n?filledLoss/n:null,
-     withoutDefaultsBrier:n?rawLoss/n:null,pairedBrierDifference:n?(filledLoss-rawLoss)/n:null,
-     medianMean:n?filledMean/n:null,withoutDefaultsMean:n?rawMean/n:null};
+    const paired=subset=>{
+     let n=0,positive=0,filledLoss=0,rawLoss=0,filledMean=0,rawMean=0;
+     for(const row of subset){
+      const g=byHash.get(row.hash),y=g?.outcome?.[head],a=row.score?.[head],b=row.scoreWithoutDefaults?.[head];
+      if(policy!==MEDIAN_POLICY||row.score?.abstain||!(y===0||y===1)||!validP(a)||!validP(b))continue;
+      n++;positive+=y;filledLoss+=(a-y)**2;rawLoss+=(b-y)**2;filledMean+=a;rawMean+=b;
+     }
+     return {matchedKnownOutcomes:n,positives:positive,medianBrier:n?filledLoss/n:null,
+      withoutDefaultsBrier:n?rawLoss/n:null,pairedBrierDifference:n?(filledLoss-rawLoss)/n:null,
+      medianMean:n?filledMean/n:null,withoutDefaultsMean:n?rawMean/n:null};
+    };
+    const affected=policy===MEDIAN_POLICY?rows.filter(r=>r.defaultedInputs.length>0):[];
+    metrics[head]=paired(rows);affectedMetrics[head]=paired(affected);
+    const changes=affected.filter(r=>validP(r.score?.[head])&&validP(r.scoreWithoutDefaults?.[head]))
+       .map(r=>r.score[head]-r.scoreWithoutDefaults[head]);
+    probabilityShift[head]={affectedRecordsWithPairedScores:changes.length,
+      changedProbabilityRecords:changes.filter(d=>Math.abs(d)>1e-12).length,
+      meanSignedChange:changes.length?changes.reduce((s,d)=>s+d,0)/changes.length:null,
+      meanAbsoluteChange:changes.length?changes.reduce((s,d)=>s+Math.abs(d),0)/changes.length:null,
+      maxAbsoluteChange:changes.length?Math.max(...changes.map(Math.abs)):null};
    }
    const defaultCounts={};
    for(const r of rows)if(policy===MEDIAN_POLICY)for(const k of r.defaultedInputs)defaultCounts[k]=(defaultCounts[k]??0)+1;
    byHorizon[h]={frozenRecords:rows.length,defaultedRecords:policy===MEDIAN_POLICY?rows.filter(r=>r.defaultedInputs.length>0).length:null,
-    defaultedFieldCounts:defaultCounts,pairedOutcomeMetrics:metrics};
+    defaultedFieldCounts:defaultCounts,pairedOutcomeMetrics:metrics,
+    defaultedRecordsOnlyPairedOutcomeMetrics:affectedMetrics,defaultedRecordsProbabilityShift:probabilityShift};
   }
   return {modelVersion,artifactSetSha256,policy,frozenRecords:rs.length,byHorizon,
    summary:policy==='UNKNOWN_OR_INVALID'?null:gradeRows(gs),

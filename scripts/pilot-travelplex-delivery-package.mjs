@@ -5,8 +5,8 @@ import {readFileSync,mkdirSync,openSync,writeFileSync,closeSync,fsyncSync} from 
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-export const DEADLINE={local:'Monday December 28 2026, 11:59 PM America/Los_Angeles (PST)',
- utc:'2026-12-29T07:59:00Z'};
+export const DEADLINE={local:'Tuesday January 5 2027, 11:59 PM America/Los_Angeles (PST)',
+ utc:'2027-01-06T07:59:00Z'};
 const requireEvidence=(yes,why)=>{
  if(!yes)throw Error('TRAVELPLEX_DELIVERY_EVIDENCE_REFUSED: '+why);
 };
@@ -85,8 +85,8 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   sha:process.env.GITHUB_SHA??null});
  mkdirSync(process.argv[4]);
  for(const [n,c] of [
-  ['TravelPlex-2026-12-28-internal-regression-status.json',JSON.stringify(output,null,2)+'\n'],
-  ['TravelPlex-2026-12-28-internal-regression-handoff.md',makeReadme(output)]
+  ['TravelPlex-2027-01-05-internal-regression-status.json',JSON.stringify(output,null,2)+'\n'],
+  ['TravelPlex-2027-01-05-internal-regression-handoff.md',makeReadme(output)]
  ]){
   const fd=openSync(resolve(process.argv[4],n),'wx',0o600);
   try{writeFileSync(fd,c);fsyncSync(fd)}finally{closeSync(fd);}

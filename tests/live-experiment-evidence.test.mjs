@@ -105,3 +105,25 @@ test('malformed claimed median record withholds pooled scores, not a real observ
  assert.equal(r.summary,null);
  assert.ok(r.frozenInputPolicyComparison.partitions.some(p=>p.policy==='UNKNOWN_OR_INVALID'&&p.summary===null));
 });
+
+test('imputation outcome effect on affected records is not diluted by unchanged records',async()=>{
+ const {store,grade}=await fixture();
+ const freezePolicy=async (flightKey,defaulted,raw)=>{
+  const r=await freeze(store,{flightKey,horizon:2,scoredAt:dep-7200000,departure:dep,modelVersion:binding.policy,
+    modelArtifactSetSha256:binding.artifactSetSha256,score,unknownInputPolicy:'parity-row-median-v1',
+    defaultedInputs:defaulted,scoreWithoutDefaults:raw,input:{origin:'STL',dest:'ORD',flight:'AA101',carrier:'AA',
+      extra:{z_tail30_rate:LIVE_UNKNOWN_INPUT_DEFAULTS.z_tail30_rate}}});
+  await appendJsonl(store,'grades/2026-12-27.jsonl',[{...grade,hash:r.hash,flightKey:r.flightKey}]);
+ };
+ await freezePolicy('affected-one',['z_tail30_rate'],{dot:.9,cancel:.7,material:.8});
+ await freezePolicy('unchanged-two',[],{dot:score.dot,cancel:score.cancel,material:score.material});
+ const result=await readExperimentEvidence(store,{at});
+ const h=result.frozenInputPolicyComparison.partitions.find(p=>p.policy==='parity-row-median-v1').byHorizon[2];
+ assert.equal(h.defaultedRecords,1);
+ assert.equal(h.pairedOutcomeMetrics.cancel.matchedKnownOutcomes,2);
+ assert.equal(h.defaultedRecordsOnlyPairedOutcomeMetrics.cancel.matchedKnownOutcomes,1);
+ assert.ok(Math.abs(h.defaultedRecordsOnlyPairedOutcomeMetrics.cancel.pairedBrierDifference-2*h.pairedOutcomeMetrics.cancel.pairedBrierDifference)<1e-12);
+ assert.equal(h.defaultedRecordsProbabilityShift.cancel.changedProbabilityRecords,1);
+ assert.ok(Math.abs(h.defaultedRecordsProbabilityShift.cancel.meanAbsoluteChange-Math.abs(score.cancel-.7))<1e-12);
+ assert.equal(result.customerReady,false);
+});

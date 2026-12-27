@@ -1,0 +1,9 @@
+# Executable January delivery schedule and imputation-effect evaluation
+
+UTC 2026-12-27T12:37:16.217Z; Pacific Dec 27, 2026, 4:37:16 AM PST; parent f07acae187f09cce38a4cd828a6abf8ab183778d.
+
+Parent deadline extension committed to the current governance schedule, ship board, research plan, AGENTS.md and landing pages. Found executable internal regression packager and CI still emitted Dec 28. Updated exact local/UTC dates, new Jan 5 artifact filenames, preview validation and test linking historical and current schedule. Prior artifacts, runs and reports remain unchanged. Synthetic-only internal proof is not a customer deliverable. No release authorization.
+
+Read-only experiment report now computes paired Brier/mean probabilities separately for records where the median policy actually substituted at least one input, plus per-head mean signed/absolute and maximum absolute probability shift across affected frozen records, even before outcomes mature. Existing all-policy paired outcomes retained for comparability; invalid/legacy policy not treated as affected. No change to model, scoring, paid acquisition, frozen chain or runtime. Adds regression demonstrating unchanged rows cannot dilute the affected-only metric. Raw probability shifts are not measured accuracy, and affected subset is not an independent sample.
+
+Parent offline #52109338066 and gate #52109338012 success. New corrected FAA/METAR historical workflow #52109338120 passed preliminary tests and reconstructs original public BTS. Material60 4/4 source-conditioned fits complete; cancellation fit phase still running at inspection (#52107828974). New exact CI pending. Original combined model remains official shadow. TravelPlex real permissions, GDS, source receipts and independent acceptance outstanding. LIVE_CUSTOMER_HOLD. Deadline Jan 5 2027 23:59 PST. No paid calls or main/UV022 changes.

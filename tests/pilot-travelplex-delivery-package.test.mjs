@@ -21,14 +21,14 @@ const shadow=()=>({
  customerReady:false}
 });
 const refuse=(p,s)=>assert.throws(()=>makeTravelplexHandoff(p,s),/EVIDENCE_REFUSED/);
-test('historical localhost proof remains internal regression evidence under revised Monday deadline',()=>{
+test('historical localhost proof remains internal regression evidence under revised January deadline',()=>{
  const x=makeTravelplexHandoff(preview(),shadow(),{sha});
  assert.equal(x.exactPilotGitSha,sha);
  assert.equal(x.customerReady,false);
  assert.equal(x.deliveryStatus,'VERIFIED_SYNTHETIC_DEMO_ONLY');
  assert.equal(x.syntheticEvidence.scheduledLegs,3);
- assert.equal(DEADLINE.utc,'2026-12-29T07:59:00Z');
- assert.match(DEADLINE.local,/Monday December 28/);
+ assert.equal(DEADLINE.utc,'2027-01-06T07:59:00Z');
+ assert.match(DEADLINE.local,/Tuesday January 5/);
  assert.equal(x.schema,'travnr-travelplex-internal-regression-handoff-v2');
  assert.match(makeReadme(x),/customerReady=false/);
 });
@@ -74,7 +74,7 @@ test('source SHA must be exact and live customer remains blocked regardless of d
  assert.equal(x.fallback.includes('HOLD'),true);
 });
 
-test('internal regression cannot become the customer deliverable or Monday fallback',()=>{
+test('internal regression cannot become the customer deliverable or deadline fallback',()=>{
  const x=makeTravelplexHandoff(preview(),shadow(),{sha});
  assert.equal(x.customerReleaseStatus,'LIVE_CUSTOMER_HOLD');
  assert.equal(x.customerDeliverable,false);
@@ -86,9 +86,16 @@ test('internal regression cannot become the customer deliverable or Monday fallb
 test('preview workflow and handoff producer agree on exact internal-only artifact',()=>{
  const workflow=readFileSync(new URL('../.github/workflows/pilot-preview-smoke.yml',import.meta.url),'utf8');
  const producer=readFileSync(new URL('../scripts/pilot-travelplex-delivery-package.mjs',import.meta.url),'utf8');
- assert.match(workflow,/TravelPlex-2026-12-28-internal-regression-status\.json/);
- assert.match(producer,/TravelPlex-2026-12-28-internal-regression-status\.json/);
+ assert.match(workflow,/TravelPlex-2027-01-05-internal-regression-status\.json/);
+ assert.match(producer,/TravelPlex-2027-01-05-internal-regression-status\.json/);
  assert.match(workflow,/travnr-travelplex-internal-regression-handoff-v2/);
- assert.match(workflow,/2026-12-29T07:59:00Z/);
+ assert.match(workflow,/2027-01-06T07:59:00Z/);
  assert.doesNotMatch(workflow,/friday-delivery|TravelPlex-Friday/);
+});
+
+test('current hard deadline agrees with owner schedule and preserves superseded deadline',()=>{
+ const s=readFileSync(new URL('../governance/PILOT_CURRENT_DELIVERY_SCHEDULE.md',import.meta.url),'utf8');
+ assert.match(s,/TravelPlex delivery \| Dec 28 2026 23:59 \| Jan 5 2027 23:59 \| Jan 6 07:59Z/);
+ assert.equal(DEADLINE.utc,'2027-01-06T07:59:00Z');
+ assert.equal(makeTravelplexHandoff(preview(),shadow()).customerReady,false);
 });
