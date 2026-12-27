@@ -19,7 +19,7 @@ export const INPUT_FAMILIES = Object.freeze({
   nwsInboundOrigin: { source: 'Iowa Environmental Mesonet (NWS SPC and VTEC)', endpoint: '/json/spcoutlook.py and /json/vtec_events_bypoint.py' },
   ownOutcomeLog: { source: 'Travnr outcome log built from AeroDataBox boards', endpoint: 'local log' },
   nationalFeed: { source: 'Travnr national feed (AeroDataBox boards, top 30 US airports)', endpoint: 'not built yet' },
-  aircraftModelCode: { source: 'FAA aircraft registry + training model list', endpoint: 'not available: training model list missing' },
+  aircraftModelCode: { source: 'FAA aircraft registry + the training 80-model list rebuilt from US DOT on-time counts (models/combined/aircraft-model)', endpoint: 'needs FAA_REGISTRY_ZIP or FAA_REGISTRY_DOWNLOAD' },
   modelEncoding: { source: 'saved model artifact (training-time encodings)', endpoint: 'models/combined/v3' },
 });
 
@@ -74,7 +74,9 @@ export function inputProvenance(sourceTimes, boardReceipts = []) {
     const meta = INPUT_FAMILIES[family] ?? { source: 'unknown', endpoint: 'unknown' };
     const fetchedAt = times.fetchedAt ?? times.observedAt ?? null;
     const dataTime = times.dataTime ?? times.observedAt ?? times.latestSignedAt ?? times.fetchedAt ?? null;
-    out[family] = { ...meta, fetchedAt: iso(fetchedAt), dataTime: iso(dataTime),
+    out[family] = { ...meta, ...(typeof times.source === 'string' ? { source: times.source } : {}),
+      ...(typeof times.endpoint === 'string' ? { endpoint: times.endpoint } : {}),
+      ...(typeof times.list === 'string' ? { list: times.list } : {}), fetchedAt: iso(fetchedAt), dataTime: iso(dataTime),
       ...(Number.isFinite(times.forecastIssuedAt) ? { forecastIssuedAt: iso(times.forecastIssuedAt) } : {}),
       ...(Number.isFinite(times.latestSignedAt) ? { latestSignedAt: iso(times.latestSignedAt) } : {}) };
   }

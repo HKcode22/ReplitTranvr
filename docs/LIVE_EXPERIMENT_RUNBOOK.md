@@ -340,3 +340,26 @@ Expected: about 5,200 units a day (90 x 38 per flight including the inbound plan
 30 x 52 per airport, 240 national) plus about 7,200 once for the backfill: about 49,000 for 8 days,
 about 160,000 a month if it runs the whole month. Set `AERODATABOX_EXPERIMENT_UNIT_CAP` to `50000`. The supervised run is strict: a flight with any
 input gap is logged `incomplete:` and not scored.
+
+## Dec 27: the FAA registry (plane facts and the aircraft-model code)
+
+Training took the plane's seats, age, engines, maker and the aircraft-model code (`z_model`, used by
+every 2 h and 6 h head) from the FAA registry. The live feed now does the same, and stops buying
+AeroDataBox aircraft lookups when the registry is loaded. The 80-model list is rebuilt from public data
+and checked against the 40 saved training rows every time the registry loads
+(`models/combined/aircraft-model/README.md`).
+
+1. In the Repl Shell, try the free FAA download and the check:
+```
+node scripts/build-aircraft-model-list.mjs --download
+```
+2. If it prints `FAA registry download refused`, download https://registry.faa.gov/database/ReleasableAircraft.zip
+   in a browser, drag it into the Repl at `pilot-private/faa/ReleasableAircraft.zip`, then:
+```
+node scripts/build-aircraft-model-list.mjs --registry pilot-private/faa/ReleasableAircraft.zip
+```
+3. A `PASS` line and `wrote ... model-list.json` mean the list reproduces all 40 rows. Any other end
+   leaves `z_model` unknown, and the strict run skips the 2 h and 6 h scores.
+4. Deployment secret: `FAA_REGISTRY_DOWNLOAD=on` when step 1 worked, otherwise
+   `FAA_REGISTRY_ZIP=pilot-private/faa/ReleasableAircraft.zip`. A registry file older than 14 days
+   (`FAA_REGISTRY_MAX_AGE_DAYS`) is not used.

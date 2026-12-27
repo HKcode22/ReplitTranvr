@@ -7,6 +7,7 @@ import { metarAt, tafAt } from './weather.mjs';
 import { faaFeatures, planClockQualified } from './faa.mjs';
 import { nwsFeatures, NWS_CATEGORIES } from './nws.mjs';
 import { nationalFeatures } from './national.mjs';
+import { registryFacts } from './faa-registry.mjs';
 
 const r2 = (b, n) => (b + 2) / (n + 10);
 const rc = (c, n) => (c + 0.2) / (n + 10);
@@ -473,7 +474,7 @@ export function historyReceiptRows(target,record,T) {
 }
 
 /** Flight number's recent record (train_model.py add_recent_record) and usual plane (z_ftyp_*), from its history. */
-export function flightHistory(target, history, aircraftByReg, T) {
+export function flightHistory(target, history, aircraftByReg, T, registry = null) {
   if (!Number.isFinite(T)) throw Error('Original history requires an explicit as-of cutoff');
   const date = localDate(target.schedDep, target.originTz);
   const recent = { n: 0, disrupted: 0 };
@@ -500,7 +501,12 @@ export function flightHistory(target, history, aircraftByReg, T) {
           recent.disrupted++;
       }
     }
-    if (d <= addDays(date, -2) && d >= addDays(date, -29) && l.reg && aircraftByReg?.[l.reg]) {
+    // Dec 27: with the FAA registry loaded, these come from it, as in training (z_ftyp_seats/age).
+    if (d <= addDays(date, -2) && d >= addDays(date, -29) && l.reg && registry) {
+      const f = registry.facts(l.reg, Number(d.slice(0, 4)));
+      if (f.z_seats !== null) seats.push(f.z_seats);
+      if (f.z_age !== null) ages.push(f.z_age);
+    } else if (d <= addDays(date, -2) && d >= addDays(date, -29) && l.reg && aircraftByReg?.[l.reg]) {
       const f = planeFacts(aircraftByReg[l.reg], d, T);
       if (f.z_seats !== null) seats.push(f.z_seats);
       if (f.z_age !== null) ages.push(f.z_age);
@@ -630,15 +636,28 @@ export function buildInput(ctx) {
   if (ctx.national?.days) {
     // Dec 27: airline-wide, plane and aircraft-model records from the national feed (national.mjs).
     const nat = nationalFeatures(target, T, addDays(date, -lagDays(target, T)), date, ctx.national.days,
-      { tailReg: ctx.national.tailReg, model: ctx.national.model, historyModels: ctx.national.historyModels ?? [] });
+      { tailReg: ctx.national.tailReg, model: ctx.national.model, historyModels: ctx.national.historyModels ?? [], modelKey: ctx.national.modelKey ?? 'adb' });
     Object.assign(lf.z, nat.z);
     lf.missing = lf.missing.filter(m => !['z_car_*', 'z_tail*', 'z_type60_*', 'z_ftyp_type60'].includes(m)).concat(nat.missing);
   }
-  missing.push(...lf.missing);
-  const plane = planeFacts(ctx.aircraft, date, T);
-  if (Object.values(plane).every(v=>v===null)) missing.push('plane facts');
+  // z_model is decided below, from the FAA registry when it is loaded
+  missing.push(...lf.missing.filter(m => m !== 'z_model'));
+  // Dec 27: with the FAA registry loaded (ctx.registry), plane facts and the aircraft-model code come
+  // from it exactly as training built them; a tail the registry does not hold is unknown in training too.
+  let plane, modelCode = {};
+  const reg = ctx.registry ? (normalizedRegistration(target.reg) === target.reg ? target.reg : null) : null;
+  if (ctx.registry && reg) {
+    const f = ctx.registry.facts(reg, Number(date.slice(0, 4)));
+    plane = { z_seats: f.z_seats, z_age: f.z_age, z_eng: f.z_eng, z_mfr: f.z_mfr };
+    if (ctx.registry.list) modelCode = { z_model: f.z_model };
+  } else {
+    plane = planeFacts(ctx.registry ? null : ctx.aircraft, date, T);
+    if (Object.values(plane).every(v=>v===null)) missing.push('plane facts');
+  }
+  if (ctx.registry && !reg) missing.push('z_model (plane registration unknown)');
+  if (!ctx.registry?.list || !reg) missing.push('z_model');
   const eve = eveningBefore(target, T, ctx.planeLegsYesterday);
-  const fh = flightHistory(target, ctx.history, ctx.aircraftByReg, T);
+  const fh = flightHistory(target, ctx.history, ctx.aircraftByReg, T, ctx.registry ?? null);
   if (!fh.known) missing.push('flight number history');
   const inboundV3=v3InboundFields(target,inb,T);
   const inboundOriginFaa=v3InboundOriginFaa(ctx.faa,target,inb,T);
@@ -659,7 +678,7 @@ export function buildInput(ctx) {
     faaPlanClock: planClock ? 'POSTED_BY_CUTOFF' : 'UNKNOWN', faaInboundPlanClock: inboundPlanClock ? 'POSTED_BY_CUTOFF' : 'UNKNOWN',
     extra: {
       ...extra, h_days_to_holiday: daysToHoliday(date),
-      ...(faa ?? {}), ...zn, ...lf.z, ...plane, ...eve, ...inboundV3, ...inboundOriginFaa, ...inboundOriginNws,
+      ...(faa ?? {}), ...zn, ...lf.z, ...plane, ...modelCode, ...eve, ...inboundV3, ...inboundOriginFaa, ...inboundOriginNws,
       z_legs_today: inb.legsToday, z_ftyp_seats: fh.z_ftyp_seats, z_ftyp_age: fh.z_ftyp_age,
     },
   };
@@ -678,7 +697,11 @@ export function buildInput(ctx) {
     flightHistory: { fetchedAt: latestSeen(ctx.history) },
     planeLegs: { fetchedAt: latestSeen([...(ctx.planeLegs ?? []), ...(ctx.planeLegsYesterday ?? [])]) },
     inboundLeg: { fetchedAt: Number.isFinite(inb.prevLeg?.seenAt) ? inb.prevLeg.seenAt : null },
-    aircraft: { fetchedAt: Number.isFinite(ctx.aircraft?.receiverObservedAtMs) ? ctx.aircraft.receiverObservedAtMs : null },
+    aircraft: ctx.registry ? { fetchedAt: ctx.registry.fetchedAt ?? null, dataTime: Date.parse(ctx.registry.fileDate + 'Z'),
+        source: 'FAA aircraft registry (ReleasableAircraft.zip: MASTER, DEREG, ACFTREF)', endpoint: ctx.registry.from ?? null }
+      : { fetchedAt: Number.isFinite(ctx.aircraft?.receiverObservedAtMs) ? ctx.aircraft.receiverObservedAtMs : null },
+    aircraftModelCode: ctx.registry?.list ? { fetchedAt: ctx.registry.fetchedAt ?? null, dataTime: Date.parse(ctx.registry.fileDate + 'Z'),
+        endpoint: ctx.registry.from ?? null, list: ctx.registry.listSource ?? null } : { fetchedAt: null },
     ownOutcomeLog: { fetchedAt: latestSeen((ctx.log ?? []).filter(l => legSeenBy(l, T))) },
   };
   return { input, missing: [...new Set(missing)], sourceTimes, hoursUntilDeparture: (target.schedDep - T) / HOUR };

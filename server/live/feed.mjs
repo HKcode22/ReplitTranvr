@@ -3,6 +3,8 @@
 // Spends AeroDataBox units only for airports and planes tied to a watched flight in the next 26 hours.
 import { inputProvenance, relevantGaps, horizonFeatures } from './provenance.mjs';
 import { TOP30, buildNationalDay } from './national.mjs';
+import { readZip, buildVerifiedList, registryFacts, modelString, FAA_REGISTRY_URL, modelListPath } from './faa-registry.mjs';
+import { readFileSync as readFileSyncFs, existsSync as existsSyncFs } from 'node:fs';
 import {readBoundedAuditFile,parseAuditJson} from '../../scripts/read-bounded-audit-file.mjs';
 import { readOrFetchAirport } from './airport-record.mjs';
 import {validateMailboxTripIndex} from '../booking/mailbox/intake.mjs';
@@ -61,6 +63,12 @@ export function settings(env = process.env) {
     // boards daily; LIVE_NATIONAL_BACKFILL_DAYS (0..120) fills past days, at most
     // LIVE_NATIONAL_BACKFILL_CALLS board calls (2 units each) per cycle.
     nationalFeed: env.LIVE_NATIONAL_FEED === 'on',
+    // Dec 27: the FAA aircraft registry, the training source for plane facts and the aircraft-model
+    // code. FAA_REGISTRY_ZIP is a local copy of ReleasableAircraft.zip; FAA_REGISTRY_DOWNLOAD=on fetches
+    // it from the FAA (free) once a week. A registry file older than FAA_REGISTRY_MAX_AGE_DAYS is not used.
+    faaRegistryZip: env.FAA_REGISTRY_ZIP || null,
+    faaRegistryDownload: env.FAA_REGISTRY_DOWNLOAD === 'on',
+    faaRegistryMaxAgeDays: Math.max(1, Number(env.FAA_REGISTRY_MAX_AGE_DAYS || 14) || 14),
     // Dec 27: LIVE_SCORE_ONLY_AT_HORIZONS=on pulls and scores a flight only at its 24, 6 and 2 h marks
     // (no first-sight or rolling refresh), to keep units for a 90-flight day.
     horizonsOnly: env.LIVE_SCORE_ONLY_AT_HORIZONS === 'on',
@@ -337,14 +345,58 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     return airports;
   }
   /** Build or refresh the daily national summaries the pulls made possible. */
-  async function nationalSummaries(T, known, airports, report) {
+  // Dec 27: FAA registry + training aircraft-model list, checked against the 40 saved training rows
+  // every time it loads (faa-registry.mjs). Plane facts need the registry join to reproduce all 40
+  // rows; the model code needs the list to as well, and to equal the committed list when there is one.
+  let faaMemo = null;
+  async function faaRegistry(T, report) {
+    if (!cfg.faaRegistryZip && !cfg.faaRegistryDownload) return null;
+    const fresh = m => m && T - Date.parse(m.fileDate + 'Z') <= cfg.faaRegistryMaxAgeDays * DAY;
+    if (faaMemo && (faaMemo.failedAt ? T - faaMemo.failedAt < 6 * HOUR : (fresh(faaMemo) && (!cfg.faaRegistryDownload || T - faaMemo.fetchedAt < 7 * DAY))))
+      return faaMemo.failedAt ? null : faaMemo;
+    try {
+      let buf, fetchedAt, from;
+      if (cfg.faaRegistryZip) { buf = readFileSyncFs(cfg.faaRegistryZip); fetchedAt = T; from = cfg.faaRegistryZip; }
+      else {
+        const r = await fetch(FAA_REGISTRY_URL);
+        if (!r.ok) throw new Error(`FAA registry download: HTTP ${r.status}`);
+        buf = Buffer.from(await r.arrayBuffer()); fetchedAt = T; from = FAA_REGISTRY_URL;
+      }
+      const files = readZip(buf, ['MASTER.TXT', 'ACFTREF.TXT', 'DEREG.TXT']);
+      if (!files['MASTER.TXT'] || !files['ACFTREF.TXT']) throw new Error('FAA registry zip lacks MASTER or ACFTREF');
+      const fileDate = files['MASTER.TXT'].modified;
+      const v = buildVerifiedList({ MASTER: files['MASTER.TXT'].text, ACFTREF: files['ACFTREF.TXT'].text, DEREG: files['DEREG.TXT']?.text });
+      if (!v.registry) throw new Error('FAA registry does not reproduce the saved training plane facts');
+      let list = v.list, listSource = list ? `rebuilt and checked against 40 training rows (${v.passing.map(c => `${c.registry}; ${c.window}`).join(' / ')})` : null;
+      if (existsSyncFs(modelListPath)) {
+        const committed = JSON.parse(readFileSyncFs(modelListPath, 'utf8'));
+        if (!list || committed.list.join('\n') !== list.join('\n')) { list = null; listSource = null; log('FAA registry: rebuilt aircraft-model list differs from models/combined/aircraft-model/model-list.json; z_model left unknown'); }
+        else listSource = `models/combined/aircraft-model/model-list.json, matched by this registry file`;
+      }
+      if (!fresh({ fileDate })) throw new Error(`FAA registry file dated ${fileDate} is older than ${cfg.faaRegistryMaxAgeDays} days`);
+      const registry = v.registry;
+      faaMemo = { fileDate, fetchedAt, from, list, listSource, registryName: v.registryName,
+        facts: (reg, year) => registryFacts(reg, registry, year, list),
+        modelOf: reg => { const f = registry.get(reg); return f && f.mfr !== null ? modelString(reg, registry) : null; } };
+      log(`FAA registry: file ${fileDate} from ${from}; plane facts checked; aircraft-model list ${list ? 'checked' : 'NOT available'}`);
+      return faaMemo;
+    } catch (e) {
+      faaMemo = { failedAt: T };
+      (report.registryErrors ??= []).push('FAA registry: ' + e.message);
+      log(`FAA registry: ${e.message}`);
+      return null;
+    }
+  }
+
+  async function nationalSummaries(T, known, airports, report, faa = null) {
     const B = now();
     const sample = known[airports[0] ?? 'ATL']?.tz ?? 'America/New_York';
     const today = localDate(T, sample);
     const dates = [addDays(today, 1), today, ...Array.from({ length: Math.max(cfg.nationalBackfillDays, 1) }, (_, k) => addDays(today, -(k + 1)))];
     for (const D of dates) {
       const old = await readJson(store, `national/${D}.json`);
-      if (old?.complete && old?.scheduleComplete) continue;
+      const modelKey = faa ? `faa-registry ${faa.fileDate}` : 'adb';
+      if (old?.complete && old?.scheduleComplete && (old.modelKey ?? 'adb') === modelKey) continue;
       const outcomeCovered = new Set(), scheduleCovered = new Set();
       for (const a of airports) {
         const tz = known[a].tz;
@@ -354,10 +406,10 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         if ([...recs.map(r => [r, D]), ...prev.map(r => [r, addDays(D, -1)])].every(([r, d]) => r?.pulledAt >= finalAfter(d, tz) && r.pulledAt <= B))
           outcomeCovered.add(a);
       }
-      if (old && old.complete === (outcomeCovered.size === TOP30.length) && old.scheduleComplete === (scheduleCovered.size === TOP30.length)) continue;
+      if (old && (old.modelKey ?? 'adb') === modelKey && old.complete === (outcomeCovered.size === TOP30.length) && old.scheduleComplete === (scheduleCovered.size === TOP30.length)) continue;
       if (!scheduleCovered.size) continue;
       const legs = await readLog([addDays(D, -1), D], B);
-      const summary = buildNationalDay(D, legs, B, { outcomeCovered, scheduleCovered });
+      const summary = buildNationalDay(D, legs, B, { outcomeCovered, scheduleCovered, modelOf: faa?.modelOf ?? null, modelKey: faa ? modelKey : null });
       await writeJson(store, `national/${D}.json`, summary);
       report.nationalSummariesBuilt = (report.nationalSummariesBuilt ?? 0) + 1;
     }
@@ -403,8 +455,10 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     if(report.staleBookingAlertsRemoved)await writeJson(store,'alerts/current.json',alerts);
     if (chainHead.recovered) report.recoveredVerifiedFrozenScoreHead = {
       originalCount: chainHead.previousHeadCount, verifiedRows: chainHead.count };
+    const faaReg = await faaRegistry(T, report);
+    if (faaReg) report.faaRegistry = { fileDate: faaReg.fileDate, aircraftModelList: Boolean(faaReg.list) };
     if (cfg.nationalFeed) {
-      try { const airports = await nationalPulls(T, known, report); await nationalSummaries(T, known, airports, report); }
+      try { const airports = await nationalPulls(T, known, report); await nationalSummaries(T, known, airports, report, faaReg); }
       catch (e) { (report.nationalErrors ??= []).push('national feed: ' + e.message); }
       if (report.nationalErrors?.length) log(`national feed: ${report.nationalErrors.length} problem(s); first: ${report.nationalErrors[0]}`);
     }
@@ -565,7 +619,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         if (normalizedRegistration(leg.reg) === leg.reg && leg.reg && a.hoursLeft <= 8) {
           planeLegs = await cachedReg(leg.reg, oDate, T, known, 30);
           planeLegsYesterday = await cachedReg(leg.reg, addDays(oDate, -1), T, known, 24 * 60);
-          aircraft = await aircraftInfo(leg.reg);
+          // the FAA registry gives the training plane facts for free; AeroDataBox only without it
+          if (!faaReg) aircraft = await aircraftInfo(leg.reg);
           // Dec 27: the inbound plane's origin board (x_up_* inputs: how that airport's departures
           // are running). Pull its started halves when the inbound comes from an airport we don't cover.
           const inbound = (planeLegs ?? []).filter(l => l && l.dest === leg.origin && Number.isFinite(l.schedDep) &&
@@ -588,7 +643,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         for (const r of [...new Set((history ?? []).map(l => l.reg).filter(r=>r && normalizedRegistration(r)===r))]) {
           const c = await readJson(store, `cache/aircraft/${r}.json`);
           if (c) aircraftByReg[r] = aircraftFactsReceipt(c,r);
-          else if (lookups < cfg.maxAircraftLookups) { lookups++; aircraftByReg[r] = await aircraftInfo(r); }
+          else if (!faaReg && lookups < cfg.maxAircraftLookups) { lookups++; aircraftByReg[r] = await aircraftInfo(r); }
         }
         const pulls = await pullsIndex([...dates, ...Array.from({ length: 30 }, (_, k) => addDays(oDate, -3 - k))]);
         const covered = (apt, date) => {
@@ -662,12 +717,15 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         const national = cfg.nationalFeed ? {
           days: await nationalDays(Array.from({ length: 64 }, (_, k) => addDays(oDate, 1 - k))),
           tailReg: matchedToday && normalizedRegistration(leg.reg) === leg.reg ? leg.reg : null,
-          model: matchedToday ? (leg.model ?? null) : null,
-          historyModels: [...new Set((history ?? []).map(l => l.model).filter(Boolean))],
+          model: matchedToday ? (faaReg ? (normalizedRegistration(leg.reg) === leg.reg ? faaReg.modelOf(leg.reg) : null) : (leg.model ?? null)) : null,
+          historyModels: faaReg ? [...new Set((history ?? []).map(l => l.reg ? faaReg.modelOf(l.reg) : null).filter(Boolean))]
+            : [...new Set((history ?? []).map(l => l.model).filter(Boolean))],
+          modelKey: faaReg ? `faa-registry ${faaReg.fileDate}` : 'adb',
         } : null;
         const { input, missing, sourceTimes } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
           planeLegs: matchedToday, planeLegsYesterday: matchedYesterday,
-          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national });
+          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national,
+          registry: faaReg ?? null });
         // For the board-selected path, re-read only the four existing relevant
         // local board originals. No extra provider request. This witnesses
         // schedule identity alone, not every feature of the merged leg.

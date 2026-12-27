@@ -91,3 +91,20 @@ test('scoring only at the horizons skips first-sight scoring', async () => {
   assert.equal(r.scored, 0);
   assert.ok(!calls.some(c => c[0] === 'board'));
 });
+
+test('an FAA registry that does not reproduce the training rows is not used, and the run goes on', async () => {
+  const { writeFileSync, mkdtempSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(join(tmpdir(), 'faa-'));
+  writeFileSync(join(dir, 'bad.zip'), 'not a zip');
+  const store = memoryStore();
+  const { adb } = fakeAdb();
+  const lines = [];
+  const feed = createFeed({ adb, store, fetch: fakeFetch(), now: () => FAKE_NOW - 3 * H, readTrips: () => FAKE_WATCHLIST.trips,
+    env: { FAA_REGISTRY_ZIP: join(dir, 'bad.zip') }, log: l => lines.push(l) });
+  const r = await feed.runCycle();
+  assert.ok(r.registryErrors?.[0].startsWith('FAA registry:'));
+  assert.equal(r.faaRegistry, undefined);
+  assert.ok(lines.some(l => l.startsWith('FAA registry:')));
+});
