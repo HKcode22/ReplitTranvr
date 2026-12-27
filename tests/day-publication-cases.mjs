@@ -43,4 +43,19 @@ assert.deepEqual(pick(first-10*60000).lost[0],{day:1,requestsStillAhead:true},"a
 assert.equal(pick(first-30*24*H).later,31);
 // The enrollment job reads the committed copies: they must be the built bytes.
 assert.deepEqual(loadOriginalSignedDayPlans(values),stage.files.map(f=>Buffer.from(f.bytes)));
+// Packet B: the same field rules, reviewed for this cycle. Fixture rules only.
+const {cfg:short,contract,setup}=await import("./packet-fixture.mjs");
+const {researchDigest,loadPacketBPolicy}=await import("../server/collection/packet.mjs");
+const wire=c=>Buffer.from(JSON.stringify({...c,reviewSha256:researchDigest(c.review)})).toString("base64");
+assert.throws(()=>packageFromStaged({root,settingsPath,staged,env:{...env,P6_PHASE7_PRE_POLICY_BASE64:wire(short)}}),
+ /RESEARCH_RETENTION_ENDS_BEFORE_THE_CYCLE/);
+const cfg=setup({...contract,researchExpiryUtc:"2030-01-01T00:00:00.000Z"}),stored=wire(cfg);
+const wrapped=packageFromStaged({root,settingsPath,staged,env:{...env,P6_PHASE7_PRE_POLICY_BASE64:stored}});
+const review=JSON.parse(Buffer.from(wrapped.P6_PHASE7_PRE_CYCLE_REVIEW_BASE64,"base64"));
+assert.equal(review.manifestSha256,stage.input.manifestSha256);
+assert.deepEqual([review.contractSha256,review.profileSha256,review.dispositionsSha256,review.researchExpiryUtc],
+ [cfg.review.contractSha256,cfg.review.profileSha256,cfg.review.dispositionsSha256,cfg.review.researchExpiryUtc],"rules unchanged");
+loadPacketBPolicy({...cfg,review},wrapped.P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256);
+assert.match(wrapped.P6_INDEPENDENT_NONPAID_PRE_APPROVAL,/^v39\.nonpaid-pre-preservation\.commitment\.v2:[a-f0-9]{64}$/);
+assert.ok(!Object.values(wrapped).includes(stored),"the field rules are not written out");
 console.log("DAY_PUBLICATION_CASES_PASS");

@@ -6,6 +6,7 @@
 // release, so a code fix never needs a new package.
 import {createHash,createPublicKey} from "node:crypto";
 import {productionActors} from "./roles.mjs";
+import {loadPacketBPolicy,researchDigest} from "./packet.mjs";
 
 const DAY=86400000;
 const HEX=/^[0-9a-f]{64}$/;
@@ -35,6 +36,25 @@ export function airportTimezoneGroups(frameRows,calendarDays){
  need([...fixed].every(x=>seen.has(x)),"SIGNED_AIRPORT_WITHOUT_TIMEZONE");
  need(seen.size>=4&&seen.size<=2000&&zones.size<=500,"CATALOG_SIZE");
  return [...zones].sort(([a],[b])=>a<b?-1:1).map(([ianaTimezone,icaos])=>({ianaTimezone,icaos:icaos.sort()}));
+}
+
+/**
+ * The stored Packet B field rules, reviewed again for one more cycle. Only the
+ * manifest and rights digests change; nothing about what may be kept does.
+ * The digests are all that leave the job, never the rules.
+ */
+export function cyclePreservationReview({storedPolicyBase64,manifestSha256,rightsSha256,neededUntilUtc,dailyPolicySha256}){
+ const stored=JSON.parse(Buffer.from(storedPolicyBase64,"base64").toString("utf8"));
+ loadPacketBPolicy(stored,stored.reviewSha256);
+ need(Date.parse(stored.review.researchExpiryUtc)>Date.parse(neededUntilUtc),"RESEARCH_RETENTION_ENDS_BEFORE_THE_CYCLE");
+ const review={...stored.review,manifestSha256,rightsSha256},reviewSha256=researchDigest(review);
+ loadPacketBPolicy({...stored,review,reviewSha256},reviewSha256);
+ // PRE runs without the paid switch under this approval, for this daily policy.
+ const commitment=hash(JSON.stringify({schema:"v39.phase5b.conditional-derived-policy-commitment.v1",
+  kind:"daily",side:"successor",digest:dailyPolicySha256}));
+ return Object.freeze({P6_PHASE7_PRE_CYCLE_REVIEW_BASE64:Buffer.from(JSON.stringify(review)).toString("base64"),
+  P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256:reviewSha256,
+  P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-preservation.commitment.v2:"+commitment});
 }
 
 export function buildCyclePackage({settings,input,stageSha256,costSha256,files,stagedCodeSha,frameRows,

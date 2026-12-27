@@ -6,10 +6,11 @@ Change the state here and nowhere else. An item is DONE only when its proof exis
 **Target (owner):** Cycle 2 collects on its signed dates, with no date move. Cycles 3, 4, 5 and later
 must then run without daily owner commands.
 
-**Status:** Cycle 2 still cannot collect. Its calendar is loaded and switched off. Day preparation,
-signed publication and the package generator are now built (S291) but have not run in production.
-The derived record that survives raw expiry (Packet B, S-1 below) is not configured for Cycle 2, so
-nothing would be preserved past the raw retention period. Do not switch Cycle 2 on before S-1.
+**Status (2026-12-27):** Cycle 2 is loaded and switched off. Day preparation and publication are
+released and ran once in production with nothing due. The preservation review for T-6h and T-90m is
+re-issued for Cycle 2 (S-1); the preserved record itself has not yet been written in production.
+Still missing: the T24 witness, settled outcome labels (S-2, S-3), recovery, alerts and a full
+mock-provider rehearsal. UV022 is not yet proven end to end.
 
 ## 1. Dates that cannot move
 
@@ -53,11 +54,19 @@ nothing would be preserved past the raw retention period. Do not switch Cycle 2 
   longer be prepared; the run fails and names it.
 - Proof: CI job `pg16-day-publication`, on PostgreSQL 16 with the authentic SQL from `main`.
 
+Changing cycle changes the role plan too: it carries the manifest digest every collection job
+checks. After the package values are stored, regenerate the role plan and confirm that only that field
+moved. This is part of A-1.
+
+The T24 witness (P-7) reads a `nativeLaterReview` section of the daily policy. Changing the daily
+policy after a day has been published needs a signed predecessor transition, so decide P-7 before
+the first publication (about Dec 29 to 30) or add it through that transition.
+
 ## 4. Scientific
 
 | ID | Work | State |
 |---|---|---|
-| S-1 | Packet B policy set bound to the Cycle 2 manifest (the PRE job refuses another) | TODO, owner approval |
+| S-1 | Packet B review bound to the Cycle 2 manifest (the PRE job refuses another) | BUILT (S292), owner approved 2026-12-26: same field rules, new manifest. Not yet proven by a production PRE fragment |
 | S-2 | POST values: reviewed route, settlement scope, policy review, association policy, recovery references | TODO, owner approval |
 | S-3 | POST automatic dispatch, and PRE attestation on time | TODO |
 | S-4 | Later-horizon waiver: without a T24 witness, are T-6h and T-90m kept? | TODO, owner approval |

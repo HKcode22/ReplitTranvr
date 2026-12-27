@@ -10,7 +10,7 @@ import {pathToFileURL} from "node:url";
 import {productionActors} from "../server/collection/roles.mjs";
 import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
 import {createProductionLaterPreLanes} from "../server/collection/signed-day.mjs";
-import {loadPacketBPolicy} from "../server/collection/packet.mjs";
+import {loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {summarizeRuntimeResult} from "../server/collection/runtime.mjs";
 import {workerReceiptConcern,unresolvedWorkerStatus} from "../server/collection/worker.mjs";
 import {loadUv022EnrollmentCalendar,originalReviewedLaterScope,safeLaterWorkerRefusal,selectBranchT24Enrollment,selectBranchConditionalPreScope} from "./uv022-prepare-runtime.mjs";
@@ -84,7 +84,14 @@ const parseRaw=(b,max)=>{
  return x;
 };
 export function parseReviewedNativePrePolicy(e,trust){
- const obj=JSON.parse(parseRaw(e.P6_PHASE7_PRE_POLICY_BASE64,75000).toString("utf8"));
+ let obj=JSON.parse(parseRaw(e.P6_PHASE7_PRE_POLICY_BASE64,75000).toString("utf8"));
+ // A later cycle re-issues only the review, which is digests and dates: the
+ // stored field rules stay byte for byte, and loadPacketBPolicy below still
+ // refuses a review that does not bind exactly those rules.
+ if(e.P6_PHASE7_PRE_CYCLE_REVIEW_BASE64){
+  const review=JSON.parse(parseRaw(e.P6_PHASE7_PRE_CYCLE_REVIEW_BASE64,4096).toString("utf8"));
+  obj={...obj,review,reviewSha256:researchDigest(review)};
+ }
  need(obj&&Object.keys(obj).sort().join("|")==="contract|dispositions|profile|review|reviewSha256"&&
   sha64(obj.reviewSha256)&&obj.reviewSha256===e.P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256&&
   obj.review?.manifestSha256===trust.manifestSha256&&
@@ -188,7 +195,7 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
   "P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED",
   "P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64","P6_NONPAID_DAILY_POLICY_BASE64",
   "P6_NONPAID_DAILY_POLICY_SHA256","P6_INDEPENDENT_NONPAID_PRE_APPROVAL",
-  "P6_PHASE7_PRE_POLICY_BASE64","P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256",
+  "P6_PHASE7_PRE_POLICY_BASE64","P6_PHASE7_PRE_CYCLE_REVIEW_BASE64","P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256",
   "P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64",
   "P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256",
   "P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64",

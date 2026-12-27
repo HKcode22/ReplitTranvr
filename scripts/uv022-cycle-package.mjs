@@ -10,7 +10,7 @@ import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {buildStage} from "./uv022-cycle-stage.mjs";
 import {admitDrawEnvironment} from "./uv022-cycle-draw.mjs";
-import {buildCyclePackage} from "../server/collection/cycle-package.mjs";
+import {buildCyclePackage,cyclePreservationReview} from "../server/collection/cycle-package.mjs";
 
 const need=(v,c)=>{if(!v)throw Error("UV022_CYCLE_PACKAGE_"+c)};
 export function reviewerKey(env,name){
@@ -51,11 +51,16 @@ export function packageFromStaged({root,settingsPath,staged,env}){
   stage.input.configSha256===staged.auth.config_hash,"STAGED_CYCLE_IS_NOT_THIS_PACKAGE");
  need(stage.input.frameSha256===staged.frameHash,"ACTIVE_FRAME_IS_NOT_THE_SIGNED_FRAME");
  const rightsSha256=createHash("sha256").update(readFileSync(resolve(root,stage.settings.providerRights))).digest("hex");
- return buildCyclePackage({settings:stage.settings,input:stage.input,stageSha256:stage.stageSha256,costSha256:stage.costSha256,
+ const values=buildCyclePackage({settings:stage.settings,input:stage.input,stageSha256:stage.stageSha256,costSha256:stage.costSha256,
   files:stage.files,stagedCodeSha:staged.auth.code_sha,frameRows:staged.frameRows,rightsSha256,
   providerContractSha256:env.V39_P5_PROVIDER_CONTRACT_SHA256,
   reviewerKeys:Object.fromEntries(Object.entries(REVIEWER_KEY_NAMES).map(([k,n])=>[k,reviewerKey(env,n)])),
   readerLogin:loginOf(env,"P6_PRIVATE_READER_DATABASE_URL"),publisherLogin:loginOf(env,"P6_PRIVATE_PUBLISHER_DATABASE_URL")});
+ if(!env.P6_PHASE7_PRE_POLICY_BASE64)return values;
+ const daily=JSON.parse(Buffer.from(values.P6_NONPAID_DAILY_POLICY_BASE64,"base64").toString("utf8"));
+ return Object.freeze({...values,...cyclePreservationReview({storedPolicyBase64:env.P6_PHASE7_PRE_POLICY_BASE64,
+  manifestSha256:daily.manifestSha256,rightsSha256:daily.rightsSha256,neededUntilUtc:daily.validUntilUtc,
+  dailyPolicySha256:values.P6_NONPAID_DAILY_POLICY_SHA256})});
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
