@@ -89,10 +89,10 @@ JOB_JSON="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100")" || {
 }
 if ! printf '%s' "$JOB_JSON" | node -e '
 let v;try{v=JSON.parse(require("fs").readFileSync(0,"utf8"))}catch{process.exit(2)}
-const required=["regression","pg16-disposable","pg16-authentic-sql-contracts","complete-main-offline"];
+const required=["regression","pg16-disposable","pg16-authentic-sql-contracts","complete-main-offline","pg16-day-publication"];
 if(!Array.isArray(v.jobs)||v.total_count!==v.jobs.length||
  !required.every(n=>v.jobs.filter(j=>j.name===n&&j.status==="completed"&&j.conclusion==="success").length===1))process.exit(2);'; then
-  echo 'UV022_REVIEW_HOLD: all four exact-head jobs not observed PASS'
+  echo 'UV022_REVIEW_HOLD: required exact-head jobs not observed PASS'
   exit 2
 fi
 printf 'UV022_EXACT_HEAD_FOUR_JOBS_PASS_RUN=%s\n' "$RUN_ID"

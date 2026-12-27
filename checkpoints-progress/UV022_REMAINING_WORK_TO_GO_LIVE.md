@@ -1,4 +1,4 @@
-# UV022: remaining work before go-live (updated 2026-12-26, S289)
+# UV022: remaining work before go-live (updated 2026-12-26, S291)
 
 This is the single list of what is left. It replaces section 19 of the master plan and every G/D list.
 Change the state here and nowhere else. An item is DONE only when its proof exists.
@@ -6,9 +6,10 @@ Change the state here and nowhere else. An item is DONE only when its proof exis
 **Target (owner):** Cycle 2 collects on its signed dates, with no date move. Cycles 3, 4, 5 and later
 must then run without daily owner commands.
 
-**Status:** Cycle 2 cannot collect yet. The draw, calendar staging, switch-on and turnover steps are
-built. The job that prepares and publishes each day's source queries (P-4) and the package it signs
-(P-6) are not on this branch. Without them no flight data is collected.
+**Status:** Cycle 2 still cannot collect. Its calendar is loaded and switched off. Day preparation,
+signed publication and the package generator are now built (S291) but have not run in production.
+The derived record that survives raw expiry (Packet B, S-1 below) is not configured for Cycle 2, so
+nothing would be preserved past the raw retention period. Do not switch Cycle 2 on before S-1.
 
 ## 1. Dates that cannot move
 
@@ -33,25 +34,24 @@ built. The job that prepares and publishes each day's source queries (P-4) and t
 | P-3 | 31-day calendar and cost ceilings from the cycle package | BUILT | production login check and run |
 | P-5 | Cycle turnover, with check and restore, run from the workflow | BUILT (S289) | production run |
 | P-10 | Switch a staged cycle on and off | BUILT (S289) | owner signature, production run |
-| **P-4** | **Day preparation and signed publication** | **TODO, next** | runner, job and tests; section 3 |
-| **P-6** | **Package generator: day plans, daily policy, signing policy, trust, secret values** | **TODO, next** | needed by P-4; today it only builds Cycle 2's calendar |
+| P-4 | Day preparation and signed publication, started by the relay | BUILT (S291) | PostgreSQL 16 CI pass, one production day read back. Off switch: variable `UV022_SOURCE_DAY_INTENT_DISABLED=1` |
+| P-6 | Package generator: day plans, daily policy, signing policy, trust, pins | BUILT (S291) | run the package job, store the values in the protected environment |
 | P-7 | T24 witness job | TODO | without it the T-24h sample is missing |
 | P-8 | Recovery of a task whose worker died | TODO | `main`'s lease watchdog, or proof UV022 covers it |
-| P-9 | Relay starts prepare/publish and witness on its clock | TODO | depends on P-4 |
+| P-9 | Relay starts prepare/publish and witness on its clock | PARTLY (S291) | prepare/publish has its wake lane; T24 witness waits on P-7 |
 
-## 3. What P-4 and P-6 need (read from `main`, 2026-12-26)
+## 3. How preparation works (S291)
 
-- `main`'s runner `v39_phase6_nonpaid_source_day_github_runtime_v39.mjs` is 779 lines, much of it
-  Day 1 and Day 8 one-off exceptions. Do not copy it. Write a short runner over the two libraries
-  already here: `phase6DurableDailySourcePreparationRuntime_v39.ts` and
-  `phase6StoredSourceDayPublicationRuntime_v39.mjs`.
-- Three libraries it imports are not on this branch: `phase6ConditionalStandaloneTransition_v39.mjs`,
-  `phase6NativePreFeaturePolicy_v39.mjs`, `phase6StoredSourceRuntimeTrust_v39.mjs`. The third is
-  needed. Check whether the first two apply to Cycle 2 before bringing them.
-- The reviewer keys, policy and database secrets exist in the repository. The `V39_P5_*` pins hold
-  earlier values and must be replaced from the Cycle 2 package.
-- The daily policy lists 31 day-plan digests and pins the code commit, so every release needs a new
-  policy. That is a chain effect: generate it in the release step, never by hand.
+- `scripts/uv022-cycle-package.mjs` (job `UV022_BUILD_CYCLE_PACKAGE_NO_PROVIDER`) reads the staged
+  rows and airport timezones and writes the policy, trust and pin values as an artifact. They are
+  stored as **environment** secrets on `phase6-protected-runtime`. The repository-level values from
+  Cycle 1 are left alone, so deleting the environment secrets reverses it.
+- The package is tied to the commit that staged the calendar, so a later release needs no new package.
+- `scripts/uv022-day-publication.mjs` (job `UV022_PUBLISH_DUE_DAY_SOURCE_NO_PROVIDER`) takes the
+  nearest day that has its four airports, is not yet published and starts within 48 hours, then
+  prepares, signs, publishes and reads it back. A day with a request less than 30 minutes away can no
+  longer be prepared; the run fails and names it.
+- Proof: CI job `pg16-day-publication`, on PostgreSQL 16 with the authentic SQL from `main`.
 
 ## 4. Scientific
 
@@ -105,11 +105,11 @@ first (before it has finished this needs the variable `UV022_ABANDON_UNFINISHED_
 The signature the owner made on Dec 26 (S266) was over the same calendar and manifest. To produce the
 line for step 7, on the machine that holds the key:
 
-```bash
-node scripts/uv022-owner-calendar-approve.mjs config/phase6b/cycle-02/stage-settings.json /tmp/uv022-calendar-signer.pem
-```
+On the Mac, pull first so the settings file carries the new fingerprint:
 
-If that key file is gone, make a new key, put its fingerprint in the settings file and release once.
+```bash
+cd ~/uv022-signing/repo && git pull && node scripts/uv022-owner-calendar-approve.mjs config/phase6b/cycle-02/stage-settings.json ../calendar-key.pem
+```
 
 ## 7. Plan by day (Pacific)
 
@@ -140,7 +140,7 @@ has a written reverse step.
 | `main` base commit typed six times in CI | fixed: once |
 | Access end date | variable `UV022_SOURCE_ACCESS_NOT_AFTER_UTC` |
 | A staged cycle was tied to the commit that staged it | fixed: later steps reuse the staged commit |
-| Cycle 2 package generator reads `cycle-02` paths | TODO with P-6 |
+| Cycle 2 package generator reads `cycle-02` paths | the package and runner find the cycle from its settings; the candidate builder itself is still Cycle 2's, TODO with A-1 |
 | `post-custody-census` installed SQL body names one login | kept: changing it means reinstalling the database function |
 | Unchanged `v39_*` copies from `main`, blob and function pins, seed beacon id | kept: integrity checks |
 | `main`'s dated Day 1 exception | kept (owner's request); it cannot fire again |
@@ -167,11 +167,12 @@ payload bytes are never copied into history. Flight data is keyed by manifest an
 
 - Cycle 1 switched off and moved to history. Cycle 2's calendar and cost ceilings are loaded,
   switched off, and match an independent readback. No open work; the request guard reads back OK.
-- The first calendar signing key was lost with the Replit `/tmp`. The owner made a new one; its
-  fingerprint has to go into the cycle settings before switch-on.
+- The first calendar signing key was lost with the Replit `/tmp`. The owner made a new one on the Mac
+  (`~/uv022-signing/`); its fingerprint is in the cycle settings.
 - The daily jobs' plan audit (`uv022-cycle-plan-audit.mjs`) still checks only Cycle 1's frozen files.
-  It does not block Cycle 2; it has to follow the cycle with P-6.
-- Not verified: the draw login in a real run, and a real relay lease renewal.
+  It does not block Cycle 2; it has to follow the cycle with A-1.
+- Not verified: the draw, prepare, reader and publisher logins in a real run, and a real relay lease
+  renewal.
 
 ## 12. Later, not UV022
 

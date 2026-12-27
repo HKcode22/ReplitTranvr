@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {loadOriginalSignedDayPlans} from "../scripts/uv022-branch-prepare-runtime.mjs";
 import {generateKeyPairSync} from "node:crypto";
 import {buildStage} from "../scripts/uv022-cycle-stage.mjs";
 import {packageFromStaged} from "../scripts/uv022-cycle-package.mjs";
@@ -39,4 +41,6 @@ assert.deepEqual(pick(first-24*H,[[1,4]],[1]).due,[],"a published day is left al
 assert.deepEqual(pick(first-10*60000).due,[],"too late to prepare");
 assert.deepEqual(pick(first-10*60000).lost[0],{day:1,requestsStillAhead:true},"a missed day is reported");
 assert.equal(pick(first-30*24*H).later,31);
+// The enrollment job reads the committed copies: they must be the built bytes.
+assert.deepEqual(loadOriginalSignedDayPlans(values),stage.files.map(f=>Buffer.from(f.bytes)));
 console.log("DAY_PUBLICATION_CASES_PASS");

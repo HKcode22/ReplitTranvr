@@ -41,7 +41,7 @@ mkdir -p "$4"
 INNER
  exit 0
 elif [[ "$1" == 'api' ]]; then
- if [[ "$2" == *'/jobs?'* ]]; then echo '{"total_count":4,"jobs":[{"name":"regression","status":"completed","conclusion":"success"},{"name":"pg16-disposable","status":"completed","conclusion":"success"},{"name":"pg16-authentic-sql-contracts","status":"completed","conclusion":"success"},{"name":"complete-main-offline","status":"completed","conclusion":"success"}]}'
+ if [[ "$2" == *'/jobs?'* ]]; then echo '{"total_count":5,"jobs":[{"name":"regression","status":"completed","conclusion":"success"},{"name":"pg16-disposable","status":"completed","conclusion":"success"},{"name":"pg16-authentic-sql-contracts","status":"completed","conclusion":"success"},{"name":"complete-main-offline","status":"completed","conclusion":"success"},{"name":"pg16-day-publication","status":"completed","conclusion":"success"}]}'
  else echo '{"workflow_runs":[{"id":900,"head_sha":"${head}","head_branch":"phase6b/uv022-clean-restart","name":"UV022 offline regression","status":"completed","conclusion":"success"}]}'
  fi
  exit 0

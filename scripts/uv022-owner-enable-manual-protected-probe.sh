@@ -35,13 +35,13 @@ grep -Fq 'UV022_BRANCH_ONLY_NO_MAIN_APPROVAL' <<< "$branchfile" ||
  { echo 'HOLD_BRANCH_INERT_INPUT_MISSING';exit 2; }
 HEAD=$(gh api "repos/$R/git/ref/heads/$B" --jq .object.sha)
 [[ "$HEAD" =~ ^[a-f0-9]{40}$ ]] || { echo 'HOLD_HEAD';exit 2; }
-# Offline result must match this precise head and all four job families.
+# Offline result must match this precise head and every job family.
 runs=$(gh api "repos/$R/actions/workflows/$CI/runs?branch=$B&per_page=30" \
   --jq ".workflow_runs[] | select(.head_sha==\"$HEAD\" and .status==\"completed\" and .conclusion==\"success\") | .id")
 [[ "$(printf '%s\n' "$runs" | grep -Ec '^[0-9]+$' || true)" == 1 ]] ||
  { echo 'HOLD_EXACT_HEAD_FOUR_JOB_CI_NOT_UNIQUELY_GREEN';exit 2; }
 CI_RUN="$runs"
-for job in regression pg16-disposable pg16-authentic-sql-contracts complete-main-offline; do
+for job in regression pg16-disposable pg16-authentic-sql-contracts complete-main-offline pg16-day-publication; do
   n=$(gh api "repos/$R/actions/runs/$CI_RUN/jobs?per_page=100" \
     --jq ".jobs[] | select(.name==\"$job\" and .conclusion==\"success\") | .id" |
     grep -Ec '^[0-9]+$' || true)

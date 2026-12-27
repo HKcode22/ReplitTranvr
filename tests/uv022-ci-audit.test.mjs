@@ -78,10 +78,10 @@ test("S011: later exact-head regression failure overrides previous green for tha
 
 
 const jobNames=["regression","pg16-disposable","pg16-authentic-sql-contracts","complete-main-offline","pg16-day-publication"];
-const jobSet=(runId=12,headSha=a)=>({total_count:4,jobs:jobNames.map((name,i)=>({
+const jobSet=(runId=12,headSha=a)=>({total_count:5,jobs:jobNames.map((name,i)=>({
  id:100+i,run_id:runId,head_sha:headSha,name,status:"completed",conclusion:"success"
 }))});
-test("C009/S011: exact workflow success requires all four actual job receipts",()=>{
+test("C009/S011: exact workflow success requires every required job receipt",()=>{
  const runs=[run(12,a,"completed","success")],jobs=jobSet();
  const x=summarizeUv022CiRuns(runs,{headSha:a,jobEvidence:jobs});
  assert.equal(x.status,"EXACT_HEAD_ALL_OBSERVED_SUCCESS");
