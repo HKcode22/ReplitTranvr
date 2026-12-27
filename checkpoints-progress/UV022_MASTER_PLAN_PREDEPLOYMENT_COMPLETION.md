@@ -374,6 +374,8 @@ Not claimed: formal proof of absence of defects. 1,442 offline tests and CI PG16
 
 ## 19. Before Cycle 2 collects (S285 correction; replaces every G gate)
 
+**Superseded by [UV022_REMAINING_WORK_TO_GO_LIVE.md](UV022_REMAINING_WORK_TO_GO_LIVE.md) (S286).** Owner kept the Cycle 2 dates.
+
 Built and verified offline: the consuming collection code and tests, PG16 contracts, role census,
 relay clock and lease renewal, the signed Cycle 2 package (manifest 271b98b9..., calendar
 18651d86...), cycle-switch SQL builders.

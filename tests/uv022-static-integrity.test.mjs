@@ -163,6 +163,7 @@ const DDL_EMITTERS = Object.freeze([
 ]);
 const REVIEWED_DESTRUCTIVE = new Map([
  ["server/collection/closed-epoch-retirement.mjs", "fenced, exact closed-day retirement with inventory and count checks"],
+ ["server/lib/disruption/phase6PrivateSourcePostReadOnce_v39.mjs", "ported from main: unlinks only the private 0600 packet file it just created with flag wx"],
  ...DDL_EMITTERS.map((f) => [f, "emits reviewed DDL text only; see the no-execution test"]),
 ]);
 
