@@ -44,6 +44,8 @@ export function savedModelIdentity(dir = MODEL_DIR) {
     componentCount:manifest.horizons.reduce((n,h)=>n+Object.values(h.heads).reduce((s,c)=>s+c.length,0),0),
     artifactCount:entries.length,artifactSetSha256:sha256(canonical(entries))};
 }
+// Saved V3 bundle approved for the V3.1 candidate. Replacement requires review.
+export const OFFICIAL_V31_ARTIFACT_SHA256 = '49789cc5ebad6a09615bade42c827d027a36c8e653d807d41b17fd11f7593693';
 let cached = null;
 const loadedIdentities=new WeakMap();
 export const loadModel = (dir = MODEL_DIR) => {
@@ -65,6 +67,9 @@ export const loadModel = (dir = MODEL_DIR) => {
     componentCount:bundle.horizons.reduce((n,h)=>n+Object.values(h.heads).reduce((s,c)=>s+c.length,0),0),
     artifactCount:entries.size,
     artifactSetSha256:sha256(canonical(['manifest.json',...names].map(name=>({name,sha256:entries.get(name)}))))});
+  if (dir === MODEL_DIR && identity.artifactSetSha256 !== OFFICIAL_V31_ARTIFACT_SHA256) {
+    throw Error('PILOT_OFFICIAL_MODEL_ARTIFACT_MISMATCH');
+  }
   loadedIdentities.set(bundle,identity);
   cached={dir,bundle};
   return bundle;
