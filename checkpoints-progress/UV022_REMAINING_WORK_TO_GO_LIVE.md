@@ -1,6 +1,7 @@
 # UV022: remaining work before go-live (updated 2026-12-26, S291)
 
-This is the single list of what is left. It replaces section 19 of the master plan and every G/D list.
+Requirement-by-requirement state is in [UV022_GOVERNANCE_REMAINING_WORK.md](UV022_GOVERNANCE_REMAINING_WORK.md)
+(newer, S294). This file holds the go-live steps and dates.
 Change the state here and nowhere else. An item is DONE only when its proof exists.
 
 **Target (owner):** Cycle 2 collects on its signed dates, with no date move. Cycles 3, 4, 5 and later

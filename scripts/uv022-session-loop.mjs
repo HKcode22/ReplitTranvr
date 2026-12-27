@@ -1,0 +1,30 @@
+#!/usr/bin/env node
+// Runs one existing --once worker repeatedly while a cycle is collecting.
+// Every tick is a fresh process with all of that worker's own checks; this
+// wrapper grants nothing. Outside a cycle it runs exactly one tick.
+import {spawnSync} from "node:child_process";
+import {setTimeout as sleep} from "node:timers/promises";
+import {pathToFileURL} from "node:url";
+import {loadDispatchTiming,plannedRequestTimes,collectionActive} from "./uv022-dispatch-timing.mjs";
+
+export async function runSession({tick,timing,active,now=Date.now,wait=sleep}){
+ const end=now()+(active?timing.sessionSeconds*1000:0);
+ let ticks=0,failed=0,streak=0,last=0;
+ for(;;){
+  const code=tick();ticks++;
+  if(code===0)streak=0;else{failed++;streak++;last=code;}
+  if(streak>=timing.maxConsecutiveFailures||now()+timing.tickSeconds*1000>=end)break;
+  await wait(timing.tickSeconds*1000);
+ }
+ return Object.freeze({ticks,failed,exitCode:last});
+}
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
+ const args=process.argv.slice(2);
+ if(args[0]!=="--"||!/^scripts\/uv022-[a-z0-9-]+\.mjs$/.test(args[1]??"")){
+  console.error("UV022_SESSION_LOOP_USAGE");process.exit(2);
+ }
+ const r=await runSession({timing:loadDispatchTiming(),active:collectionActive(Date.now(),plannedRequestTimes()),
+  tick:()=>spawnSync(process.execPath,args.slice(1),{stdio:"inherit"}).status??2});
+ console.log(JSON.stringify({status:"UV022_SESSION_DONE",ticks:r.ticks,failed:r.failed}));
+ process.exitCode=r.exitCode;
+}

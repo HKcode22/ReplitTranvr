@@ -1,0 +1,64 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {loadDispatchTiming,plannedRequestTimes,collectionActive} from "../scripts/uv022-dispatch-timing.mjs";
+import {runSession} from "../scripts/uv022-session-loop.mjs";
+import {chooseBoundedSourceChildren} from "../scripts/uv022-branch-source-batch.mjs";
+import {signedSourceSelectionFromConfirm,summarizeSourceGroup} from "../scripts/uv022-branch-source-runtime.mjs";
+
+// Past-failure class: work that is valid for minutes, checked by a clock
+// that wakes about every ten minutes.
+const times=plannedRequestTimes();
+const missed=(leadSeconds,wakeMinutes,startDelaySeconds)=>{
+ const sorted=[...new Set(times)].sort((a,b)=>a-b),step=wakeMinutes*60000;
+ return sorted.filter(at=>{
+  // A request is picked up by a wake that sees it inside the lead and still
+  // has time to start a child before it closes (planned + 50 seconds).
+  for(let w=Math.ceil((at-leadSeconds*1000-sorted[0])/step)*step+sorted[0];w<=at+50000;w+=step)
+   if(w+startDelaySeconds*1000<=at+50000&&w>=at-leadSeconds*1000)return false;
+  return true;
+ }).length/sorted.length;
+};
+test("asking only for already-due requests would lose most of them; the configured lead loses none",t=>{
+ if(!times.length)return t.skip("no committed cycle plan here");
+ assert.ok(missed(0,10,180)>0.9);
+ const lead=loadDispatchTiming().sourceLeadSeconds;
+ for(const wake of [10,12,15,20])assert.equal(missed(lead,wake,240),0,"wake every "+wake+" minutes");
+});
+test("both source callers ask ahead by the configured lead and the job outlives the wait",()=>{
+ for(const f of ["scripts/uv022-branch-source-runtime.mjs","scripts/uv022-branch-source-batch.mjs"])
+  assert.doesNotMatch(readFileSync(f,"utf8"),/prearmLeadSeconds:0\b/);
+ const w=readFileSync(".github/workflows/phase6-private-transport-two-login-readonly-manual.yml","utf8");
+ const job=w.split("\n  protected-branch-signed-source-one-get:\n")[1];
+ assert.ok(Number(job.match(/timeout-minutes: (\d+)/)[1])*60>=loadDispatchTiming().sourceLeadSeconds+600);
+});
+const d=c=>c.repeat(64),row=(c,at)=>({queryDigestSha256:d(c),runDayIndex:1,plannedStartMs:at,hardLatestMs:at+60000,state:"PREPARED"});
+const due=rows=>({status:"SOURCE_DUE_SELECTION_READ_ONLY",selected:rows.length,providerCalls:0,databaseWrites:0,privateCandidates:rows});
+test("requests of one instant share a child of at most four",()=>{
+ const got=chooseBoundedSourceChildren(due([..."abcdef"].map(c=>row(c,1000)).concat(row("1",2000))));
+ assert.deepEqual(got.map(x=>x.split(".").length),[4,2,1]);
+ assert.equal(signedSourceSelectionFromConfirm("UV022_ONE_SIGNED_SOURCE_"+got[0]).kind,"group");
+ for(const bad of [d("a")+"."+d("a"),d("a")+".",[..."abcde"].map(d).join(".")])
+  assert.equal(signedSourceSelectionFromConfirm("UV022_ONE_SIGNED_SOURCE_"+bad),null);
+});
+test("a group is complete only when every member was verified",()=>{
+ const ok={status:"fulfilled",value:{status:"ORIGINAL_BOUND",originalVerified:true}};
+ assert.equal(summarizeSourceGroup([ok,ok]).originalVerified,true);
+ const partly=summarizeSourceGroup([ok,{status:"rejected",reason:Error("secret")}]);
+ assert.equal(partly.originalVerified,false);assert.equal(partly.verified,1);
+ assert.doesNotMatch(JSON.stringify(partly),/secret/);
+});
+const clock=()=>{let t=0;return {now:()=>t,wait:async ms=>{t+=ms}}};
+test("a session keeps watching while collecting, ticks once otherwise, and stops on repeated failure",async()=>{
+ const timing={sessionSeconds:720,tickSeconds:30,maxConsecutiveFailures:5};
+ assert.equal((await runSession({tick:()=>0,timing,active:true,...clock()})).ticks,24);
+ assert.equal((await runSession({tick:()=>0,timing,active:false,...clock()})).ticks,1);
+ const bad=await runSession({tick:()=>2,timing,active:true,...clock()});
+ assert.deepEqual([bad.ticks,bad.exitCode],[5,2]);
+ let n=0;const one=await runSession({tick:()=>(++n===3?2:0),timing,active:true,...clock()});
+ assert.deepEqual([one.ticks,one.failed,one.exitCode],[24,1,2]);
+});
+test("collecting means a planned request within the last day or the next hour",()=>{
+ assert.equal(collectionActive(0,[3600000]),true);
+ assert.equal(collectionActive(90000000,[0]),false);
+});

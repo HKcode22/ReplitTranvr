@@ -49,7 +49,8 @@ const modes=Object.freeze({
  PRE:"UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER",
  PRE_ATTESTATION:"UV022_RUN_SIGNED_DETACHED_PRE_ATTESTATION_NO_PROVIDER",
  DRAW:"UV022_DRAW_DUE_DAY_AIRPORTS_NO_PROVIDER",
- SOURCE_DAY:"UV022_PUBLISH_DUE_DAY_SOURCE_NO_PROVIDER"
+ SOURCE_DAY:"UV022_PUBLISH_DUE_DAY_SOURCE_NO_PROVIDER",
+ BUDGET:"UV022_AUDIT_PROVIDER_QUOTA_FREE"
 });
 export function protectedBranchWakeHostApproved(e,code){
  return !!e&&SHA40.test(code??"")&&e.GITHUB_ACTIONS==="true"&&
@@ -90,6 +91,8 @@ export function selectIndependentBranchWakeModes(e,code){
    ...(e.UV022_DRAW_INTENT_DISABLED==="1"?[]:[Object.freeze({lane:"DRAW",confirm:modes.DRAW})]),
    // Prepares and publishes a drawn day ahead of its first request.
    ...(e.UV022_SOURCE_DAY_INTENT_DISABLED==="1"?[]:[Object.freeze({lane:"SOURCE_DAY",confirm:modes.SOURCE_DAY})]),
+   // Free quota check, about every six hours; runs with or without a cycle.
+   ...(e.UV022_BUDGET_AUDIT_DUE==="1"?[Object.freeze({lane:"BUDGET",confirm:modes.BUDGET})]:[]),
    Object.freeze({lane:"SOURCE_BATCH",confirm:modes.SOURCE_BATCH}),
    Object.freeze({lane:"PREPARE",confirm:modes.PREPARE}),
    Object.freeze({lane:"PRE",confirm:modes.PRE}),
@@ -136,7 +139,7 @@ const result=(status,selected=0,acknowledged=0,unknown=0,children=[])=>Object.fr
 });
 export function branchWakeExitCode(r){
  if(r?.paidGo!==false||r.providerCalls!==0||r.databaseWrites!==0||
-   !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>7||
+   !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>8||
    !Number.isSafeInteger(r.acknowledged)||r.acknowledged<0||
    !Number.isSafeInteger(r.unknown)||r.unknown<0||
    r.acknowledged+r.unknown!==r.selected||!Array.isArray(r.children)||

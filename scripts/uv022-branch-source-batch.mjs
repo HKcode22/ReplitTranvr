@@ -11,6 +11,7 @@ import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/colle
 import {readProductionDueSourceCandidates} from "../server/collection/production.mjs";
 import {readBranchPinnedSignedSourceTrust,selectEarliestDueSignedQuery} from "./uv022-branch-source-runtime.mjs";
 
+import {loadDispatchTiming} from "./uv022-dispatch-timing.mjs";
 const TARGET="HKcode22/ReplitTranvr",REF="phase6b/uv022-clean-restart";
 const WORKFLOW="phase6-autonomous-gh-controller-heartbeat-no-provider.yml";
 const GATE="UV022_DISPATCH_UP_TO_FOUR_SIGNED_SOURCE_NO_PROVIDER";
@@ -46,11 +47,18 @@ export function chooseBoundedSourceChildren(due,limit=4){
  // rejects any invalid, duplicated or ambiguous SOURCE metadata. Never
  // re-filter invalid rows into a cosmetically clean batch.
  selectEarliestDueSignedQuery(due);
- return Object.freeze([...due.privateCandidates].sort((a,b)=>
+ // Requests planned for the same instant share one child (at most four), so
+ // waiting children do not exhaust the account's parallel job limit.
+ const groups=[];
+ for(const x of [...due.privateCandidates].sort((a,b)=>
   a.hardLatestMs-b.hardLatestMs||
   a.plannedStartMs-b.plannedStartMs||
-  a.queryDigestSha256.localeCompare(b.queryDigestSha256))
- .slice(0,limit).map(x=>x.queryDigestSha256));
+  a.queryDigestSha256.localeCompare(b.queryDigestSha256))){
+  const g=groups.at(-1);
+  if(g&&g.at===x.plannedStartMs&&g.members.length<4)g.members.push(x.queryDigestSha256);
+  else groups.push({at:x.plannedStartMs,members:[x.queryDigestSha256]});
+ }
+ return Object.freeze(groups.slice(0,limit).map(g=>g.members.join(".")));
 }
 
 const root="https://api.github.com/repos/"+TARGET;
@@ -59,7 +67,8 @@ const headers=token=>Object.freeze({Authorization:"Bearer "+token,
 export async function requestSourceChildrenOnce({token,code,digests,fetcher=fetch}){
  if(typeof token!=="string"||token.length<16||!sha40(code)||
   !Array.isArray(digests)||digests.length>4||
-  new Set(digests).size!==digests.length||digests.some(x=>!sha64(x))||
+  !digests.every(x=>typeof x==="string"&&x.split(".").length<=4&&x.split(".").every(sha64))||
+  new Set(digests.flatMap(x=>x.split("."))).size!==digests.flatMap(x=>x.split(".")).length||
   typeof fetcher!=="function")fail("DISPATCH_SCOPE");
  if(digests.length===0)return Object.freeze({status:"SOURCE_BATCH_NO_DUE_NO_GET",
   selected:0,acknowledged:0,unknown:0,childRunIds:Object.freeze([]),
@@ -175,7 +184,7 @@ export async function runProtectedBranchSourceBatch(env=process.env,{fetcher=fet
    manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,
    releaseSha256:trust.releaseSha256,
    providerContractSha256:env.V39_P5_PROVIDER_CONTRACT_SHA256,
-   githubRunId:env.GITHUB_RUN_ID,prearmLeadSeconds:0,limit:96});
+   githubRunId:env.GITHUB_RUN_ID,prearmLeadSeconds:loadDispatchTiming().sourceLeadSeconds,limit:96});
   if(!stable()||controller.signal.aborted)fail("PRE_DISPATCH_SCOPE_DRIFT");
   const digests=chooseBoundedSourceChildren(due);
   // No child dispatch until the restricted role is CLOSED. A pending

@@ -358,7 +358,7 @@ jobs:
     # Branch restrictions/owner review may refuse; no fallback deployment.
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     env:
       UV022_SOURCE_SIGNED_CONFIRM: ${{ inputs.confirm }}
       ADB_AUTO_COLLECT: '0'
@@ -388,7 +388,7 @@ jobs:
           test "$GITHUB_JOB" = 'protected-branch-signed-source-one-get'
           test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart'
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
-          [[ "$UV022_SOURCE_SIGNED_CONFIRM" == 'UV022_DUE_SIGNED_SOURCE_ONE_AUTO' || "$UV022_SOURCE_SIGNED_CONFIRM" =~ ^UV022_ONE_SIGNED_SOURCE_[a-f0-9]{64}$ ]]
+          [[ "$UV022_SOURCE_SIGNED_CONFIRM" == 'UV022_DUE_SIGNED_SOURCE_ONE_AUTO' || "$UV022_SOURCE_SIGNED_CONFIRM" =~ ^UV022_ONE_SIGNED_SOURCE_[a-f0-9]{64}(\.[a-f0-9]{64}){0,3}$ ]]
           test "$ADB_AUTO_COLLECT" = '0'
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
           test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
@@ -449,7 +449,7 @@ jobs:
           vars.P6_PRIVATE_LATER_ENROLL_ENABLED == '1' }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 20
     env:
       UV022_BRANCH_PREPARE_CONFIRM: ${{ inputs.confirm }}
       P6_PRIVATE_LATER_ENROLL_ENTRYPOINT: '1'
@@ -541,7 +541,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           set +x
-          node scripts/uv022-branch-prepare-runtime.mjs --once-current
+          node scripts/uv022-session-loop.mjs -- scripts/uv022-branch-prepare-runtime.mjs --once-current
           echo 'UV022_BRANCH_PREPARE_ONE_NATIVE_TICK_RETURNED_NOT_PRE_NOT_PAID_NOT_SCIENCE_GO'
 
   protected-branch-source-batch-no-provider:
@@ -661,6 +661,7 @@ jobs:
       UV022_PRE_ATTESTATION_INTENT_ENABLED: ${{ vars.UV022_PRE_ATTESTATION_INTENT_ENABLED }}
       UV022_DRAW_INTENT_DISABLED: ${{ vars.UV022_DRAW_INTENT_DISABLED }}
       UV022_SOURCE_DAY_INTENT_DISABLED: ${{ vars.UV022_SOURCE_DAY_INTENT_DISABLED }}
+      UV022_BUDGET_AUDIT_DISABLED: ${{ vars.UV022_BUDGET_AUDIT_DISABLED }}
       UV022_WAKE_WINDOW_GATE_DISABLED: ${{ vars.UV022_WAKE_WINDOW_GATE_DISABLED }}
       ADB_AUTO_COLLECT: '0'
       AERODATABOX_API_KEY: ''
@@ -712,6 +713,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           set +x
+          if [[ "${UV022_BUDGET_AUDIT_DISABLED:-}" != '1' ]] && (( 10#$(date -u +%H) % 6 == 0 && 10#$(date -u +%M) < 20 )); then export UV022_BUDGET_AUDIT_DUE=1; fi
           node scripts/uv022-branch-relay-wake.mjs --once
           echo 'UV022_BRANCH_WAKE_CHILD_ACK_NOT_COLLECTION_NOT_PAID_GO'
 
@@ -1221,7 +1223,7 @@ jobs:
           inputs.confirm == 'UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER' }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 20
     env:
       UV022_BRANCH_PRE_CONFIRM: ${{ inputs.confirm }}
       P6_PRIVATE_T24_EXECUTION_ENABLED: ${{ vars.P6_PRIVATE_T24_EXECUTION_ENABLED }}
@@ -1322,7 +1324,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           set +x
-          node scripts/uv022-branch-pre-runtime.mjs --once
+          node scripts/uv022-session-loop.mjs -- scripts/uv022-branch-pre-runtime.mjs --once
           echo 'UV022_T6_T90_SIGNED_PRE_TICK_RETURNED_NO_PAID_GO_NO_PHASE7_SCIENCE_GO'
 
   protected-branch-detached-pre-attestation:
@@ -1750,6 +1752,39 @@ jobs:
           set -Eeuo pipefail
           set +x
           node --import tsx scripts/uv022-day-publication.mjs publish
+
+  protected-branch-provider-quota:
+    # One free balance read (no API units) compared with the scheduled
+    # requests. The relay wake dispatches it about every six hours; the run
+    # fails when the quota does not cover the schedule.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_AUDIT_PROVIDER_QUOTA_FREE' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      RAPIDAPI_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      DATABASE_URL: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check the quota
+        env:
+          AERODATABOX_API_KEY: ${{ secrets.AERODATABOX_API_KEY }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node --import tsx scripts/uv022-budget-audit.mjs
 
   protected-branch-cycle-package:
     # Writes the preparation package of the staged cycle as a reviewable

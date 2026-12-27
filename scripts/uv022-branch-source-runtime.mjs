@@ -12,6 +12,8 @@ import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/colle
 import {readProductionDueSourceCandidates,readProductionSourceAdmission,runProductionSourceChild,createProductionHttpOutcomeSink} from "../server/collection/production.mjs";
 import {readProductionSignedSourceBatch} from "../server/collection/signed-day.mjs";
 import {isAcknowledgedSourceNoContent} from "./uv022-source-runtime.mjs";
+import {loadDispatchTiming} from "./uv022-dispatch-timing.mjs";
+import {setTimeout as sleep} from "node:timers/promises";
 
 const BRANCH="refs/heads/phase6b/uv022-clean-restart";
 const WORKFLOW="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+BRANCH;
@@ -25,7 +27,16 @@ export const exactSourceDigestFromConfirm=x=>
 // without requiring an operator to manually look up an opaque digest.
 // This is a selector only, never an extra approval, scheduler or provider.
 export const AUTO_DUE_SIGNED_SOURCE_CONFIRM="UV022_DUE_SIGNED_SOURCE_ONE_AUTO";
+// Requests planned for the same instant may share one job (at most four):
+// the confirm then lists their digests, separated by dots.
+export const sourceGroupFromConfirm=x=>{
+ if(typeof x!=="string"||!x.startsWith(GATE))return null;
+ const d=x.slice(GATE.length).split(".");
+ return d.length>1&&d.length<=4&&d.every(sha64)&&new Set(d).size===d.length?Object.freeze(d):null;
+};
 export const signedSourceSelectionFromConfirm=x=>
+ sourceGroupFromConfirm(x)!==null?
+  Object.freeze({kind:"group",digests:sourceGroupFromConfirm(x)}):
  x===AUTO_DUE_SIGNED_SOURCE_CONFIRM?
   Object.freeze({kind:"due-one"}):
   exactSourceDigestFromConfirm(x)!==null?
@@ -207,7 +218,8 @@ export async function runProtectedBranchSignedSourceOnce(env=process.env){
   env:{V39_P5_SOURCE_DATABASE_URL:env.V39_P5_SOURCE_DATABASE_URL,
    P6_PRIVATE_READER_DATABASE_URL:env.P6_PRIVATE_READER_DATABASE_URL}});
  const controller=new AbortController(),abort=()=>controller.abort();
- const timer=setTimeout(abort,660000);
+ const lead=loadDispatchTiming().sourceLeadSeconds;
+ const timer=setTimeout(abort,(lead+420)*1000);
  process.once("SIGTERM",abort);process.once("SIGINT",abort);
  try{
   const signal=controller.signal;
@@ -222,10 +234,15 @@ export async function runProtectedBranchSignedSourceOnce(env=process.env){
    manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,
    releaseSha256:trust.releaseSha256,
    providerContractSha256:env.V39_P5_PROVIDER_CONTRACT_SHA256,
-   githubRunId:env.GITHUB_RUN_ID,prearmLeadSeconds:0,limit:96});
+   githubRunId:env.GITHUB_RUN_ID,prearmLeadSeconds:lead,limit:96});
   if(!stable()||signal.aborted)fail("PREARM_OWNER_DRIFT_NO_REPLAY");
-  const candidate=selection.kind==="due-one"?
-   selectEarliestDueSignedQuery(due):selectExactDueSignedQuery(due,selection.digest);
+  const liveAdmission=async binding=>!signal.aborted&&stable()&&
+   await commissioned()&&
+   await readProductionSourceAdmission({pool:source,binding,signal})===true&&
+   !signal.aborted&&stable();
+  const outcomeSink=createProductionHttpOutcomeSink({
+   kind:"SOURCE",writerPool:source,readerPool:receipt,assertCommissioned:commissioned});
+  const runCandidate=async candidate=>{
   if(!candidate)return Object.freeze({status:selection.kind==="due-one"?
    "SOURCE_AUTO_NO_DUE_READONLY_NO_GET":"EXACT_SIGNED_QUERY_NOT_CURRENTLY_DUE_NO_GET",
    originalVerified:false,providerCalls:0,phase6PaidGoCertifiedHere:false});
@@ -241,12 +258,6 @@ export async function runProtectedBranchSignedSourceOnce(env=process.env){
   const entry=selectExactAuthenticatedSourceBatch(signed,digest);
   if(!stable()||signal.aborted)
    fail("EXACT_SIGNED_IDENTITY_DRIFT_NO_REPLAY");
-  const liveAdmission=async binding=>!signal.aborted&&stable()&&
-   await commissioned()&&
-   await readProductionSourceAdmission({pool:source,binding,signal})===true&&
-   !signal.aborted&&stable();
-  const outcomeSink=createProductionHttpOutcomeSink({
-   kind:"SOURCE",writerPool:source,readerPool:receipt,assertCommissioned:commissioned});
   const result=await runProductionSourceChild({binding:entry.binding,pool:source,
    credential:env.AERODATABOX_API_KEY,assertCommissioned:commissioned,
    prearmAdmission:liveAdmission,liveAdmission,recordOutcomeOnce:outcomeSink,
@@ -267,10 +278,28 @@ export async function runProtectedBranchSignedSourceOnce(env=process.env){
    providerCallsObserved:typeof result?.providerCalls==="number"?result.providerCalls:null,
    phase6PaidGoCertifiedHere:false
   });
+  };
+  if(selection.kind!=="group")return await runCandidate(selection.kind==="due-one"?
+   selectEarliestDueSignedQuery(due):selectExactDueSignedQuery(due,selection.digest));
+  // Each member keeps its own signed verification, prearm and single GET.
+  // A held member never cancels the others; starts are staggered because
+  // the restricted pools are small.
+  const settled=await Promise.allSettled(selection.digests.map(async(digest,i)=>{
+   await sleep(i*2000,undefined,{signal});
+   return runCandidate(selectExactDueSignedQuery(due,digest));
+  }));
+  return summarizeSourceGroup(settled);
  }finally{
   clearTimeout(timer);process.removeListener("SIGTERM",abort);
   process.removeListener("SIGINT",abort);abort();await ports.close();
  }
+}
+export function summarizeSourceGroup(settled){
+ const members=settled.map(x=>x.status==="fulfilled"?x.value.status:"MEMBER_HELD_NO_REPLAY");
+ const verified=settled.filter(x=>x.status==="fulfilled"&&x.value.originalVerified===true).length;
+ return Object.freeze({status:verified===settled.length&&verified>0?"SOURCE_GROUP_COMPLETE":"SOURCE_GROUP_INCOMPLETE",
+  originalVerified:verified===settled.length&&verified>0,selected:settled.length,verified,
+  memberStatuses:Object.freeze(members),phase6PaidGoCertifiedHere:false});
 }
 // Idle automatic selection is an expected no-work tick, not an incident.
 // Explicitly requested missing digest, incomplete custody, provider HTTP204,

@@ -323,3 +323,9 @@ test("between cycles the wake starts no collection job but still settles collect
  const quiet=await dispatchIndependentBranchWake(x,code,{fetcher:mock().fetcher,window:{open:false}});
  assert.equal(quiet.selected,0);assert.equal(branchWakeExitCode(quiet),0);
 });
+
+test("the free quota check is dispatched only when due, cycle or no cycle",async()=>{
+ const x=env();for(const k of Object.keys(x))if(k.startsWith("V39_")||k.startsWith("P5_")||k.startsWith("P6_"))delete x[k];x.UV022_BRANCH_WAKE_INTENT_ONLY="1";
+ assert.ok(!selectIndependentBranchWakeModes(x,code).some(v=>v.lane==="BUDGET"));
+ assert.ok(selectIndependentBranchWakeModes({...x,UV022_BUDGET_AUDIT_DUE:"1"},code).some(v=>v.confirm==="UV022_AUDIT_PROVIDER_QUOTA_FREE"));
+});
