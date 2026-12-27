@@ -183,3 +183,8 @@ test("the DDL emitters execute no SQL and start no process", () => {
   assert.doesNotMatch(text(f), /\.query\(|\.execute\(|\bpsql\b|child_process|spawnSync|execFileSync|\bspawn\(/, f);
  }
 });
+
+// The private packet reader refuses to write unless this exact line exists.
+test("the runner-only private packet folder is ignored by the exact line its reader requires", () => {
+ assert.ok(text(".gitignore").split(/\r?\n/).includes("/data-collection/phase5/frozen/"));
+});

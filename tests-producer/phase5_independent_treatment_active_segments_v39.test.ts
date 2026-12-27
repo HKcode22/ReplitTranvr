@@ -11,7 +11,7 @@ import {
 import {deriveP5F8SeededPairRoles} from
  "../server/lib/disruption/phase5F8CrossoverCalendarFreezeGuard_v39.mjs";
 
-const SOURCE="../data-collection/phase5/evidence/2026-11-09_five_full_frame_pairs_post_selection_kteb_to_kbuf_readonly.json";
+const SOURCE="./fixtures/data-collection/phase5/evidence/2026-11-09_five_full_frame_pairs_post_selection_kteb_to_kbuf_readonly.json";
 const firstDate="2026-11-24";
 const seed="31be6f0d392e4d84f72a0e8bc5369eb57a4c916083b962edef7e7319146a0d25";
 const claim=()=>({

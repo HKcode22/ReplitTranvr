@@ -13,7 +13,7 @@ import {P5_EARLY_DRAW_MIN_STRICT_LEAD_MS,
 const seed="31be6f0d392e4d84f72a0e8bc5369eb57a4c916083b962edef7e7319146a0d25";
 function corrected(){
  return JSON.parse(readFileSync(new URL(
-  "../data-collection/phase5/evidence/2026-11-09_five_full_frame_pairs_post_selection_kteb_to_kbuf_readonly.json",
+  "./fixtures/data-collection/phase5/evidence/2026-11-09_five_full_frame_pairs_post_selection_kteb_to_kbuf_readonly.json",
   import.meta.url),"utf8"));
 }
 const input=()=>({

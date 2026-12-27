@@ -4,7 +4,7 @@ import {describe,it,expect} from "vitest";
 import {proposeP5RealCorrectedPairDateGeometry} from "../server/lib/disruption/phase5CorrectedPairDateGeometryProposal_v39";
 import {buildP5PrelaunchSlotBudgetEnvelope} from "../server/lib/disruption/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
 import {partitionP5F8ServiceSegments} from "../server/lib/disruption/phase5F8SegmentedSourceCoverage_v39.mjs";
-const source=JSON.parse(readFileSync("data-collection/phase5/evidence/2026-11-09_five_full_frame_pairs_post_selection_kteb_to_kbuf_readonly.json","utf8"));
+const source=JSON.parse(readFileSync("tests-producer/fixtures/data-collection/phase5/evidence/2026-11-09_five_full_frame_pairs_post_selection_kteb_to_kbuf_readonly.json","utf8"));
 const date=proposeP5RealCorrectedPairDateGeometry({ownerCorrectedReadback:source,firstRunDateUtc:"2026-11-22"});
 const h=3600000,m=60000,iso=(x:number)=>new Date(x).toISOString();
 const pin=createHash("sha256").update("CI source-only scenario marker not provider evidence").digest("hex");

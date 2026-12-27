@@ -63,8 +63,9 @@ extended. Flight data tables are already keyed by manifest and are not touched.
 | O-1 | Freshness alert and stall alert armed | a deliberately stopped collector raises an alert | TODO |
 | O-2 | Full rehearsal: draw, prepare, publish, SOURCE (mock provider), PRE, POST, label, expiry | one flight ends with features and a label after raw data expired | TODO |
 
-Hard-coded values (owner rule, section 2). Removed (S287): `main`'s one-off Day 1 late registration
-(gate refuses it; its fixed-date file deleted) and the budget stage's "no earlier cycle" assumption.
+Hard-coded values (owner rule, section 2). Removed: the budget stage's "no earlier cycle" assumption.
+`main`'s one-off Day 1 late registration was closed in S287 and then restored unchanged at the owner's
+request: it is dormant. Test data for the producer tests lives under `tests-producer/fixtures/`.
 Still to check in P-2 to P-6: fixed airport-pair selection hashes in the crossover and geometry
 libraries, and date literals left unreachable behind the closed gate.
 
@@ -74,7 +75,7 @@ libraries, and date literals left unreachable behind the closed gate.
 |---|---|---|
 | Runtime day-plan folder fixed to `cycle-01` | Cycle 2 refused | fixed (`cabfe5f`) |
 | Budget stage required globally empty tables | only the first cycle could ever stage | fixed |
-| `main`'s dated Day 1 exception | one-off code carried across | gate closed; dated lines behind it unreachable |
+| `main`'s dated Day 1 exception | none: its checks require one past cycle's dates, so it cannot fire again | restored unchanged (owner, 2026-12-26); test proves later clocks and calendars are refused |
 | Access end `2027-02-14` typed into code | Cycle 3 would stop | fixed: variable `UV022_SOURCE_ACCESS_NOT_AFTER_UTC`; database role expiry still needs the owner at Cycle 3 |
 | `uv022-primary-cycle-intent-scheduler.mjs` is Cycle 1 only | none: no workflow runs it | owner to decide on removal |
 | Cycles `1 or 2` candidate migration scripts | none: never applied; superseded by turnover | owner to decide on removal |

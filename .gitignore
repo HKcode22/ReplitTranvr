@@ -4,4 +4,4 @@ node_modules/
 coverage/
 
 # Private signed packets written to the runner only; never committed.
-data-collection/phase5/frozen/
+/data-collection/phase5/frozen/

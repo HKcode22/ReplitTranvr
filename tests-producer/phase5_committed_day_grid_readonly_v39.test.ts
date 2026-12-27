@@ -268,7 +268,7 @@ describe("Phase5 real frozen calendar/early-draw readback (mock PG, NO provider)
 const studySeed="31be6f0d392e4d84f72a0e8bc5369eb57a4c916083b962edef7e7319146a0d25";
 function syntheticSixthDayReadback(){
  const corrected=JSON.parse(readFileSync(new URL(
-  "../data-collection/phase5/evidence/2026-11-09_five_full_frame_pairs_post_selection_kteb_to_kbuf_readonly.json",
+  "./fixtures/data-collection/phase5/evidence/2026-11-09_five_full_frame_pairs_post_selection_kteb_to_kbuf_readonly.json",
   import.meta.url),"utf8"));
  const envelope=proposeP5Adaptive31ShapeEnvelope({
   ownerCorrectedReadback:corrected,firstRunDateUtc:"2026-11-24",
@@ -496,7 +496,7 @@ describe("Phase5 shape envelope vs four REAL-scope database rows, no release",()
 });
 
 describe("Phase6 actual frozen Nov25 Day1 incident does not poison ordinary Day6 washout",()=>{
- const originalPlan=JSON.parse(readFileSync(new URL("../data-collection/phase5/planning/phase6-source-day-06.json",import.meta.url),"utf8"));
+ const originalPlan=JSON.parse(readFileSync(new URL("./fixtures/data-collection/phase5/planning/phase6-source-day-06.json",import.meta.url),"utf8"));
  const {envelope,independentlyReviewedShapeEnvelopeSha256}=originalPlan.reviewedOrdinaryDayEnvelope;
  const joinedFields=["slot_id","target_region","selected_draw_type","selected_icao","selected_draw_seed","selected_at_utc","adaptive_state_hash","probability_vector","airport_layer_design_probability"];
  function actual(){
@@ -556,7 +556,7 @@ describe("Phase6 actual frozen Nov25 Day1 incident does not poison ordinary Day6
 });
 
 describe("Dec7 D12 preparation: reviewed missed fixed D10 must not poison later eligible ordinary draw",()=>{
- const plan=JSON.parse(readFileSync(new URL("../data-collection/phase5/planning/phase6-source-day-12.json",import.meta.url),"utf8"));
+ const plan=JSON.parse(readFileSync(new URL("./fixtures/data-collection/phase5/planning/phase6-source-day-12.json",import.meta.url),"utf8"));
  const {envelope,independentlyReviewedShapeEnvelopeSha256}=plan.reviewedOrdinaryDayEnvelope;
  const slots=["HUB","MID_A","MID_B","REGIONAL"] as const;
  const joinedFields=["slot_id","target_region","selected_draw_type","selected_icao","selected_draw_seed","selected_at_utc","adaptive_state_hash","probability_vector","airport_layer_design_probability"] as const;

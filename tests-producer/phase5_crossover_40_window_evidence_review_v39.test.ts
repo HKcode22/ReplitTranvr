@@ -5,7 +5,7 @@ import {
 } from "../server/lib/disruption/phase5Crossover40WindowEvidenceReview_v39";
 const FIRST="2026-11-24";
 const receipt=()=>JSON.parse(readFileSync(new URL(
- "../data-collection/phase5/evidence/2026-11-09_five_full_frame_pairs_post_selection_kteb_to_kbuf_readonly.json",
+ "./fixtures/data-collection/phase5/evidence/2026-11-09_five_full_frame_pairs_post_selection_kteb_to_kbuf_readonly.json",
  import.meta.url),"utf8"));
 const input=()=>({ownerCorrectedReadback:receipt(),firstRunDateUtc:FIRST});
 const audit=()=>buildP5Crossover40WindowReview(input());
