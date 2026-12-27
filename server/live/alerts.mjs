@@ -208,7 +208,7 @@ export function buildAlert({ trip, flightIndex, leg, score, input, missing, scor
     id: `${trip?.id ?? 'watch'}:${flightIndex}:${leg.key}`,
     tripId: trip?.id ?? null, flightIndex, flight: leg.flight, marketing: leg.marketing !== leg.carrier ? `${leg.marketing}${leg.digits}` : null,
     origin: leg.origin, dest: leg.dest, schedDep: leg.schedDep, status: leg.status, estDep: leg.estDep,
-    level, lowData, headline, horizonHours: H ?? null, scoredAt, frozenHorizons: frozen ?? [],
+    level, lowData, headline, horizonHours:H??null,scoredAt,frozenHorizons:frozen??[],modelVersion:score?.modelVersion??null,faaPlanStatus:score?.faaPlanStatus??null,
     researchOnly:true, qualifiedLivePrediction:false, sourceReceiptsIndependentlyVerified:false,
     precisionNote: level!=='unscored' ? RESEARCH_PRECISION_NOTE : null,
     reasons: input ? reasons(input) : [],

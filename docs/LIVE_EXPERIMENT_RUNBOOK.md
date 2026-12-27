@@ -41,9 +41,7 @@ aircraft, and log-based inputs that need 28 to 60 days of our own logs (see Rete
 Live vs training parity is checked by the existing feed tests; the experiment adds no new inputs.
 
 ### 4. Model
-`travnr-combined-v2` (`models/combined/v2`, 9 heads: on-time, cancel, material at 24/6/2 h).
-v3 (`models/combined/v3`) is **not** scored live: it needs inbound aircraft status frozen at each cut-off,
-and pilot marks it not ready for live. It can be added later as a second shadow score.
+The intended eight-day shadow candidate is **travnr-combined-v3.1-faa-plan**: the exact pinned V3 saved weights (24/6/2 h, three heads per horizon) with conservative FAA plan quarantine. The supervisor and feed must report the same policy and artifact set; an existing unbound or differently bound experiment refuses resume. Do not delete old state or reset spend. T24 retains the V2-derived head already included in V3. V3 numerical inbound fields use the existing qualified rotation where available; predecessor-origin FAA/NWS from its historical cutoff are unknown. The original live-source receipt/feature parity is incomplete: scores remain research-only, not independently qualified live predictions. No blind-month win or commercial approval is claimed. Use the no-paid dry run and --check before Mahid considers activation.
 
 ### 5. Airports, airlines and flight count
 Before this change no flights were configured: the feed scores only the booking index plus

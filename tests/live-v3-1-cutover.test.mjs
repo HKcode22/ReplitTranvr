@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {loadModel,score,officialShadowBinding,assertShadowBinding,bindExperimentModel,OFFICIAL_SHADOW_ARTIFACT_SHA256} from '../server/live/scoring.mjs';
+import {v3InboundFields} from '../server/live/inputs.mjs';
+import {createFeed} from '../server/live/feed.mjs';
+import {memoryStore,readJsonl} from '../server/live/store.mjs';
+import {fakeAdb,fakeFetch,FAKE_NOW,FAKE_WATCHLIST} from '../server/live/fake-sources.mjs';
+test('V3.1 pinned actual weights, all ambiguous plan fields unknown, version binding',()=>{
+ const b=loadModel(),binding=officialShadowBinding(b);
+ assert.equal(binding.artifactSetSha256,OFFICIAL_SHADOW_ARTIFACT_SHA256);
+ const input={carrier:'AA',flight:'AA100',origin:'ORD',dest:'LAX',date:'2026-12-20',depMin:1200,distanceMiles:1750,extra:{z_o_plan:3,z_d_plan:3,z_in_o_plan:3}};
+ const a=score(b,input,2),z=score(b,{...input,extra:{}},2);
+ assert.deepEqual([a.dot,a.cancel,a.material],[z.dot,z.cancel,z.material]);
+ assert.equal(a.modelVersion,binding.policy);
+ assert.equal(a.qualifiedInput.extra.z_in_o_plan,null);
+ assert.equal(input.extra.z_in_o_plan,3);
+ assert.throws(()=>bindExperimentModel({},binding,{existing:true}),/BINDING_REFUSED/);
+ const state=bindExperimentModel({cycles:0},binding);
+ assert.deepEqual(bindExperimentModel(state,binding,{existing:true}),state);
+ assert.throws(()=>assertShadowBinding({...binding,policy:'v2'},binding),/BINDING_REFUSED/);
+});
+test('V3 numerical inbound source clocks and unknowns',()=>{
+ const T=FAKE_NOW,M=60000,target={origin:'STL',schedDep:T+120*M};
+ const prev={dest:'STL',schedDep:T-60*M,schedArr:T+30*M,seenAt:T-5*M,actDep:T-45*M,status:'Departed'};
+ const row=v3InboundFields(target,{known:true,prevLeg:prev},T);
+ assert.deepEqual(row,{z_in_turn:90,z_in_left:1,z_in_depdelay:15,z_in_overdue:null,z_in_late_vs_turn:-75});
+ assert.equal(v3InboundFields(target,{known:true,prevLeg:{...prev,actDep:T+M}},T).z_in_left,null);
+ assert.equal(v3InboundFields(target,{known:true,prevLeg:{...prev,seenAt:T+M}},T).z_in_turn,null);
+ assert.equal(v3InboundFields(target,{known:false,prevLeg:prev},T).z_in_turn,null);
+});
+test('synthetic full feed freezes exact V3.1 policy; wrong experiment refuses before any provider call',async()=>{
+ const store=memoryStore(),{adb,calls}=fakeAdb();
+ const base={adb,store,fetch:fakeFetch(),now:()=>FAKE_NOW,readTrips:()=>FAKE_WATCHLIST.trips};
+ await assert.rejects(()=>createFeed({...base,env:{LIVE_EXPERIMENT_START_DAY:'2026-12-22'}}).runCycle(),/BINDING_REFUSED/);
+ assert.equal(calls.length,0);
+ const report=await createFeed({...base,env:{}}).runCycle();
+ assert.equal(report.frozen,1);assert.equal(report.scoringPolicy,officialShadowBinding().policy);
+ const [row]=await readJsonl(store,'scores/2026-12-22.jsonl');
+ assert.equal(row.modelVersion,report.scoringPolicy);assert.equal(row.modelArtifactSetSha256,report.modelArtifactSetSha256);
+ assert.equal(row.input.extra.z_o_plan,null);assert.equal(row.qualifiedLivePrediction,false);
+});

@@ -35,7 +35,7 @@ test('fully fake dry run remains safely usable',()=>{
  assert.equal(j.paidCalls,0);assert.equal(j.realFlightRows,0);
  assert.equal(j.independentOutcomeRows,0);assert.equal(j.prospectiveAccuracyMeasured,false);
  assert.equal(j.customerReady,false);assert.equal(j.storage,'memory');
- assert.equal(j.model.version,'travnr-combined-v2');assert.equal(j.model.componentCount,9);
+ assert.equal(j.model.version,'travnr-combined-v3');assert.equal(j.report.scoringPolicy,'travnr-combined-v3.1-faa-plan');assert.equal(j.model.componentCount,9);
  assert.deepEqual(j.model.horizonsHours,[24,6,2]);
  assert.match(j.model.artifactSetSha256,/^[a-f0-9]{64}$/);
  assert.deepEqual(j.chain,{ok:true,count:1});

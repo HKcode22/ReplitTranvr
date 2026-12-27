@@ -552,7 +552,8 @@ test('end to end on synthetic data: scores, freezes once, alerts the advisor, th
   const alerts = Object.values(await readJson(store, 'alerts/current.json', {}));
   assert.equal(alerts.length, 1); assert.equal(alerts[0].frozenHorizons[0], 2);
   assert.ok(['act', 'watch'].includes(alerts[0].level));
-  assert.ok(alerts[0].coverage.share > 0.75);
+  assert.ok(alerts[0].coverage.share > 0 && alerts[0].coverage.share <= 1);
+  assert.equal(r.scoringPolicy,'travnr-combined-v3.1-faa-plan');
   const rows = await readJsonl(store, 'scores/2026-12-22.jsonl');
   // every v1 core input is filled (no NaN) for the frozen 2 h score
   const bundle = loadModel();

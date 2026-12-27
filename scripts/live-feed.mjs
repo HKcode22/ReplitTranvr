@@ -37,7 +37,8 @@ if (args.includes('--dry-run')) {
   const alerts = Object.values(await readJson(store, 'alerts/current.json', {}));
   const chain=await verifyChain(store);
   const passed=report.errors.length===0 && report.watched===1 && report.scored===1 &&
-    report.frozen===1 && chain.ok===true && chain.count===1 && alerts.length===1;
+    report.frozen===1 && chain.ok===true && chain.count===1 && alerts.length===1 &&
+    report.scoringPolicy==='travnr-combined-v3.1-faa-plan' && report.modelArtifactSetSha256===model.artifactSetSha256;
   console.log(JSON.stringify({ note: 'SYNTHETIC dry run: made-up flights and weather, no AeroDataBox key, no network',
     mode:'SYNTHETIC_ONLY',passed,model,paidCalls:0,realFlightRows:0,independentOutcomeRows:0,
     storage:'memory',customerReady:false,prospectiveAccuracyMeasured:false,
