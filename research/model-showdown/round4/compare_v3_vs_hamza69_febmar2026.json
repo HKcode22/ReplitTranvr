@@ -1,0 +1,316 @@
+{
+ "cancellation": {
+  "matched_share": 1.0,
+  "flights": 51878,
+  "blank_tail_flights": 140,
+  "blank_tail_events": 140,
+  "hamza": {
+   "auc": 0.8248812883916938,
+   "ap": 0.16378630187386223,
+   "brier": 0.021016327057460503,
+   "caught_in_daily_top10": 353,
+   "events": 1124,
+   "top10_hit_rate": 0.06768935762224353
+  },
+  "ours": {
+   "auc": 0.9634210851252787,
+   "ap": 0.6234193696885322,
+   "brier": 0.012256824601198311,
+   "caught_in_daily_top10": 744,
+   "events": 1124,
+   "top10_hit_rate": 0.1426653883029722
+  },
+  "rank_average": {
+   "auc": 0.9259389930103155,
+   "ap": 0.37413372717956367,
+   "brier": null,
+   "caught_in_daily_top10": 589,
+   "events": 1124,
+   "top10_hit_rate": 0.11294343240651966
+  },
+  "no_blank": {
+   "hamza": {
+    "auc": 0.8202211063664011,
+    "ap": 0.1503016849754411,
+    "brier": 0.01918334342419342,
+    "caught_in_daily_top10": 307,
+    "events": 984,
+    "top10_hit_rate": 0.059015763168012304
+   },
+   "ours": {
+    "auc": 0.9582167679683061,
+    "ap": 0.5219390479967938,
+    "brier": 0.012289990824171131,
+    "caught_in_daily_top10": 642,
+    "events": 984,
+    "top10_hit_rate": 0.12341407151095732
+   },
+   "rank_average": {
+    "auc": 0.9212491582224606,
+    "ap": 0.3302255819979787,
+    "brier": null,
+    "caught_in_daily_top10": 514,
+    "events": 984,
+    "top10_hit_rate": 0.09880815071126489
+   }
+  },
+  "ours_minus_hamza_caught_ci95": [
+   244.0,
+   432.14999999999986
+  ],
+  "by_origin": {
+   "ATL": {
+    "flights": 10589,
+    "events": 228,
+    "auc_hamza": 0.7794517057047599,
+    "auc_ours": 0.9251289416960025
+   },
+   "DEN": {
+    "flights": 10559,
+    "events": 97,
+    "auc_hamza": 0.8213396740683514,
+    "auc_ours": 0.9696476398630686
+   },
+   "DFW": {
+    "flights": 10109,
+    "events": 207,
+    "auc_hamza": 0.813183692944479,
+    "auc_ours": 0.9626206387818007
+   },
+   "LAX": {
+    "flights": 6385,
+    "events": 70,
+    "auc_hamza": 0.648033027938016,
+    "auc_ours": 0.9121886664404479
+   },
+   "ORD": {
+    "flights": 11914,
+    "events": 347,
+    "auc_hamza": 0.8757298974101271,
+    "auc_ours": 0.9728039795213901
+   },
+   "STL": {
+    "flights": 2182,
+    "events": 35,
+    "auc_hamza": 0.8067602634905849,
+    "auc_ours": 0.972692793931732
+   }
+  },
+  "by_carrier": {
+   "AA": {
+    "flights": 9064,
+    "events": 160,
+    "auc_hamza": 0.8359452212488768,
+    "auc_ours": 0.9821277656109614
+   },
+   "DL": {
+    "flights": 10427,
+    "events": 239,
+    "auc_hamza": 0.7808751948719719,
+    "auc_ours": 0.917541434421988
+   },
+   "MQ": {
+    "flights": 4251,
+    "events": 87,
+    "auc_hamza": 0.935749224331158,
+    "auc_ours": 0.9789203020967903
+   },
+   "NK": {
+    "flights": 629,
+    "events": 58,
+    "auc_hamza": 0.6644121021800834,
+    "auc_ours": 0.9065311914970711
+   },
+   "OH": {
+    "flights": 1218,
+    "events": 65,
+    "auc_hamza": 0.7390753219027287,
+    "auc_ours": 0.9381346320635131
+   },
+   "OO": {
+    "flights": 7360,
+    "events": 233,
+    "auc_hamza": 0.8670804550909886,
+    "auc_ours": 0.9461167740882613
+   },
+   "WN": {
+    "flights": 5883,
+    "events": 58,
+    "auc_hamza": 0.8073494154210448,
+    "auc_ours": 0.9147091904691431
+   },
+   "YX": {
+    "flights": 1433,
+    "events": 55,
+    "auc_hamza": 0.8575405726349122,
+    "auc_ours": 0.9707217310990897
+   }
+  }
+ },
+ "material_60": {
+  "matched_share": 1.0,
+  "flights": 51878,
+  "blank_tail_flights": 140,
+  "blank_tail_events": 140,
+  "hamza": {
+   "auc": 0.7388771677201263,
+   "ap": 0.3775578338299503,
+   "brier": 0.08138089908918607,
+   "caught_in_daily_top10": 1380,
+   "events": 5584,
+   "top10_hit_rate": 0.26462128475551294
+  },
+  "ours": {
+   "auc": 0.9113161591611504,
+   "ap": 0.7222243148131581,
+   "brier": 0.05073450964053947,
+   "caught_in_daily_top10": 2874,
+   "events": 5584,
+   "top10_hit_rate": 0.5511025886864813
+  },
+  "rank_average": {
+   "auc": 0.8581002002369804,
+   "ap": 0.5608824637021028,
+   "brier": null,
+   "caught_in_daily_top10": 2194,
+   "events": 5584,
+   "top10_hit_rate": 0.42070949185043144
+  },
+  "no_blank": {
+   "hamza": {
+    "auc": 0.7358415670290134,
+    "ap": 0.36637004866227657,
+    "brier": 0.08044800263431805,
+    "caught_in_daily_top10": 1334,
+    "events": 5444,
+    "top10_hit_rate": 0.2564398308342945
+   },
+   "ours": {
+    "auc": 0.9090355313658827,
+    "ap": 0.7095060635691937,
+    "brier": 0.05087179422729729,
+    "caught_in_daily_top10": 2812,
+    "events": 5444,
+    "top10_hit_rate": 0.540561322568243
+   },
+   "rank_average": {
+    "auc": 0.8555586409253423,
+    "ap": 0.5469054682372246,
+    "brier": null,
+    "caught_in_daily_top10": 2137,
+    "events": 5444,
+    "top10_hit_rate": 0.41080353710111495
+   }
+  },
+  "ours_minus_hamza_caught_ci95": [
+   1308.375,
+   1665.8249999999998
+  ],
+  "by_origin": {
+   "ATL": {
+    "flights": 10589,
+    "events": 937,
+    "auc_hamza": 0.7283262221133217,
+    "auc_ours": 0.8811654653444677
+   },
+   "DEN": {
+    "flights": 10559,
+    "events": 937,
+    "auc_hamza": 0.7618177349266522,
+    "auc_ours": 0.928087746708173
+   },
+   "DFW": {
+    "flights": 10109,
+    "events": 1193,
+    "auc_hamza": 0.7067030009435179,
+    "auc_ours": 0.890397552343809
+   },
+   "LAX": {
+    "flights": 6385,
+    "events": 499,
+    "auc_hamza": 0.618526894087189,
+    "auc_ours": 0.8815408594967712
+   },
+   "ORD": {
+    "flights": 11914,
+    "events": 1681,
+    "auc_hamza": 0.7614911351936524,
+    "auc_ours": 0.9229996407907534
+   },
+   "STL": {
+    "flights": 2182,
+    "events": 197,
+    "auc_hamza": 0.7126954698308379,
+    "auc_ours": 0.9361556854070504
+   }
+  },
+  "by_carrier": {
+   "AA": {
+    "flights": 9064,
+    "events": 1179,
+    "auc_hamza": 0.6686249484344234,
+    "auc_ours": 0.8850957600322275
+   },
+   "AS": {
+    "flights": 601,
+    "events": 31,
+    "auc_hamza": 0.667741935483871,
+    "auc_ours": 0.8628749292586304
+   },
+   "DL": {
+    "flights": 10427,
+    "events": 845,
+    "auc_hamza": 0.702229155010813,
+    "auc_ours": 0.87835148250109
+   },
+   "F9": {
+    "flights": 2186,
+    "events": 255,
+    "auc_hamza": 0.6831388795808329,
+    "auc_ours": 0.8719935825184554
+   },
+   "MQ": {
+    "flights": 4251,
+    "events": 313,
+    "auc_hamza": 0.8013766090050738,
+    "auc_ours": 0.9342557241070457
+   },
+   "NK": {
+    "flights": 629,
+    "events": 163,
+    "auc_hamza": 0.612535875088865,
+    "auc_ours": 0.8524645198662418
+   },
+   "OH": {
+    "flights": 1218,
+    "events": 227,
+    "auc_hamza": 0.6895362224780736,
+    "auc_ours": 0.8797303484665958
+   },
+   "OO": {
+    "flights": 7360,
+    "events": 1078,
+    "auc_hamza": 0.714312220503379,
+    "auc_ours": 0.9215692094324922
+   },
+   "UA": {
+    "flights": 8255,
+    "events": 634,
+    "auc_hamza": 0.7626773852922587,
+    "auc_ours": 0.9216443688513021
+   },
+   "WN": {
+    "flights": 5883,
+    "events": 498,
+    "auc_hamza": 0.7898778027616501,
+    "auc_ours": 0.9340731542698183
+   },
+   "YX": {
+    "flights": 1433,
+    "events": 161,
+    "auc_hamza": 0.7817737020977382,
+    "auc_ours": 0.9123891558263995
+   }
+  }
+ }
+}
