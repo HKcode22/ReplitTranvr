@@ -5,7 +5,7 @@ on:
     branches: [pilot]
     paths:
       - '.github/workflows/pilot-combined-source-profile.yml'
-      - 'scripts/combined-round2/train_combined.py'
+      - 'scripts/combined-round2/train_combined_source_profile.py'
       - 'scripts/combined-round2/live_feature_profile.py'
       - 'scripts/combined-round2/test_live_feature_profile.py'
 permissions:
@@ -22,7 +22,7 @@ jobs:
           python-version: '3.12'
       - run: |
           python -m pip install -r scripts/requirements-research.txt
-          python -m py_compile scripts/combined-round2/train_combined.py
+          python -m py_compile scripts/combined-round2/train_combined_source_profile.py
           python -m unittest discover -s scripts/combined-round2 -p test_live_feature_profile.py -v
-          python scripts/combined-round2/train_combined.py --help
+          python scripts/combined-round2/train_combined_source_profile.py --help
           echo ORIGINAL_COMBINED_PROFILE_SYNTHETIC_SMOKE_ONLY_NO_REAL_REFIT

@@ -2,7 +2,7 @@ import os, unittest
 from unittest.mock import patch
 import numpy as np,pandas as pd
 from live_feature_profile import PROFILE,EXCLUSIONS,effective_drops,check_roles,check_feature_inventory
-from train_combined import matrix,ENC,fit_learner,predict
+from train_combined_source_profile import matrix,ENC,fit_learner,predict
 class ProfileTests(unittest.TestCase):
  def test_fixed_exclusions_preserve_legacy_and_existing_ablation(self):
   self.assertEqual(len(EXCLUSIONS),32)

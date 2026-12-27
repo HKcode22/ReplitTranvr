@@ -93,7 +93,8 @@ export function senderVerified(mail, s) {
   const claimedAuthservId = text.split(';', 1)[0].trim();
   if (s.authservId && claimedAuthservId !== s.authservId) return { ok: false, why: 'sender check is not from the receiving mail server' };
   const allowed = [...s.senders.map(x => (x.includes('@') ? domainOf(x) : x)), ...TRAVELPORT];
-  if (mail.from.length !== 1 || !allowed.some(a => within(domainOf(mail.from[0].email), a)))
+  if (mail.from.length !== 1 || !allowed.some(a => within(domainOf(mail.from[0].email), a)) ||
+      !(senderMatches(mail.from[0].email,s.senders) || (isTravelport(mail.from[0].email)&&s.words.length>0)))
     return { ok: false, why: 'untrusted or ambiguous From address' };
   // An independently allowlisted signer is not proof of this From identity.
   // Require exact aligned domain (deliberately conservative; no guessed PSL).

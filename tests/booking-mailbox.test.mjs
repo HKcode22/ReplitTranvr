@@ -361,3 +361,12 @@ test('Sabre-style verified agency copy imports only schedule; no locator or trav
  const data=readFileSync(index,'utf8');
  for(const x of ['XYZ456','Sample Person','test@example.invalid'])assert.ok(!data.includes(x));
 });
+
+test('exact-address agency allowlist cannot be borrowed through Reply-To or Sender',()=>{
+ const {s}=setup({MAILBOX_AGENCY_SENDERS:'approved@agency.example',MAILBOX_AUTHSERV_ID:'mx1.hostinger.example'});
+ const message=(from,extra='')=>parseMail(Buffer.from('Authentication-Results: mx1.hostinger.example; dkim=pass header.d=agency.example\r\nFrom: '+from+'\r\n'+extra+'Subject: Test\r\n\r\nTest'));
+ const unapproved=message('other@agency.example','Reply-To: approved@agency.example\r\nSender: approved@agency.example\r\n');
+ assert.equal(senderVerified(unapproved,s).ok,false);assert.equal(mightBeAgency(unapproved,s),false);
+ assert.equal(senderVerified(message('approved@agency.example'),s).ok,true);
+ assert.equal(mightBeAgency(message('approved@agency.example'),s),true);
+});
