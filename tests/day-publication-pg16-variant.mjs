@@ -28,15 +28,19 @@ const added=String.raw` it("the branch day runner prepares and publishes the due
    providerContractSha256:p.providerContractSha256,...typedBudget,reviewedCategoryBudgetSha256:p.reviewedCategoryBudgetSha256,
    expectedPrepareRole:USER,validFromUtc:p.validFromUtc,validUntilUtc:p.validUntilUtc,maximumReviewRetentionHours:96,
    maxQueriesPerDay:384,queryReviewerFingerprintSha256:fp(query),registryReviewerFingerprintSha256:fp(registry),
-   delegatedAutomatedSourceSigningApproved:true}));
+   delegatedAutomatedSourceSigningApproved:true,
+   conditionalServicePolicy:{schema:"v39.phase5.conditional-source-signing-policy.v1",protocolSha256:"0".repeat(64),
+    effectiveUtc:p.validFromUtc,firstEligibleRunDayIndex:1,reviewedConditionalServiceScope:true}}));
+  // A real package carries the no-leg-ID rules; publication refuses one without.
+  const dailyBytes=Buffer.from(JSON.stringify({...p,conditionalPreFeatureReview:{approved:true},nativeLaterReview:{approved:true}}));
   const transport=Buffer.from(JSON.stringify({schema:"v39.phase6.approved-nonpaid-source-transport-trust.v1",
    independentTransportAndSigningScopeApproved:true,reviewedMainSha:p.approvedCodeSha,
-   dailyPolicySha256:runtimeProducer.pins.expectedPolicySha256,signingPolicySha256:sha256(signing),
+   dailyPolicySha256:sha256(dailyBytes),signingPolicySha256:sha256(signing),
    expectedReaderSessionLogin:readerLogin,expectedPublisherSessionLogin:publisherLogin,
    dailyReviewerFingerprintSha256:fp(daily),dailyReviewerPublicKeyPem:pem(daily),
    maximumDailyReviewRetentionHours:96,minimumPreparationLeadMinutes:30,maximumPreparationLookaheadMinutes:2880}));
   const stored=(name:string,b:Buffer)=>({[name+"_BASE64"]:b.toString("base64"),[name+"_SHA256"]:sha256(b)});
-  const env:any={...stored("P6_NONPAID_DAILY_POLICY",runtimeProducer.policyBytes),
+  const env:any={...stored("P6_NONPAID_DAILY_POLICY",dailyBytes),
    ...stored("P6_NONPAID_SIGNING_POLICY",signing),...stored("P6_NONPAID_TRANSPORT_TRUST",transport),
    P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify({independentStudyTrustPinsApproved:true,
     expectedReaderSessionLogin:readerLogin,reviewedCodeSha:p.approvedCodeSha,manifestSha256:p.manifestSha256,
