@@ -248,3 +248,24 @@ all in lowercase (`"jp"`, `"gb"`, `"pr"`, ...). Live board rows send `arrival.ai
 `airportInfo` in `normalize.mjs` copied it as sent, so the US-domestic check (`=== 'US'`) failed on every row. `airportInfo`
 now trims and uppercases the code. Test: lowercase `"us"` board rows read end to end through `legsFromBoard`, `dropReasons`
 and `pickDepartures`.
+
+## Dec 27 2026: restore hold and restart loop after the -4 redeploy
+
+The first start under `LIVE_OBJECT_PREFIX=travnr-live-experiment-4/` restored 7 objects and stopped with
+`EXPERIMENT_RESTORE_REVIEW_REQUIRED`. Every restart after that hit `EXPERIMENT_BACKUP_AUDIT_REFUSED`, about once a second.
+
+What the code shows:
+- `--check` never writes to Object Storage. The only `put` is in `backupOnce`, and only `--run` calls it: after each
+  cycle and once more when the loop ends, including on SIGTERM.
+- An earlier `--run` process under the same prefix must have backed those 7 files up. For example, an instance that
+  Replit started and then stopped while rolling out the deployment would do this through its final backup.
+- Any start on an empty disk with a non-empty backup prefix stops for owner review (Hamza's custody rule). So a VM
+  replacement during the 8 days stops the experiment until someone reviews it or starts a new run.
+
+Changes:
+- `objectStorageClient().list` keeps only names under its own prefix (`namesUnderPrefix`), even if the storage client
+  ignores the prefix option.
+- `--run` logs `backup prefix: "..."` at start, and `--check` reports `backup.prefix`.
+- In a Replit deployment, the restore-review and backup-audit refusals now hold instead of exiting. The process logs the
+  reason once, logs `EXPERIMENT_HOLD` every hour, makes no paid call, and waits for a fix and a republish. Outside a
+  deployment they still exit with code 2.

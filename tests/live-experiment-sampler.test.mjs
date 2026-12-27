@@ -6,6 +6,7 @@ import { legsFromBoard } from '../server/live/normalize.mjs';
 import { pickDepartures, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
 import { memoryStore, readJson, writeJson } from '../server/live/store.mjs';
 import { airportRecord, providerAirportCountry } from '../server/live/airport-record.mjs';
+import { namesUnderPrefix } from '../server/live/experiment.mjs';
 
 const NOW = Date.parse('2026-12-27T04:22:00Z');           // 10:22 PM Chicago, Dec 26
 const io = { readJson, writeJson };
@@ -156,4 +157,10 @@ test('lowercase destination country codes from the live board read as US domesti
   assert.deepEqual(r.reasons, { read: 15, 'not US-domestic': 1 });
   assert.deepEqual(r.destCountries, { JP: 1 });
   assert.equal(pickDepartures(legs, { airport: 'STL', date: '2026-12-28', count: 10, now: NOW }).length, 10);
+});
+
+test('a fresh backup prefix never lists another run\'s objects', () => {
+  const all = [{ name: 'travnr-live-experiment-3/experiment/state.json' }, { name: 'travnr-live-experiment-4/ledger/units-2026-12-27.json' }, 'travnr-live-experiment/scores/x.jsonl'];
+  assert.deepEqual(namesUnderPrefix(all, 'travnr-live-experiment-4/'), ['ledger/units-2026-12-27.json']);
+  assert.deepEqual(namesUnderPrefix(all, 'travnr-live-experiment-5/'), []);
 });
