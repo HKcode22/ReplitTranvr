@@ -20,7 +20,7 @@ head(){ gh api "repos/$R/git/ref/heads/$B" --jq .object.sha; }
 [[ "$(head)" == "$S" ]] || HOLD 'branch changed'
 CI=$(gh api "repos/$R/actions/workflows/454313106/runs?branch=$B&per_page=100" --jq "[.workflow_runs[] | select(.head_sha==\"$S\" and .status==\"completed\")] | sort_by(.id) | last | select(.conclusion==\"success\") | .id // empty")
 [[ "$CI" =~ ^[1-9][0-9]+$ ]] || HOLD 'exact CI not green'
-for job in regression pg16-disposable pg16-authentic-sql-contracts complete-main-offline; do
+for job in regression pg16-disposable pg16-authentic-sql-contracts complete-main-offline pg16-day-publication; do
  [[ "$(gh api "repos/$R/actions/runs/$CI/jobs?per_page=100" --jq "[.jobs[] | select(.name==\"$job\" and .status==\"completed\" and .conclusion==\"success\")] | length")" == 1 ]] || HOLD "CI $job not green"
 done
 [[ "$(gh api "repos/$R/actions/runs/$RUN" --jq "[.workflow_id,.event,.head_branch,.head_sha,.status,.conclusion] | map(tostring) | join(\":\")")" == "418997269:workflow_dispatch:$B:$S:completed:success" ]] || HOLD 'wrong candidate run'

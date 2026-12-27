@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
-import {compareRoleRefresh} from "../scripts/uv022-owner-identical-role-refresh.mjs";
+import {compareRoleRefresh,committedCycleManifests} from "../scripts/uv022-owner-identical-role-refresh.mjs";
 const code="a".repeat(40),next="b".repeat(40),now=Date.parse("2026-12-25T00:00:00Z");
 const mk=()=>{
  const roles=Object.fromEntries(["WITNESS",...Array.from({length:14},(_,i)=>"ROLE"+i)].map(name=>[name,{actor:name,functions:[{bodySha256:"d".repeat(64)}]}]));
@@ -35,4 +35,16 @@ test("S275 the only permitted contract change is the exact pinned rights-end reb
  assert.throws(()=>run(fresh,e,x.accepted),/RIGHTS_REBASE_SCOPE/);
  const drift=structuredClone(fresh);drift.roles.WITNESS.functions[0].bodySha256="e".repeat(64);
  assert.throws(()=>run(drift,e),/MATERIAL_CONTRACT_DRIFT/);
+});
+
+test("a cycle change may move only the manifest digest, only to a committed cycle",()=>{
+ const x=mk(),first="1".repeat(64),next2="2".repeat(64);
+ const old=JSON.parse(x.raw);old.sourceLimits.manifestSha256=first;
+ const raw=Buffer.from(JSON.stringify(old)),accepted={code,planSha256:createHash("sha256").update(raw).digest("hex"),cycleManifests:[next2]};
+ const fresh={...x.fresh,sourceLimits:{...x.fresh.sourceLimits,manifestSha256:next2}};
+ const run=(f,acc=accepted)=>compareRoleRefresh(raw,Buffer.from(JSON.stringify(f)),x.e,next,acc,now);
+ assert.equal(run(fresh).roles,15);
+ assert.throws(()=>run(fresh,{...accepted,cycleManifests:[]}),/MATERIAL_CONTRACT_DRIFT/);
+ assert.throws(()=>run({...fresh,sourceLimits:{...fresh.sourceLimits,manifestSha256:"3".repeat(64)}}),/MATERIAL_CONTRACT_DRIFT/);
+ assert.ok(committedCycleManifests(new URL("..",import.meta.url).pathname).includes("271b98b9384d73249f37f2f9e8b872ab6864ec8f12eaabaf5a86857d8b3944db"));
 });

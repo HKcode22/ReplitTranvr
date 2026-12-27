@@ -3,8 +3,8 @@
 // No private key, credential value, new approval or DB access.
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
-import {readFileSync,openSync,closeSync,fstatSync,constants} from "node:fs";
-import {resolve} from "node:path";
+import {existsSync,readFileSync,readdirSync,openSync,closeSync,fstatSync,constants} from "node:fs";
+import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
@@ -19,11 +19,21 @@ export function compareRoleRefresh(oldBytes,newBytes,evidence,expectedCode,accep
  // the abandoned Cycle 1 end to Cycle 2's end (exact values pinned in baseline.rightsRebase).
  const r=accepted.rightsRebase,oldEnd=old.sourceLimits?.rightsNotAfterUtc,newEnd=fresh.sourceLimits?.rightsNotAfterUtc;
  need(newEnd===oldEnd||(r&&oldEnd===r.from&&newEnd===r.to),"RIGHTS_REBASE_SCOPE");
- need(old.roles.WITNESS?.actor==="WITNESS"&&isDeepStrictEqual({...fresh,reviewedCodeSha:accepted.code,sourceLimits:{...fresh.sourceLimits,rightsNotAfterUtc:oldEnd}},old),"MATERIAL_CONTRACT_DRIFT");
+ // A new cycle moves the manifest digest, and nothing else: only to a manifest
+ // that a committed cycle settings file names.
+ const manifest=fresh.sourceLimits?.manifestSha256,oldManifest=old.sourceLimits?.manifestSha256;
+ const limits={...fresh.sourceLimits,rightsNotAfterUtc:oldEnd};
+ if(manifest!==oldManifest&&(accepted.cycleManifests??[]).includes(manifest))limits.manifestSha256=oldManifest;
+ need(old.roles.WITNESS?.actor==="WITNESS"&&isDeepStrictEqual({...fresh,reviewedCodeSha:accepted.code,sourceLimits:limits},old),"MATERIAL_CONTRACT_DRIFT");
  need(evidence?.schema==="uv022.role-plan-candidate-review-evidence.v1"&&evidence.releaseSha===expectedCode&&evidence.reviewCandidateUsable===true&&evidence.lanes?.all===true&&evidence.providerCalls===0&&evidence.databaseWrites===0&&evidence.ownerApprovalGranted===false&&evidence.independentCatalogReviewerApproval===false&&evidence.secretValuesPrinted===false&&evidence.sourceAccessNotAfter===fresh.sourceLimits.rightsNotAfterUtc,"EVIDENCE_SCOPE");
  need(isDeepStrictEqual(Object.keys(evidence.actorEvidence??{}).sort(),Object.keys(fresh.roles).sort())&&Object.values(evidence.actorEvidence).every(x=>x.reviewCandidateUsable===true),"ACTOR_EVIDENCE");
  need(Number.isFinite(Date.parse(fresh.sourceLimits.rightsNotAfterUtc))&&Number.isFinite(now)&&Date.parse(fresh.sourceLimits.rightsNotAfterUtc)>now,"EXPIRED_EXISTING_SCOPE");
  return Object.freeze({status:"ROLE_REFRESH_IDENTICAL_CONTRACTS_REVIEWED_BASELINE_MATCH_NO_GO",reviewedCodeSha:expectedCode,planSha256:hash(newBytes),roles:15,sourceAccessNotAfter:fresh.sourceLimits.rightsNotAfterUtc,providerCalls:0,databaseWrites:0,paidGo:false});
+}
+export function committedCycleManifests(root){
+ const base=join(root,"config/phase6b");
+ return readdirSync(base).filter(n=>/^cycle-\d{2}$/.test(n)).map(n=>join(base,n,"stage-settings.json")).filter(p=>existsSync(p))
+  .map(p=>JSON.parse(readFileSync(p,"utf8")).signedManifestSha256).filter(x=>/^[a-f0-9]{64}$/.test(x??""));
 }
 function readPrivate(path){
  let fd;
@@ -37,6 +47,7 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
  try{
   need(process.argv.length===6,"USAGE");
   const [old,fresh,evidence,code]=process.argv.slice(2);
-  console.log(JSON.stringify(compareRoleRefresh(readPrivate(old),readPrivate(fresh),JSON.parse(readPrivate(evidence)),code)));
+  console.log(JSON.stringify(compareRoleRefresh(readPrivate(old),readPrivate(fresh),JSON.parse(readPrivate(evidence)),code,
+   {...baseline,cycleManifests:committedCycleManifests(resolve(new URL("..",import.meta.url).pathname))})));
  }catch(e){console.error(/^UV022_ROLE_REFRESH_[A-Z_]+$/.test(e?.message??"")?e.message:"UV022_ROLE_REFRESH_HOLD");process.exitCode=2}
 }
