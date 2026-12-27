@@ -129,6 +129,53 @@ export async function restoreCycle(client, { batchId, apply = false } = {}) {
   });
 }
 
+// What a turnover would move, read without writing anything.
+export async function inspectTurnover(client) {
+  await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  try {
+    const present = async (name) => (await client.query("SELECT to_regclass($1) IS NOT NULL AS ok", [name])).rows[0].ok;
+    const rowCounts = {};
+    const missingTables = [];
+    for (const name of [...TURNOVER_TABLES.map((t) => t.name), ...MUST_BE_EMPTY]) {
+      if (await present(name)) rowCounts[name] = await count(client, name);
+      else missingTables.push(name);
+    }
+    const row = missingTables.includes("clean.adb_phase6_authorization") ? undefined : (await client.query(
+      "SELECT manifest_sha256,calendar_hash,enabled FROM clean.adb_phase6_authorization")).rows[0];
+    const cycle = row ? { manifestSha256: row.manifest_sha256, calendarSha256: row.calendar_hash, enabled: row.enabled } : null;
+    const unfinishedDays = missingTables.includes("clean.adb_phase6_calendar_day") ? null : Number((await client.query(
+      "SELECT count(*)::int AS n FROM clean.adb_phase6_calendar_day WHERE scheduled_start_utc IS NULL OR active_duration_minutes IS NULL " +
+      "OR scheduled_start_utc + make_interval(mins => active_duration_minutes) > clock_timestamp()")).rows[0].n);
+    const historyInstalled = await present("uv022_history.cycle_batch");
+    const batches = historyInstalled ? (await client.query(
+      "SELECT batch_id,manifest_sha256,turned_over_at_utc,restored_at_utc FROM uv022_history.cycle_batch ORDER BY turned_over_at_utc")).rows : [];
+    return { cycle, unfinishedDays, rowCounts, missingTables, historyInstalled, batches };
+  } finally {
+    await client.query("ROLLBACK").catch(() => {});
+  }
+}
+
+// The three owner steps the workflow offers. The approval is the manifest digest
+// of the cycle being moved, as the check prints it.
+export async function runTurnoverStep(client, { step, approvedManifestSha256, abandonUnfinished = false }) {
+  const found = await inspectTurnover(client);
+  if (step === "check-turnover") return { status: "TURNOVER_CHECK_NOTHING_WRITTEN", ...found };
+  if (step === "turnover") {
+    need(found.cycle, "NOTHING_TO_TURN_OVER");
+    need(approvedManifestSha256 === found.cycle.manifestSha256, "FINISHED_CYCLE_NOT_APPROVED");
+    await client.query("BEGIN");
+    await client.query(INSTALL_SQL);
+    await client.query("COMMIT");
+    const moved = await turnOverCycle(client, { manifestSha256: found.cycle.manifestSha256,
+      calendarSha256: found.cycle.calendarSha256, apply: true, abandonUnfinished });
+    return { status: "CYCLE_TURNED_OVER", ...moved };
+  }
+  need(step === "turnover-restore", "MODE_REQUIRED");
+  const batch = found.batches.filter((b) => b.manifest_sha256 === approvedManifestSha256 && b.restored_at_utc === null).at(-1);
+  need(batch, "UNKNOWN_BATCH");
+  return { status: "CYCLE_RESTORED", ...await restoreCycle(client, { batchId: batch.batch_id, apply: true }) };
+}
+
 async function main(env = process.env, mode = process.argv[2]) {
   need(["install", "plan", "apply", "restore-plan", "restore-apply"].includes(mode), "MODE_REQUIRED");
   need(env.UV022_OWNER_DATABASE_URL, "OWNER_DATABASE_URL_REQUIRED");

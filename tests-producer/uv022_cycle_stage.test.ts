@@ -46,6 +46,9 @@ describe("UV022 cycle staging",()=>{
   // Until a calendar is staged the running commit is used; afterwards the staged one.
   for(const mode of ["preview","calendar"])expect(await packageCodeShaFor(mode,"b".repeat(40),async()=>code)).toBe("b".repeat(40));
   for(const mode of ["cost","readback","check-enable","enable"])expect(await packageCodeShaFor(mode,"b".repeat(40),async()=>code)).toBe(code);
+  const nothing=async()=>{throw Error("UV022_CYCLE_STAGE_NOTHING_IS_STAGED")};
+  expect(await packageCodeShaFor("check-enable","b".repeat(40),nothing)).toBe("b".repeat(40));
+  await expect(packageCodeShaFor("enable","b".repeat(40),nothing)).rejects.toThrow("NOTHING_IS_STAGED");
  });
 
  it("refuses a switch-on with no signature before any database is opened",async()=>{

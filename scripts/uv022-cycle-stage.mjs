@@ -5,6 +5,9 @@
 //   check-logins       read-only; proves both existing restricted logins still work
 //   calendar | cost    one commit each, only for the exact approved digest
 //   readback-calendar | readback   independent read-only comparison
+//   check-turnover     read-only; shows the cycle now in the day-numbered tables
+//   turnover           moves a finished cycle into history; approved by its manifest
+//   turnover-restore   puts it back
 //   check-enable       read-only; reports everything switching on would check
 //   enable             switches the staged cycle on; needs the calendar signature
 //   disable            switches off whatever is on (the stop; needs no package)
@@ -23,6 +26,7 @@ import {buildActualCycleTwoReviewCandidate} from "./uv022-cycle2-review-candidat
 import {P5_TWO_STAGE_ROLES,verifyP5TwoStageOneLiveSession} from "./v39_phase5_two_stage_logins_independent_live_readonly_once.mjs";
 import {completeCycleStageInput} from "../server/collection/cycle-stage-input.mjs";
 import {inspectSwitchOn,switchCycleOn,switchCycleOff,verifyCalendarApproval} from "../server/collection/cycle-switch.mjs";
+import {runTurnoverStep} from "./uv022-cycle-turnover.mjs";
 import {compileP5InertB0062UtcStagePacket,commitP5InertB0062UtcStageOnce} from "../server/lib/disruption/phase5B0062InertCalendarUtcBudgetStage_v39.mjs";
 import {buildP5V0082UnknownAirportSevenCostOnlyDraft} from "../server/lib/disruption/phase5V0082UnknownAirportSevenCostOnlyDraft_v39.mjs";
 import {compileP5V0093CostOnlySevenRestReview,commitP5V0093CostOnlySevenRestOnce} from "../server/lib/disruption/phase5V0093CostOnlySevenRestFreezeWriter_v39.mjs";
@@ -31,7 +35,7 @@ import {inspectP5B0062IndependentCalendarStage,inspectP5V0093IndependentExactPos
 const HEX=/^[0-9a-f]{64}$/;
 const need=(v,c)=>{if(!v)throw Error("UV022_CYCLE_STAGE_"+c)};
 const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
-export const STAGE_MODES=Object.freeze(["preview","check-logins","calendar","cost","readback-calendar","readback","check-enable","enable","disable"]);
+export const STAGE_MODES=Object.freeze(["preview","check-logins","calendar","cost","readback-calendar","readback","check-turnover","turnover","turnover-restore","check-enable","enable","disable"]);
 const [CALENDAR_ROLE,COST_ROLE]=P5_TWO_STAGE_ROLES;
 
 // A later cycle adds a source here (or emits a package file); the stage rules above do not change.
@@ -82,7 +86,7 @@ export function admitStageEnvironment(env,mode){
  need(STAGE_MODES.includes(mode),"MODE");
  need(![env.AERODATABOX_API_KEY,env.AERODATABOX_WEBHOOK_SECRET,env.RAPIDAPI_KEY].some(Boolean),"PROVIDER_KEY_PRESENT");
  need(env.NODE_TLS_REJECT_UNAUTHORIZED!=="0"&&(env.ADB_AUTO_COLLECT??"0")==="0","UNSAFE_ENVIRONMENT");
- if(["calendar","cost","enable"].includes(mode))
+ if(["calendar","cost","enable","turnover","turnover-restore"].includes(mode))
   need(/^[0-9a-f]{40}$/.test(env.UV022_STAGE_CODE_SHA??"")&&env.UV022_STAGE_CODE_SHA===env.UV022_RELEASE_CODE_SHA,"CODE_IS_NOT_THE_APPROVED_RELEASE");
 }
 
@@ -103,8 +107,14 @@ export async function readStagedCodeSha(pool){
 }
 
 /** The commit the package is rebuilt with: the running one until a calendar is staged. */
-export const packageCodeShaFor=async(mode,runningCodeSha40,readStaged)=>
- ["preview","calendar"].includes(mode)?runningCodeSha40:readStaged();
+export const packageCodeShaFor=async(mode,runningCodeSha40,readStaged)=>{
+ if(["preview","calendar"].includes(mode))return runningCodeSha40;
+ try{return await readStaged();}catch(e){
+  // The readiness check also runs before anything is staged, to show blockers early.
+  if(mode==="check-enable"&&e?.message==="UV022_CYCLE_STAGE_NOTHING_IS_STAGED")return runningCodeSha40;
+  throw e;
+ }
+};
 
 async function withPool(url,readOnly,fn){
  const pool=new pg.Pool({connectionString:url,max:1,connectionTimeoutMillis:8000,query_timeout:40000,
@@ -121,6 +131,13 @@ export async function runCycleStage(env,{root,settingsPath,codeSha40}){
    results.push(await withPool(admitDatabaseUrl(env[spec.key],spec.role),true,p=>verifyP5TwoStageOneLiveSession(p,spec)));
   return {status:"BOTH_STAGE_LOGINS_VERIFIED_READ_ONLY",results};
  }
+ if(["check-turnover","turnover","turnover-restore"].includes(mode))
+  return withPool(admitDatabaseUrl(env.UV022_OWNER_DATABASE_URL,null),mode==="check-turnover",async pool=>{
+   const client=await pool.connect();
+   try{return {mode,...await runTurnoverStep(client,{step:mode,approvedManifestSha256:env.UV022_APPROVED_STAGE_SHA256,
+    abandonUnfinished:env.UV022_ABANDON_UNFINISHED_CYCLE==="1"})};}
+   finally{client.release();}
+  });
  if(mode==="disable")
   return withPool(admitDatabaseUrl(env.UV022_OWNER_DATABASE_URL,null),false,async pool=>({mode,...await switchCycleOff(pool)}));
  // Manifest, calendar and cost digests do not depend on the commit, so a wrong
@@ -179,7 +196,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   console.log(JSON.stringify(await runCycleStage(process.env,{root,settingsPath:process.argv[2],codeSha40}),null,1));
  }catch(e){
   const s=String(e?.message??"");
-  console.error(/^(UV022|REFUSED_P5|HOLD_P5|REFUSED)_[A-Z0-9_]+$/.test(s)?s:"UV022_CYCLE_STAGE_UNKNOWN_FAILURE_READ_BACK_BEFORE_ANY_RETRY "+(e?.code??""));
+  console.error(/^(UV022|HOLD_UV022|REFUSED_P5|HOLD_P5|REFUSED)_[A-Z0-9_]+$/.test(s)?s:"UV022_CYCLE_STAGE_UNKNOWN_FAILURE_READ_BACK_BEFORE_ANY_RETRY "+(e?.code??""));
   process.exitCode=1;
  }
 }

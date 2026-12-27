@@ -10,7 +10,7 @@ import pg from "pg";
 import {completeCycleStageInput,gitBlobSha1} from "../server/collection/cycle-stage-input.mjs";
 import {checkStage} from "../scripts/uv022-cycle-stage.mjs";
 import {P5_TWO_STAGE_ROLES,verifyP5TwoStageOneLiveSession} from "../scripts/v39_phase5_two_stage_logins_independent_live_readonly_once.mjs";
-import {INSTALL_SQL,turnOverCycle} from "../scripts/uv022-cycle-turnover.mjs";
+import {runTurnoverStep} from "../scripts/uv022-cycle-turnover.mjs";
 import {proposeP5RealCorrectedPairDateGeometry} from "../server/lib/disruption/phase5CorrectedPairDateGeometryProposal_v39.ts";
 import {buildP5PrelaunchSlotBudgetEnvelope} from "../server/lib/disruption/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
 import {commitP5InertB0062UtcStageOnce} from "../server/lib/disruption/phase5B0062InertCalendarUtcBudgetStage_v39.mjs";
@@ -118,9 +118,18 @@ try{
  await stageBoth(first);
  await assert.rejects(commitP5InertB0062UtcStageOnce(calendarPool,first.input,first.review),/REFUSED_P5_/,"a second stage is refused");
 
- await admin.query(INSTALL_SQL);
- await turnOverCycle(admin,{manifestSha256:first.input.manifestSha256,calendarSha256:first.input.calendarSha256,
-  apply:true,abandonUnfinished:true});
+ // The owner steps as the workflow runs them: check, turnover, restore, turnover.
+ const check=await runTurnoverStep(admin,{step:"check-turnover"});
+ assert.equal(check.cycle.manifestSha256,first.input.manifestSha256);
+ assert.equal(check.rowCounts["clean.adb_phase6_calendar_day"],31);
+ const move={step:"turnover",approvedManifestSha256:first.input.manifestSha256,abandonUnfinished:true};
+ await assert.rejects(runTurnoverStep(admin,{...move,approvedManifestSha256:"0".repeat(64)}),/FINISHED_CYCLE_NOT_APPROVED/);
+ await assert.rejects(runTurnoverStep(admin,{...move,abandonUnfinished:false}),/CYCLE_NOT_FINISHED/);
+ assert.equal((await runTurnoverStep(admin,move)).status,"CYCLE_TURNED_OVER");
+ const back={step:"turnover-restore",approvedManifestSha256:first.input.manifestSha256};
+ assert.equal((await runTurnoverStep(admin,back)).status,"CYCLE_RESTORED");
+ assert.equal((await runTurnoverStep(admin,{step:"check-turnover"})).cycle.manifestSha256,first.input.manifestSha256);
+ assert.equal((await runTurnoverStep(admin,move)).status,"CYCLE_TURNED_OVER");
 
  // Day 1 of the next cycle starts inside the draw window (under 72h ahead).
  const second=syntheticCycle(9,dateAfter(3));
