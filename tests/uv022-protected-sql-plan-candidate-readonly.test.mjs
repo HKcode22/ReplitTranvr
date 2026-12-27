@@ -3,7 +3,7 @@ import {createHash} from "node:crypto";
 import {parseRestrictedDatabaseUrl,productionActors} from "../server/collection/roles.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {projectAlias,sourceLimits,sourceEndUtc,scopeSpecs,additionalScopeSpecs,classifyReviewLanes} from "../scripts/uv022-protected-sql-plan-candidate-readonly.mjs";
+import {projectAlias,sourceLimits,sourceEndUtc,resolveSourceEndUtc,scopeSpecs,additionalScopeSpecs,classifyReviewLanes} from "../scripts/uv022-protected-sql-plan-candidate-readonly.mjs";
 
 const HASH="a".repeat(64);
 const f=(name="clean.prearm_phase5_fids_github_query_v39")=>({
@@ -247,4 +247,12 @@ test("G14 existing WITNESS candidate requires exact profile function and witness
  assert.equal(projectAlias({spec,rows:[{...fn,can_execute:false}],tableRows:tables}).reviewCandidateUsable,false);
  assert.equal(projectAlias({spec,rows:[fn],tableRows:tables.map((r,i)=>i===0?{...r,ins:true,ins_any:true}:r)}).reviewCandidateUsable,false);
  assert.equal(projectAlias({spec,rows:[],tableRows:tables}).reviewCandidateUsable,false);
+});
+
+test("a later cycle moves the access end by setting, and a malformed one refuses",()=>{
+ assert.equal(resolveSourceEndUtc({}),"2027-02-14T06:00:00.000Z");
+ assert.equal(resolveSourceEndUtc({UV022_SOURCE_ACCESS_NOT_AFTER_UTC:""}),"2027-02-14T06:00:00.000Z");
+ assert.equal(resolveSourceEndUtc({UV022_SOURCE_ACCESS_NOT_AFTER_UTC:"2027-03-20T06:00:00.000Z"}),"2027-03-20T06:00:00.000Z");
+ for(const bad of ["2027-03-20","soon","2027-13-01T00:00:00.000Z"])
+  assert.throws(()=>resolveSourceEndUtc({UV022_SOURCE_ACCESS_NOT_AFTER_UTC:bad}),/ACCESS_NOT_AFTER_INVALID/);
 });

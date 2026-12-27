@@ -1605,6 +1605,7 @@ jobs:
         # Not an extra independent worker or new scheduler.
         shell: bash
         env:
+          UV022_SOURCE_ACCESS_NOT_AFTER_UTC: ${{ vars.UV022_SOURCE_ACCESS_NOT_AFTER_UTC }}
           V39_P5_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_SOURCE_CODE_SHA }}
           P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_PRE_CODE_SHA }}
           P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}

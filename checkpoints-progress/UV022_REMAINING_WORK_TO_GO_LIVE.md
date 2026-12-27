@@ -68,6 +68,22 @@ Hard-coded values (owner rule, section 2). Removed (S287): `main`'s one-off Day 
 Still to check in P-2 to P-6: fixed airport-pair selection hashes in the crossover and geometry
 libraries, and date literals left unreachable behind the closed gate.
 
+### Hard-coded audit of `server/`, `scripts/`, workflows (2026-12-26, pattern scan of dates, hashes, ids, day numbers, folders)
+
+| Found | Effect | State |
+|---|---|---|
+| Runtime day-plan folder fixed to `cycle-01` | Cycle 2 refused | fixed (`cabfe5f`) |
+| Budget stage required globally empty tables | only the first cycle could ever stage | fixed |
+| `main`'s dated Day 1 exception | one-off code carried across | gate closed; dated lines behind it unreachable |
+| Access end `2027-02-14` typed into code | Cycle 3 would stop | fixed: variable `UV022_SOURCE_ACCESS_NOT_AFTER_UTC`; database role expiry still needs the owner at Cycle 3 |
+| `uv022-primary-cycle-intent-scheduler.mjs` is Cycle 1 only | none: no workflow runs it | owner to decide on removal |
+| Cycles `1 or 2` candidate migration scripts | none: never applied; superseded by turnover | owner to decide on removal |
+| Cycle 2 package generator reads `cycle-02` and one checkpoint | no Cycle 3 package | P-6 |
+| Airport-pair selection hash pinned in four libraries | changing the study's airports needs a code change | kept: it is the frozen study design |
+| Commit and file-content pins, seed-beacon chain id | integrity checks | kept on purpose |
+
+Not covered by the scan: numeric limits (31 days, daily units) that also sit in database constraints.
+
 ## 5. Past failures that must have a test before go-live
 
 | Recorded failure | Test |
