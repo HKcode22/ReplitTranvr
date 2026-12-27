@@ -38,7 +38,10 @@ async function makeRole(role,login=role){
 }
 function scopedPool(role,login){
  const pool=new pg.Pool({...config,user:login,password,max:2});pools.push(pool);
- return {connect:async()=>{const c=await pool.connect();try{if(login!==role)await c.query("SET ROLE "+role);return c}catch(e){c.release(true);throw e}}};
+ // The jobs deliberately hide database errors. Here every value is synthetic,
+ // so print them: a refusal is otherwise a status code with no cause.
+ return {connect:async()=>{const c=await pool.connect();try{if(login!==role)await c.query("SET ROLE "+role)}catch(e){c.release(true);throw e}
+  return {release:x=>c.release(x),query:async(...args)=>{try{return await c.query(...args)}catch(e){console.log("UV022_LATER_CHAIN_SQL",role,e.code,e.message);throw e}}}}};
 }
 const staged=".uv022-contracts/migrations/staged";
 const migration=v=>{const files=readdirSync(staged).filter(x=>x.startsWith(v+"__"));assert.equal(files.length,1);return readFileSync(staged+"/"+files[0],"utf8")};
