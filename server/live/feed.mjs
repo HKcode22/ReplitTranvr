@@ -516,7 +516,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           if (half === h || start <= T) await pullBoard(iata, date, half, known);
         }
         const dates = [addDays(oDate, -2), addDays(oDate, -1), oDate, addDays(oDate, 1)];
-        const network = await readLog(dates);
+        let network = await readLog(dates);
         // Route alone is not flight identity, even when the provider was queried
         // by number. Require the booked number (operating or marketing), date
         // and route on BOTH board and direct responses. Do not select the first
@@ -566,6 +566,21 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           planeLegs = await cachedReg(leg.reg, oDate, T, known, 30);
           planeLegsYesterday = await cachedReg(leg.reg, addDays(oDate, -1), T, known, 24 * 60);
           aircraft = await aircraftInfo(leg.reg);
+          // Dec 27: the inbound plane's origin board (x_up_* inputs: how that airport's departures
+          // are running). Pull its started halves when the inbound comes from an airport we don't cover.
+          const inbound = (planeLegs ?? []).filter(l => l && l.dest === leg.origin && Number.isFinite(l.schedDep) &&
+            l.schedDep < leg.schedDep && /^[A-Z]{3}$/.test(l.origin ?? '')).sort((x, y) => y.schedDep - x.schedDep)[0];
+          if (inbound) {
+            try {
+              if (!known[inbound.origin]) known[inbound.origin] = await airport(inbound.origin);
+              const tz = known[inbound.origin]?.tz;
+              if (tz) {
+                const upDate = localDate(T, tz);
+                for (const half of [0, 1]) if (zonedToUtc(upDate, HALVES[half][2], tz) <= T) await pullBoard(inbound.origin, upDate, half, known);
+                network = await readLog(dates);
+              }
+            } catch (e) { log(`note: inbound origin board ${inbound.origin}: ${e.message}`); }
+          }
         }
         const history = await cachedHistory(leg, a.f, oDate, known);
         const aircraftByReg = {};

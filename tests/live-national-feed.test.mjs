@@ -71,14 +71,14 @@ test('the feed runs with the national feed on, without counting national pulls a
 
 import { experimentSettings, estimateUnits } from '../server/live/experiment.mjs';
 
-test('the 90-flight setup: 30 airports, 3 each, about 4,500 units a day', () => {
+test('the 90-flight setup: 30 airports, 3 each, about 5,200 units a day', () => {
   const cfg = experimentSettings({ LIVE_EXPERIMENT_AIRPORTS: 'TOP30', LIVE_EXPERIMENT_FLIGHTS_PER_AIRPORT: '3', LIVE_NATIONAL_FEED: 'on',
     LIVE_SCORE_ONLY_AT_HORIZONS: 'on', LIVE_EXPERIMENT_DEST_SCOPE: 'top30', AERODATABOX_CACHING: 'extended', LIVE_RETENTION_DAYS: '62' });
   assert.equal(cfg.airports.length, 30);
   assert.equal(cfg.destScope, 'top30');
   const est = estimateUnits(cfg);
   assert.equal(est.flightsPerDay, 90);
-  assert.equal(est.perDay, 90 * 30 + 30 * 52 + 240);
+  assert.equal(est.perDay, 90 * 38 + 30 * 52 + 240);
   assert.throws(() => experimentSettings({ LIVE_RETENTION_DAYS: '62' }), /1\.\.6/);
 });
 

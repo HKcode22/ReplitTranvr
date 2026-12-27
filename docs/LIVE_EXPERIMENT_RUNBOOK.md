@@ -332,10 +332,11 @@ Deployment secrets (Publishing > Adjust settings > Production app secrets), on a
 | `LIVE_NATIONAL_FEED` | `on` |
 | `LIVE_NATIONAL_BACKFILL_DAYS` | `60` |
 | `LIVE_SCORE_ONLY_AT_HORIZONS` | `on` |
-| `AERODATABOX_DAILY_UNIT_CAP` | `12000` on the backfill day, then `5000` |
-| `AERODATABOX_EXPERIMENT_UNIT_CAP` | `45000` |
+| `AERODATABOX_DAILY_UNIT_CAP` | `13000` on the backfill day, then `6000` |
+| `AERODATABOX_EXPERIMENT_UNIT_CAP` | `50000` |
 | `AERODATABOX_HISTORY_MAX_DAYS` | `14` (30 on Mega) |
 
-Expected: about 4,500 units a day (90 x 30 per flight, 30 x 52 per airport, 240 national) plus about
-7,200 once for the backfill: about 43,000 for 8 days. The supervised run is strict: a flight with any
+Expected: about 5,200 units a day (90 x 38 per flight including the inbound plane's origin board,
+30 x 52 per airport, 240 national) plus about 7,200 once for the backfill: about 49,000 for 8 days,
+about 160,000 a month if it runs the whole month. Set `AERODATABOX_EXPERIMENT_UNIT_CAP` to `50000`. The supervised run is strict: a flight with any
 input gap is logged `incomplete:` and not scored.
