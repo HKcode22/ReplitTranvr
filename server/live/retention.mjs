@@ -11,11 +11,16 @@ import { readdirSync, lstatSync, readFileSync, rmSync, mkdirSync, appendFileSync
 import { join, resolve, relative, sep } from 'node:path';
 
 export const DEFAULT_RETENTION_DAYS = 6;
+// Dec 27: plans with Extended caching (api.market Ultra 2, Mega; AeroDataBox direct Growth and up)
+// allow keeping Contents "any duration while subscribed". The owner declares that plan with
+// AERODATABOX_CACHING=extended; only then may the window run past 6 days (up to 400).
+export const EXTENDED_RETENTION_MAX_DAYS = 400;
 const DAY = 86_400_000;
 const DATE_DIR = /^\d{4}-\d{2}-\d{2}$/;
-const validateWindow=(now,days)=>{
- if(!Number.isFinite(now)||!Number.isSafeInteger(days)||days<1||days>6)
-  throw Error('LIVE_RETENTION_WINDOW_REFUSED: days must be 1..6 whole days');
+const validateWindow=(now,days,extended=false)=>{
+ const max=extended?EXTENDED_RETENTION_MAX_DAYS:6;
+ if(!Number.isFinite(now)||!Number.isSafeInteger(days)||days<1||days>max)
+  throw Error('LIVE_RETENTION_WINDOW_REFUSED: days must be 1..'+max+' whole days');
 };
 
 const inside = (root, p) => { const r = relative(root, p); return r && !r.startsWith('..') && !r.split(sep).includes('..'); };
@@ -26,8 +31,8 @@ const jsonOr = (p, fb) => { try { return JSON.parse(readFileSync(p, 'utf8')); } 
  * Lists provider Contents older than the retention window. Nothing is deleted.
  * Returns [{path, kind, ageDays}] with paths relative to the live data folder.
  */
-export function planRetention(rootDir, { now = Date.now(), days = DEFAULT_RETENTION_DAYS } = {}) {
-  validateWindow(now,days);
+export function planRetention(rootDir, { now = Date.now(), days = DEFAULT_RETENTION_DAYS, extended = false } = {}) {
+  validateWindow(now,days,extended);
   const root = resolve(rootDir);
   const cutoff = now - days * DAY;
   const out = [];
@@ -41,6 +46,12 @@ export function planRetention(rootDir, { now = Date.now(), days = DEFAULT_RETENT
       add(join(root, top, e.name), top, Date.parse(e.name + 'T00:00:00Z') - DAY);
     }
   }
+  // Dec 27: national daily summaries hold per-plane daily counts built from AeroDataBox boards;
+  // they follow the same window (kept past 6 days only on a plan with Extended caching).
+  for (const e of ls(join(root, 'national'))) {
+    const m = /^(\d{4}-\d{2}-\d{2})\.json$/.exec(e.name);
+    if (e.isFile() && m) add(join(root, 'national', e.name), 'national', Date.parse(m[1] + 'T00:00:00Z') - DAY);
+  }
   // raw provider answers kept by the original-receipt writer
   for (const e of ls(join(root, 'provider-originals'))) {
     if (!e.isDirectory()) continue;
@@ -53,7 +64,8 @@ export function planRetention(rootDir, { now = Date.now(), days = DEFAULT_RETENT
     add(dir, trusted?'provider-original':'provider-original-untrusted-clock', trusted?at:0);
   }
   // flight-number history, aircraft and airport answers
-  for (const [top, field] of [['history', 'pulledAt'], ['cache/aircraft', 'at'], ['cache/airports', null]]) {
+  // Dec 27: history pieces and refused-request notes (feed.mjs historyPiece) are history answers too.
+  for (const [top, field] of [['history', 'pulledAt'], ['history/pieces', 'pulledAt'], ['history/refused', 'at'], ['cache/aircraft', 'at'], ['cache/airports', null]]) {
     for (const e of ls(join(root, top))) {
       if (!e.isFile() || !e.name.endsWith('.json')) continue;
       const p = join(root, top, e.name);
@@ -72,10 +84,10 @@ export function redactGradeRow(row, cutoff) {
 }
 
 /** Deletes what planRetention lists and redacts old grade rows. Logs file names (never contents). */
-export function applyRetention(rootDir, { now = Date.now(), days = DEFAULT_RETENTION_DAYS } = {}) {
-  validateWindow(now,days);
+export function applyRetention(rootDir, { now = Date.now(), days = DEFAULT_RETENTION_DAYS, extended = false } = {}) {
+  validateWindow(now,days,extended);
   const root = resolve(rootDir);
-  const plan = planRetention(root, { now, days });
+  const plan = planRetention(root, { now, days, extended });
   for (const item of plan) {
     const abs = resolve(root, item.path);
     if (!inside(root, abs)) throw Error('Retention path escapes the live data folder');

@@ -1,7 +1,8 @@
 // One run of the live feed: pull what the watched flights need, keep the daily outcome log, score, freeze,
 // update advisor alerts and grade finished flights. Run it every 15 minutes (scripts/live-feed.mjs --loop).
 // Spends AeroDataBox units only for airports and planes tied to a watched flight in the next 26 hours.
-import { inputProvenance } from './provenance.mjs';
+import { inputProvenance, relevantGaps, horizonFeatures } from './provenance.mjs';
+import { TOP30, buildNationalDay } from './national.mjs';
 import {readBoundedAuditFile,parseAuditJson} from '../../scripts/read-bounded-audit-file.mjs';
 import { readOrFetchAirport } from './airport-record.mjs';
 import {validateMailboxTripIndex} from '../booking/mailbox/intake.mjs';
@@ -56,6 +57,12 @@ export function settings(env = process.env) {
     // Dec 27 (Karim): no fill-ins. 'strict' refuses to score a flight with any input missing.
     // The supervised live experiment is always strict; LIVE_INPUT_POLICY=strict turns it on elsewhere.
     strictInputs: env.LIVE_INPUT_POLICY === 'strict' || env.LIVE_EXPERIMENT_START_DAY !== undefined,
+    // Dec 27: the national feed (national.mjs). LIVE_NATIONAL_FEED=on pulls the 30 busiest airports'
+    // boards daily; LIVE_NATIONAL_BACKFILL_DAYS (0..120) fills past days, at most
+    // LIVE_NATIONAL_BACKFILL_CALLS board calls (2 units each) per cycle.
+    nationalFeed: env.LIVE_NATIONAL_FEED === 'on',
+    nationalBackfillDays: Math.max(0, Math.min(120, Math.floor(Number(env.LIVE_NATIONAL_BACKFILL_DAYS || 0)) || 0)),
+    nationalBackfillCalls: Math.max(0, Math.min(2000, Math.floor(Number(env.LIVE_NATIONAL_BACKFILL_CALLS || 240)) || 0)),
     emailMode: env.ALERT_EMAIL_MODE === 'send' ? 'send' : 'shadow',
     emailTo: (env.ALERT_EMAIL_TO || '').split(',').map(s => s.trim()).filter(Boolean),
     emailWebhook: env.ALERT_EMAIL_WEBHOOK_URL || '',
@@ -283,6 +290,81 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     return idx;
   }
 
+  // ---- national feed (Dec 27) ----
+  // A board for local date D counts as final once received after 04:00 local on D+1,
+  // when the day's last flights have landed and their outcomes are on the board.
+  const finalAfter = (date, tz) => zonedToUtc(addDays(date, 1), 4 * 60, tz);
+  async function boardRecord(iata, date, half) { return readJson(store, boardPath(date, iata, half)); }
+  async function nationalAirports(known, report) {
+    for (const a of TOP30) {
+      if (known[a]) continue;
+      try { known[a] = await airport(a); }
+      catch (e) { (report.nationalErrors ??= []).push(`${a}: ${e.message}`); }
+    }
+    return TOP30.filter(a => known[a]?.tz);
+  }
+  /** Pull what is missing: yesterday's final boards, tomorrow's schedule, then past days (backfill). */
+  async function nationalPulls(T, known, report) {
+    const airports = await nationalAirports(known, report);
+    let calls = 0;
+    const pull = async (a, date, half, force) => {
+      try { await pullBoard(a, date, half, known, force); calls++; report.nationalBoardCalls = (report.nationalBoardCalls ?? 0) + 1; }
+      catch (e) { (report.nationalErrors ??= []).push(`${a} ${date}/${half}: ${e.message}`); if (/cap/i.test(e.message)) throw e; }
+    };
+    for (const a of airports) {
+      const tz = known[a].tz, today = localDate(T, tz);
+      const yesterday = addDays(today, -1), tomorrow = addDays(today, 1);
+      if (T >= finalAfter(yesterday, tz)) for (const half of [0, 1]) {
+        const r = await boardRecord(a, yesterday, half);
+        if (!(r?.pulledAt >= finalAfter(yesterday, tz))) await pull(a, yesterday, half, true);
+      }
+      for (const half of [0, 1]) if (!(await boardRecord(a, tomorrow, half))) await pull(a, tomorrow, half, false);
+    }
+    // backfill, newest first, bounded per cycle
+    for (let d = 2; d <= cfg.nationalBackfillDays && calls < cfg.nationalBackfillCalls; d++) {
+      for (const a of airports) {
+        const tz = known[a].tz, date = addDays(localDate(T, tz), -d);
+        for (const half of [0, 1]) {
+          if (calls >= cfg.nationalBackfillCalls) break;
+          const r = await boardRecord(a, date, half);
+          if (!(r?.pulledAt >= finalAfter(date, tz))) await pull(a, date, half, true);
+        }
+      }
+    }
+    return airports;
+  }
+  /** Build or refresh the daily national summaries the pulls made possible. */
+  async function nationalSummaries(T, known, airports, report) {
+    const B = now();
+    const sample = known[airports[0] ?? 'ATL']?.tz ?? 'America/New_York';
+    const today = localDate(T, sample);
+    const dates = [addDays(today, 1), today, ...Array.from({ length: Math.max(cfg.nationalBackfillDays, 1) }, (_, k) => addDays(today, -(k + 1)))];
+    for (const D of dates) {
+      const old = await readJson(store, `national/${D}.json`);
+      if (old?.complete && old?.scheduleComplete) continue;
+      const outcomeCovered = new Set(), scheduleCovered = new Set();
+      for (const a of airports) {
+        const tz = known[a].tz;
+        const recs = await Promise.all([0, 1].map(h => boardRecord(a, D, h)));
+        const prev = await Promise.all([0, 1].map(h => boardRecord(a, addDays(D, -1), h)));
+        if (recs.every(r => Number.isFinite(r?.pulledAt) && r.pulledAt <= B)) scheduleCovered.add(a);
+        if ([...recs.map(r => [r, D]), ...prev.map(r => [r, addDays(D, -1)])].every(([r, d]) => r?.pulledAt >= finalAfter(d, tz) && r.pulledAt <= B))
+          outcomeCovered.add(a);
+      }
+      if (old && old.complete === (outcomeCovered.size === TOP30.length) && old.scheduleComplete === (scheduleCovered.size === TOP30.length)) continue;
+      if (!scheduleCovered.size) continue;
+      const legs = await readLog([addDays(D, -1), D], B);
+      const summary = buildNationalDay(D, legs, B, { outcomeCovered, scheduleCovered });
+      await writeJson(store, `national/${D}.json`, summary);
+      report.nationalSummariesBuilt = (report.nationalSummariesBuilt ?? 0) + 1;
+    }
+  }
+  async function nationalDays(dates) {
+    const m = new Map();
+    for (const d of dates) { const r = await readJson(store, `national/${d}.json`); if (r?.schema === 'travnr-national-day-v1') m.set(d, r); }
+    return m;
+  }
+
   async function runCycle() {
     const T = now();
     // Model bytes are loaded and validated before airport/board/provider calls,
@@ -301,6 +383,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       ? await reconcileFrozenChainHead(store, {includeHorizonIndex:true})
       : { recovered: false, verifiedHorizonIndex:new Map() };
     const known = {};
+    const logIndex = new Map();
     const report = { at:T,scoringPolicy:binding.policy,modelArtifactSetSha256:binding.artifactSetSha256,watched:0,scored:0,frozen:0,alerts:0,graded:0,errors:[] };
     // Reconcile derived advisor cards against the whole successfully loaded
     // watchlist before any source calls, including empty/idle cycles. Never
@@ -317,6 +400,11 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     if(report.staleBookingAlertsRemoved)await writeJson(store,'alerts/current.json',alerts);
     if (chainHead.recovered) report.recoveredVerifiedFrozenScoreHead = {
       originalCount: chainHead.previousHeadCount, verifiedRows: chainHead.count };
+    if (cfg.nationalFeed) {
+      try { const airports = await nationalPulls(T, known, report); await nationalSummaries(T, known, airports, report); }
+      catch (e) { (report.nationalErrors ??= []).push('national feed: ' + e.message); }
+      if (report.nationalErrors?.length) log(`national feed: ${report.nationalErrors.length} problem(s); first: ${report.nationalErrors[0]}`);
+    }
     // 1. which flights matter now
     const active = [];
     for (const w of watch) {
@@ -492,7 +580,20 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         // Schedule comparisons can use an already received next-day board;
         // include the same loaded service dates without any extra paid call.
         const logDates = [...new Set([...dates, ...Array.from({ length: 62 }, (_, k) => addDays(oDate, -k))])];
-        const outcomeLog = await readLog(logDates);
+        // Dec 27: with the national feed the log holds 60+ days of 30 airports' boards. Read and
+        // merge it once per cycle, index it by airport, and pass each flight only the legs at its
+        // two airports (all that the log inputs use).
+        const logKey = logDates.join(',');
+        if (!logIndex.has(logKey)) {
+          const byApt = new Map();
+          for (const l of await readLog(logDates)) for (const apt of new Set([l.origin, l.dest])) {
+            if (!byApt.has(apt)) byApt.set(apt, []);
+            byApt.get(apt).push(l);
+          }
+          logIndex.set(logKey, byApt);
+        }
+        const byApt = logIndex.get(logKey);
+        const outcomeLog = [...new Set([...(byApt.get(leg.origin) ?? []), ...(byApt.get(leg.dest) ?? [])])];
         const capturedAt = now();
         const leadAtCapture = (leg.schedDep - capturedAt) / HOUR;
         if (!Number.isFinite(capturedAt) || capturedAt < T) throw Error('Feature source clock reversed or invalid');
@@ -540,9 +641,15 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
             catch (e) { log(`note: inbound origin weather ${prev.origin}: ${e.message}`); }
           }
         }
+        const national = cfg.nationalFeed ? {
+          days: await nationalDays(Array.from({ length: 64 }, (_, k) => addDays(oDate, 1 - k))),
+          tailReg: matchedToday && normalizedRegistration(leg.reg) === leg.reg ? leg.reg : null,
+          model: matchedToday ? (leg.model ?? null) : null,
+          historyModels: [...new Set((history ?? []).map(l => l.model).filter(Boolean))],
+        } : null;
         const { input, missing, sourceTimes } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
           planeLegs: matchedToday, planeLegsYesterday: matchedYesterday,
-          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws });
+          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national });
         // For the board-selected path, re-read only the four existing relevant
         // local board originals. No extra provider request. This witnesses
         // schedule identity alone, not every feature of the merged leg.
@@ -564,7 +671,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         // Dec 27 (Karim): no fill-ins. Every input source must have arrived. A NaN the saved
         // model also saw in training (for example no program in force, so no program length)
         // is a real value; a source that never arrived is a gap, and the flight is not scored.
-        const sourceGaps = [...new Set(missing)];
+        // Only gaps in inputs the head at this horizon actually uses count (provenance.mjs relevantGaps).
+        const sourceGaps = relevantGaps([...new Set(missing)], horizonFeatures(bundle, due ?? s.horizonHours));
         if (cfg.strictInputs && sourceGaps.length) {
           report.incompleteNotScored = (report.incompleteNotScored ?? 0) + 1;
           (report.incomplete ??= []).length < 50 && report.incomplete.push({ flight: `${a.f.carrier}${a.f.flightNumber} ${a.f.date}`, missing: sourceGaps });

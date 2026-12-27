@@ -51,7 +51,7 @@ if (mode === '--check') {
     catch (e) { backup = { mode: 'replit', prefix: c?.prefix ?? null, reachable: false, error: e.message }; }
   }
   let commit = null; try { commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }
-  const overdue = storage.exists ? planRetention(cfg.dataDir, { days: cfg.retentionDays }) : [];
+  const overdue = storage.exists ? planRetention(cfg.dataDir, { days: cfg.retentionDays, extended: cfg.extendedCaching }) : [];
   const problems = gates();
   problems.push(...capacityPreflight(cfg,{inDeployment}));
   let model=null;
@@ -125,7 +125,7 @@ if (cfg.backup === 'replit') {
 }
 // Enforce provider-content retention before the first paid sample/score,
 // rather than discovering an overdue/invalid original after acquiring data.
-try { applyRetention(cfg.dataDir,{days:cfg.retentionDays}); }
+try { applyRetention(cfg.dataDir,{days:cfg.retentionDays,extended:cfg.extendedCaching}); }
 catch(e){ console.error('EXPERIMENT_RETENTION_PREFLIGHT_REFUSED:',e.message); process.exit(2); }
 let stopping = false;
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { stopping = true; say('stop requested; finishing the current step'); });
@@ -299,7 +299,7 @@ while (!stopping) {
       if (state.hardFailures >= cfg.maxHardFailures) { state.stopReason = 'supervisor errors: ' + e.message; break; }
     }
   }
-  try { const r = applyRetention(cfg.dataDir, { days: cfg.retentionDays }); if (r.deleted || r.gradeRowsRedacted) say('retention:', JSON.stringify({ deleted: r.deleted, redacted: r.gradeRowsRedacted })); }
+  try { const r = applyRetention(cfg.dataDir, { days: cfg.retentionDays, extended: cfg.extendedCaching }); if (r.deleted || r.gradeRowsRedacted) say('retention:', JSON.stringify({ deleted: r.deleted, redacted: r.gradeRowsRedacted })); }
   catch (e) {
     say('retention failed:', e.message);state.lastRetentionError=e.message;
     state.stopReason='retention failure: no further provider cycles';stopping=true;process.exitCode=1;
@@ -315,7 +315,7 @@ while (!stopping) {
 save();
 // Early cap/error exits must not skip the final retention check. Never
 // silently swallow a failed final backup or report successful completion.
-try{applyRetention(cfg.dataDir,{days:cfg.retentionDays});}
+try{applyRetention(cfg.dataDir,{days:cfg.retentionDays,extended:cfg.extendedCaching});}
 catch(e){state.lastRetentionError=e.message;state.stopReason='final retention failure';process.exitCode=1;}
 save();
 if(backup&&!state.lastRetentionError&&!state.lastBackupError){

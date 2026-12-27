@@ -82,3 +82,52 @@ export function inputProvenance(sourceTimes, boardReceipts = []) {
     pulls: boardReceipts.map(r => ({ airport: r.airport, date: r.date, half: r.half, fetchedAt: iso(r.pulledAt) })) };
   return out;
 }
+
+// Dec 27: which saved-model inputs each source gap leaves unknown. A gap matters only
+// when the head scoring this horizon uses one of its inputs (the 24 h heads, for example,
+// never use the inbound plane's state, so an unfetched rotation is not a gap there).
+const GAP_FEATURES = [
+  ['destination scheduled arrival', /^(wxfd_|d_arr_|x_dest_arr_bank$|z_d_)/],
+  ['origin board', /^(o_today|o_hour|oc_today|o_arr_|x_origin|x_o_canc|x_oc_canc|h_origin|h_carrier|h_route)/],
+  ['destination departure board', /^(d_today|d_hour|x_d_canc)/],
+  ['destination board', /^(d_arr_|x_dest_arr_bank$)/],
+  ['origin schedule bank', /^x_origin_bank$/],
+  ['origin schedule hour', /^h_(origin|carrier_origin)_hour_deps$/],
+  ['origin schedule day', /^(x_origin_daily_deps|h_route_day_deps)$/],
+  ['destination schedule bank', /^x_dest_arr_bank$/],
+  ['plane legs today', /^(z_legs_today|log_chain_delay|chain_canc|z_in_(turn|left|depdelay|overdue|late_vs_turn))$/],
+  ['inbound previous departure state', /^(log_inbound_est|inbound_bucket|slack_bucket|z_in_)/],
+  ['inbound origin board', /^x_up_/], ['inbound upstream source', /^x_up_/],
+  ['wxo', /^wxo_/], ['wxd', /^wxd_/], ['wxfo', /^wxfo_/], ['wxfd', /^wxfd_/],
+  ['FAA advisories', /^(z_o_(gs|gdp|dly|prog24)|z_d_(gs|gdp|dly|prog24)|z_nas_)/],
+  ['FAA plan posting times', /^z_(o|d)_plan$/],
+  ['NWS SPC origin', /^z_o_spc$/], ['NWS VTEC origin', /^z_o_nws_/],
+  ['NWS SPC destination', /^z_d_spc$/], ['NWS VTEC destination', /^z_d_nws_/],
+  ['z_orgcar_d1', /^z_orgcar_d1_/], ['z_org_d1', /^z_org_d1_/], ['z_dst_d1', /^z_dst_d1_/],
+  ['z_pad', /^z_pad/], ['z_org_taxiout30', /^z_org_taxiout30$/],
+  ['z_org_hour_vs_typ', /^z_org_hour_vs_typ$/], ['z_dst_arrhour_vs_typ', /^z_dst_arrhour_vs_typ$/],
+  ['z_org_day_vs_typ', /^z_org_day_vs_typ$/], ['z_car_day_vs_typ', /^z_car_day_vs_typ$/],
+  ['z_car_d1', /^z_car_d1_/], ['z_car_d3', /^z_car_d3_/], ['z_car_*', /^z_car_/],
+  ['z_tail', /^z_tail/], ['z_type60', /^z_type60_/], ['z_ftyp_type60', /^z_ftyp_type60$/], ['z_model', /^z_model$/],
+  ['plane facts', /^z_(seats|age|eng|mfr)$/],
+  ['flight number history', /^(recent_|z_ftyp_seats$|z_ftyp_age$)/],
+  ['V3 inbound state partially unknown', /^z_in_(turn|left|depdelay|overdue|late_vs_turn)$/],
+  ['V3 predecessor-origin FAA plan posting times', /^z_in_o_plan$/],
+  ['V3 predecessor-origin FAA unknown', /^z_in_o_(gs|gdp|dly|dly_avg|prog24)$/],
+  ['V3 predecessor-origin NWS unknown', /^z_in_o_(spc|nws_)/],
+];
+
+/** Gaps that leave at least one of these model inputs unknown. An unrecognized gap always counts. */
+export function relevantGaps(gaps, featureNames) {
+  const names = [...featureNames];
+  return gaps.filter(g => {
+    const rule = GAP_FEATURES.find(([label]) => g.startsWith(label));
+    return !rule || names.some(n => rule[1].test(n));
+  });
+}
+
+/** Every input name the saved heads use at one horizon. */
+export function horizonFeatures(bundle, hours) {
+  const hz = bundle.horizons.find(h => h.hours === hours) ?? bundle.horizons.at(-1);
+  return new Set(Object.values(hz.heads).flat().flatMap(c => c.meta.features));
+}

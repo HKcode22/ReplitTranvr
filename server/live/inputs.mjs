@@ -6,6 +6,7 @@ import { depStateAt, arrStateAt, outcomeOf, legSeenBy, mergeLegs } from './norma
 import { metarAt, tafAt } from './weather.mjs';
 import { faaFeatures, planClockQualified } from './faa.mjs';
 import { nwsFeatures, NWS_CATEGORIES } from './nws.mjs';
+import { nationalFeatures } from './national.mjs';
 
 const r2 = (b, n) => (b + 2) / (n + 10);
 const rc = (c, n) => (c + 0.2) / (n + 10);
@@ -626,6 +627,13 @@ export function buildInput(ctx) {
     for (const c of NWS_CATEGORIES) zn[`z_${s}_nws_${c}`] = f.vtecKnown ? f[c] : null;
   }
   const lf = logFeatures(target, T, { log: ctx.log ?? [], covered: ctx.covered ?? (() => false), scheduleCovered });
+  if (ctx.national?.days) {
+    // Dec 27: airline-wide, plane and aircraft-model records from the national feed (national.mjs).
+    const nat = nationalFeatures(target, T, addDays(date, -lagDays(target, T)), date, ctx.national.days,
+      { tailReg: ctx.national.tailReg, model: ctx.national.model, historyModels: ctx.national.historyModels ?? [] });
+    Object.assign(lf.z, nat.z);
+    lf.missing = lf.missing.filter(m => !['z_car_*', 'z_tail*', 'z_type60_*', 'z_ftyp_type60'].includes(m)).concat(nat.missing);
+  }
   missing.push(...lf.missing);
   const plane = planeFacts(ctx.aircraft, date, T);
   if (Object.values(plane).every(v=>v===null)) missing.push('plane facts');
