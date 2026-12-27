@@ -17,7 +17,11 @@ jobs:
         with:
           node-version: '22'
       - name: Verify saved score boundaries and pilot regressions
-        run: npm test
+        run: |
+          # The reporting tests require the local branch name pilot.
+          # In this disposable checkout retain the exact PR merge tree.
+          git switch -c pilot
+          npm test
   archived-plan-census:
     runs-on: ubuntu-latest
     steps:
