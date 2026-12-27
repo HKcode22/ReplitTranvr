@@ -1,0 +1,162 @@
+{
+  "schema": "travnr-matched-research-scorecard-v1",
+  "updatedUtc": "2026-12-27T00:10:37.141Z",
+  "studies": [
+    {
+      "id": "schedule-support-2026-12-26",
+      "title": "BTS schedule-network support",
+      "source": "Official BTS scheduled-flight archive",
+      "runId": 52027779428,
+      "jobId": 160866695065,
+      "artifactId": 17942693603,
+      "codeSha": "b40bdb47deb6e948f7de822fba417818458860fa",
+      "readback": "SUCCESSFUL_JOB_LOG_VERIFIED_ARTIFACT_ID_REPORTED",
+      "modelFits": 8,
+      "train": 104438,
+      "calibration": 26126,
+      "development": 51878,
+      "days": 59,
+      "reviewSlots": 5215,
+      "unknownOutcomes": 0,
+      "trainMonths": [
+        "2025-01",
+        "2025-04",
+        "2025-07",
+        "2025-10"
+      ],
+      "calibrationMonths": [
+        "2026-01"
+      ],
+      "developmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "targets": {
+        "cancellation": {
+          "events": 1124,
+          "baseline": {
+            "label": "9 schedule fields",
+            "features": 9,
+            "brier": 0.02126775168881058,
+            "auc": 0.5758669320034661,
+            "ap": 0.0268966832156707,
+            "ece": 0.0011081750222516902,
+            "captures": 194
+          },
+          "challenger": {
+            "label": "21 with schedule support",
+            "features": 21,
+            "brier": 0.021303824969949956,
+            "auc": 0.5825637377668602,
+            "ap": 0.02783026645449021,
+            "ece": 0.004335720328453227,
+            "captures": 175
+          },
+          "decision": "NO_PROMOTION_CAPTURE_DECREASED"
+        },
+        "material_60": {
+          "events": 5584,
+          "baseline": {
+            "label": "9 schedule fields",
+            "features": 9,
+            "brier": 0.09515855352184695,
+            "auc": 0.6120113384271425,
+            "ap": 0.15197767991479333,
+            "ece": 0.014513297206255013,
+            "captures": 917
+          },
+          "challenger": {
+            "label": "21 with schedule support",
+            "features": 21,
+            "brier": 0.09499275351411009,
+            "auc": 0.6182507754103801,
+            "ap": 0.1546515618460738,
+            "ece": 0.015142252953131272,
+            "captures": 924
+          },
+          "decision": "PRESERVE_RESEARCH_CHALLENGER"
+        }
+      }
+    },
+    {
+      "id": "destination-network-2026-12-24",
+      "title": "Combined destination METAR and peer FAA",
+      "source": "Official BTS, archived IEM METAR, preserved FAA",
+      "runId": 51564060023,
+      "jobId": 159366106950,
+      "artifactId": 17760379239,
+      "codeSha": "1b1a8c337cf0861e7f17340b7c018e3c30600e56",
+      "readback": "PREVIOUS_DOCUMENTED_ARTIFACT_READBACK_ROUNDED_METRICS",
+      "modelFits": 8,
+      "train": 104438,
+      "calibration": 26126,
+      "development": 51878,
+      "days": 59,
+      "reviewSlots": 5215,
+      "unknownOutcomes": 0,
+      "trainMonths": [
+        "2025-01",
+        "2025-04",
+        "2025-07",
+        "2025-10"
+      ],
+      "calibrationMonths": [
+        "2026-01"
+      ],
+      "developmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "targets": {
+        "cancellation": {
+          "events": 1124,
+          "baseline": {
+            "label": "57 expanded destination + slope calibration",
+            "features": 57,
+            "brier": 0.019778,
+            "auc": 0.808162,
+            "ap": 0.164908,
+            "ece": 0.014755,
+            "captures": 348
+          },
+          "challenger": {
+            "label": "69 with peer FAA + slope calibration",
+            "features": 69,
+            "brier": 0.021016,
+            "auc": 0.824881,
+            "ap": 0.163786,
+            "ece": 0.021589,
+            "captures": 353
+          },
+          "decision": "PRESERVE_BASELINE_RESEARCH_CHALLENGER"
+        },
+        "material_60": {
+          "events": 5584,
+          "baseline": {
+            "label": "57 expanded destination + slope calibration",
+            "features": 57,
+            "brier": 0.082046,
+            "auc": 0.734039,
+            "ap": 0.372259,
+            "ece": 0.024313,
+            "captures": 1357
+          },
+          "challenger": {
+            "label": "69 with peer FAA + slope calibration",
+            "features": 69,
+            "brier": 0.081381,
+            "auc": 0.738877,
+            "ap": 0.377558,
+            "ece": 0.020199,
+            "captures": 1380
+          },
+          "decision": "PRESERVE_RESEARCH_CHALLENGER"
+        }
+      }
+    }
+  ],
+  "customerReady": false,
+  "independentHoldoutEvaluated": false,
+  "liveForecast": false,
+  "modelPromotionAllowed": false
+}
