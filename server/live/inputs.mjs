@@ -159,6 +159,30 @@ export function v3InboundOriginFaa(faa, target, inbound, T) {
   return out;
 }
 
+/**
+ * Dec 27: v3 inbound-origin weather inputs (z_in_o_spc, z_in_o_nws_svr, _winter, _trop), live.
+ * Training copies the inbound leg's own z_o_* NWS row at its cutoff T_in = inbound departure - H.
+ * The point (all SPC outlooks and VTEC events for the inbound origin) must be received by the
+ * scoring time T; rows count only once issued by T_in, so nothing after T_in reaches the inputs.
+ */
+export function v3InboundOriginNws(nws, target, inbound, T) {
+  const keys = ['z_in_o_spc', 'z_in_o_nws_svr', 'z_in_o_nws_winter', 'z_in_o_nws_trop'];
+  const unknown = Object.fromEntries(keys.map(k => [k, null]));
+  const p = inbound?.prevLeg;
+  if (!inbound?.known || !p || p.identityConflict || !legSeenBy(p, T) || p.dest !== target?.origin ||
+      !Number.isFinite(p.schedDep) || !Number.isFinite(target?.schedDep) || p.schedDep >= target.schedDep ||
+      target.schedDep - p.schedDep > 20 * HOUR || !p.origin) return unknown;
+  const point = nws?.[p.origin];
+  if (!point || !Number.isFinite(point.fetchedAt) || point.fetchedAt > T) return unknown;
+  const Tin = p.schedDep - (target.schedDep - T);
+  if (!(Tin <= T)) return unknown;
+  const { fetchedAt: _received, ...rows } = point;
+  const f = nwsFeatures(rows, p.schedDep, Tin);
+  return { z_in_o_spc: f.spcKnown ? f.spc : null,
+    z_in_o_nws_svr: f.vtecKnown ? f.svr : null, z_in_o_nws_winter: f.vtecKnown ? f.winter : null,
+    z_in_o_nws_trop: f.vtecKnown ? f.trop : null };
+}
+
 /** A schedule bank/day needs an actual receipt for every relevant local
  * board half. Unlike outcome coverage, a future half with no due movements
  * cannot prove that its future timetable is empty. Restrict bank windows
@@ -614,7 +638,8 @@ export function buildInput(ctx) {
   if(Object.values(inboundV3).some(v=>v===null))missing.push('V3 inbound state partially unknown');
   if(['z_in_o_gs','z_in_o_gdp','z_in_o_dly','z_in_o_dly_avg','z_in_o_prog24'].some(k=>inboundOriginFaa[k]===null))missing.push('V3 predecessor-origin FAA unknown');
   if(!inboundPlanClock)missing.push('V3 predecessor-origin FAA plan posting times');
-  missing.push('V3 predecessor-origin NWS not retained');
+  const inboundOriginNws=v3InboundOriginNws(ctx.nws,target,inb,T);
+  if(Object.values(inboundOriginNws).some(v=>v===null))missing.push('V3 predecessor-origin NWS unknown');
   const input = {
     carrier: target.carrier, origin: target.origin, dest: target.dest, flight: target.flight, date,
     // Dec 27: an unknown distance stays unknown (null), never a silent zero.
@@ -626,7 +651,7 @@ export function buildInput(ctx) {
     faaPlanClock: planClock ? 'POSTED_BY_CUTOFF' : 'UNKNOWN', faaInboundPlanClock: inboundPlanClock ? 'POSTED_BY_CUTOFF' : 'UNKNOWN',
     extra: {
       ...extra, h_days_to_holiday: daysToHoliday(date),
-      ...(faa ?? {}), ...zn, ...lf.z, ...plane, ...eve, ...inboundV3, ...inboundOriginFaa,
+      ...(faa ?? {}), ...zn, ...lf.z, ...plane, ...eve, ...inboundV3, ...inboundOriginFaa, ...inboundOriginNws,
       z_legs_today: inb.legsToday, z_ftyp_seats: fh.z_ftyp_seats, z_ftyp_age: fh.z_ftyp_age,
     },
   };
@@ -641,6 +666,7 @@ export function buildInput(ctx) {
     weatherDest: { observedAt: Number.isFinite(wxd.obsTime) ? wxd.obsTime : null, forecastIssuedAt: Number.isFinite(wxfd.issueTime) ? wxfd.issueTime : null },
     faaAdvisories: { fetchedAt: Number.isFinite(ctx.faa?.fetchedAt) ? ctx.faa.fetchedAt : null, latestSignedAt: faaSigned.length ? Math.max(...faaSigned) : null },
     nwsOrigin: { fetchedAt: nwsAt(target.origin) }, nwsDest: { fetchedAt: nwsAt(target.dest) },
+    nwsInboundOrigin: { fetchedAt: inb.prevLeg?.origin ? nwsAt(inb.prevLeg.origin) : null },
     flightHistory: { fetchedAt: latestSeen(ctx.history) },
     planeLegs: { fetchedAt: latestSeen([...(ctx.planeLegs ?? []), ...(ctx.planeLegsYesterday ?? [])]) },
     inboundLeg: { fetchedAt: Number.isFinite(inb.prevLeg?.seenAt) ? inb.prevLeg.seenAt : null },

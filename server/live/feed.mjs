@@ -12,7 +12,7 @@ import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
 import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
 import { fetchPoint } from './nws.mjs';
-import { buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt, normalizedRegistration, aircraftResponseMatchesRegistration, historyReceiptRows, scheduleBoardCovered } from './inputs.mjs';
+import { inboundState, buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt, normalizedRegistration, aircraftResponseMatchesRegistration, historyReceiptRows, scheduleBoardCovered } from './inputs.mjs';
 import { loadModel, score, dueHorizon, missedHorizons, freeze, reconcileFrozenChainHead, restoreFrozenHorizonManifest, frozenBookingBinding, loadedModelIdentity, officialShadowBinding, assertShadowBinding } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
 import {matchesAdvisorSchedule} from '../booking/advisor-schedule-binding.mjs';
@@ -375,7 +375,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     } catch (e) { report.errors.push('FAA advisories: ' + e.message); }
     const airports = new Set(active.flatMap(a => [a.o.iata, a.d.iata]));
     const nws = {};
-    for (const iata of airports) {
+    const nwsPoint = async iata => {
+      if (Object.hasOwn(nws, iata)) return nws[iata];
       const p = `cache/nws/${iata}.json`;
       let pt = await readJson(store, p);
       if (!pt || T - pt.fetchedAt > HOUR) {
@@ -383,7 +384,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         if (loc) { const f = await fetchPoint(loc, T, { fetch, receivedAt: now }); if (f) { pt = f; await writeJson(store, p, pt); } }
       }
       nws[iata] = pt;
-    }
+      return pt;
+    };
+    for (const iata of airports) await nwsPoint(iata);
     const weather = await fetchWeather([...airports].map(i => known[i]?.icao ?? 'K' + i), { fetch, receivedAt: now }).catch(e => { report.errors.push('weather: ' + e.message); return {}; });
 
     // 3. per flight
@@ -527,6 +530,15 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         if (!Number.isFinite(leg.distanceMiles)) {
           const gc = greatCircleMiles(known[leg.origin]?.loc, known[leg.dest]?.loc);
           if (Number.isFinite(gc)) leg.distanceMiles = gc;
+        }
+        // Dec 27: weather alerts at the airport the inbound plane left from (free, Iowa State IEM),
+        // read at the inbound leg's own cutoff inside buildInput.
+        if (matchedToday) {
+          const prev = inboundState(leg, [...matchedToday, ...(matchedYesterday ?? [])], capturedAt).prevLeg;
+          if (prev?.origin && /^[A-Z]{3}$/.test(prev.origin)) {
+            try { if (!known[prev.origin]) known[prev.origin] = await airport(prev.origin); await nwsPoint(prev.origin); }
+            catch (e) { log(`note: inbound origin weather ${prev.origin}: ${e.message}`); }
+          }
         }
         const { input, missing, sourceTimes } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
           planeLegs: matchedToday, planeLegsYesterday: matchedYesterday,
