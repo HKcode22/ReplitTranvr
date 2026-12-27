@@ -3,12 +3,10 @@
 // failed run to the owner) when a finished day lost everything at any step, or
 // when the collection window is open and no cycle is switched on. Read-only.
 //   node scripts/uv022-collection-yield.mjs
-import pg from "pg";
 import {readdirSync,readFileSync} from "node:fs";
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {readCycleWindows,collectionWindow} from "../server/collection/cycle-window.mjs";
-import {admitDatabaseUrl} from "./uv022-cycle-stage.mjs";
 
 const DAY=86400000;
 // A day is judged once its last cutoff has had time to pass.
@@ -60,6 +58,9 @@ export async function collectionYield({client,root,now}){
 }
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
+ // Loaded only to connect, so the arithmetic above needs no installed packages.
+ const {default:pg}=await import("pg");
+ const {admitDatabaseUrl}=await import("./uv022-cycle-stage.mjs");
  const client=new pg.Client({connectionString:admitDatabaseUrl(process.env.UV022_OWNER_DATABASE_URL,null),
   connectionTimeoutMillis:8000,query_timeout:40000,application_name:"uv022_collection_yield",options:"-c default_transaction_read_only=on"});
  try{
