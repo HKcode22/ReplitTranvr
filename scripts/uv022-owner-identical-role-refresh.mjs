@@ -23,12 +23,19 @@ export function compareRoleRefresh(oldBytes,newBytes,evidence,expectedCode,accep
  // that a committed cycle settings file names.
  const manifest=fresh.sourceLimits?.manifestSha256,oldManifest=old.sourceLimits?.manifestSha256;
  const limits={...fresh.sourceLimits,rightsNotAfterUtc:oldEnd};
+ // The source access period may differ only when it equals the value committed
+ // in config/phase6b/pre-capture.json.
+ if(accepted.sourceAccessSeconds!==undefined&&fresh.sourceLimits?.sourceAccessSeconds===accepted.sourceAccessSeconds&&Object.hasOwn(old.sourceLimits??{},"sourceAccessSeconds"))
+  limits.sourceAccessSeconds=old.sourceLimits.sourceAccessSeconds;
  if(manifest!==oldManifest&&(accepted.cycleManifests??[]).includes(manifest))limits.manifestSha256=oldManifest;
  need(old.roles.WITNESS?.actor==="WITNESS"&&isDeepStrictEqual({...fresh,reviewedCodeSha:accepted.code,sourceLimits:limits},old),"MATERIAL_CONTRACT_DRIFT");
  need(evidence?.schema==="uv022.role-plan-candidate-review-evidence.v1"&&evidence.releaseSha===expectedCode&&evidence.reviewCandidateUsable===true&&evidence.lanes?.all===true&&evidence.providerCalls===0&&evidence.databaseWrites===0&&evidence.ownerApprovalGranted===false&&evidence.independentCatalogReviewerApproval===false&&evidence.secretValuesPrinted===false&&evidence.sourceAccessNotAfter===fresh.sourceLimits.rightsNotAfterUtc,"EVIDENCE_SCOPE");
  need(isDeepStrictEqual(Object.keys(evidence.actorEvidence??{}).sort(),Object.keys(fresh.roles).sort())&&Object.values(evidence.actorEvidence).every(x=>x.reviewCandidateUsable===true),"ACTOR_EVIDENCE");
  need(Number.isFinite(Date.parse(fresh.sourceLimits.rightsNotAfterUtc))&&Number.isFinite(now)&&Date.parse(fresh.sourceLimits.rightsNotAfterUtc)>now,"EXPIRED_EXISTING_SCOPE");
  return Object.freeze({status:"ROLE_REFRESH_IDENTICAL_CONTRACTS_REVIEWED_BASELINE_MATCH_NO_GO",reviewedCodeSha:expectedCode,planSha256:hash(newBytes),roles:15,sourceAccessNotAfter:fresh.sourceLimits.rightsNotAfterUtc,providerCalls:0,databaseWrites:0,paidGo:false});
+}
+export function committedSourceAccessSeconds(root){
+ return JSON.parse(readFileSync(join(root,"config/phase6b/pre-capture.json"),"utf8")).sourceAccessSeconds;
 }
 export function committedCycleManifests(root){
  const base=join(root,"config/phase6b");
@@ -47,7 +54,8 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
  try{
   need(process.argv.length===6,"USAGE");
   const [old,fresh,evidence,code]=process.argv.slice(2);
+  const root=resolve(new URL("..",import.meta.url).pathname);
   console.log(JSON.stringify(compareRoleRefresh(readPrivate(old),readPrivate(fresh),JSON.parse(readPrivate(evidence)),code,
-   {...baseline,cycleManifests:committedCycleManifests(resolve(new URL("..",import.meta.url).pathname))})));
+   {...baseline,cycleManifests:committedCycleManifests(root),sourceAccessSeconds:committedSourceAccessSeconds(root)})));
  }catch(e){console.error(/^UV022_ROLE_REFRESH_[A-Z_]+$/.test(e?.message??"")?e.message:"UV022_ROLE_REFRESH_HOLD");process.exitCode=2}
 }

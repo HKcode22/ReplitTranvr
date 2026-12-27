@@ -1,67 +1,168 @@
-# UV022: what the governing documents still require (updated 2026-12-27, S295)
+# UV022: everything left to be production ready
 
-Read this first. It lists each governing requirement, its real state and what is left.
-Day-by-day go-live steps stay in [UV022_REMAINING_WORK_TO_GO_LIVE.md](UV022_REMAINING_WORK_TO_GO_LIVE.md).
-Change a state only when its proof exists.
+Updated 2026-12-27. **UV022 is not ready yet.** No real airport draw, published day, source
+response, PRE record or outcome label exists for Cycle 2.
 
-States: **PROVEN** ran in production and read back · **BUILT** code and tests only ·
-**MISSING** not built · **OWNER** needs your decision or signature.
+Tick an item only when its proof exists. Every item has one plain number. Codes such as F026 or
+S039 appear only as references into the tier registers.
 
-**UV022 is not ready.** No real draw, published day, source response, PRE record or outcome label
-exists yet.
+- **written**: code exists, tests are unit level
+- **tested**: proven against a real database in CI
+- **live**: ran in production and was read back
+- **missing**: not built
 
-## Do these first
+## A. Before Cycle 2 collects (Dec 30, 16:00 Pacific)
 
-| ID | What | Why it matters | State |
-|---|---|---|---|
-| G-1 | PRE needs a proof of the flight's fields. The only separate producer of that proof is the attestation job, which is off and reads the outcome (POST) settlement settings that do not exist for Cycle 2 | Without the proof there is no PRE record and no Packet B: the same loss as before. Found by reading code, not yet proven by a run | MISSING + OWNER |
-| G-2 | Attestation checks once per wake (about 10 minutes). A flight has 15 minutes from capture to cutoff | Proofs would arrive too late | MISSING |
-| G-3 | Outcome labels for Cycle 2: POST route, settlement settings, association rules, recovery references | No labels means nothing to train Phase 7B on | OWNER, then BUILT parts need wiring |
-| G-4 | T-24h witness job | The T-24h sample is lost. Decide before the first day is published (about Dec 29) | MISSING + OWNER |
-| G-5 | Full rehearsal with a mock provider: draw, publish, request, enroll, proof, PRE, label, expiry | Only an end-to-end run finds gaps like G-1 before real dates | MISSING |
+Without these, data is lost for good.
 
-## Scientific preservation
+- [ ] 1. PRE needs a proof of each flight's details. New job that builds and signs it from the
+      stored source response, outside the outcome settings. *tested; not live*
+- [ ] 2. That job runs often enough (a no-leg-ID flight must be proven 15 minutes before cutoff).
+      *tested; not live*
+- [ ] 3. Each cycle needs its own preservation-rule row in the database. Nothing created it. Cycle
+      stage modes `check-preservation` and `preservation` add it, and switching on now requires it.
+      *tested; row not yet added for Cycle 2*
+- [ ] 4. AeroDataBox sends no leg ID, so every flight depends on the no-leg-ID rules in the cycle
+      package. Day preparation now refuses a package without them. Cycle 2's package must be
+      rebuilt with them and its secrets installed. *written; package not rebuilt*
+- [ ] 5. Read back whether Cycle 2's stored field rules contain any "needs long-term rights" field.
+      One such field stops every PRE record. *not yet read*
+- [x] 6. Full practice run on a test database: source response, proof, enrollment, PRE record, with
+      no source value kept. *passed, run 52107384255*
+- [ ] 7. Release the above to the collection branch: all CI green, code pins and role plan rebound.
+- [ ] 8. **Your step:** sign the Cycle 2 calendar on your Mac.
+- [ ] 9. Switch Cycle 2 on, after items 1 to 8.
+- [ ] 10. Keep the outside timer alive: its lease ends Dec 30 08:00 UTC and the daily renewal has
+      not been read back.
+- [ ] 11. Source copies allow 23 hours of access (fixed from 1 hour); confirm in production.
 
-| ID | Requirement | Source | State | Left |
-|---|---|---|---|---|
-| S-1 | Keep source, then PRE, then Packet B, then outcome, separately | Phase 6B §1, §8 | BUILT | first real record |
-| S-2 | Source requests are made on time | Phase 6B §8, f.8 §5 | BUILT (S294) | proof by a real or rehearsed run |
-| S-3 | PRE taken before its cutoff, never backfilled | Phase 5B, Packet B | BUILT (S294) | G-1, G-2 |
-| S-4 | Packet B holds everything needed after the source copy expires (parity check) | Packet A/B | BUILT | read back one real record before its expiry |
-| S-5 | Source copy expires on time and the job runs on its own | Packet A, S040 | BUILT | re-verify the scheduled wake for Cycle 2 |
-| S-6 | Labels keep cancellations, diversions, pending and censored cases | f.8 §7 | BUILT parts | G-3, recovery polling |
-| S-7 | Weather (METAR, TAF) as known at the cutoff | Amendment E | BUILT code, no job runs it | schedule it; it must never block PRE |
-| S-8 | Airborne estimated arrival (ADSB.lol) and aircraft inputs | Amendment E | BUILT code, no job runs it | schedule it; optional lane |
-| S-9 | Daily yield report: planned, eligible, attempted, PRE, Packet B, labels, missing, per day, airport and horizon | Phase 6B §3 | MISSING | build, read only |
-| S-10 | Minimum coverage and sample targets written before collection | Phase 6B §3, Amendment C | MISSING | draft, OWNER approves |
-| S-11 | Dataset manifest and group-safe splits for Phase 7B | Phase 6B §4, Phase 7B | MISSING | needed after first cycle |
+## B. First days of collection: proof on real flights
 
-## Architecture and automation (Amendment C+D)
+- [ ] 12. First real airport draw and day publication.
+- [ ] 13. First source request made on time, stored, and expired on time.
+- [ ] 14. First real T-6h PRE record, saved before cutoff, read back.
+- [ ] 15. First real T-90m PRE record.
+- [ ] 16. First Packet B bundle read back before the source copy expires: every field needed later is
+      there (the parity check in the Packet A/B boundary).
+- [ ] 17. Count flights lost to the 15-minute review rule; if material, adopt the shorter reviewed
+      lead the governance allows (S024, F033).
 
-| ID | Requirement | State | Left |
-|---|---|---|---|
-| A-1 | Airport draw starts by itself | BUILT, one production run | first real draw |
-| A-2 | Day is prepared and published by itself | BUILT, ran with nothing due | first real day |
-| A-3 | Workers keep up with cutoffs | BUILT (S294): source asks ahead; enrollment and PRE keep watching. Watch sessions ran in production with nothing due (S295) | proof with due flights and requests |
-| A-4 | Durable queue, leases, no duplicate paid request | BUILT | load test at 1, 2, 4, 8, 16 lanes |
-| A-5 | Watchdog: notice a missed wake or dead worker and recover its task | MISSING | build |
-| A-6 | Alerts to you on stall, failure or low budget | PARTLY: a failed GitHub run emails you | stall and missed-wake alerts |
-| A-7 | Provider budget checked automatically | PROVEN (S295, one manual run): 57,995 of 60,000 units left, schedule covered | first scheduled run |
-| A-8 | Cycle 3, 4, 5 start without daily commands | MISSING | standing authorization runs turnover, packaging, staging |
-| A-10 | The relay's own timer keeps running | current lease ends Dec 30 08:00 UTC; daily renewal job due | read back a real renewal before Dec 30. Read-only relay audits failed on Dec 27 00:06 and 06:36 UTC, cause not established |
-| A-9 | No cycle facts written into code | BUILT for draw, days and timing | recheck when A-8 is built |
+## C. Records the study still cannot produce
 
-## Governance records
+- [ ] 18. T-24h sample. No T-24h job runs, so the comparator horizon is lost until built. *missing*
+- [ ] 19. Outcome labels: the reviewed outcome request route and settlement settings for Cycle 2.
+      *code tested; settings absent*
+- [ ] 20. Outcome association rules and signed reviews for Cycle 2. *code tested; settings absent*
+- [ ] 21. Outcome recovery for flights whose source copy has expired (S039). *code tested; not live*
+- [ ] 22. Cancelled, diverted, unknown and not-yet-due kept as their own states, never as "on time"
+      (f.8 section 7, Phase 6B section 8). *code tested; no live label*
+- [ ] 23. Real departure time from the gate is not observed by any source (F029). Keep it marked
+      unknown and use the separate schedule-revision target. *decision recorded; no work unless a
+      qualified source appears*
+- [ ] 24. Weather as known at the cutoff (METAR, TAF). Code exists, no job runs it. It must never
+      block PRE (Amendment E, S005).
+- [ ] 25. Aircraft position and airborne arrival estimate (ADSB.lol, free). Code exists, no job runs
+      it. Optional lane (Amendment E section C).
+- [ ] 26. Check which of the 16 planned features each record really holds; mark the rest missing with
+      the reason (f.8 section 12, field parity audit).
 
-| ID | Requirement | Source | State |
-|---|---|---|---|
-| R-1 | Release register entry for every release | Phase 6B §5, §9, §10 | behind: S-series checkpoints hold the history |
-| R-2 | Failure records with IDs | Phase 6B §6 | behind |
-| R-3 | Phase 5B: optional lanes never block base PRE; one configuration | Phase 5B S005 | BUILT, proof with first PRE |
+## D. Full automation (Amendment C+D and Phase 6B)
 
-## What was checked, and what was not
+- [ ] 27. A whole day runs with no manual command: draw, prepare, request, enroll, proof, PRE.
+- [ ] 28. Watchdog: notice a missed wake or dead worker and recover the work. *missing*
+- [ ] 29. Alerts to you on stall, repeated failure, low budget or missed deadline. *only GitHub's
+      failed-run email today*
+- [ ] 30. Provider balance checked on a schedule. *one live run passed (57,995 of 60,000 units);
+      first scheduled run not read back*
+- [ ] 31. Daily yield report per day, airport and horizon: planned, attempted, stored, PRE, Packet B,
+      labeled, missing and why (Phase 6B section 3). *missing*
+- [ ] 32. Load test of overlapping cutoffs at 1, 2, 4, 8 and 16 lanes (C+D section 8). *missing*
+- [ ] 33. Cycle 3 and later start by themselves: package, stage, turnover, preservation row and
+      switch-on from one standing authorization. *missing*
+- [ ] 34. Deletion runs on its own before every deadline, independent of collection (S040, F015),
+      shown with real due items.
+- [ ] 35. Confirm the database provider's backups and point-in-time recovery respect the deletion
+      deadlines (Packet A; component C010). *missing*
+- [ ] 36. No cycle, date or airport facts written into code; recheck when item 33 is built.
+- [ ] 37. Remove the temporary ambiguity: a flight with no leg ID but marked "not private, not
+      charter" would be filed as a normal flight and could never get a PRE record. The provider does
+      not send those markers today; make the code safe if it starts to.
 
-Read: the governance index, precedence and flexibility rules, Packet A and B, most of Phase 6B,
-parts of Phase 5B, Phase 7B, Amendment E, C+D, the v3.9 execution plan and parts of f.8 and the
-tier overview. **Not fully read:** the large tier registers, the closure document, most of f.8 and
-the source library. The states above are not a line-by-line audit of those.
+## E. Science rules that need writing before results are looked at
+
+- [ ] 38. Minimum coverage and sample targets per cycle and split (Phase 6B section 3). *missing*
+- [ ] 39. Cycle 2's train, validation and test split fixed and recorded (20/5/6 design).
+- [ ] 40. No flight or group crosses splits, horizons or cycles (Phase 7B section 3).
+- [ ] 41. Current provider rights and retention terms recorded for the model-training use of derived
+      records (Packet B; rights review). Collection does not wait on it; long-term use does.
+
+## F. Phase 7B (after the first records)
+
+- [ ] 42. Dataset manifest: fingerprint, provenance, rights, split for each released dataset.
+- [ ] 43. Read path that lists and exports eligible derived records with labels.
+- [ ] 44. Pipeline checks on features, labels, splits and leakage (stage P7-0).
+- [ ] 45. First baseline model and honest error, calibration and missing-data report (P7-1).
+- [ ] 46. BTS and FAA historical data joined as of the forecast time.
+
+## G. Simplification (Phase 5B)
+
+- [ ] 47. Optional lanes (weather, aircraft, T-24h, outcomes) never block base PRE (S005, S012,
+      S019). Proof with the first real PRE record.
+- [ ] 48. Outcomes and deletion do not depend on the PRE source copy still existing (S039, S040).
+- [ ] 49. Retire duplicate or unused code and workflows once the live path is proven; ask before
+      removing anything.
+
+## H. Tier items still open
+
+The closure matrix lists 38 failure families as not closed. The registers record the engineering
+repair as done for each; what is missing is evidence from real collection. Tick each when the
+evidence exists.
+
+- [ ] 50. Reservations counted separately from responses actually received (F003, F016 pacing).
+- [ ] 51. Real flights with no leg ID are accepted through the conditional route (F005, F027, F030,
+      F050 and F053 rights review).
+- [ ] 52. Scheduled wake actually runs the worker, not only an acknowledgement (F007, F034, F036,
+      F037, F041, F054).
+- [ ] 53. Failure reports show the real cause without private data (F008, F021, F023).
+- [ ] 54. Original windows are not missed at launch (F010, F026).
+- [ ] 55. Restricted database logins can do each real step (F011, F012, F018).
+- [ ] 56. Deletion recovers after a failed run and never reports unconfirmed cleanup as success
+      (F015, F048).
+- [ ] 57. "No content" answers stay missing data, never an empty airport (F017).
+- [ ] 58. Clocks stay honest: availability, cutoff, timestamps, effective dates (F019, F031, F033,
+      F045).
+- [ ] 59. One PRE per flight and horizon even after a retimed schedule (F020).
+- [ ] 60. Missing weather never blocks a flight-only record (F024).
+- [ ] 61. A later revision never replaces the original; signed bytes are what is used (F038, F039,
+      F044).
+- [ ] 62. Outcome admission, publication and settlement on a real flight (F042, F051).
+- [ ] 63. Physical gate-out stays censored until real evidence exists (F029).
+- [ ] 64. T-24h writes carry the signed airport list to the final writer (F060).
+- [ ] 65. Release and pause controls cannot be bypassed by an already queued job (F061, F062).
+
+Components, each ticked when the whole chain is shown working together:
+
+- [ ] 66. Original PRE and Packet B (C001).
+- [ ] 67. Independent proof, identity and rights (C002).
+- [ ] 68. Outcome publication and settlement (C003).
+- [ ] 69. Physical and schedule targets kept separate (C004).
+- [ ] 70. Restricted roles and database objects (C005).
+- [ ] 71. Source requests, clocks and budget (C006).
+- [ ] 72. Release and launch admission (C007).
+- [ ] 73. Coverage and denominators (C008).
+- [ ] 74. Autonomous runtime (C009).
+- [ ] 75. Retention and recovery (C010).
+
+## I. Governance records
+
+- [ ] 76. Release register entry for every release (Phase 6B sections 9 and 10).
+- [ ] 77. Failure records with IDs for new failures (Phase 6B section 6).
+- [ ] 78. A dated progress report in `checkpoints-progress/` for each batch.
+
+## What this list is based on
+
+Read for this update: V3.9 current execution, Phase 6B, Phase 7B, the precedence rules, most of
+Phase 5B, the F, C and S tier summaries, parts of Packet A, Packet B, Amendment E and C+D, and the
+closure document's current sections. Not read line by line: the full f.8 plan, the large recovery,
+simplification and causal registers, and the source library. An item found there gets added here.
+The G gates are retired; what they protected is inside sections A to D.

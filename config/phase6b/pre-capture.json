@@ -1,0 +1,17 @@
+{
+ "schema": "travnr.uv022.pre-capture.v1",
+ "about": "Reviewed settings for collecting T-6h and T-90m records. Nothing here names a cycle, date or airport. To change a value: edit this file, release, then rebuild and store the cycle package.",
+ "adoptedAtUtc": "2026-12-27T11:30:00.000Z",
+ "reviewedRightsSha256": "0e921e6e945637d8eaae52a7e523de3da6b11b7c21124e6b807de993dd849e13",
+ "documents": {
+  "conditionalScope": "config/phase6b/reviews/conditional-service-scope.md",
+  "contentUse": "config/phase6b/reviews/conditional-content-use.md",
+  "standaloneLater": "config/phase6b/reviews/standalone-later.md",
+  "departureTime": "config/phase6b/reviews/selected-departure-time.md"
+ },
+ "departureTimeVersion": "provider-scheduled-departure-first-reported-v1",
+ "sourceAccessSeconds": 82800,
+ "maximumPopulationStalenessSeconds": 10800,
+ "laterReviewRetentionHours": 168,
+ "proofReviewLeadSeconds": { "T-24h": 900, "T-6h": 300, "T-90m": 300 }
+}

@@ -8,8 +8,11 @@
 //   check-turnover     read-only; shows the cycle now in the day-numbered tables
 //   turnover           moves a finished cycle into history; approved by its manifest
 //   turnover-restore   puts it back
+//   check-preservation read-only; is this cycle's preservation-rule row there
+//   preservation       adds that row once; approved by the manifest digest
 //   check-enable       read-only; reports everything switching on would check
 //   enable             switches the staged cycle on; needs the calendar signature
+//                      and the preservation row
 //   disable            switches off whatever is on (the stop; needs no package)
 // Once a calendar is staged, later steps rebuild the package with the commit
 // stored in that row, so a code fix does not force a new stage and the approved
@@ -27,6 +30,7 @@ import {P5_TWO_STAGE_ROLES,verifyP5TwoStageOneLiveSession} from "./v39_phase5_tw
 import {completeCycleStageInput} from "../server/collection/cycle-stage-input.mjs";
 import {inspectSwitchOn,switchCycleOn,switchCycleOff,verifyCalendarApproval} from "../server/collection/cycle-switch.mjs";
 import {runTurnoverStep} from "./uv022-cycle-turnover.mjs";
+import {preservationRow,inspectPreservationRow,installPreservationRow} from "../server/collection/preservation-row.mjs";
 import {compileP5InertB0062UtcStagePacket,commitP5InertB0062UtcStageOnce} from "../server/lib/disruption/phase5B0062InertCalendarUtcBudgetStage_v39.mjs";
 import {buildP5V0082UnknownAirportSevenCostOnlyDraft} from "../server/lib/disruption/phase5V0082UnknownAirportSevenCostOnlyDraft_v39.mjs";
 import {compileP5V0093CostOnlySevenRestReview,commitP5V0093CostOnlySevenRestOnce} from "../server/lib/disruption/phase5V0093CostOnlySevenRestFreezeWriter_v39.mjs";
@@ -35,7 +39,7 @@ import {inspectP5B0062IndependentCalendarStage,inspectP5V0093IndependentExactPos
 const HEX=/^[0-9a-f]{64}$/;
 const need=(v,c)=>{if(!v)throw Error("UV022_CYCLE_STAGE_"+c)};
 const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
-export const STAGE_MODES=Object.freeze(["preview","check-logins","calendar","cost","readback-calendar","readback","check-turnover","turnover","turnover-restore","check-enable","enable","disable"]);
+export const STAGE_MODES=Object.freeze(["preview","check-logins","calendar","cost","readback-calendar","readback","check-turnover","turnover","turnover-restore","check-preservation","preservation","check-enable","enable","disable"]);
 const [CALENDAR_ROLE,COST_ROLE]=P5_TWO_STAGE_ROLES;
 
 // A later cycle adds a source here (or emits a package file); the stage rules above do not change.
@@ -82,11 +86,17 @@ export function checkStage(stage){
  return {review,freeze,packet};
 }
 
+/** This cycle's row, from the stored field rules and this cycle's review. */
+export const preservationRowFor=(env,stage)=>preservationRow({storedPolicyBase64:env.P6_PHASE7_PRE_POLICY_BASE64,
+ cycleReviewBase64:env.P6_PHASE7_PRE_CYCLE_REVIEW_BASE64,manifestSha256:stage.input.manifestSha256,
+ firstStartUtc:stage.input.calendarDays[0].startUtc,lastStartUtc:stage.input.calendarDays.at(-1).startUtc,
+ publication:stage.settings.publication});
+
 export function admitStageEnvironment(env,mode){
  need(STAGE_MODES.includes(mode),"MODE");
  need(![env.AERODATABOX_API_KEY,env.AERODATABOX_WEBHOOK_SECRET,env.RAPIDAPI_KEY].some(Boolean),"PROVIDER_KEY_PRESENT");
  need(env.NODE_TLS_REJECT_UNAUTHORIZED!=="0"&&(env.ADB_AUTO_COLLECT??"0")==="0","UNSAFE_ENVIRONMENT");
- if(["calendar","cost","enable","turnover","turnover-restore"].includes(mode))
+ if(["calendar","cost","enable","preservation","turnover","turnover-restore"].includes(mode))
   need(/^[0-9a-f]{40}$/.test(env.UV022_STAGE_CODE_SHA??"")&&env.UV022_STAGE_CODE_SHA===env.UV022_RELEASE_CODE_SHA,"CODE_IS_NOT_THE_APPROVED_RELEASE");
 }
 
@@ -166,6 +176,15 @@ export async function runCycleStage(env,{root,settingsPath,codeSha40}){
    return {...facts,mode,status:out.status,independentReadbackStillRequired:true};
   });
  }
+ if(mode==="check-preservation"||mode==="preservation"){
+  if(mode==="preservation")need(env.UV022_APPROVED_STAGE_SHA256===stage.input.manifestSha256,"MANIFEST_NOT_APPROVED");
+  const row=preservationRowFor(env,stage);
+  return withPool(admitDatabaseUrl(env.UV022_OWNER_DATABASE_URL,null),mode==="check-preservation",async pool=>{
+   const out=mode==="preservation"?await installPreservationRow(pool,row):await inspectPreservationRow(pool,row);
+   return {cycle:stage.settings.cycle,mode,manifestSha256:row.manifest_sha256,validFromUtc:row.valid_from_utc,
+    validUntilUtc:row.valid_until_utc,...out};
+  });
+ }
  if(mode==="check-enable"||mode==="enable"){
   if(mode==="enable")need(HEX.test(env.UV022_APPROVED_STAGE_SHA256??"")&&env.UV022_APPROVED_STAGE_SHA256===stage.stageSha256,"STAGE_DIGEST_NOT_APPROVED");
   const url=admitDatabaseUrl(env.UV022_OWNER_DATABASE_URL,null);
@@ -174,7 +193,11 @@ export async function runCycleStage(env,{root,settingsPath,codeSha40}){
     const out=await inspectP5V0093IndependentExactPostStage(reader,stage.input,review,freeze);
     need(out.status==="INDEPENDENT_EXACT_B0062_V0093_POST_STAGE_READONLY_MATCH_NO_GO","READBACK_DOES_NOT_MATCH");
    };
-   if(mode==="check-enable")return {...facts,mode,...await inspectSwitchOn(reader,{input:stage.input,readback})};
+   // Switching on without this row would collect flights and keep none.
+   const preservation=env.P6_PHASE7_PRE_POLICY_BASE64?
+    (await inspectPreservationRow(reader,preservationRowFor(env,stage))).status:"NOT_CHECKED";
+   if(mode==="check-enable")return {...facts,mode,preservationRow:preservation,...await inspectSwitchOn(reader,{input:stage.input,readback})};
+   need(preservation==="MATCH","PRESERVATION_ROW_"+preservation);
    return withPool(url,false,async writer=>({...facts,mode,...await switchCycleOn(writer,{input:stage.input,stageSha256:stage.stageSha256,
     signature:env.UV022_CALENDAR_SIGNATURE,signerFingerprintSha256:stage.settings.calendarSignerFingerprintSha256,releaseCodeSha40:codeSha40,readback})}));
   });

@@ -28,7 +28,7 @@ on:
       # Used only with confirm=UV022_CYCLE_STAGE_NO_PROVIDER.
       stage_mode:
         type: choice
-        options: [preview, check-logins, calendar, cost, readback-calendar, readback, check-turnover, turnover, turnover-restore, check-enable, enable, disable]
+        options: [preview, check-logins, calendar, cost, readback-calendar, readback, check-turnover, turnover, turnover-restore, check-preservation, preservation, check-enable, enable, disable]
         default: preview
         required: false
       stage_settings:
@@ -38,7 +38,7 @@ on:
       approved_stage_sha256:
         type: string
         required: false
-        description: 'calendar, cost, enable: the stage digest from preview. turnover(-restore): the manifest digest from check-turnover'
+        description: 'calendar, cost, enable: the stage digest from preview. turnover(-restore): the manifest digest from check-turnover. preservation: the manifest digest from check-preservation'
       calendar_signature:
         type: string
         required: false
@@ -475,6 +475,8 @@ jobs:
       P6_NONPAID_DAILY_POLICY_BASE64: ${{ secrets.P6_NONPAID_DAILY_POLICY_BASE64 }}
       P6_NONPAID_DAILY_POLICY_SHA256: ${{ secrets.P6_NONPAID_DAILY_POLICY_SHA256 }}
       P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256: ${{ vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 }}
+      P5_CD_GH_STANDALONE_LATER_APPROVED: ${{ secrets.P5_CD_GH_STANDALONE_LATER_APPROVED }}
+      P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256: ${{ secrets.P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256 }}
       V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
       V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
       V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
@@ -543,6 +545,95 @@ jobs:
           set +x
           node scripts/uv022-session-loop.mjs -- scripts/uv022-branch-prepare-runtime.mjs --once-current
           echo 'UV022_BRANCH_PREPARE_ONE_NATIVE_TICK_RETURNED_NOT_PRE_NOT_PAID_NOT_SCIENCE_GO'
+
+  protected-branch-later-records:
+    # Turns each committed source response into the T-6h and T-90m packets,
+    # signed list, lane receipts and field proofs the collector needs. It
+    # reads what was already bought: no provider credential, no PRE write,
+    # no paid step. The two stages run as separate processes, each without
+    # the other's signing key.
+    concurrency:
+      group: uv022-later-records-phase6b
+      cancel-in-progress: false
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_PRODUCE_SIGNED_LATER_RECORDS_NO_PROVIDER' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      UV022_BRANCH_LATER_CONFIRM: ${{ inputs.confirm }}
+      P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_PRE_CODE_SHA }}
+      P5_CD_GH_PRE_STOP: ${{ secrets.P5_CD_GH_PRE_STOP }}
+      P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256: ${{ vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 }}
+      P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+      P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+      V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+      V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+      V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+      V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+      V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+      V39_P5_PROVIDER_CONTRACT_SHA256: ${{ secrets.V39_P5_PROVIDER_CONTRACT_SHA256 }}
+      P6_NONPAID_DAILY_POLICY_BASE64: ${{ secrets.P6_NONPAID_DAILY_POLICY_BASE64 }}
+      P6_NONPAID_DAILY_POLICY_SHA256: ${{ secrets.P6_NONPAID_DAILY_POLICY_SHA256 }}
+      P6_PHASE7_PRE_POLICY_BASE64: ${{ secrets.P6_PHASE7_PRE_POLICY_BASE64 }}
+      P6_PHASE7_PRE_CYCLE_REVIEW_BASE64: ${{ secrets.P6_PHASE7_PRE_CYCLE_REVIEW_BASE64 }}
+      P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256: ${{ secrets.P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256 }}
+      P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64 }}
+      P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256 }}
+      P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64 }}
+      P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 }}
+      P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256 }}
+      P6_PHASE7_PRE_REFERENCE_LINK_POLICY_BASE64: ${{ secrets.P6_PHASE7_PRE_REFERENCE_LINK_POLICY_BASE64 }}
+      P6_PHASE7_PRE_REFERENCE_LINK_POLICY_SHA256: ${{ secrets.P6_PHASE7_PRE_REFERENCE_LINK_POLICY_SHA256 }}
+      P5_CD_GH_STANDALONE_LATER_APPROVED: ${{ secrets.P5_CD_GH_STANDALONE_LATER_APPROVED }}
+      P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256: ${{ secrets.P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256 }}
+      P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64 }}
+      P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64 }}
+      P6_PRIVATE_DAY_REVIEWER_KEY_BASE64: ${{ secrets.P6_PRIVATE_DAY_REVIEWER_KEY_BASE64 }}
+      P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+      V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+      P6_PRIVATE_PUBLISHER_DATABASE_URL: ${{ secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL }}
+      UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+      UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      P5_V39_PRE_DATABASE_URL: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Exact approved branch code and no provider
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)" || { printf '%s\n' 'UV022_ADMISSION_HOLD_LATER_CHECKOUT_SHA'; exit 2; }
+          test "$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "$GITHUB_SHA" || { printf '%s\n' 'UV022_ADMISSION_HOLD_LATER_APPROVED_CODE_PIN'; exit 2; }
+          test "$P5_CD_GH_PRE_STOP" = '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_LATER_STOP'; exit 2; }
+          test -z "$AERODATABOX_API_KEY$RAPIDAPI_KEY$DATABASE_URL$P5_V39_PRE_DATABASE_URL" || { printf '%s\n' 'UV022_ADMISSION_HOLD_LATER_FORBIDDEN_CREDENTIAL'; exit 2; }
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-later-producer.test.mjs
+      - name: Produce the later records for the running cycle
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-session-loop.mjs -- scripts/uv022-branch-later-runtime.mjs --once
+          echo 'UV022_LATER_RECORDS_SESSION_RETURNED_NO_PROVIDER_NO_PAID_GO'
 
   protected-branch-source-batch-no-provider:
     # ONE existing-clock dispatch, max FOUR already signed one-GET children.
@@ -661,6 +752,7 @@ jobs:
       UV022_PRE_ATTESTATION_INTENT_ENABLED: ${{ vars.UV022_PRE_ATTESTATION_INTENT_ENABLED }}
       UV022_DRAW_INTENT_DISABLED: ${{ vars.UV022_DRAW_INTENT_DISABLED }}
       UV022_SOURCE_DAY_INTENT_DISABLED: ${{ vars.UV022_SOURCE_DAY_INTENT_DISABLED }}
+      UV022_LATER_RECORDS_INTENT_DISABLED: ${{ vars.UV022_LATER_RECORDS_INTENT_DISABLED }}
       UV022_BUDGET_AUDIT_DISABLED: ${{ vars.UV022_BUDGET_AUDIT_DISABLED }}
       UV022_WAKE_WINDOW_GATE_DISABLED: ${{ vars.UV022_WAKE_WINDOW_GATE_DISABLED }}
       ADB_AUTO_COLLECT: '0'
@@ -1823,6 +1915,7 @@ jobs:
           P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64: ${{ secrets.P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64 }}
           P6_NONPAID_QUERY_REVIEWER_PRIVATE_KEY_BASE64: ${{ secrets.P6_NONPAID_QUERY_REVIEWER_PRIVATE_KEY_BASE64 }}
           P6_NONPAID_REGISTRY_REVIEWER_PRIVATE_KEY_BASE64: ${{ secrets.P6_NONPAID_REGISTRY_REVIEWER_PRIVATE_KEY_BASE64 }}
+          P6_PRIVATE_LATER_REVIEWER_KEY_BASE64: ${{ secrets.P6_PRIVATE_LATER_REVIEWER_KEY_BASE64 }}
         run: |
           set -Eeuo pipefail
           set +x
@@ -1832,7 +1925,7 @@ jobs:
           name: uv022-cycle-package-${{ github.sha }}
           path: ${{ runner.temp }}/uv022-cycle-package
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
   protected-branch-cycle-stage:
     # Stages one cycle's calendar and cost ceilings, disabled and unpaid. A
@@ -1871,7 +1964,9 @@ jobs:
           P5_V39_B0062_PRELAUNCH_STAGE_DATABASE_URL: ${{ (inputs.stage_mode == 'calendar' || inputs.stage_mode == 'check-logins') && secrets.P5_V39_B0062_PRELAUNCH_STAGE_DATABASE_URL || '' }}
           P5_V39_V0093_COST_ONLY_BUDGET_DATABASE_URL: ${{ (inputs.stage_mode == 'cost' || inputs.stage_mode == 'check-logins') && secrets.P5_V39_V0093_COST_ONLY_BUDGET_DATABASE_URL || '' }}
           UV022_READBACK_DATABASE_URL: ${{ startsWith(inputs.stage_mode, 'readback') && secrets.V39_PRODUCTION_DATABASE_OWNER_URL || '' }}
-          UV022_OWNER_DATABASE_URL: ${{ contains(fromJSON('["check-turnover","turnover","turnover-restore","check-enable","enable","disable"]'), inputs.stage_mode) && secrets.V39_PRODUCTION_DATABASE_OWNER_URL || '' }}
+          UV022_OWNER_DATABASE_URL: ${{ contains(fromJSON('["check-turnover","turnover","turnover-restore","check-preservation","preservation","check-enable","enable","disable"]'), inputs.stage_mode) && secrets.V39_PRODUCTION_DATABASE_OWNER_URL || '' }}
+          P6_PHASE7_PRE_POLICY_BASE64: ${{ contains(fromJSON('["check-preservation","preservation","check-enable","enable"]'), inputs.stage_mode) && secrets.P6_PHASE7_PRE_POLICY_BASE64 || '' }}
+          P6_PHASE7_PRE_CYCLE_REVIEW_BASE64: ${{ contains(fromJSON('["check-preservation","preservation","check-enable","enable"]'), inputs.stage_mode) && secrets.P6_PHASE7_PRE_CYCLE_REVIEW_BASE64 || '' }}
         run: |
           set -Eeuo pipefail
           set +x

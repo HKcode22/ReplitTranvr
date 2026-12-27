@@ -199,12 +199,12 @@ test("T457: unprivileged existing relay coordinator proposes only existing child
  x.UV022_BRANCH_WAKE_INTENT_ONLY="1";
  assert.equal(protectedBranchWakeHostApproved(x,code),true);
  const lanes=selectIndependentBranchWakeModes(x,code);
- assert.deepEqual(lanes.map(y=>y.lane),["DRAW","SOURCE_DAY","SOURCE_BATCH","PREPARE","PRE"]);
+ assert.deepEqual(lanes.map(y=>y.lane),["DRAW","SOURCE_DAY","SOURCE_BATCH","LATER_RECORDS","PREPARE","PRE"]);
  const m=mock(),result=await dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher});
  assert.equal(result.status,"BRANCH_WAKE_CHILD_DISPATCH_ACK_ONLY_NOT_COLLECTION");
  assert.equal(result.paidGo,false);assert.equal(result.databaseWrites,0);
- assert.equal(result.providerCalls,0);assert.equal(result.acknowledged,5);
- assert.equal(m.requests.filter(y=>y.method==="POST").length,5);
+ assert.equal(result.providerCalls,0);assert.equal(result.acknowledged,6);
+ assert.equal(m.requests.filter(y=>y.method==="POST").length,6);
  assert.doesNotMatch(JSON.stringify(result),/secret|postgresql|original|signed-wire/i);
 });
 test("T457: an accidental privileged approval or signer in the unprivileged relay coordinator blocks API use",async()=>{
@@ -256,33 +256,33 @@ test("S109 registered manual-only workflow host admits the same pinned branch on
  assert.equal(protectedBranchWakeHostApproved({...e,GITHUB_REF:"refs/heads/main"},code),false);
 });
 
-test("intent-only root defaults off; explicit selector adds one POST intent, no root route secrets",async()=>{const x=env();for(const k of Object.keys(x))if(k.startsWith("V39_")||k.startsWith("P5_")||k.startsWith("P6_"))delete x[k];x.UV022_BRANCH_WAKE_INTENT_ONLY="1";assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(v=>v.lane),["DRAW","SOURCE_DAY","SOURCE_BATCH","PREPARE","PRE"]);x.UV022_POST_LIFECYCLE_INTENT_ENABLED="1";assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(v=>v.lane),["DRAW","SOURCE_DAY","SOURCE_BATCH","PREPARE","PRE","POST_LIFECYCLE"]);const m=mock(),out=await dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher});assert.equal(out.selected,6);assert.equal(out.acknowledged,6);assert.equal(out.paidGo,false);assert.equal(protectedBranchWakeHostApproved({...x,UV022_POST_REVIEWED_ROUTE_BASE64:"must-not-project"},code),false);});
+test("intent-only root defaults off; explicit selector adds one POST intent, no root route secrets",async()=>{const x=env();for(const k of Object.keys(x))if(k.startsWith("V39_")||k.startsWith("P5_")||k.startsWith("P6_"))delete x[k];x.UV022_BRANCH_WAKE_INTENT_ONLY="1";assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(v=>v.lane),["DRAW","SOURCE_DAY","SOURCE_BATCH","LATER_RECORDS","PREPARE","PRE"]);x.UV022_POST_LIFECYCLE_INTENT_ENABLED="1";assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(v=>v.lane),["DRAW","SOURCE_DAY","SOURCE_BATCH","LATER_RECORDS","PREPARE","PRE","POST_LIFECYCLE"]);const m=mock(),out=await dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher});assert.equal(out.selected,7);assert.equal(out.acknowledged,7);assert.equal(out.paidGo,false);assert.equal(protectedBranchWakeHostApproved({...x,UV022_POST_REVIEWED_ROUTE_BASE64:"must-not-project"},code),false);});
 
 test("S166 independently enabled nonpaid POST settlement remains scheduled without paid lifecycle; no duplicate intent",async()=>{
  const x=env();for(const k of Object.keys(x))if(k.startsWith("V39_")||k.startsWith("P5_")||k.startsWith("P6_"))delete x[k];
  x.UV022_BRANCH_WAKE_INTENT_ONLY="1";x.UV022_POST_SETTLEMENT_INTENT_ENABLED="1";
  const selected=selectIndependentBranchWakeModes(x,code);
- assert.deepEqual(selected.map(v=>v.lane),["DRAW","SOURCE_DAY","SOURCE_BATCH","PREPARE","PRE","POST_SETTLE"]);
- assert.equal(selected[5].confirm,"UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER");
+ assert.deepEqual(selected.map(v=>v.lane),["DRAW","SOURCE_DAY","SOURCE_BATCH","LATER_RECORDS","PREPARE","PRE","POST_SETTLE"]);
+ assert.equal(selected[6].confirm,"UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER");
  const m=mock(),out=await dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher});
- assert.equal(out.selected,6);assert.equal(out.acknowledged,6);assert.equal(out.paidGo,false);assert.equal(branchWakeExitCode(out),0);
+ assert.equal(out.selected,7);assert.equal(out.acknowledged,7);assert.equal(out.paidGo,false);assert.equal(branchWakeExitCode(out),0);
  x.UV022_POST_LIFECYCLE_INTENT_ENABLED="1";
- assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(v=>v.lane),["DRAW","SOURCE_DAY","SOURCE_BATCH","PREPARE","PRE","POST_LIFECYCLE"]);
+ assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(v=>v.lane),["DRAW","SOURCE_DAY","SOURCE_BATCH","LATER_RECORDS","PREPARE","PRE","POST_LIFECYCLE"]);
  x.UV022_POST_SETTLEMENT_INTENT_ENABLED="0";x.UV022_POST_LIFECYCLE_INTENT_ENABLED="0";
- assert.equal(selectIndependentBranchWakeModes(x,code).length,5);
+ assert.equal(selectIndependentBranchWakeModes(x,code).length,6);
 });
 
 test("G14/G17: independently enabled PRE attestation intent composes with existing POST and retains root isolation",async()=>{
  const x=env();for(const k of Object.keys(x))if(/^(V39_|P5_|P6_)/.test(k))delete x[k];
  x.UV022_BRANCH_WAKE_INTENT_ONLY="1";x.UV022_POST_SETTLEMENT_INTENT_ENABLED="1";
- assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(z=>z.lane),["DRAW","SOURCE_DAY","SOURCE_BATCH","PREPARE","PRE","POST_SETTLE"]);
+ assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(z=>z.lane),["DRAW","SOURCE_DAY","SOURCE_BATCH","LATER_RECORDS","PREPARE","PRE","POST_SETTLE"]);
  x.UV022_PRE_ATTESTATION_INTENT_ENABLED="true";
- assert.equal(selectIndependentBranchWakeModes(x,code).length,6);
+ assert.equal(selectIndependentBranchWakeModes(x,code).length,7);
  x.UV022_PRE_ATTESTATION_INTENT_ENABLED="1";
- assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(z=>z.lane),["DRAW","SOURCE_DAY","SOURCE_BATCH","PREPARE","PRE","PRE_ATTESTATION","POST_SETTLE"]);
+ assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(z=>z.lane),["DRAW","SOURCE_DAY","SOURCE_BATCH","LATER_RECORDS","PREPARE","PRE","PRE_ATTESTATION","POST_SETTLE"]);
  const m=mock(),out=await dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher});
- assert.equal(out.selected,7);assert.equal(out.acknowledged,7);assert.equal(out.paidGo,false);assert.equal(branchWakeExitCode(out),0);
- assert.equal(m.requests.filter(r=>r.method==="POST").length,7);
+ assert.equal(out.selected,8);assert.equal(out.acknowledged,8);assert.equal(out.paidGo,false);assert.equal(branchWakeExitCode(out),0);
+ assert.equal(m.requests.filter(r=>r.method==="POST").length,8);
  assert.equal(JSON.parse(m.requests.find(r=>r.body?.includes("DETACHED_PRE_ATTESTATION")).body).inputs.confirm,"UV022_RUN_SIGNED_DETACHED_PRE_ATTESTATION_NO_PROVIDER");
  for(const key of ["P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64","P6_PHASE7_POST_SCOPED_DATABASE_URL","UV022_PROTECTED_ROLE_PLAN_BASE64","P6_NEW_RESTRICTED_DSN"]){
   const q=mock();await assert.rejects(dispatchIndependentBranchWake({...x,[key]:"fixture"},code,{fetcher:q.fetcher}),/HOST_NO_GO/);assert.equal(q.requests.length,0);

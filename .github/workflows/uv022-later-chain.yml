@@ -1,0 +1,55 @@
+name: UV022 later chain (disposable database)
+# The end-to-end practice run. About twenty minutes of it is waiting for real
+# cutoffs, so it is not part of the five-job offline suite. No secret, provider
+# call or production database.
+on:
+  push:
+    branches: [phase6b/uv022-clean-restart, 'uv022-scratch/**']
+    paths:
+      - 'server/**'
+      - 'scripts/**'
+      - 'tests/later-chain-pg16.mjs'
+      - '.github/workflows/uv022-later-chain.yml'
+permissions:
+  contents: read
+jobs:
+  later-chain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: uv022_offline
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: uv022_disposable_fixture_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d uv022_offline"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Retrieve exact prior production SQL contracts (fixtures only)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016
+          path: .uv022-contracts
+          persist-credentials: false
+          sparse-checkout: |
+            migrations/baseline
+            migrations/staged
+            data-collection/phase5/review-tools
+      - name: Run one cycle's T-6h path from source response to kept record
+        env:
+          PGPASSWORD: uv022_disposable_fixture_only
+          UV022_PG16_ONLY: later-chain
+        run: bash tests/production-contract-pg16.sh

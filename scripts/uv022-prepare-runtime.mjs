@@ -144,6 +144,27 @@ export function createUv022AdmittedEnrollmentPools(ctx){
 export function uv022PrepareExitCode(r){
  return ["ENROLLMENT_TICK_COMPLETE","NO_DUE_WORK"].includes(r?.status)&&!workerReceiptConcern(r)&&!unresolvedWorkerStatus(r.status)?0:2;
 }
+// One pass reads at most four groups of records, and a new process would start
+// again at a time-chosen group, so some groups could wait past their cutoff.
+// Keep passing in this process, where the rotation continues, until every live
+// group has been read. An unconfirmed write, a stop or a failed check ends it.
+const safeToContinue=new Set(["ENROLLMENT_TICK_COMPLETE","NO_DUE_WORK","ENROLLMENT_TICK_PARTIAL_REVIEW_HOLD",
+ "ENROLLMENT_ROSTER_PARTIAL_RECONCILIATION_REQUIRED","ENROLLMENT_SIGNED_ROSTER_REJECTED"]);
+const summedAcrossPasses=["selected","processed","newlyRegistered","alreadyRegistered","expired","memberHeld","rejected","duplicate"];
+export async function runEnrollmentPasses(tick,signal,maxPasses=8){
+ const totals={};let result,held,passes=0,wanted=1;
+ while(passes<wanted&&!signal.aborted){
+  result=await tick();passes++;
+  for(const k of summedAcrossPasses)if(Number.isSafeInteger(result?.[k]))totals[k]=(totals[k]??0)+result[k];
+  if(!["ENROLLMENT_TICK_COMPLETE","NO_DUE_WORK"].includes(result?.status))held??=result;
+  if(!safeToContinue.has(result?.status)||result.uncertain>0)break;
+  if(passes===1&&result.rosterDeferredShards>0)
+   wanted=Math.min(maxPasses,1+Math.ceil(result.rosterDeferredShards/Math.max(1,result.rosterSelectedShards??1)));
+ }
+ if(!result)return {status:"ENROLLMENT_STOPPED",providerCalls:0,scientificPreVerified:false};
+ // Report the first held pass, so a later clean one cannot hide it.
+ return {...(held??result),...totals};
+}
 // The protected executable's current SHA and the independently reviewed
 // ORIGINAL study SHA are different domains. The existing roster/packet/SQL
 // contract's approvedCodeSha denotes the latter. Never rewrite signed
@@ -256,7 +277,7 @@ export async function runUv022CurrentLaterEnrollment(env,ctx){
   const assertEnrollmentCommissioned=async()=>!controller.signal.aborted&&protectedLaterEnrollmentHostApproved(env)&&pinNames.every((k,i)=>env[k]===pinned[i]);
   if(!await assertEnrollmentCommissioned())return {status:"ENROLLMENT_COMMISSIONING_REQUIRED",providerCalls:0,scientificPreVerified:false};
   const {PREPARE}=createProductionLaterPreLanes({readerPool:ports.readerPool,preparePool:ports.preparePool,trust:t,scope,calendar,assertEnrollmentCommissioned,signal:controller.signal,prepareIntervalMs:1000,t24ReviewerPublicKeyPem:optionalT24.t24ReviewerPublicKeyPem},["PREPARE"]);
-  const result=await PREPARE.tick();
+  const result=await runEnrollmentPasses(()=>PREPARE.tick(),controller.signal);
   const t24EnrollmentConfiguration=optionalT24.status==="T24_ENROLLMENT_REVIEW_CONFIGURED"&&result.t24Configuration!=="T24_CONFIGURED"?"T24_ENROLLMENT_CONFIGURATION_HELD":optionalT24.status;
   return Object.freeze({...summarizeRuntimeResult("PREPARE",result),t24EnrollmentConfiguration});
  }finally{process.removeListener("SIGTERM",stop);process.removeListener("SIGINT",stop);await ports.close();}

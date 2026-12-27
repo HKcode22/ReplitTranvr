@@ -48,3 +48,12 @@ test("a cycle change may move only the manifest digest, only to a committed cycl
  assert.throws(()=>run({...fresh,sourceLimits:{...fresh.sourceLimits,manifestSha256:"3".repeat(64)}}),/MATERIAL_CONTRACT_DRIFT/);
  assert.ok(committedCycleManifests(new URL("..",import.meta.url).pathname).includes("271b98b9384d73249f37f2f9e8b872ab6864ec8f12eaabaf5a86857d8b3944db"));
 });
+
+test("the source access period may change only to the committed setting",()=>{
+ const x=mk(),before=JSON.parse(x.raw);before.sourceLimits.sourceAccessSeconds=3600;
+ const raw=Buffer.from(JSON.stringify(before)),pinned={code,planSha256:createHash("sha256").update(raw).digest("hex")},accepted={...pinned,sourceAccessSeconds:82800};
+ const run=(n,acc)=>compareRoleRefresh(raw,Buffer.from(JSON.stringify({...x.fresh,sourceLimits:{...x.fresh.sourceLimits,sourceAccessSeconds:n}})),x.e,next,acc,now);
+ assert.equal(run(82800,accepted).roles,15);
+ assert.throws(()=>run(82801,accepted),/MATERIAL_CONTRACT_DRIFT/);
+ assert.throws(()=>run(82800,pinned),/MATERIAL_CONTRACT_DRIFT/);
+});

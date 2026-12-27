@@ -256,3 +256,9 @@ test("a later cycle moves the access end by setting, and a malformed one refuses
  for(const bad of ["2027-03-20","soon","2027-13-01T00:00:00.000Z"])
   assert.throws(()=>resolveSourceEndUtc({UV022_SOURCE_ACCESS_NOT_AFTER_UTC:bad}),/ACCESS_NOT_AFTER_INVALID/);
 });
+
+test("the stored source response stays readable past the last cutoff of its request",()=>{
+ const seconds=sourceLimits({manifestSha256:HASH,rightsSha256:HASH}).sourceAccessSeconds;
+ // 15 minutes before the first cutoff plus a two-hour service window.
+ assert.ok(seconds>2.25*3600&&seconds<=82800);
+});

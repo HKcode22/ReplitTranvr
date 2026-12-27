@@ -10,7 +10,7 @@ import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {buildStage} from "./uv022-cycle-stage.mjs";
 import {admitDrawEnvironment} from "./uv022-cycle-draw.mjs";
-import {buildCyclePackage,cyclePreservationReview} from "../server/collection/cycle-package.mjs";
+import {buildCyclePackage,cyclePreservationReview,preservationPolicyShape} from "../server/collection/cycle-package.mjs";
 
 const need=(v,c)=>{if(!v)throw Error("UV022_CYCLE_PACKAGE_"+c)};
 export function reviewerKey(env,name){
@@ -22,6 +22,14 @@ export function reviewerKey(env,name){
 }
 export const REVIEWER_KEY_NAMES=Object.freeze({daily:"P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64",
  query:"P6_NONPAID_QUERY_REVIEWER_PRIVATE_KEY_BASE64",registry:"P6_NONPAID_REGISTRY_REVIEWER_PRIVATE_KEY_BASE64"});
+export const LATER_REVIEWER_KEY_NAME="P6_PRIVATE_LATER_REVIEWER_KEY_BASE64";
+/** The committed T-6h/T-90m settings and the digests of the documents they name. */
+export function readPreCapture(root,path="config/phase6b/pre-capture.json"){
+ const settings=JSON.parse(readFileSync(resolve(root,path),"utf8"));
+ const documentSha256=Object.fromEntries(Object.entries(settings.documents??{}).map(([name,file])=>
+  [name,createHash("sha256").update(readFileSync(resolve(root,file))).digest("hex")]));
+ return {settings,documentSha256};
+}
 export const loginOf=(env,name)=>{
  let u;try{u=new URL(env[name]);}catch{need(false,"DATABASE_URL_MISSING_"+name);}
  return decodeURIComponent(u.username);
@@ -55,6 +63,7 @@ export function packageFromStaged({root,settingsPath,staged,env}){
   files:stage.files,stagedCodeSha:staged.auth.code_sha,frameRows:staged.frameRows,rightsSha256,
   providerContractSha256:env.V39_P5_PROVIDER_CONTRACT_SHA256,
   reviewerKeys:Object.fromEntries(Object.entries(REVIEWER_KEY_NAMES).map(([k,n])=>[k,reviewerKey(env,n)])),
+  preCapture:readPreCapture(root),laterReviewerKey:reviewerKey(env,LATER_REVIEWER_KEY_NAME),
   readerLogin:loginOf(env,"P6_PRIVATE_READER_DATABASE_URL"),publisherLogin:loginOf(env,"P6_PRIVATE_PUBLISHER_DATABASE_URL")});
  if(!env.P6_PHASE7_PRE_POLICY_BASE64)return values;
  const daily=JSON.parse(Buffer.from(values.P6_NONPAID_DAILY_POLICY_BASE64,"base64").toString("utf8"));
@@ -72,6 +81,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   mkdirSync(process.argv[3],{recursive:true,mode:0o700});
   for(const [name,value] of Object.entries(values))writeFileSync(join(process.argv[3],name),value,{mode:0o600});
   console.log(JSON.stringify({status:"CYCLE_PACKAGE_WRITTEN_NOTHING_STORED",values:Object.keys(values),databaseWrites:0,providerCalls:0}));
+  if(process.env.P6_PHASE7_PRE_POLICY_BASE64)console.log(JSON.stringify({status:"STORED_FIELD_RULES_SHAPE",...preservationPolicyShape(process.env.P6_PHASE7_PRE_POLICY_BASE64)}));
  }catch(e){
   const s=String(e?.message??"");
   console.error(/^(UV022|REFUSED)_[A-Z0-9_]+$/.test(s)?s:"UV022_CYCLE_PACKAGE_UNKNOWN_FAILURE "+(e?.code??""));
