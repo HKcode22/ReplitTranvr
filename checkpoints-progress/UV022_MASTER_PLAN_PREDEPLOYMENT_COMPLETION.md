@@ -372,23 +372,32 @@ Findings and decisions:
 
 Not claimed: formal proof of absence of defects. 1,442 offline tests and CI PG16 contracts are the evidence base.
 
-## 19. Before Cycle 2 collects (S282; replaces every G gate)
+## 19. Before Cycle 2 collects (S285 correction; replaces every G gate)
 
-Built and verified offline: collection code and tests, PG16 contracts, role census, relay clock and lease renewal, the signed Cycle 2 package (manifest 271b98b9..., calendar 18651d86...), cycle-switch SQL builders.
+Built and verified offline: the consuming collection code and tests, PG16 contracts, role census,
+relay clock and lease renewal, the signed Cycle 2 package (manifest 271b98b9..., calendar
+18651d86...), cycle-switch SQL builders.
 
-Not done, and each one loses data or blocks collection if skipped:
+**Cycle 2 cannot collect today.** UV022 has no producer (S285). The signed package's first draw is
+due 2026-12-31T00:00Z. Recommended and awaiting the owner: move the start and build the producer
+first.
 
 | # | Item | Why it matters | Who |
 |---|---|---|---|
-| 1 | POST side installed: 4 database URLs and the route, settlement scope, association and recovery values (12 names absent from `phase6-protected-runtime`) | Without it flights get features and never a delay label | built by Claude; owner approves content once and runs one command |
-| 2 | PRE attestation signer live at capture time | A fragment with no on-time attestation can never be labelled | same command |
-| 3 | Cycle switch applied to production | Cycle 2 cannot run without it | owner runs one command, after 1 and 2 are proven |
+| 0a | Producer: calendar stage and budget, airport draws, day preparation, signed day publication (today only on `main`, disabled) | Nothing is collected without it | Claude builds; owner approves production runs |
+| 0b | Cycle namespace for calendar, draw and claim tables applied to production | Cycle 1 rows occupy run days 1..31 | owner's explicit yes, after PG16 rehearsal |
+| 0c | Cycle 2 day plans committed, and Cycle 2 trust, daily policy and hash secrets | The runtimes admit only the pinned cycle | Claude prepares; owner signs |
+| 1 | POST values: reviewed route, settlement scope, policy review, association policy, recovery references. The 4 database URLs already exist as repository secrets (logins not verified) | Without them flights get features and never a delay label | Claude drafts; owner approves content |
+| 1b | Packet B policy set bound to the Cycle 2 manifest | The PRE job refuses a policy for another manifest | Claude drafts; owner approves |
+| 2 | PRE attestation on time: signer secret installed; the job also needs item 1's settlement values | A fragment with no on-time attestation can never be labelled | follows item 1 |
+| 3 | A command that applies the cycle switch (the files only build SQL) | Cycle 2 cannot run without it | Claude builds; owner runs |
 | 4 | Freshness alert wired (D-7) and stall alert armed | A silent stop is otherwise unnoticed | Claude; reviewed read-only access |
 
 Everything else (live timing proof, Phase 7 readiness, standing authorization for Cycle 3 onward) happens during or after collection.
 
 ## 11. Changelog
 
+- 2026-12-26 S285: no producer on UV022; section 19 corrected; day-plan folder now chosen by signed policy.
 - 2026-12-26 S282: G gates retired by owner; section 19 governs.
 - 2026-12-26 S281: G18 server audit; freshness evaluator built; PG16-pin rule.
 - 2026-12-26 S280: autonomy/chain audit; relay review window + stall alert live.

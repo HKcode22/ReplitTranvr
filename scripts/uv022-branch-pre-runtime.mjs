@@ -205,7 +205,7 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
  const stable=()=>protectedBranchNativePreHostApproved(env,code)&&names.every((k,i)=>env[k]===pins[i]);
  const trust=readBranchPinnedSignedSourceTrust(env,code);
  const fieldProofTrust=parseReviewedNativePrePolicy(env,trust);
- const calendar=loadUv022EnrollmentCalendar(env,loadOriginalSignedDayPlans(readOriginal));
+ const calendar=loadUv022EnrollmentCalendar(env,loadOriginalSignedDayPlans(env,readOriginal));
  const optionalProofArchive=selectOptionalNativePreProofArchive(env,trust,calendar,fieldProofTrust);
  const fieldProofArchive=optionalProofArchive.archive;
  const raw=parseRaw(env.UV022_PROTECTED_ROLE_PLAN_BASE64,262144);

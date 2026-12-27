@@ -3,7 +3,8 @@
 // SOURCE custody or PRE writer. Runs only as a branch-owned protected GitHub
 // dispatch under the existing registered workflow and actor identities.
 import {execFileSync} from "node:child_process";
-import {readFileSync} from "node:fs";
+import {readFileSync,readdirSync} from "node:fs";
+import {createHash} from "node:crypto";
 import {pathToFileURL} from "node:url";
 import {protectedBranchLaterEnrollmentHostApproved,
  runUv022CurrentLaterEnrollment,uv022PrepareExitCode,safeLaterWorkerRefusal} from "./uv022-prepare-runtime.mjs";
@@ -11,18 +12,38 @@ import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.m
 
 const refuse=code=>{throw Error("UV022_BRANCH_PREPARE_"+code)};
 const sha40=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
-const root="config/phase6b/cycle-01";
+const configRoot="config/phase6b";
+const dayFile=i=>"phase6-source-day-"+String(i).padStart(2,"0")+".json";
+
+// Which cycle's plans are in force is decided by the pinned daily policy,
+// never by a folder name or a date written into this file. Exactly one
+// committed cycle-NN folder must hold the day-1 bytes that policy names;
+// loadUv022EnrollmentCalendar then verifies all 31 against the same policy.
+export function signedCycleDirectory(env,{read=readFileSync,list=readdirSync}={}){
+ let first;
+ try{
+  first=JSON.parse(Buffer.from(env.P6_NONPAID_DAILY_POLICY_BASE64,"base64").toString("utf8")).dayPlanSha256s[0];
+ }catch{refuse("CALENDAR_POLICY")}
+ if(first?.runDayIndex!==1||typeof first.sha256!=="string"||!/^[a-f0-9]{64}$/.test(first.sha256))refuse("CALENDAR_POLICY");
+ const holds=name=>{
+  try{return createHash("sha256").update(read(configRoot+"/"+name+"/"+dayFile(1))).digest("hex")===first.sha256}
+  catch{return false}
+ };
+ const found=list(configRoot).filter(name=>/^cycle-\d{2}$/.test(name)&&holds(name));
+ if(found.length!==1)refuse("SIGNED_CYCLE_DIRECTORY");
+ return configRoot+"/"+found[0];
+}
 
 // Read the exact 31 original plan bytes carried in the branch. The
 // signed daily policy independently checks each SHA256 before any role
 // connection. The mirror audit is identity evidence, not a new signer.
 // No second checkout or current-main fallback.
-export function loadOriginalSignedDayPlans(read=readFileSync){
- if(typeof read!=="function")refuse("READ_SCOPE");
+export function loadOriginalSignedDayPlans(env,read=readFileSync,list=readdirSync){
+ if(typeof read!=="function"||typeof list!=="function")refuse("READ_SCOPE");
+ const root=signedCycleDirectory(env,{read,list});
  const out=[];
  for(let i=1;i<=31;i++){
-  const name="phase6-source-day-"+String(i).padStart(2,"0")+".json";
-  const path=root+"/"+name;
+  const path=root+"/"+dayFile(i);
   let b;try{b=read(path)}catch{refuse("EXACT_ORIGINAL_CALENDAR_MISSING")}
   if(!Buffer.isBuffer(b)||b.length<100||b.length>500000)refuse("EXACT_ORIGINAL_CALENDAR_BYTES");
   out.push(Buffer.from(b));
@@ -65,7 +86,7 @@ export async function runProtectedBranchCurrentEnrollment(env=process.env,{readO
   "P6_NONPAID_DAILY_POLICY_SHA256","P6_PRIVATE_T24_ENROLL_ENABLED",
   "P5_CD_GH_T24_PREPARE_APPROVED","P5_CD_GH_T24_WITNESS_APPROVED","P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256","NODE_TLS_REJECT_UNAUTHORIZED"];
  const pinned=keys.map(k=>env[k]);
- const original=loadOriginalSignedDayPlans(readOriginal);
+ const original=loadOriginalSignedDayPlans(env,readOriginal);
  if(!protectedBranchLaterEnrollmentHostApproved(env)||
   keys.some((k,i)=>env[k]!==pinned[i]))refuse("SCOPE_DRIFT");
  const ctx={trust:scope.trust,readerUrl:scope.readerUrl,runDayIndices:[],

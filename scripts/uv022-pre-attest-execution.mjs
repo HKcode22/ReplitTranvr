@@ -84,7 +84,7 @@ async function run(mode){
  need(plan.reviewedCodeSha===code&&Object.entries(roles).every(([k,v])=>plan.roles[k]?.databaseUrlEnv===v)&&plan.roles.DAY_READER.expectedLogin===trust.expectedReaderSessionLogin&&(mode!=="ISSUE"||scientificReaderPlanMatches(plan,"POST_SCOPED"))&&(mode!=="PUBLISH"||plan.roles.REVIEW_PUBLISHER.expectedLogin===review.expectedPublisherSessionLogin),"ROLE_SCOPE");
  let issueInput,key;
  if(mode==="ISSUE"){
-  const field=parseReviewedNativePrePolicy(e,trust),calendar=loadUv022EnrollmentCalendar(e,loadOriginalSignedDayPlans()),archive=reviewedNativePreProofArchive(e,trust,calendar,field);
+  const field=parseReviewedNativePrePolicy(e,trust),calendar=loadUv022EnrollmentCalendar(e,loadOriginalSignedDayPlans(e)),archive=reviewedNativePreProofArchive(e,trust,calendar,field);
   need(archive&&field.policySha256===policy.reviewSha256&&plan.sourceLimits?.manifestSha256===trust.manifestSha256&&plan.sourceLimits?.rightsSha256===trust.rightsSha256&&Date.parse(plan.sourceLimits.rightsNotAfterUtc)>Date.now()&&sha(e.V39_P5_PROVIDER_CONTRACT_SHA256),"ORIGINAL_PRE_POLICY");
   const raw=decode(e[keyName],4500);try{key=createPrivateKey(raw)}finally{raw.fill(0)}
   need(preAttestSignerSeparated({association:authority.scope,forbidden:associationTrust.forbiddenSignerFingerprints,proofFingerprint:field.reviewerFingerprintSha256,laneFingerprint:archive.authorityFingerprintSha256,postFingerprint:e.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256,key}),"INDEPENDENT_ATTESTATION_SIGNER");

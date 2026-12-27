@@ -5,7 +5,7 @@ import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {protectedMainLaterEnrollmentHostApproved,protectedLaterEnrollmentHostApproved,
  protectedBranchLaterEnrollmentHostApproved,existingBranchPrepareModeApproved,resolveUv022EnrollmentStudyScope,originalReviewedLaterScope,safeLaterWorkerRefusal,loadUv022EnrollmentCalendar} from "../scripts/uv022-prepare-runtime.mjs";
-import {loadOriginalSignedDayPlans,branchEnrollmentStartupScope,
+import {loadOriginalSignedDayPlans,signedCycleDirectory,branchEnrollmentStartupScope,
  runProtectedBranchCurrentEnrollment} from "../scripts/uv022-branch-prepare-runtime.mjs";
 
 const code="a".repeat(40),h=x=>createHash("sha256").update(x).digest("hex");
@@ -69,24 +69,35 @@ test("I440/T437: protected branch PREPARE host is distinct from main, no schedul
   assert.throws(()=>branchEnrollmentStartupScope(e,code),/UV022_BRANCH_SOURCE/);
  }
 });
-test("I440/T437: only the original 31 immutable review-source day plans, no new date or mutable owner buffer",()=>{
+const policyEnv=first=>({P6_NONPAID_DAILY_POLICY_BASE64:Buffer.from(JSON.stringify({dayPlanSha256s:[{runDayIndex:1,sha256:first}]})).toString("base64")});
+test("I440/T437: the signed daily policy chooses the cycle folder; 31 immutable detached day plans",()=>{
  const seen=[],raw=Array.from({length:31},(_,i)=>Buffer.alloc(120,i+1));
  const read=path=>{
-  seen.push(path);
-  const m=/phase6-source-day-([0-9]{2})\.json$/.exec(path);
+  const m=/^config\/phase6b\/(cycle-\d\d)\/phase6-source-day-(\d\d)\.json$/.exec(path);
   assert.ok(m);
-  return raw[Number(m[1])-1];
+  if(m[1]!=="cycle-02")return Buffer.alloc(120,200);
+  seen.push(path);return raw[Number(m[2])-1];
  };
- const plans=loadOriginalSignedDayPlans(read);
- assert.equal(plans.length,31);assert.equal(seen.length,31);
- assert.match(seen[0],/^config\/phase6b\/cycle-01\/phase6-source-day-01\.json$/);
- assert.match(seen.at(-1),/phase6-source-day-31\.json$/);
+ const list=()=>["README.md","cycle-01","cycle-02","cycle-03"],signed=policyEnv(h(raw[0]));
+ assert.equal(signedCycleDirectory(signed,{read,list}),"config/phase6b/cycle-02");
+ seen.length=0;
+ const plans=loadOriginalSignedDayPlans(signed,read,list);
+ assert.equal(plans.length,31);
+ assert.match(seen.at(-1),/cycle-02\/phase6-source-day-31\.json$/);
  assert.notEqual(plans[0],raw[0]);
  raw[0][0]^=1;assert.equal(plans[0][0],1);
- assert.throws(()=>loadOriginalSignedDayPlans(()=>Buffer.alloc(0)),/EXACT_ORIGINAL_CALENDAR_BYTES/);
- assert.throws(()=>loadOriginalSignedDayPlans(()=>{throw Error("offline");}),/EXACT_ORIGINAL_CALENDAR_MISSING/);
- assert.throws(()=>loadOriginalSignedDayPlans(()=>null),/EXACT_ORIGINAL_CALENDAR_BYTES/);
- assert.throws(()=>loadOriginalSignedDayPlans(null),/READ_SCOPE/);
+ // Nothing matches, two folders match, or the policy names nothing: refuse.
+ assert.throws(()=>signedCycleDirectory(policyEnv("0".repeat(64)),{read,list}),/SIGNED_CYCLE_DIRECTORY/);
+ assert.throws(()=>signedCycleDirectory(signed,{read:()=>raw[1],list:()=>["cycle-01","cycle-02"]}),/SIGNED_CYCLE_DIRECTORY|CALENDAR_POLICY/);
+ assert.throws(()=>signedCycleDirectory(policyEnv(h(raw[1])),{read:()=>raw[1],list}),/SIGNED_CYCLE_DIRECTORY/);
+ for(const bad of [{},{P6_NONPAID_DAILY_POLICY_BASE64:"nonempty"},policyEnv("short")])
+  assert.throws(()=>signedCycleDirectory(bad,{read,list}),/CALENDAR_POLICY/);
+ const one=policyEnv(h(Buffer.alloc(120,9))),only=()=>["cycle-01"],day1=Buffer.alloc(120,9);
+ const then=rest=>path=>path.endsWith("-01.json")?day1:rest();
+ assert.throws(()=>loadOriginalSignedDayPlans(one,then(()=>Buffer.alloc(0)),only),/EXACT_ORIGINAL_CALENDAR_BYTES/);
+ assert.throws(()=>loadOriginalSignedDayPlans(one,then(()=>{throw Error("offline")}),only),/EXACT_ORIGINAL_CALENDAR_MISSING/);
+ assert.throws(()=>loadOriginalSignedDayPlans(one,then(()=>null),only),/EXACT_ORIGINAL_CALENDAR_BYTES/);
+ assert.throws(()=>loadOriginalSignedDayPlans(one,null),/READ_SCOPE/);
 });
 test("I440/T437: no free-running CLI or unauthorized actor/open DB before identity check",async()=>{
  const r=spawnSync(process.execPath,["scripts/uv022-branch-prepare-runtime.mjs","--once-current"],{
@@ -193,7 +204,7 @@ test("S098: independently authenticated ORIGINAL study SHA survives distinct exa
 });
 
 test("S173 branch-owned actual original 31 day bytes retain independent SHA256 policy admission; changed bytes refused",()=>{
- const plans=loadOriginalSignedDayPlans();
+ const plans=loadOriginalSignedDayPlans(policyEnv(h(readFileSync("config/phase6b/cycle-01/phase6-source-day-01.json"))));
  const daily=Buffer.from(JSON.stringify({dayPlanSha256s:plans.map((p,i)=>({runDayIndex:i+1,sha256:h(p)}))}));
  // This is a fixture policy pin, not independent scientific approval.
  const env={P6_NONPAID_DAILY_POLICY_BASE64:daily.toString("base64"),P6_NONPAID_DAILY_POLICY_SHA256:h(daily)};
