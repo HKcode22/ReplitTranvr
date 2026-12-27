@@ -54,6 +54,12 @@ export function admitPackage({env,files,stage}){
   daily.json.dayPlanSha256s?.length===31&&daily.json.dayPlanSha256s.every((d,i)=>d.sha256===files[i].sha256),"PACKAGE_IS_FOR_ANOTHER_CYCLE");
  need(transport.json.dailyPolicySha256===daily.sha256&&transport.json.signingPolicySha256===signing.sha256&&
   trust.manifestSha256===daily.json.manifestSha256&&trust.reviewedCodeSha===daily.json.approvedCodeSha,"PACKAGE_VALUES_DISAGREE");
+ // The provider's flight list has no leg ID and no private or charter field,
+ // so every flight is preserved through the no-leg-ID rules below. A package
+ // without them publishes and collects normally and then keeps no record.
+ need(signing.json.conditionalServicePolicy?.reviewedConditionalServiceScope===true&&
+  daily.json.conditionalPreFeatureReview?.approved===true&&daily.json.nativeLaterReview?.approved===true,
+  "PACKAGE_WOULD_KEEP_NO_FLIGHT_RECORDS");
  return {daily,signing,transport:transport.json,trust};
 }
 

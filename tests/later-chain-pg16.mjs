@@ -104,12 +104,13 @@ try{
  // about twenty minutes on the real database clock. Wait it out, never shift it.
  let now=await dbNow();
  const midnight=Date.parse(day(now)+"T00:00:00.000Z")+86400000;
- if(midnight-now<30*60000){await sleep(midnight-now+1000);now=await dbNow()}
+ if(midnight-now<40*60000){await sleep(midnight-now+1000);now=await dbNow()}
 
- // A T-6h source query whose flights reach their cutoffs about 8 minutes (a
- // flight with its own leg id) and 18 minutes (a conditional one) from now.
+ // A T-6h source query whose two flights reach their cutoffs about 19 and 23
+ // minutes from now: a flight without a leg ID must be reviewed 15 minutes
+ // before its cutoff.
  const start=Math.floor(now/1000)*1000-1000,end=start+60000;
- const service=Math.ceil((now+21600000+7.5*60000)/60000)*60000,cutoffNative=service-21600000,cutoffConditional=cutoffNative+10*60000;
+ const service=Math.ceil((now+21600000+19*60000)/60000)*60000,cutoffFirst=service-21600000,cutoffSecond=cutoffFirst+4*60000;
  const manifest=h("manifest"),rights=h("rights"),cal=H("b"),cfg=hash("fixture config"),frame=hash("fixture frame"),draw=H("e"),provider=H("1"),release=H("2"),category=H("3"),price=H("4"),grid=H("5"),range=H("6"),run="12345678910",query=hash("fixture query"),code="9".repeat(40);
  const local=ms=>iso(ms+8*3600000).slice(0,16);
  await q("INSERT INTO clean.adb_phase6_authorization(authorization_id,manifest_sha256,calendar_hash,config_hash,code_sha,schema_version,phase6_start_date,alert_cap_per_parent_day,unsettled_burst_margin_credits,protected_alert_floor,enabled,predecessor_evidence_ids) VALUES('UV022-CHAIN',$1,$2,$3,$4,'v39',$5,1900,10,1000,true,'[\"synthetic-uv022\"]'::jsonb)",[manifest,cal,cfg,code,day(now)]);
@@ -127,7 +128,7 @@ try{
   await q("INSERT INTO clean.phase5_fids_cycle_rest_category_cap_v39(manifest_sha256,category,ceiling_units) VALUES($1,$2,$3)",[manifest,cat,units]);
   await q("INSERT INTO clean.phase5_fids_utc_rest_category_budget_v39(manifest_sha256,charge_day_utc,category,planned_units) VALUES($1,$2,$3,$4)",[manifest,day(now),cat,units]);
  }
- await q("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc,state) VALUES($1,$2,1,'UV022-CHAIN-T6','HUB','T-6h','WSSS',$3,$4,$5,$6,'00000',$7,$8,$9,$10,'Asia/Singapore','1.15.4','v39',$11,$12,$13,$14,'PREPARED')",[query,manifest,draw,release,rights,provider,iso(service),iso(service+14400000),local(service),local(service+14400000),iso(start),day(now),iso(end),iso(cutoffNative)]);
+ await q("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc,state) VALUES($1,$2,1,'UV022-CHAIN-T6','HUB','T-6h','WSSS',$3,$4,$5,$6,'00000',$7,$8,$9,$10,'Asia/Singapore','1.15.4','v39',$11,$12,$13,$14,'PREPARED')",[query,manifest,draw,release,rights,provider,iso(service),iso(service+14400000),local(service),local(service+14400000),iso(start),day(now),iso(end),iso(cutoffFirst)]);
  await q("INSERT INTO clean.phase5_fids_exact_query_partition_v39(query_digest,manifest_sha256,segment_index,partition_index,window_shape,rest_category,reviewed_provider_range_sha256) VALUES($1,$2,1,1,'4h','FIDS_BASE_UNITS',$3)",[query,manifest,range]);
  step("CYCLE_ROWS_READY");
 
@@ -139,7 +140,7 @@ try{
  const wire=(review,k)=>Buffer.from(JSON.stringify({review,signatureBase64:sign(null,Buffer.from(review.audience+":v1\n"+JSON.stringify(review)),keys[k].privateKey).toString("base64")}));
  const registryPath="data-collection/phase5/frozen/source_day01_registry_chain.json",packetPath="data-collection/phase5/frozen/sourceq_day01_chain.json";
  const limits={timeoutMs:5000,maxBodyBytes:100000,maxRows:100,sourceAccessSeconds:82800,rightsNotAfterUtc:iso(now+48*3600000)};
- const packet={schema:"v39.phase5.github-source-one-query-template.v2",manifestSha256:manifest,queryDigestSha256:query,plan:{acquisition:{runDayIndex:1,slot:"HUB",horizon:"T-6h",icao:"WSSS",queryKey:"UV022-CHAIN-T6",apiUnitsPerAttempt:2,maxAttempts:1,providerQueryDirection:"Departure",serviceWindowStartUtc:iso(service),serviceWindowEndUtc:iso(service+14400000),scheduledRequestUtc:iso(start),earliestPlannedCutoffUtc:iso(cutoffNative),plannedAirportSelectionUtc:iso(now-25*3600000),physicalChargeDayUtc:day(now),maxResponseAndPersistSeconds:120},day:{runDayIndex:1,scheduledStartUtc:iso(service)},sourcePartition:{schema:"v39.phase5.amendment-c.source-segment-partition.v1",reviewedProviderRangeEvidenceSha256:range,verifiedProviderMaxRangeMinutes:240,windowShape:"4h",segmentIndex:1,partitionIndex:1},expectedEarlyDrawSha256:draw,reviewedReleaseSha256:release,reviewedProviderRightsSha256:rights,openapiSha256:provider,independentlyApprovedSourceAndRetention:true,githubOnlyOwnerApproved:true,localFrom:local(service),localTo:local(service+14400000),ianaTimezone:"Asia/Singapore",providerApiVersion:"1.15.4",fidsProtocolVersion:"v39",conditionalService:{protocolSha256:H("0"),cohortStartUtc:iso(service),effectiveUtc:iso(now-86400000),reviewedConditionalServiceScope:true}}};
+ const packet={schema:"v39.phase5.github-source-one-query-template.v2",manifestSha256:manifest,queryDigestSha256:query,plan:{acquisition:{runDayIndex:1,slot:"HUB",horizon:"T-6h",icao:"WSSS",queryKey:"UV022-CHAIN-T6",apiUnitsPerAttempt:2,maxAttempts:1,providerQueryDirection:"Departure",serviceWindowStartUtc:iso(service),serviceWindowEndUtc:iso(service+14400000),scheduledRequestUtc:iso(start),earliestPlannedCutoffUtc:iso(cutoffFirst),plannedAirportSelectionUtc:iso(now-25*3600000),physicalChargeDayUtc:day(now),maxResponseAndPersistSeconds:120},day:{runDayIndex:1,scheduledStartUtc:iso(service)},sourcePartition:{schema:"v39.phase5.amendment-c.source-segment-partition.v1",reviewedProviderRangeEvidenceSha256:range,verifiedProviderMaxRangeMinutes:240,windowShape:"4h",segmentIndex:1,partitionIndex:1},expectedEarlyDrawSha256:draw,reviewedReleaseSha256:release,reviewedProviderRightsSha256:rights,openapiSha256:provider,independentlyApprovedSourceAndRetention:true,githubOnlyOwnerApproved:true,localFrom:local(service),localTo:local(service+14400000),ianaTimezone:"Asia/Singapore",providerApiVersion:"1.15.4",fidsProtocolVersion:"v39",conditionalService:{protocolSha256:H("0"),cohortStartUtc:iso(service),effectiveUtc:iso(now-86400000),reviewedConditionalServiceScope:true}}};
  const packetBytes=Buffer.from(JSON.stringify(packet)),registryBytes=Buffer.from(JSON.stringify({schema:"v39.phase5.signed-per-day-source-batch-readonly.v1",manifestSha256:manifest,runDayIndex:1,entries:[{filePath:packetPath,expectedPacketSha256:hash(packetBytes),expectedQueryDigestSha256:query}]}));
  const expiry=iso(now+6*3600000),valid=iso(now+3*3600000),registryEvidence=H("a"),queryEvidence=H("d");
  const queryReview={schema:"v39.phase6.external-source-post-review-ed25519.v1",audience:"HKcode22/ReplitTranvr:PHASE6_PRIVATE_SOURCE_POST_REVIEW",kind:"SOURCE_QUERY_PACKET",logicalPath:packetPath,contentSha256:hash(packetBytes),reviewedCodeSha:code,manifestSha256:manifest,rightsSha256:rights,runDayIndex:1,shardIndex:1,externalReviewEvidenceSha256:queryEvidence,reviewedAtUtc:iso(now-240000),retentionNotAfterUtc:expiry,validUntilUtc:valid,reviewerPublicKeyFingerprintSha256:fp("query")};
@@ -156,9 +157,11 @@ try{
 
  // The source response, collected by the real protected child. HTTP is a
  // fixture; one flight has a provider leg id and one does not.
- const departure=(id,number,at)=>({...(id===null?{}:{id}),number,status:"Expected",codeshareStatus:"IsOperator",isCargo:false,isPrivate:false,isCharter:false,
+ // Only the fields the provider's published AirportFlightContract has: no leg
+ // ID, and no private, charter or general-aviation field.
+ const departure=(number,at)=>({number,status:"Expected",codeshareStatus:"IsOperator",isCargo:false,
   departure:{airport:{icao:"WSSS"},scheduledTime:{utc:iso(at)}},arrival:{airport:{icao:"OMAA"},scheduledTime:{utc:iso(at+7*3600000)}},airline:{icao:"SIA",iata:"SQ"}});
- const body=Buffer.from(JSON.stringify({departures:[departure("native1","SQ 123",service),departure(null,"SQ 789",service+10*60000)]}));
+ const body=Buffer.from(JSON.stringify({departures:[departure("SQ 123",service),departure("SQ 789",service+4*60000)]}));
  let requests=0;
  const requestImpl=(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{requests++;const response=Readable.from([body]);response.statusCode=200;response.headers={};callback(response)};return req};
  assert.equal((await readProductionSignedSourceChild(signedInput)).status,"SIGNED_SOURCE_CHILD_BOUND_NO_GO");
@@ -228,7 +231,7 @@ try{
  step("PROOFS_PUBLISHED");
  const again=await stageRun("records"),proofsAgain=await stageRun("proofs");
  assert.equal(again.packets.published,0);assert.equal(again.receipts.due,0);assert.equal(proofsAgain.proofs.due,0);
- for(const report of [records,proofs,again])for(const value of ["WSSS","OMAA","SIA","SQ 123","native1"])assert.ok(!JSON.stringify(report).includes(value),"a source value reached the log");
+ for(const report of [records,proofs,again])for(const value of ["WSSS","OMAA","SIA","SQ 123","SQ 789"])assert.ok(!JSON.stringify(report).includes(value),"a source value reached the log");
  step("SECOND_RUN_ADDS_NOTHING");
 
  // Enrollment, as the protected PREPARE job calls it.
@@ -268,7 +271,7 @@ try{
   return passes.reduce((sum,r)=>sum+(r.verified??0),0);
  };
  assert.equal(await preOnce(),0,"nothing is due yet");
- for(const [name,cutoff,total] of [["LEG_ID_FLIGHT",cutoffNative,1],["CONDITIONAL_FLIGHT",cutoffConditional,2]]){
+ for(const [name,cutoff,total] of [["FIRST_FLIGHT",cutoffFirst,1],["SECOND_FLIGHT",cutoffSecond,2]]){
   const wait=cutoff-170000-await dbNow();
   if(wait>0)await sleep(wait);
   assert.equal(await preOnce(),1,name+" was not preserved before its cutoff");
@@ -277,7 +280,7 @@ try{
  }
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots WHERE prediction_state='PRE_DEPARTURE' AND created_at<prediction_cutoff_utc"),2);
  const kept=(await q("SELECT convert_from(packet_bytes,'UTF8') AS body FROM phase7_private.pre_fragment_v39")).rows.map(r=>r.body).join("\n");
- for(const value of ["WSSS","OMAA","SIA","SQ 123","SQ 789","native1",iso(service).slice(0,16)])assert.ok(!kept.includes(value),"a source value was kept: "+value);
+ for(const value of ["WSSS","OMAA","SIA","SQ 123","SQ 789","SQ123",iso(service).slice(0,16)])assert.ok(!kept.includes(value),"a source value was kept: "+value);
  step("PASS_NO_SOURCE_VALUE_IN_THE_KEPT_RECORDS");
 }finally{
  await Promise.allSettled([...pools,admin].map(p=>p.end()));
