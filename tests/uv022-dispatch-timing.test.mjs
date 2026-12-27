@@ -25,9 +25,10 @@ test("asking only for already-due requests would lose most of them; the configur
  const lead=loadDispatchTiming().sourceLeadSeconds;
  for(const wake of [10,12,15,20])assert.equal(missed(lead,wake,240),0,"wake every "+wake+" minutes");
 });
-test("both source callers ask ahead by the configured lead and the job outlives the wait",()=>{
+test("both source callers ask ahead by the configured lead and the job outlives the wait",t=>{
  for(const f of ["scripts/uv022-branch-source-runtime.mjs","scripts/uv022-branch-source-batch.mjs"])
   assert.doesNotMatch(readFileSync(f,"utf8"),/prearmLeadSeconds:0\b/);
+ if(import.meta.url.includes("/.uv022-main/"))return t.skip("complete-main overlay: branch workflow not present");
  const w=readFileSync(".github/workflows/phase6-private-transport-two-login-readonly-manual.yml","utf8");
  const job=w.split("\n  protected-branch-signed-source-one-get:\n")[1];
  assert.ok(Number(job.match(/timeout-minutes: (\d+)/)[1])*60>=loadDispatchTiming().sourceLeadSeconds+600);
