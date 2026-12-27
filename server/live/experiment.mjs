@@ -1,6 +1,7 @@
 // The 8-day shadow experiment around the live feed: one supervisor that picks the flights, runs one feed cycle at a
 // time (scripts/live-feed.mjs, unchanged, with all of its locks), keeps AeroDataBox data inside the 7-day caching
 // terms, backs up what may be kept to Replit Object Storage, and stops on a budget or time limit.
+import { TOP30 } from './national.mjs';
 import { readdirSync, readFileSync, existsSync, openSync, writeSync, closeSync, unlinkSync, mkdirSync, lstatSync, statfsSync, writeFileSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
@@ -13,7 +14,8 @@ export const EXPERIMENT_DEFAULTS = {
 
 export function experimentSettings(env = process.env) {
   const num = (k, d) => { const v = env[k]; if (v === undefined || v === '') return d; const n = Number(v); if (!Number.isFinite(n) || n < 0) throw Error(`${k} must be a non-negative number`); return n; };
-  const airports = (env.LIVE_EXPERIMENT_AIRPORTS ? env.LIVE_EXPERIMENT_AIRPORTS.split(',') : EXPERIMENT_DEFAULTS.airports).map(s => s.trim().toUpperCase()).filter(Boolean);
+  // Dec 27: LIVE_EXPERIMENT_AIRPORTS=TOP30 picks from the 30 national-feed airports.
+  const airports = (env.LIVE_EXPERIMENT_AIRPORTS === 'TOP30' ? [...TOP30] : env.LIVE_EXPERIMENT_AIRPORTS ? env.LIVE_EXPERIMENT_AIRPORTS.split(',') : EXPERIMENT_DEFAULTS.airports).map(s => s.trim().toUpperCase()).filter(Boolean);
   if (!airports.every(a => /^[A-Z]{3}$/.test(a))) throw Error('LIVE_EXPERIMENT_AIRPORTS must be 3-letter airport codes');
   const retentionDays=num('LIVE_RETENTION_DAYS', EXPERIMENT_DEFAULTS.retentionDays);
   const extendedCaching=(env.AERODATABOX_CACHING??'')==='extended';
@@ -27,6 +29,8 @@ export function experimentSettings(env = process.env) {
     dailyUnitCap: num('AERODATABOX_DAILY_UNIT_CAP', 1200),
     maxHardFailures: num('LIVE_MAX_HARD_FAILED_CYCLES', EXPERIMENT_DEFAULTS.maxHardFailures),
     retentionDays, extendedCaching,
+    nationalFeed: env.LIVE_NATIONAL_FEED === 'on', horizonsOnly: env.LIVE_SCORE_ONLY_AT_HORIZONS === 'on',
+    destScope: env.LIVE_EXPERIMENT_DEST_SCOPE === 'top30' ? 'top30' : 'any',
     backup: env.LIVE_BACKUP === 'replit' ? 'replit' : 'none',
     clearDeadLease: env.LIVE_CLEAR_DEAD_PID_LEASE === 'YES',
     dataDir: resolve(env.LIVE_DATA_DIR || 'pilot-private/live'),
@@ -39,9 +43,11 @@ export function experimentSettings(env = process.env) {
  * night) + 6 (flight history) + 20 (up to 10 aircraft looked up) + 12 (destination boards); per watched airport about
  * 48 (origin boards through the day) + 4 (picking tomorrow's flights). The real figure is in the ledger after day 1.
  */
-export function estimateUnits({ airports, perAirportPerDay, days }) {
+export function estimateUnits({ airports, perAirportPerDay, days, nationalFeed = false, horizonsOnly = false }) {
   const flights = airports.length * perAirportPerDay;
-  const perDay = flights * 48 + airports.length * 52;
+  // Dec 27: scoring only at 24/6/2 h is about 30 units a flight (3 x flight status and plane legs,
+  // 18 for the 29-day history in 14-day pieces, 2 at grading); the national feed adds about 240 a day.
+  const perDay = flights * (horizonsOnly ? 30 : 48) + airports.length * 52 + (nationalFeed ? 240 : 0);
   return { flightsPerDay: flights, perDay, total: Math.ceil(perDay * days) };
 }
 

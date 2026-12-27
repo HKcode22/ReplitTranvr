@@ -68,3 +68,26 @@ test('the feed runs with the national feed on, without counting national pulls a
   assert.ok(!r.errors.some(e => /national/.test(e)));
   assert.equal(typeof (r.nationalBoardCalls ?? 0), 'number');
 });
+
+import { experimentSettings, estimateUnits } from '../server/live/experiment.mjs';
+
+test('the 90-flight setup: 30 airports, 3 each, about 4,500 units a day', () => {
+  const cfg = experimentSettings({ LIVE_EXPERIMENT_AIRPORTS: 'TOP30', LIVE_EXPERIMENT_FLIGHTS_PER_AIRPORT: '3', LIVE_NATIONAL_FEED: 'on',
+    LIVE_SCORE_ONLY_AT_HORIZONS: 'on', LIVE_EXPERIMENT_DEST_SCOPE: 'top30', AERODATABOX_CACHING: 'extended', LIVE_RETENTION_DAYS: '62' });
+  assert.equal(cfg.airports.length, 30);
+  assert.equal(cfg.destScope, 'top30');
+  const est = estimateUnits(cfg);
+  assert.equal(est.flightsPerDay, 90);
+  assert.equal(est.perDay, 90 * 30 + 30 * 52 + 240);
+  assert.throws(() => experimentSettings({ LIVE_RETENTION_DAYS: '62' }), /1\.\.6/);
+});
+
+test('scoring only at the horizons skips first-sight scoring', async () => {
+  const store = memoryStore();
+  const { adb, calls } = fakeAdb();
+  const feed = createFeed({ adb, store, fetch: fakeFetch(), now: () => FAKE_NOW - 3 * H, readTrips: () => FAKE_WATCHLIST.trips,
+    env: { LIVE_SCORE_ONLY_AT_HORIZONS: 'on' } });
+  const r = await feed.runCycle();
+  assert.equal(r.scored, 0);
+  assert.ok(!calls.some(c => c[0] === 'board'));
+});
