@@ -1,6 +1,7 @@
 // Scores watched flights with pinned combined V3 weights and V3.1 FAA shadow policy and freezes the 24, 6 and 2 hour scores before departure.
 // Frozen scores are append-only and hash-chained, so a score cannot be changed after its flight leaves
 // (the same rule as the research tests: predictions are hashed before any outcome is read).
+import { missingModelInputs } from './provenance.mjs';
 import { join, dirname } from 'node:path';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -188,7 +189,10 @@ export const LIVE_UNKNOWN_INPUT_DEFAULTS = Object.freeze({
   z_orgcar_d1_rate: 0.17518247663974762, z_orgcar_d1_canc: 0.005769230891019106,
   z_org_taxiout30: 18.1259708404541,
 });
-export const LIVE_UNKNOWN_INPUT_POLICY = 'parity-row-median-v1';
+// Dec 27 (Karim): no fill-ins. The medians above are no longer applied; they stay here so
+// frozen records from the parity-row-median-v1 run (prefix -6) can still be read and checked.
+export const PARITY_ROW_MEDIAN_POLICY = 'parity-row-median-v1';
+export const LIVE_UNKNOWN_INPUT_POLICY = 'strict-all-inputs-v1';
 
 /** Research only: keep historical legacy DOT coverage, add all-head visibility. */
 export function score(bundle, input, hoursLeft, fixedH) {
@@ -198,18 +202,15 @@ export function score(bundle, input, hoursLeft, fixedH) {
   // custody. Unknown is NaN in the saved encoder, never a no-plan numeric zero.
   const extra={...input.extra};
   for(const key of ['z_o_plan','z_d_plan','z_in_o_plan'])extra[key]=null;
-  const unknownInput={...input,extra};
-  const defaultedInputs=[],filled={...extra};
-  for(const [key,value] of Object.entries(LIVE_UNKNOWN_INPUT_DEFAULTS))
-    if(!Number.isFinite(filled[key])){filled[key]=value;defaultedInputs.push(key);}
-  const qualifiedInput={...input,extra:filled};
+  // Dec 27: strict-all-inputs-v1. Nothing is filled in. missingInputs lists every model
+  // value that is unknown or silently defaulted; the feed decides from its source gaps.
+  const qualifiedInput={...input,extra};
   const s=scoreCombined(bundle,qualifiedInput,fixedH??hoursLeft);
-  const raw=defaultedInputs.length?scoreCombined(bundle,unknownInput,s.horizonHours):s;
+  const coverageByHead=inputCoverageByHead(bundle,qualifiedInput,s.horizonHours);
+  const missingInputs=missingModelInputs(coverageByHead);
   return {...s,modelVersion:OFFICIAL_SHADOW_POLICY,faaPlanStatus:'UNKNOWN_POSTING_CLOCK',qualifiedInput,
-    unknownInputPolicy:LIVE_UNKNOWN_INPUT_POLICY,defaultedInputs,
-    scoreWithoutDefaults:{dot:raw.dot,cancel:raw.cancel,material:raw.material},
-    coverage:inputCoverage(bundle,unknownInput,s.horizonHours),
-    coverageByHead:inputCoverageByHead(bundle,unknownInput,s.horizonHours)};
+    unknownInputPolicy:LIVE_UNKNOWN_INPUT_POLICY,missingInputs,complete:missingInputs.length===0,
+    coverage:inputCoverage(bundle,qualifiedInput,s.horizonHours),coverageByHead};
 }
 
 

@@ -55,8 +55,12 @@ export function frozenShadowInputCoverage(frozen){
 // The same model weights may be used with different input policies. An
 // untagged historical row cannot prove when a runtime update was deployed.
 const MEDIAN_POLICY='parity-row-median-v1';
+const STRICT_POLICY='strict-all-inputs-v1';
 const validP=p=>typeof p==='number'&&Number.isFinite(p)&&p>=0&&p<=1;
 function inputPolicy(row){
+ // Dec 27: strict-all-inputs-v1 rows are frozen only with every model input present.
+ if(row.unknownInputPolicy===STRICT_POLICY)return Array.isArray(row.sourceGaps)&&row.sourceGaps.length===0&&
+   row.defaultedInputs===undefined&&row.scoreWithoutDefaults===undefined?STRICT_POLICY:'UNKNOWN_OR_INVALID';
  if(row.unknownInputPolicy===undefined&&row.defaultedInputs===undefined&&row.scoreWithoutDefaults===undefined)return 'LEGACY_UNTAGGED';
  if(row.unknownInputPolicy!==MEDIAN_POLICY||!Array.isArray(row.defaultedInputs)||
     new Set(row.defaultedInputs).size!==row.defaultedInputs.length||

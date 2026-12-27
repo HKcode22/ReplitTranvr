@@ -1,6 +1,7 @@
 // One run of the live feed: pull what the watched flights need, keep the daily outcome log, score, freeze,
 // update advisor alerts and grade finished flights. Run it every 15 minutes (scripts/live-feed.mjs --loop).
 // Spends AeroDataBox units only for airports and planes tied to a watched flight in the next 26 hours.
+import { inputProvenance } from './provenance.mjs';
 import {readBoundedAuditFile,parseAuditJson} from '../../scripts/read-bounded-audit-file.mjs';
 import { readOrFetchAirport } from './airport-record.mjs';
 import {validateMailboxTripIndex} from '../booking/mailbox/intake.mjs';
@@ -26,6 +27,15 @@ const LOOKAHEAD_H = 26, KEEP_AFTER_H = 12;
 
 /** The 29 days before a flight's date (date-29 .. date-1), split into requests of at most
  * maxDays calendar days each, oldest first. */
+/** Great-circle distance in statute miles between two {lat, lon} points, or NaN. */
+export function greatCircleMiles(a, b) {
+  if (![a?.lat, a?.lon, b?.lat, b?.lon].every(Number.isFinite)) return NaN;
+  const r = x => x * Math.PI / 180, R = 3958.7613;
+  const dLat = r(b.lat - a.lat), dLon = r(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
 export function historyRanges(date, maxDays = 14) {
   const n = Number.isSafeInteger(maxDays) && maxDays >= 1 && maxDays <= 30 ? maxDays : 14;
   const out = [];
@@ -43,6 +53,9 @@ export function settings(env = process.env) {
     maxAircraftLookups: Number(env.LIVE_MAX_AIRCRAFT_LOOKUPS || 10),
     // AeroDataBox plan limit on one history request, in days (Ultra 14, Basic/Pro 7, Mega 30).
     historyMaxDays: Number(env.AERODATABOX_HISTORY_MAX_DAYS || 14),
+    // Dec 27 (Karim): no fill-ins. 'strict' refuses to score a flight with any input missing.
+    // The supervised live experiment is always strict; LIVE_INPUT_POLICY=strict turns it on elsewhere.
+    strictInputs: env.LIVE_INPUT_POLICY === 'strict' || env.LIVE_EXPERIMENT_START_DAY !== undefined,
     emailMode: env.ALERT_EMAIL_MODE === 'send' ? 'send' : 'shadow',
     emailTo: (env.ALERT_EMAIL_TO || '').split(',').map(s => s.trim()).filter(Boolean),
     emailWebhook: env.ALERT_EMAIL_WEBHOOK_URL || '',
@@ -507,7 +520,13 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           report.unqualifiedPreviousDayRotationResponses = (report.unqualifiedPreviousDayRotationResponses ?? 0) + 1;
         const scheduleCovered = (apt,date,window) =>
           scheduleBoardCovered(pulls,apt,date,known[apt]?.tz,capturedAt,window);
-        const { input, missing } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
+        // Dec 27: a missing distance is computed from the two airports' coordinates (great circle, miles),
+        // the same measure the training data's distance uses; it is never a silent zero.
+        if (!Number.isFinite(leg.distanceMiles)) {
+          const gc = greatCircleMiles(known[leg.origin]?.loc, known[leg.dest]?.loc);
+          if (Number.isFinite(gc)) leg.distanceMiles = gc;
+        }
+        const { input, missing, sourceTimes } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
           planeLegs: matchedToday, planeLegsYesterday: matchedYesterday,
           aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws });
         // For the board-selected path, re-read only the four existing relevant
@@ -528,6 +547,16 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           if(!targetBoardScheduleOriginalResponse)report.boardScheduleWitnessMissing=(report.boardScheduleWitnessMissing??0)+1;
         }
         const s = score(bundle, input, leadAtCapture);
+        // Dec 27 (Karim): no fill-ins. Every input source must have arrived. A NaN the saved
+        // model also saw in training (for example no program in force, so no program length)
+        // is a real value; a source that never arrived is a gap, and the flight is not scored.
+        const sourceGaps = [...new Set([...missing, 'FAA plan posting chronology unknown'])];
+        if (cfg.strictInputs && sourceGaps.length) {
+          report.incompleteNotScored = (report.incompleteNotScored ?? 0) + 1;
+          (report.incomplete ??= []).length < 50 && report.incomplete.push({ flight: `${a.f.carrier}${a.f.flightNumber} ${a.f.date}`, missing: sourceGaps });
+          log(`incomplete: ${a.f.carrier}${a.f.flightNumber} ${a.f.date} missing ${sourceGaps.join('; ')}`);
+          continue;
+        }
         report.scored++;
         if (due) {
           const fs = score(bundle, input, leadAtCapture, due);
@@ -551,7 +580,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
               qualifiedLivePrediction: false, modelVersion: fs.modelVersion,
               modelArtifactSetSha256:modelIdentity.artifactSetSha256,
               faaPlanStatus:fs.faaPlanStatus,
-              unknownInputPolicy:fs.unknownInputPolicy,defaultedInputs:fs.defaultedInputs,scoreWithoutDefaults:fs.scoreWithoutDefaults,
+              unknownInputPolicy:fs.unknownInputPolicy,sourceGaps,unknownModelValues:fs.missingInputs,
+              inputProvenance:inputProvenance(sourceTimes,wanted.flatMap(([iata,date])=>[0,1].map(half=>({airport:iata,date,half,pulledAt:pulls.get(`${iata}|${date}|${half}`)?.pulledAt})).filter(r=>Number.isFinite(r.pulledAt)))),
               score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },
               coverage:fs.coverage,coverageByHead:fs.coverageByHead,missing:[...new Set([...missing,'FAA plan posting chronology unknown'])],input:fs.qualifiedInput });
             frozenRows.horizons.push(due);

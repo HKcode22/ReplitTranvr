@@ -57,35 +57,16 @@ test('the defaults are the medians of the saved parity rows', () => {
   }
 });
 
-test('a real live value wins, a missing one takes the default, and the score names it', () => {
+test('no fill-ins: a missing input stays unknown and the score lists it as missing', () => {
   const b = loadModel();
   const p = parity.find(x => x.name === 'h6_dot_c6v3');
   const inp = structuredClone(p.rows[0].input);
   inp.extra = { ...inp.extra, z_tail30_rate: null, z_pad: null };
   const r = score(b, inp, 6);
-  assert.ok(r.defaultedInputs.includes('z_tail30_rate') && r.defaultedInputs.includes('z_pad'));
-  assert.ok(!r.defaultedInputs.includes('z_car_d1_rate'));
-  assert.equal(r.qualifiedInput.extra.z_tail30_rate, LIVE_UNKNOWN_INPUT_DEFAULTS.z_tail30_rate);
-  assert.equal(r.qualifiedInput.extra.z_car_d1_rate, p.rows[0].input.extra.z_car_d1_rate);
-  assert.equal(r.unknownInputPolicy, 'parity-row-median-v1');
+  assert.equal(r.unknownInputPolicy, 'strict-all-inputs-v1');
+  assert.equal(r.qualifiedInput.extra.z_tail30_rate, null);
+  assert.equal(r.qualifiedInput.extra.z_pad, null);
+  assert.ok(r.missingInputs.includes('z_tail30_rate') && r.missingInputs.includes('z_pad'));
+  assert.equal(r.complete, false);
   for (const k of ['z_o_plan', 'z_d_plan', 'z_in_o_plan']) assert.equal(r.qualifiedInput.extra[k], null);
-  const raw = scoreCombined(b, { ...inp, extra: { ...inp.extra, z_o_plan: null, z_d_plan: null, z_in_o_plan: null } }, 6);
-  assert.equal(r.scoreWithoutDefaults.dot, raw.dot);
-});
-
-test('with every live-unknown input missing, 6 h scores stay near the simulation', () => {
-  const b = loadModel();
-  const p = parity.find(x => x.name === 'h6_dot_c6v3');
-  const unknown = [...Object.keys(LIVE_UNKNOWN_INPUT_DEFAULTS), 'z_model', 'z_ftyp_type60'];
-  let sim = 0, live = 0, raw = 0;
-  for (const row of p.rows) {
-    sim += scoreCombined(b, row.input, 6).dot;
-    const inp = structuredClone(row.input);
-    for (const k of unknown) inp.extra[k] = null;
-    const r = score(b, inp, 6);
-    live += r.dot; raw += r.scoreWithoutDefaults.dot;
-  }
-  const n = p.rows.length;
-  assert.ok(Math.abs(live / n - sim / n) < 0.05, `live mean ${live / n} vs sim ${sim / n}`);
-  assert.ok(raw / n - sim / n > 0.3, 'without defaults the scores run far high');
 });
