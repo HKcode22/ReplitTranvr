@@ -58,7 +58,7 @@ if (mode === '--check') {
   try{
     const bundle=loadModel(),binding=officialShadowBinding(bundle);
     model={scored:'models/combined/v3',identity:loadedModelIdentity(bundle),binding,qualifiedLivePrediction:false,
-      faaPlanStatus:'UNKNOWN_POSTING_CLOCK',inboundParity:'PARTIAL_SOURCE_QUALIFIED_FIELDS_ONLY',
+      faaPlanStatus:'POSTED_BY_CUTOFF_WHEN_FAA_LIST_TIMES_KNOWN',inboundParity:'PARTIAL_SOURCE_QUALIFIED_FIELDS_ONLY',
       inboundOriginFaa:'LIVE_AT_INBOUND_CUTOFF',unknownInputPolicy:LIVE_UNKNOWN_INPUT_POLICY};
     bindExperimentModel(readExperimentState(cfg),binding,{existing:existsSync(join(cfg.dataDir,'experiment','state.json'))});
   }catch(e){problems.push(e.message);}

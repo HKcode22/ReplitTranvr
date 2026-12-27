@@ -126,3 +126,15 @@ from and when, and a flight with any input missing is not scored.
   airports' coordinates, never a silent zero.
 - Until the national feed, the FAA plan times and the inbound-origin weather are built, every flight
   in a strict run is incomplete. The log lists the gaps.
+
+## Dec 27 (later): FAA plan inputs on, with posting times
+
+- The FAA advisory list (fly.faa.gov, free) shows each advisory's send time. The live feed now keeps,
+  for every operations-plan row: the signature time, the list send time (FAA posting time) and the
+  first time our feed received the page.
+- A plan input counts only when every plan in the 18 hours before the cutoff has
+  signature <= posted <= received, and the plan was posted by the cutoff (`faa.mjs planClockQualified`).
+  Otherwise the plan input stays unknown and a strict run logs `FAA plan posting times` as a gap.
+- The live feed reads three UTC days of advisories, so an inbound leg's earlier cutoff still has its
+  18 hours. Other callers keep two days.
+- `faaPlanStatus` on a score reads `POSTED_BY_CUTOFF` when the plan inputs were used.

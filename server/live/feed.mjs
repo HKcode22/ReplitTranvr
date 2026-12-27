@@ -363,10 +363,12 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const pageCache = await readJson(store, 'cache/faa-pages.json', {});
     let faa = null;
     try {
-      faa = await fetchAdvisories(T, { fetch, receivedAt: now, cache: {
+      faa = await fetchAdvisories(T, { fetch, receivedAt: now, utcDays: 3, cache: {
         get: async k => Number.isFinite(pageCache[k]?.t) && pageCache[k].t <= now()
           ? pageCache[k].lines ?? null : null,
-        set: async (k, lines) => { pageCache[k] = { lines, t: now() }; }
+        set: async (k, lines) => { pageCache[k] = { lines, t: now() }; },
+        // Dec 27: first time this feed received the page, for the FAA plan posting clock.
+        firstSeen: async k => Number.isFinite(pageCache[k]?.t) && pageCache[k].t <= now() ? pageCache[k].t : null
       } });
       for (const k of Object.keys(pageCache)) if (T - (pageCache[k].t ?? 0) > 3 * DAY) delete pageCache[k];
       await writeJson(store, 'cache/faa-pages.json', pageCache);
@@ -550,7 +552,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         // Dec 27 (Karim): no fill-ins. Every input source must have arrived. A NaN the saved
         // model also saw in training (for example no program in force, so no program length)
         // is a real value; a source that never arrived is a gap, and the flight is not scored.
-        const sourceGaps = [...new Set([...missing, 'FAA plan posting chronology unknown'])];
+        const sourceGaps = [...new Set(missing)];
         if (cfg.strictInputs && sourceGaps.length) {
           report.incompleteNotScored = (report.incompleteNotScored ?? 0) + 1;
           (report.incomplete ??= []).length < 50 && report.incomplete.push({ flight: `${a.f.carrier}${a.f.flightNumber} ${a.f.date}`, missing: sourceGaps });
@@ -583,7 +585,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
               unknownInputPolicy:fs.unknownInputPolicy,sourceGaps,unknownModelValues:fs.missingInputs,
               inputProvenance:inputProvenance(sourceTimes,wanted.flatMap(([iata,date])=>[0,1].map(half=>({airport:iata,date,half,pulledAt:pulls.get(`${iata}|${date}|${half}`)?.pulledAt})).filter(r=>Number.isFinite(r.pulledAt)))),
               score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },
-              coverage:fs.coverage,coverageByHead:fs.coverageByHead,missing:[...new Set([...missing,'FAA plan posting chronology unknown'])],input:fs.qualifiedInput });
+              coverage:fs.coverage,coverageByHead:fs.coverageByHead,missing:[...new Set(missing)],input:fs.qualifiedInput });
             frozenRows.horizons.push(due);
             await writeJson(store, `frozen/${a.trip.id}-${a.flightIndex}-${a.f.date}.json`, frozenRows);
             immutableWriteStarted = false;
@@ -593,7 +595,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           }
         }
         const missed = missedHorizons(leadAtCapture, frozenRows.horizons);
-        const alert = buildAlert({ trip: a.trip, flightIndex: a.flightIndex, leg, score:s,input:s.qualifiedInput,missing:[...new Set([...missing,'FAA plan posting chronology unknown'])],scoredAt:now(),frozen:frozenRows.horizons });
+        const alert = buildAlert({ trip: a.trip, flightIndex: a.flightIndex, leg, score:s,input:s.qualifiedInput,missing:[...new Set(missing)],scoredAt:now(),frozen:frozenRows.horizons });
         alert.missedHorizons = missed;
         const prev = alerts[key];
         const sends = deliveries(prev, alert, { mode: cfg.emailMode, now: T });

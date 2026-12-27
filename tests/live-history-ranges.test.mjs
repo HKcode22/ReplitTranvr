@@ -63,6 +63,5 @@ test('strict input policy: a flight with missing inputs is not frozen or alerted
   assert.equal(r.alerts, 0);
   assert.equal(r.incompleteNotScored >= 1, true);
   assert.ok(r.incomplete[0].missing.includes('z_car_*'));
-  assert.ok(r.incomplete[0].missing.includes('FAA plan posting chronology unknown'));
   assert.ok(lines.some(l => /^incomplete: .*z_car_/.test(l)));
 });

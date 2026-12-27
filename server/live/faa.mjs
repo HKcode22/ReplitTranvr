@@ -256,7 +256,10 @@ export function faaFeatures(source, { origin, dest, T, dep, arr }) {
     z[`z_${side}_prog24`] = seen.filter(e => e.apt === apt && (FAM2[e.fam] === 'GS' || FAM2[e.fam] === 'GDP') && e.sig >= T - 24 * HR).length;
   }
   z.z_nas_prog3h = seen.filter(e => (FAM2[e.fam] === 'GS' || FAM2[e.fam] === 'GDP') && e.sig >= T - 3 * HR).length;
-  const planTimes = [...new Set(plans.filter(p => p.sig <= T).map(p => p.sig))].sort((a, b) => a - b);
+  // Dec 27: a plan counts only once the FAA had posted it (advisory list send time) by T.
+  // Training used the signature time; live also requires the posting time, so nothing
+  // published after the scoring time can reach the score.
+  const planTimes = [...new Set(plans.filter(p => p.sig <= T && (!Number.isFinite(p.postedAt) || p.postedAt <= T)).map(p => p.sig))].sort((a, b) => a - b);
   const latest = planTimes.at(-1);
   const fresh = latest !== undefined && T - latest <= 18 * HR;
   for (const [side, apt] of [['o', origin], ['d', dest]]) {
@@ -267,6 +270,34 @@ export function faaFeatures(source, { origin, dest, T, dep, arr }) {
   return z;
 }
 
+/** Dec 27: true when every operations plan that could set a plan input at cutoff T carries
+ * the FAA's posting time (advisory list send time) and our first receipt time, with
+ * signature <= posted <= received, and the source covers the 18 hours before T. */
+export function planClockQualified(source, T) {
+  if (!source || source.complete === false || !Array.isArray(source.plans) || !Number.isFinite(T)) return false;
+  if (!Number.isFinite(source.coversFrom) || source.coversFrom > T - 18 * HR) return false;
+  return source.plans.filter(p => p.sig <= T && p.sig >= T - 18 * HR).every(p =>
+    Number.isFinite(p.sig) && Number.isFinite(p.postedAt) && Number.isFinite(p.receivedAt) &&
+    p.sig <= p.postedAt && p.postedAt <= p.receivedAt);
+}
+
+/** Advisory list page -> send time (epoch ms UTC) for each detail link. Rows read
+ * "<number> | <element> | MM/DD/YY | <title> | MM/DD/YY HH:MM". */
+export function advisoryListSendTimes(html) {
+  const out = new Map();
+  const re = /href="(\/adv\/adv_otherdis\?adv_date=\d+&(?:amp;)?advn=\d+)"[^>]*>\s*\d+\s*<\/a>([\s\S]*?)<\/tr>/g;
+  for (const m of html.matchAll(re)) {
+    const t = unescape(m[2].replace(/<[^>]+>/g, ' ')).split(/\s+/).join(' ');
+    const all = [...t.matchAll(/(\d\d)\/(\d\d)\/(\d\d)\s+(\d\d):(\d\d)/g)];
+    const last = all.at(-1);
+    if (!last) continue;
+    const [mo, dd, yy, hh, mi] = last.slice(1).map(Number);
+    const at = civilUtc(2000 + yy, mo, dd, hh, mi);
+    if (at !== null) out.set(m[1].replace('&amp;', '&'), at);
+  }
+  return out;
+}
+
 /**
  * Reads today's and yesterday's (UTC) advisories. Detail pages never change once sent, so they are cached in the store.
  * cache: { get(url) -> lines|null, set(url, lines) }
@@ -274,7 +305,7 @@ export function faaFeatures(source, { origin, dest, T, dep, arr }) {
 export async function fetchAdvisories(now, {
   fetch = globalThis.fetch, cache, maxPages = 400,
   collectionDeadlineMs = 20000, requestDeadlineMs = 6000,
-  receivedAt = () => Date.now()
+  receivedAt = () => Date.now(), utcDays = 2
 } = {}) {
   if (!Number.isSafeInteger(collectionDeadlineMs) || collectionDeadlineMs < 25 ||
       collectionDeadlineMs > 60000 || !Number.isSafeInteger(requestDeadlineMs) ||
@@ -284,7 +315,10 @@ export async function fetchAdvisories(now, {
   const expires = performance.now() + collectionDeadlineMs;
   const remaining = () => expires - performance.now();
   const read = url => getText(fetch, url, Math.min(expires, performance.now() + requestDeadlineMs));
-  const days = [0, 1].map(k => new Date(now - k * 86_400_000).toISOString().slice(0, 10));
+  // Dec 27: the live feed asks for three UTC days (utcDays 3), so an inbound leg's earlier
+  // cutoff still has its 18 hours of plans. Other callers keep the two-day default.
+  if (![2, 3].includes(utcDays)) throw Error('Invalid FAA acquisition limits');
+  const days = Array.from({ length: utcDays }, (_, k) => new Date(now - k * 86_400_000).toISOString().slice(0, 10));
   const events = [], plans = [];
   let pages = 0, failed = 0, truncated = false;
   const done = new Set();
@@ -294,11 +328,13 @@ export async function fetchAdvisories(now, {
     if (list === null) { failed++; continue; }
     const selected=qualifiedList(list,d);
     if(selected===null){failed++;continue;}
+    const sent=advisoryListSendTimes(list);
     for (const link of selected) {
       if (remaining() <= 0) { truncated = true; break; }
       if (done.has(link)) continue;
       done.add(link);
       let lines = cache ? await cache.get(link) : null;
+      let firstSeen = lines && cache?.firstSeen ? await cache.firstSeen(link) : null;
       if (!lines) {
         if (pages >= maxPages) { truncated=true;break; }
         const h = await read(BASE + link); pages++;
@@ -306,19 +342,24 @@ export async function fetchAdvisories(now, {
         lines = advisoryLines(h);
         const id=advisoryIdentity(lines);
         if(!id||id.day!==d||id.number!==Number(link.split('advn=')[1])){failed++;continue;}
+        firstSeen = receivedAt();
         if (cache) await cache.set(link, lines);
       }
       const id=advisoryIdentity(lines);
       if(!id||id.day!==d||id.number!==Number(link.split('advn=')[1])){failed++;continue;}
       const r = parseAdvisory(lines);
-      events.push(...r.events); plans.push(...r.plans);
+      events.push(...r.events);
+      const postedAt = sent.get(link);
+      plans.push(...r.plans.map(p => ({ ...p, postedAt: Number.isFinite(postedAt) ? postedAt : null,
+        receivedAt: Number.isFinite(firstSeen) ? firstSeen : null })));
     }
   }
   if (remaining() <= 0) truncated = true;
   const fetchedAt = receivedAt();
   if (!Number.isFinite(fetchedAt) || fetchedAt < now)
     throw Error('FAA source clock reversed');
-  return { events, plans, fetchedAt, pagesFetched: pages, failed,
+  const coversFrom = Date.parse(days.at(-1) + 'T00:00:00Z');
+  return { events, plans, fetchedAt, coversFrom, pagesFetched: pages, failed,
     truncated, complete: failed===0 && !truncated };
 }
 
