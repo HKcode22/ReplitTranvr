@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { experimentSettings, estimateUnits, unitsSpent, classifyCycle, clearDeadLease, deadLease, acquireSupervisorLock,
   storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, objectStorageClient, backupOnce, auditBackupSnapshot, restoreIfEmpty } from '../server/live/experiment.mjs';
 import { planRetention, applyRetention } from '../server/live/retention.mjs';
-import { pickDepartures, watchlistTrip, mergeWatchlist } from '../server/live/sample.mjs';
+import { pickDepartures, watchlistTrip, mergeWatchlist, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty } from '../server/live/sample.mjs';
 import { readExperimentEvidence } from '../server/live/experiment-evidence.mjs';
 import { fsStore } from '../server/live/store.mjs';
 import { MODEL_DIR,loadModel,loadedModelIdentity,officialShadowBinding,bindExperimentModel,assertShadowBinding } from '../server/live/scoring.mjs';
@@ -125,10 +125,21 @@ const save = () => {
 };
 save();
 const watchPath = join(cfg.dataDir, 'experiment', 'watchlist.json');
+const SAMPLE_AIRPORT_LOOKUPS = 30;
+// False when the watchlist holds no flight dated yesterday (UTC) or later; then the supervisor
+// samples now instead of waiting out the 20 hours after an empty pick.
+function watchlistHasFutureFlights(now) {
+  if (!existsSync(watchPath)) return false;
+  try {
+    const w = JSON.parse(readFileSync(watchPath, 'utf8'));
+    const today = new Date(now - 86_400_000).toISOString().slice(0, 10);
+    return Array.isArray(w?.trips) && w.trips.some(t => t?.flights?.[0]?.date >= today);
+  } catch { return true; } // unreadable: leave it to sampleFlights, which refuses it
+}
 
 async function sampleFlights() {
   const { createAeroDataBox } = await import('../server/live/aerodatabox.mjs');
-  const { fsStore, storeLedger } = await import('../server/live/store.mjs');
+  const { fsStore, storeLedger, readJson: readStoreJson, writeJson } = await import('../server/live/store.mjs');
   const { createOriginalReceiptWriter } = await import('../server/live/source-receipt.mjs');
   const { acquirePilotFeedLease } = await import('../server/live/lease.mjs');
   const { legsFromBoard, boardResponseScopeQualified } = await import('../server/live/normalize.mjs');
@@ -141,13 +152,30 @@ async function sampleFlights() {
     const now = Date.now();
     const date = localDate(now + 30 * 3_600_000, 'America/Chicago');
     const added = [];
+    // Board rows leave out the queried airport, so give the picker the same
+    // airport facts the feed uses (cache/airports, 1 unit on a miss). Without
+    // them every leg lacked an origin country and time zone, and every pick was empty.
+    const io = { readJson: readStoreJson, writeJson };
+    const known = {};
+    let lookups = 0;
     for (const apt of cfg.airports) {
-      const legs = [];
+      known[apt] = await cachedAirport(store, adb, apt, io);
+      const boards = [];
       for (const [from, to] of [['00:00', '11:59'], ['12:00', '23:59']]) {
         const r = await adb.board(apt, `${date}T${from}`, `${date}T${to}`);
         if(!boardResponseScopeQualified(r,apt))throw Error('Experiment sample board unavailable or wrong airport scope');
-        legs.push(...legsFromBoard(r, { airport: apt, seenAt: Date.now() }));
+        boards.push([r, Date.now()]);
       }
+      // Destinations the board gives no country for: look up the busiest, at most SAMPLE_AIRPORT_LOOKUPS per sample.
+      const all = { departures: boards.flatMap(([r]) => r.departures) };
+      for (const iata of unknownDestinations(all, known)) {
+        if (lookups >= SAMPLE_AIRPORT_LOOKUPS) break;
+        const cached = await readStoreJson(store, `cache/airports/${iata}.json`);
+        if (!cached) lookups++;
+        known[iata] = await cachedAirport(store, adb, iata, io);
+      }
+      say(`board ${apt} ${date}:`, JSON.stringify({ ...boardCensus(all), airportLookups: lookups }));
+      const legs = boards.flatMap(([r, seenAt]) => legsFromBoard(r, { airport: apt, seenAt, known }));
       const picks = pickDepartures(legs, { airport: apt, date, count: cfg.perAirportPerDay, now:Date.now(),
         supported: l => outOfSupport(bundle, { carrier: l.carrier, origin: l.origin, dest: l.dest }).length === 0 });
       added.push(...picks.map(watchlistTrip));
@@ -185,7 +213,20 @@ while (!stopping) {
   if (spent.total >= cfg.experimentUnitCap) { say(`experiment unit cap reached (${spent.total})`); state.stopReason = 'experiment cap'; break; }
   if (now >= pauseUntil && (spent.byDay[today()] ?? 0) < cfg.dailyUnitCap) {
     try {
-      if (now - state.lastSampleAt > 20 * 3_600_000) { const n = await sampleFlights(); state.lastSampleAt = now; say(`watchlist: ${n} new flights`); }
+      // Before Dec 27 an empty pick still counted as the day's sample, so the
+      // supervisor waited 20 hours with nothing to watch. Now an empty pick
+      // retries in 30 minutes, at most 6 empty tries per UTC day.
+      const retry = state.sampleRetry && Number.isSafeInteger(state.sampleRetry.nextAt) ? state.sampleRetry : null;
+      const due = now - state.lastSampleAt > 20 * 3_600_000 || !watchlistHasFutureFlights(now);
+      if (due && now >= (retry?.nextAt ?? 0)) {
+        const n = await sampleFlights();
+        if (n > 0) { state.lastSampleAt = now; delete state.sampleRetry; say(`watchlist: ${n} new flights`); }
+        else {
+          state.sampleRetry = nextSampleAfterEmpty(retry, now);
+          say(`watchlist: 0 new flights; empty try ${state.sampleRetry.tries} today, next try ${new Date(state.sampleRetry.nextAt).toISOString()}`);
+        }
+        save();
+      }
       if (stopping) break;
       if (Date.now() >= state.endsAt) {
         state.finishedAt = Date.now();
