@@ -1846,13 +1846,16 @@ jobs:
           node --import tsx scripts/uv022-day-publication.mjs publish
 
   protected-branch-provider-quota:
-    # One free balance read (no API units) compared with the scheduled
-    # requests. The relay wake dispatches it about every six hours; the run
-    # fails when the quota does not cover the schedule.
+    # Read-only and free of API units. Runs about every six hours, and again
+    # right after every paid request, so a shortfall or a broken day is
+    # reported when it happens. A failed run is GitHub's email to the owner.
+    needs: [protected-branch-signed-source-one-get]
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ !cancelled() && github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
           github.event_name == 'workflow_dispatch' &&
-          inputs.confirm == 'UV022_AUDIT_PROVIDER_QUOTA_FREE' }}
+          (inputs.confirm == 'UV022_AUDIT_PROVIDER_QUOTA_FREE' ||
+           startsWith(inputs.confirm, 'UV022_ONE_SIGNED_SOURCE_') ||
+           inputs.confirm == 'UV022_DUE_SIGNED_SOURCE_ONE_AUTO') }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -1879,12 +1882,16 @@ jobs:
           node --import tsx scripts/uv022-budget-audit.mjs
 
   protected-branch-collection-yield:
-    # Read-only. Runs beside the quota audit (about every six hours) and fails,
-    # so GitHub emails the owner, when a finished day kept nothing.
+    # Read-only and free of API units. Runs about every six hours, and again
+    # right after every paid request, so a shortfall or a broken day is
+    # reported when it happens. A failed run is GitHub's email to the owner.
+    needs: [protected-branch-signed-source-one-get]
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ !cancelled() && github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
           github.event_name == 'workflow_dispatch' &&
-          inputs.confirm == 'UV022_AUDIT_PROVIDER_QUOTA_FREE' }}
+          (inputs.confirm == 'UV022_AUDIT_PROVIDER_QUOTA_FREE' ||
+           startsWith(inputs.confirm, 'UV022_ONE_SIGNED_SOURCE_') ||
+           inputs.confirm == 'UV022_DUE_SIGNED_SOURCE_ONE_AUTO') }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
     timeout-minutes: 8

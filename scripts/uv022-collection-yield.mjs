@@ -1,7 +1,8 @@
 // Daily yield: for each finished UTC day of the current cycle, how much was
-// planned and how much got through each step. Exit 3 (so GitHub reports a
-// failed run to the owner) when a finished day lost everything at any step, or
-// when the collection window is open and no cycle is switched on. Read-only.
+// planned and how much got through each step, plus what is going wrong now.
+// Exit 3 (so GitHub reports a failed run to the owner) when a finished day lost
+// everything at any step, a request is overdue, the day about to start is not
+// published, or the collection window is open with no cycle on. Read-only.
 //   node scripts/uv022-collection-yield.mjs
 import {readdirSync,readFileSync} from "node:fs";
 import {join,resolve} from "node:path";
@@ -14,13 +15,27 @@ const SETTLE_MS=DAY,LOOKBACK_DAYS=3;
 export const STEPS=Object.freeze(["published","requested","stored","enrolled","preserved"]);
 const date=ms=>new Date(ms).toISOString().slice(0,10);
 
+// A request not made this long after its time is overdue; a day with requests
+// inside the next PUBLISH_LEAD must already be published.
+const OVERDUE_MS=15*60000,PUBLISH_LEAD_MS=12*3600000;
+
+export function plannedTimes(root,cycle){
+ const dir=join(root,"config/phase6b","cycle-"+String(cycle).padStart(2,"0"));
+ return readdirSync(dir).filter(n=>/^phase6-source-day-\d{2}\.json$/.test(n))
+  .flatMap(file=>JSON.parse(readFileSync(join(dir,file),"utf8")).templates.map(t=>Date.parse(t.scheduledRequestUtc)));
+}
 export function plannedByDate(root,cycle){
- const dir=join(root,"config/phase6b","cycle-"+String(cycle).padStart(2,"0")),planned=new Map();
- for(const file of readdirSync(dir).filter(n=>/^phase6-source-day-\d{2}\.json$/.test(n)))
-  for(const t of JSON.parse(readFileSync(join(dir,file),"utf8")).templates){
-   const d=date(Date.parse(t.scheduledRequestUtc));planned.set(d,(planned.get(d)??0)+1);
-  }
+ const planned=new Map();
+ for(const at of plannedTimes(root,cycle))planned.set(date(at),(planned.get(date(at))??0)+1);
  return planned;
+}
+
+export async function readOverdue(client,manifestSha256,now){
+ return (await client.query(
+  "SELECT count(*)::int overdue FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 "+
+  "AND q.planned_dispatch_utc>=$2 AND q.planned_dispatch_utc<$3 "+
+  "AND NOT EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 a WHERE a.query_digest=q.query_digest)",
+  [manifestSha256,new Date(now-DAY).toISOString(),new Date(now-OVERDUE_MS).toISOString()])).rows[0].overdue;
 }
 
 export async function readDayCounts(client,manifestSha256,day){
@@ -46,15 +61,24 @@ export async function collectionYield({client,root,now}){
  const window=collectionWindow(readCycleWindows(root),now);
  const on=(await client.query("SELECT manifest_sha256 FROM clean.adb_phase6_authorization WHERE singleton_key=true AND enabled")).rows[0];
  if(!on)return window.open?{status:"WINDOW_OPEN_AND_NO_CYCLE_SWITCHED_ON",alarm:true,window}:{status:"NO_CYCLE_DUE",alarm:false,window};
- if(!Number.isInteger(window.cycle))return {status:"CYCLE_ON_OUTSIDE_ITS_WINDOW",alarm:true,window};
+ // Switched on ahead of its window is the normal way to start a cycle.
+ if(!Number.isInteger(window.cycle))return window.nextOpensUtc
+  ?{status:"CYCLE_ON_WAITING_FOR_ITS_WINDOW",alarm:false,window}
+  :{status:"CYCLE_STILL_ON_AFTER_ITS_WINDOW",alarm:true,window};
  const planned=plannedByDate(root,window.cycle),days=[];
  for(let back=LOOKBACK_DAYS;back>=1;back--){
   const day=date(now-SETTLE_MS-back*DAY);
   if(planned.has(day))days.push({day,planned:planned.get(day),...await readDayCounts(client,on.manifest_sha256,day)});
  }
- const lost=assessYield(days);
- return {status:lost.length?"A_FINISHED_DAY_KEPT_NOTHING":days.length?"YIELD_REPORTED":"NO_FINISHED_DAY_YET",
-  alarm:lost.length>0,cycle:window.cycle,lost,days};
+ const lost=assessYield(days),now_=[];
+ const overdue=await readOverdue(client,on.manifest_sha256,now);
+ if(overdue>0)now_.push({problem:"REQUESTS_OVERDUE",count:overdue});
+ const soon=plannedTimes(root,window.cycle).filter(at=>at>=now&&at<now+PUBLISH_LEAD_MS).sort((a,b)=>a-b)[0];
+ if(soon!==undefined&&!((await readDayCounts(client,on.manifest_sha256,date(soon))).published>0))
+  now_.push({problem:"DAY_NOT_PUBLISHED",day:date(soon)});
+ return {status:lost.length?"A_FINISHED_DAY_KEPT_NOTHING":now_.length?"SOMETHING_IS_WRONG_NOW":
+   days.length?"YIELD_REPORTED":"NO_FINISHED_DAY_YET",
+  alarm:lost.length>0||now_.length>0,cycle:window.cycle,lost,now:now_,days};
 }
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
