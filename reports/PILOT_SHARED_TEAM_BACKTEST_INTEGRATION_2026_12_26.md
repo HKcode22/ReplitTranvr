@@ -67,3 +67,29 @@ A regression using an actual Parquet file reproduced the old adapter abort on an
 **LIVE_CUSTOMER_HOLD.** Internal offline engineering and the existing registered research preview are verified. Readiness remains open on all nine real acceptance dependencies in the [unified P0 table](PILOT_UNIFIED_TEAM_MODEL_PROGRESS_AND_READINESS_2026_12_26.md). These include lawful operating schedule/status and original aircraft identity, per-flight prediction-time FAA/weather receipts, a qualified frozen candidate and future independent labels, TravelPlex approval and traveler consent, approved private hosting and source rights, and advisor utility in an actual human-supervised trial. The interchange repair requires no Replit or owner operation. The owner/partner decision needed for a real trial is actual agency authorization and consent for the proposed four or five travelers, plus approval of the private hosting and data-use scope. A real utility evaluation requires actual enrolled predictions and matured outcomes. No paid calls, partner records, customer contact, live deployment or release-model changes in this batch.
 
 Science freeze Dec 27 at 6 PM PST. Code/evidence freeze Dec 28 at 8 PM PST. Hard delivery Dec 28 at 11:59 PM PST.
+
+## Follow-up — peer claim audit and v3.1 draft, December 26 Pacific
+
+The exact Feb–Mar 2026 peer prediction exports, comparison roster and rolling-origin fitting manifests were not found in the accessible comparison records. Checked the pilot tree, the original saved model PR and its surviving teammate source branch, GitHub research artifacts including the aggregate-only shared backtest, and the available exact-title search. The task connector requires reauthentication. The aggregate-only export confirms the independent static reference, but it contains no per-flight peer scores. An actual same-flight replay of Mahid's reported comparison is still blocked by the missing private exports and dated model evidence.
+
+| Reported T2 outcome | Mahid's combined | Hamza comparator | What remains to verify |
+|---|---:|---:|---|
+| Cancellation | 642/984 (65.2%) | 307/984 (31.2%) | Exact eligible flight identities, cancellation targets and equal workload |
+| Cancelled or departure 60+ minutes late | 2,812/5,444 (51.7%) | 1,334/5,444 (24.5%) | Same roster, departure delay target, exact candidate and threshold/workload |
+| Hub, carrier, weather, aircraft and blend claims | Reported wins/no added blend value | Per-flight evidence unavailable | Fixed subgroup definitions, origin counts, missingness and matched per-variant scores |
+
+The separate verified pilot fusion run has 1,124 and 5,584 events. It cannot reproduce the reported comparison's lower denominators by assumption. The [original V3 model PR](https://github.com/HKcode22/ReplitTranvr/pull/1102) also reports different grades. The packaged V3 model's Oct 2025–Aug 2026 fit and Sep 2026 calibration overlap the claimed development period. Earlier separately fitted and calibrated rolling-origin models could support the underlying comparison. The fit and result files must establish that distinction. Without them, neither the reported win nor the claim that no other team feature adds value is verified.
+
+[Draft PR #1108](https://github.com/HKcode22/ReplitTranvr/pull/1108) adds an isolated V3.1 FAA plan scoring candidate for review. It reuses the original saved V3 weights and keeps existing schedule, original tail and inbound status proof conditions. The three origin/destination/inbound plan fields require eligible inputs. Unclear clocks or conflicting plan levels leave those features unknown, rather than treating ambiguity as a positive plan signal. Three focused regressions passed with the actual saved V3 weights. The pinned public archive census reproduced 1,603 conflicting same-signature airport groups: STL 0, ORD 88, ATL 606, DEN 847, DFW 37, LAX 25. That is source integrity evidence, with zero new model fits and zero newly verified head-to-head accuracy metrics. No paid calls, live integration, or model release. The draft remains open for owner review.
+
+### Deadline handoff
+
+| Area | What advanced | Status before deadline |
+|---|---|---|
+| Model evaluation | Corrected historical fusion artifact and chronological evidence verified. Exact peer results and same-flight subgroup evidence still required. | Research only |
+| FAA source reliability | Conflict census reproduced. Additive V3.1 scorer and saved-weight parity tests prepared. | Candidate review |
+| Operating flight and aircraft | Existing source-clock guard retained for original operating identity and inbound assignment/status. | Actual rights and independent flight-clock evidence required |
+| TravelPlex intake and hosting | Existing internal preview and tests remain usable for research. | Agency approval, approved private hosting and traveler consent required |
+| Advisor/customer acceptance | Verified historical experiments quantify false reviews and misses on exposed rosters. | Actual human-supervised trial, independent mature labels and advisor utility remain open |
+
+**LIVE_CUSTOMER_HOLD.** No Replit action is needed for this package. For the head-to-head run, share the original comparison link or attach the authorized private exports with the roster, date/model manifests, pre/post-FAA scores and fixed workload. Use authenticated source custody and aggregate output only. Genuine trial acceptance remains contingent on the actual TravelPlex and traveler permissions and results. Science freeze Dec 27 at 6 PM PST. Code/evidence freeze Dec 28 at 8 PM PST. Hard delivery Dec 28 at 11:59 PM PST.
