@@ -1,0 +1,30 @@
+name: Pilot — V3.1 saved-weight source sensitivity
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-v31-shadow-sensitivity.yml'
+      - 'scripts/audit-pilot-v31-shadow-sensitivity.mjs'
+      - 'tests/pilot-v31-shadow-sensitivity.test.mjs'
+      - 'server/live/scoring.mjs'
+      - 'models/combined/v3/**'
+permissions:
+  contents: read
+jobs:
+  saved-weight-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --test tests/pilot-v31-shadow-sensitivity.test.mjs
+      - run: node scripts/audit-pilot-v31-shadow-sensitivity.mjs --out v31-evidence/aggregate.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-v31-shadow-sensitivity-aggregate
+          path: v31-evidence/aggregate.json
+          if-no-files-found: error
+          retention-days: 30
