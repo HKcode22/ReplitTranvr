@@ -543,6 +543,23 @@ try{
  console.log("UV022_LATER_CHAIN_LABELS",JSON.stringify(labels));
  if(!LIVE)assert.equal(labels.outcomeUnitsReserved,HORIZON==="T-6h"?2:0);
  step("YIELD_REPORT_COUNTS_MATCH");
+ // Destroy every source copy, then read the kept records again. CASCADE would
+ // take them too if they still depended on a source row.
+ const KEPT_SQL="SELECT row_id::text AS row_id,group_id::text AS group_id,horizon,split,contract_sha256,profile_sha256,packet_sha256,convert_from(packet_bytes,'UTF8') AS body FROM phase7_private.pre_fragment_v39 ORDER BY row_id";
+ const SOURCES=["clean.fids_query_response","clean.flight_population","clean.flight_snapshots","clean.phase5_fids_original_binding_v39"];
+ const before=(await q(KEPT_SQL)).rows;
+ assert.ok(before.length>0,"no kept record to read back");
+ await q("SET session_replication_role=replica; TRUNCATE "+SOURCES.join(",")+" CASCADE; SET session_replication_role=DEFAULT");
+ for(const table of SOURCES)assert.equal(await n("SELECT count(*) FROM "+table),0,table);
+ const after=(await q(KEPT_SQL)).rows;
+ assert.deepEqual(after,before,"a kept record changed when its source was deleted");
+ const {validateCanonicalPreFragment}=await import("../server/collection/packet.mjs");
+ const keptPolicy=loadPacketBPolicy(rules,reviewSha256);
+ for(const r of after){
+  const row=validateCanonicalPreFragment(keptPolicy,{groupId:r.group_id,contractSha256:r.contract_sha256,profileSha256:r.profile_sha256,packetSha256:r.packet_sha256,packet:JSON.parse(r.body)});
+  assert.deepEqual([row.horizon,row.split],[r.horizon,r.split]);
+ }
+ step("KEPT_RECORDS_READ_BACK_COMPLETE_AFTER_SOURCE_DELETION");
 }finally{
  await Promise.allSettled([...pools,admin].map(p=>p.end()));
 }
