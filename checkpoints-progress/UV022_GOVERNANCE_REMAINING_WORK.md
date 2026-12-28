@@ -14,7 +14,7 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-90 items, 39 done, 51 open. Items 52 to 90 were added on Dec 28 on your direction
+90 items, 40 done, 50 open. Items 52 to 90 were added on Dec 28 on your direction
 (section 9). Otherwise an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
@@ -145,6 +145,7 @@ captured before its cutoff cannot be added later.
       `uv022-weather`. Correction, same day: kept rows hold no airport and no time of day, so
       those files **cannot be joined to them**. Weather only counts once the signed field proof
       names it, which needs new signed rules; rows made before that release will not have it.
+      Dec 28: visibility and wind now reach kept records and labelled bundles (run 52321814598); the two forecast categories are temporary only under the signed rules.
 - [ ] 18. ADSB.lol, 2 optional features (previous aircraft position), plus the airborne arrival
       estimate and the estimated take-off time as a second-grade label (Amendment E section C).
       *code exists; no job*
@@ -313,8 +314,10 @@ table at the end of this section.
 
 - [ ] 84. A lawful source of real departure and arrival outcomes (BTS for US, others to find), kept apart from the schedule-revision label. **Cycle 2**
 - [ ] 85. Every added input proven end to end: there before the cutoff, signed, right meaning, readable after the source is deleted, joined to its label, no leakage or duplicates, with a coverage report. **Release for the six inputs, then each addition**
+      Dec 28: busyness, visibility and wind proven through to the labelled bundle (run 52321814598); the older three are on production records. Stays open for later additions.
 - [ ] 86. Phase 7B reads the labelled bundles into a dataset, with present and missing counts per input, airport and horizon. **Cycle 2** *missing*
-- [ ] 87. The daily report counts which inputs records hold and raises the alarm if one stops arriving. **Release** *written*
+- [x] 87. The daily report counts which inputs records hold and raises the alarm if one stops arriving. **Release** *written*
+      Dec 28: report and alarm in this release.
 - [x] 88. `npm audit`: the 3 findings (1 low, 2 moderate) read and recorded. No forced upgrade. **Release** Done Dec 28: all three are in test tooling (vitest, its mocker) or a Windows-only development server (esbuild); none runs in collection.
 - [x] 89. A plain list of what Cycle 2 does without, for your decision. **Release** Done Dec 28: inventory, "What Cycle 2 does without".
 - [x] 90. `UV022_WHAT_SURVIVES_FOR_PHASE_7B.md` updated to match this release. **Release** Done Dec 28: updated with the inventory.
