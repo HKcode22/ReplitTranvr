@@ -747,6 +747,12 @@ try{
   assert.deepEqual(rows[0].conditional.rows.map(r=>[r.value,r.censoring]),[[1,"observed"]]);
   for(const value of ["WSSS","OMAA","SIA","SQ 123","SQ123"])assert.ok(!JSON.stringify(rows).includes(value),"a source value is in the bundle");
   step("LABELLED_BUNDLE_STORED");
+  // The Phase 7B export finds the same records and the label.
+  const {readDataset}=await import("../scripts/uv022-phase7b-dataset.mjs");
+  const dataset=await readDataset({query:q});
+  assert.equal(dataset.summary.records,2);
+  assert.deepEqual(dataset.rows.map(r=>r.label).filter(v=>v!==null),[1]);
+  step("PHASE7B_DATASET_HOLDS_EACH_RECORD_AND_THE_LABEL");
   // The daily report sees the outcome requests and the bundle.
   const {readLabelCounts}=await import("../scripts/uv022-collection-yield.mjs");
   assert.deepEqual(await readLabelCounts(admin,stable.manifestSha256),{outcomeUnitsReserved:4,labelBundlesStored:1});

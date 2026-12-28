@@ -14,7 +14,7 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-90 items, 43 done, 47 open. Items 52 to 90 were added on Dec 28 on your direction
+90 items, 44 done, 46 open. Items 52 to 90 were added on Dec 28 on your direction
 (section 9). Otherwise an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
@@ -167,10 +167,13 @@ captured before its cutoff cannot be added later.
       Dec 28: each free step's worker was killed at every database call. All recover except one:
       death between marking a label write and making it (no replay, by design; the run fails and
       you get the email). A killed paid request is never re-sent.
-- [ ] 25. Load test of overlapping cutoffs at 1, 2, 4, 8 and 16 lanes (C+D section 8). *missing*
+- [x] 25. Load test of overlapping cutoffs at 1, 2, 4, 8 and 16 lanes (C+D section 8). *missing*
       Dec 28: claiming work is load-tested in CI at 1 to 16 lanes and 500 tasks (p99 12 ms,
       cutoff margin 170 s). The record write itself is not load-tested; in a session it runs every
       30 s, up to 16 flights a pass, inside a 3-minute claim window.
+      Dec 28: the writing step measured through the session loop on a disposable database
+      (run 52320688506): 32 and 96 flights on one cutoff all written on time, the last 176 and
+      145 seconds before it.
 - [ ] 26. The daily day-preparation, request, enrollment, proof and PRE jobs shown running in
       sequence on the real schedule with no manual command. *each tested; sequence not live*
 
@@ -320,6 +323,10 @@ table at the end of this section.
 - [ ] 85. Every added input proven end to end: there before the cutoff, signed, right meaning, readable after the source is deleted, joined to its label, no leakage or duplicates, with a coverage report. **Release for the six inputs, then each addition**
       Dec 28: busyness, visibility and wind proven through to the labelled bundle (run 52321814598); the older three are on production records. Stays open for later additions.
 - [ ] 86. Phase 7B reads the labelled bundles into a dataset, with present and missing counts per input, airport and horizon. **Cycle 2** *missing*
+      Dec 28: `scripts/uv022-phase7b-dataset.mjs` writes one row per record with its label and
+      counts present and missing inputs by horizon and split; test labels stay sealed. Records hold
+      no airport, so there are no airport counts. Tick after it passes on the practice chain and
+      has read real records.
 - [x] 87. The daily report counts which inputs records hold and raises the alarm if one stops arriving. **Release** *written*
       Dec 28: report and alarm in this release.
 - [x] 88. `npm audit`: the 3 findings (1 low, 2 moderate) read and recorded. No forced upgrade. **Release** Done Dec 28: all three are in test tooling (vitest, its mocker) or a Windows-only development server (esbuild); none runs in collection.
