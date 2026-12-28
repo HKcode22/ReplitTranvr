@@ -1652,3 +1652,9 @@ Prior released SHA e9cd5779e99407d0f601e4311284ca13fbaede01. Scope: **outcome-re
 CI: offline [52329700221](https://github.com/HKcode22/ReplitTranvr/actions/runs/52329700221) success; disposable-database practice with a moved clock, with and without a dying worker, reached the labelled bundle (52329321095).
 Pins and role plan d82ec29e4f45222e84738e2d0b95cf76d39a55645ef5997b6a40093eb7404225; actor audit [52330549608](https://github.com/HKcode22/ReplitTranvr/actions/runs/52330549608): 9 role matches, 6 restricted sessions.
 Production schema or data changes: none. Rollback: repin the prior SHA and its role plan. Not shown live in production: any request, record or label.
+
+### 2026-12-28 6B-UV022 release 02279b29126c892003336befd65522d4513c7c1b
+Prior released SHA ae1fb44a480d746c9c6eb47bc09ec6834a38cb32. Scope: documents (checkpoint 310, checklist, acceptance record).
+Real-flight rehearsal of ae1fb44a, [52329697480](https://github.com/HKcode22/ReplitTranvr/actions/runs/52329697480): 7 of 7 due flights kept before cutoff with all six inputs; no source value in a record; 4 provider units; throwaway database. Practice on the same code, 52329321095: six of six.
+CI: offline [52337914977](https://github.com/HKcode22/ReplitTranvr/actions/runs/52337914977) success. Pins and role plan fcb2e5bcfeb7e4e8cec724a154d555b896610a285ce60bb93eb8afc9f3fefd0f; actor audit [52338881044](https://github.com/HKcode22/ReplitTranvr/actions/runs/52338881044): 9 role matches, 6 restricted sessions.
+Observed: wake [52337102715](https://github.com/HKcode22/ReplitTranvr/actions/runs/52337102715) (16:29Z, before this release, pins matching) stopped at its database login check; the cause was not recorded. Rollback: repin the prior SHA and its role plan.

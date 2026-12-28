@@ -206,7 +206,12 @@ test("C009: protected role plan exact byte pin, code, endpoint and actor scope; 
  assert.throws(()=>load({SOURCE_WRITE:contract,SOURCE_READ:{...contract,endpointSha256:H("2")}}),/ROLE_ENDPOINT_DRIFT/);
  assert.throws(()=>createProtectedRuntimePorts({plan:p,env:{},actualCodeSha:"b".repeat(40)}),/ROLE_PLAN_CODE/);
  const ports=createProtectedRuntimePorts({plan:p,env:{},actualCodeSha:code});
- assert.equal(await ports.commission(["SOURCE_WRITE"]),false);await ports.close();
+ const lines=[],real=console.error;console.error=(...a)=>lines.push(a.join(" "));
+ try{assert.equal(await ports.commission(["SOURCE_WRITE"]),false)}finally{console.error=real}
+ // A check that throws is run once more, and each failure is named.
+ assert.deepEqual(lines,["UV022_ROLE_CHECK_FAILED SOURCE_WRITE UV022_ROLE_CONNECTION_REFUSED attempt 1",
+  "UV022_ROLE_CHECK_FAILED SOURCE_WRITE UV022_ROLE_CONNECTION_REFUSED attempt 2"]);
+ await ports.close();
 });
 test("C009/S040: role-bound collector config with unavailable paid role leaves independently configured retention",async()=>{
  const pool=()=>({connect:async()=>{throw Error("fixture cannot connect")}}),pools={PRIMARY_WRITER:pool(),PRIMARY_READER:pool()};

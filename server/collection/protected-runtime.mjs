@@ -88,12 +88,21 @@ export function createProtectedRuntimePorts({plan,env,actualCodeSha}){
   // C+D independent lanes often share DAY_READER. Coalesce only the
   // identical in-flight catalog census, never distinct role contracts.
   const c=roles[name],work=Promise.resolve().then(async()=>{
-   if(closed)return false;
-   try{
-    const q=await inspectRestrictedContracts({pool:get(name),functions:c.functions,tables:c.tables});
-    if(closed||q.status!=="RESTRICTED_CONTRACTS_MATCH")return false;
-    commissioned.add(name);return true;
-   }catch{return false}
+   // A check that throws (a slow or dropped connection) is run once more, the
+   // same check in full. A contract that does not match is not retried.
+   for(let attempt=0;attempt<2;attempt++){
+    if(closed)return false;
+    try{
+     const q=await inspectRestrictedContracts({pool:get(name),functions:c.functions,tables:c.tables});
+     if(closed||q.status!=="RESTRICTED_CONTRACTS_MATCH")return false;
+     commissioned.add(name);return true;
+    }catch(e){
+     const code=/^UV022_[A-Z0-9_]+$/.test(e?.message)?e.message:/^[A-Z0-9_]{2,40}$/.test(e?.code)?e.code:"UNCODED";
+     console.error("UV022_ROLE_CHECK_FAILED",name,code,"attempt",attempt+1);
+     if(attempt===0)await new Promise(done=>setTimeout(done,2000));
+    }
+   }
+   return false;
   }).finally(()=>pending.delete(name));
   pending.set(name,work);return work;
  };
