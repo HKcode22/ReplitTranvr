@@ -526,8 +526,10 @@ try{
  console.log("UV022_AUTHENTIC_V0094_V0095_V0097_V0098_EXACT_SIGNED_SOURCE_CHILD_NO_PROVIDER");
  const source=selected.privateBinding;
  assert.equal(source.dispatchEndUtc,sp.dispatchEndUtc);
- const dueConfig={pool:sourcePool,manifestSha256:manifest,rightsSha256:rights,releaseSha256:release,providerContractSha256:provider,githubRunId:run,prearmLeadSeconds:60,limit:8};
+ const dueConfig={pool:sourcePool,manifestSha256:manifest,rightsSha256:rights,releaseSha256:release,providerContractSha256:provider,githubRunId:run,prearmLeadSeconds:60,limit:8,pausedHorizons:[]};
  const due=await readProductionDueSourceCandidates(dueConfig);assert.equal(due.selected,1);
+ // A paused horizon is not offered at all (this request is a 24-hour one).
+ assert.equal((await readProductionDueSourceCandidates({...dueConfig,pausedHorizons:["T-24h"]})).selected,0);
  // Actual read-only PostgreSQL transaction loses the terminal response;
  // the restricted adapter must discard the connection, not repeat rollback.
  let readRollbackAttempts=0,readReleases=0;

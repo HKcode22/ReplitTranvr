@@ -1,0 +1,7 @@
+{
+ "schema": "travnr.uv022.paused-horizons.v1",
+ "about": "Horizons whose planned requests are not sent, because nothing can yet turn their responses into records. Paused requests cost no units and cannot be made up later. To resume: remove the horizon from the list and release.",
+ "paused": ["T-24h"],
+ "decidedUtc": "2026-12-28",
+ "reason": "The 24-hour record path has no job, witness login secret or reviewer key."
+}

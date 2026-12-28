@@ -4,6 +4,7 @@
 // finished day lost everything, or too much, at any step, a request is overdue, the day about to start is not
 // published, or the collection window is open with no cycle on. Read-only.
 //   node scripts/uv022-collection-yield.mjs
+import {loadPausedHorizons} from "../server/collection/paused-horizons.mjs";
 import {readdirSync,readFileSync} from "node:fs";
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
@@ -30,12 +31,12 @@ export function plannedByDate(root,cycle){
  return planned;
 }
 
-export async function readOverdue(client,manifestSha256,now){
+export async function readOverdue(client,manifestSha256,now,paused=loadPausedHorizons()){
  return (await client.query(
   "SELECT count(*)::int overdue FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 "+
-  "AND q.planned_dispatch_utc>=$2 AND q.planned_dispatch_utc<$3 "+
+  "AND q.planned_dispatch_utc>=$2 AND q.planned_dispatch_utc<$3 AND NOT (q.horizon=ANY($4::text[])) "+
   "AND NOT EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 a WHERE a.query_digest=q.query_digest)",
-  [manifestSha256,new Date(now-DAY).toISOString(),new Date(now-OVERDUE_MS).toISOString()])).rows[0].overdue;
+  [manifestSha256,new Date(now-DAY).toISOString(),new Date(now-OVERDUE_MS).toISOString(),[...paused]])).rows[0].overdue;
 }
 
 // One row per airport, all counted over the same requests: those planned for that
@@ -46,7 +47,7 @@ const REQUESTS_BY_AIRPORT=
  "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 a WHERE a.query_digest=q.query_digest))::int requested,"+
  "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b JOIN clean.fids_query_response r "+
  "ON r.population_query_id=b.population_query_id AND r.response_hash=b.response_hash WHERE b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256))::int stored "+
- "FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 AND q.planned_dispatch_utc>=$2 AND q.planned_dispatch_utc<$3 GROUP BY q.airport_icao ORDER BY 1";
+ "FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 AND q.planned_dispatch_utc>=$2 AND q.planned_dispatch_utc<$3 AND NOT (q.horizon=ANY($4::text[])) GROUP BY q.airport_icao ORDER BY 1";
 // Records are counted by the UTC day of their cutoff.
 const RECORDS_BY_HORIZON=
  "SELECT horizon,count(*)::int enrolled,count(*) FILTER (WHERE state='VERIFIED_ON_TIME')::int preserved,"+
@@ -63,7 +64,9 @@ const ATTESTED=
 const sum=(rows,key)=>rows.reduce((n,r)=>n+(r[key]??0),0);
 export async function readDayCounts(client,manifestSha256,day){
  const from=day+"T00:00:00.000Z",to=date(Date.parse(from)+DAY)+"T00:00:00.000Z",args=[manifestSha256,from,to];
- const byAirport=(await client.query(REQUESTS_BY_AIRPORT,args)).rows;
+ // Paused requests were never meant to be sent, so they are not a loss.
+ const paused=[...loadPausedHorizons()];
+ const byAirport=(await client.query(REQUESTS_BY_AIRPORT,[...args,paused])).rows;
  const byHorizon=(await client.query(RECORDS_BY_HORIZON,args)).rows;
  // null means "could not be read", which is reported and never counted as zero.
  let attested=null;
@@ -116,7 +119,7 @@ export async function collectionYield({client,root,now,attestationOn=false}){
   now_.push({problem:"DAY_NOT_PUBLISHED",day:date(soon)});
  return {status:lost.length?"A_FINISHED_DAY_KEPT_NOTHING":partial.length?"A_FINISHED_DAY_LOST_TOO_MUCH":now_.length?"SOMETHING_IS_WRONG_NOW":
    days.length?"YIELD_REPORTED":"NO_FINISHED_DAY_YET",
-  alarm:lost.length>0||partial.length>0||now_.length>0,cycle:window.cycle,lost,partial,now:now_,days};
+  alarm:lost.length>0||partial.length>0||now_.length>0,pausedHorizons:loadPausedHorizons(),cycle:window.cycle,lost,partial,now:now_,days};
 }
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
