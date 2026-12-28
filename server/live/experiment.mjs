@@ -73,6 +73,13 @@ export function capacityPreflight(cfg,{inDeployment=false}={}){
 }
 
 /** Units spent per the feed's ledger (ledger/units-YYYY-MM-DD.json), from a UTC day on. */
+/** Dec 28: wait so cycles START every tick, not tick after each cycle ends. A score is frozen only
+ * within 15 minutes before each horizon (dueHorizon), so a 9-minute cycle plus a fixed 10-minute wait
+ * (19 minutes between looks) let about one flight in four pass a horizon unscored. Never under 30 s. */
+export function nextWaitMs(startedAt, now, tickMinutes) {
+  return Math.max(30_000, tickMinutes * 60_000 - Math.max(0, now - startedAt));
+}
+
 export function unitsSpent(dataDir, sinceDay = '0000-00-00') {
   const dir = join(dataDir, 'ledger');
   if (!existsSync(dir)) return { total: 0, byDay: {} };

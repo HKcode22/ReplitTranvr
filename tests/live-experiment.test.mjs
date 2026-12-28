@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { planRetention, applyRetention, redactGradeRow } from '../server/live/retention.mjs';
 import { pickDepartures, watchlistTrip, mergeWatchlist } from '../server/live/sample.mjs';
-import { classifyCycle, deadLease, clearDeadLease, unitsSpent, estimateUnits, capacityPreflight, experimentSettings, verifyCycleReceipt, backupOnce, auditBackupSnapshot, restoreIfEmpty, acquireSupervisorLock } from '../server/live/experiment.mjs';
+import { nextWaitMs, classifyCycle, deadLease, clearDeadLease, unitsSpent, estimateUnits, capacityPreflight, experimentSettings, verifyCycleReceipt, backupOnce, auditBackupSnapshot, restoreIfEmpty, acquireSupervisorLock } from '../server/live/experiment.mjs';
 import { calibrationReport } from '../server/live/experiment-report.mjs';
 import { loadWatchlist } from '../server/live/feed.mjs';
 import { legsFromBoard } from '../server/live/normalize.mjs';
@@ -458,4 +458,12 @@ test('eight-day supervised paid experiment always requires backup, not only depl
   assert.deepEqual(capacityPreflight({...cfg,backup:'replit'},{inDeployment:deployed}),[]);
  }
  assert.ok(capacityPreflight(experimentSettings({LIVE_BACKUP:'invalid'})).some(e=>e.includes('Object Storage backup')));
+});
+
+test('cycles start every tick: the wait counts the cycle time, never under 30 s', () => {
+  const t0 = Date.UTC(2026, 11, 28, 16, 0);
+  assert.equal(nextWaitMs(t0, t0 + 9 * 60_000, 10), 60_000);      // a 9-minute cycle waits 1 minute
+  assert.equal(nextWaitMs(t0, t0 + 2 * 60_000, 10), 8 * 60_000);  // a short cycle waits the rest of the tick
+  assert.equal(nextWaitMs(t0, t0 + 14 * 60_000, 10), 30_000);     // a long cycle still pauses 30 s
+  assert.equal(nextWaitMs(t0, t0 - 5_000, 10), 10 * 60_000);      // a clock step back never lengthens the tick
 });
