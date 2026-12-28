@@ -55,3 +55,13 @@ test("an unreadable attestation store does not stop the report",async()=>{
  // With 6-hour records kept, not knowing how many were verified is raised.
  assert.ok(r.alarm&&r.now.some(x=>x.problem==="VERIFIED_COUNT_UNREADABLE"));
 });
+
+test("an input that has quietly stopped arriving raises the alarm",async()=>{
+ const {assessFeatureFill,readFeatureFill,yieldAlarmSettings}=await import("../scripts/uv022-collection-yield.mjs");
+ const {features}=yieldAlarmSettings(process.cwd());
+ const fill=await readFeatureFill({query:async()=>({rows:[{feature:"congestion_bin",records:40,held:39},{feature:"wind_bin",records:40,held:3},{feature:"turnaround_bin",records:40,held:0}]})});
+ assert.deepEqual(assessFeatureFill(fill,features),[{problem:"FEATURE_MOSTLY_MISSING",feature:"wind_bin",held:3,of:40}]);
+ assert.deepEqual(assessFeatureFill({wind_bin:{records:5,held:0}},features),[],"too few records to judge");
+ assert.equal(await readFeatureFill({query:async()=>{throw Error("denied")}}),null);
+ assert.deepEqual(assessFeatureFill(null,features),[]);
+});

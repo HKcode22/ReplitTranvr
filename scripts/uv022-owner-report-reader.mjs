@@ -1,7 +1,8 @@
 // Gives the daily report its own read-only database login, so it stops using the
 // owner's. Run once, by the owner. The password is made here, stored as a GitHub
 // Actions secret, and never printed.
-//   UV022_OWNER_DATABASE_URL=... node scripts/uv022-owner-report-reader.mjs --apply
+//   UV022_OWNER_DATABASE_URL="$DATABASE_URL" node scripts/uv022-owner-report-reader.mjs --apply
+// Needs only this repository's installed packages and a signed-in gh.
 import {randomBytes} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {resolve} from "node:path";
@@ -21,14 +22,27 @@ export function reportReaderGrants(role=REPORT_ROLE){
    "clean.phase5_fids_original_binding_v39,clean.phase5_cd_pre_task_v39,clean.phase5_fids_utc_rest_category_budget_v39,"+
    "phase6_private.frozen_native_packet_v39 TO "+role,
   "GRANT SELECT(population_query_id,response_hash) ON clean.fids_query_response TO "+role,
-  "GRANT SELECT(packet_id) ON phase7_private.derived_release_bundle_v39 TO "+role];
+  "GRANT SELECT(packet_id) ON phase7_private.derived_release_bundle_v39 TO "+role,
+  // Coarse kept values only, to count which inputs the records hold.
+  "GRANT SELECT(packet_bytes) ON phase7_private.pre_fragment_v39 TO "+role];
+}
+
+// The same database address rule the stage job applies. Kept here so that this
+// one-off needs no other module of the system to load.
+export function ownerDatabaseUrl(raw){
+ let url;try{url=new URL(raw)}catch{throw new Error("UV022_REPORT_READER_DATABASE_URL_MISSING")}
+ if(!["postgresql:","postgres:"].includes(url.protocol)||!url.username||!url.password||url.pathname!=="/neondb"||url.hash||
+  !url.hostname.endsWith(".neon.tech")||!["","5432"].includes(url.port)||!["require","verify-full"].includes(url.searchParams.get("sslmode"))||
+  ![...url.searchParams.keys()].every(k=>["sslmode","channel_binding"].includes(k)))throw new Error("UV022_REPORT_READER_DATABASE_URL_NOT_TLS_NEONDB");
+ return raw;
 }
 
 async function main(){
- const {default:pg}=await import("pg");
- const {admitDatabaseUrl}=await import("./uv022-cycle-stage.mjs");
- const owner=admitDatabaseUrl(process.env.UV022_OWNER_DATABASE_URL,null);
  if(!process.argv.includes("--apply")){console.log(reportReaderGrants().join(";\n")+";");return}
+ const owner=ownerDatabaseUrl(process.env.UV022_OWNER_DATABASE_URL);
+ // Asked before the database is touched.
+ if(spawnSync("gh",["auth","status"],{stdio:"ignore"}).status!==0)throw new Error("UV022_REPORT_READER_GH_NOT_SIGNED_IN");
+ const {default:pg}=await import("pg");
  const client=new pg.Client({connectionString:owner,connectionTimeoutMillis:8000,query_timeout:30000,application_name:"uv022_report_reader_setup"});
  await client.connect();
  const password=randomBytes(30).toString("base64url");

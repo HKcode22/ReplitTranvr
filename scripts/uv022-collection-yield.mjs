@@ -84,6 +84,28 @@ export async function readLabelCounts(client,manifestSha256){
   labelBundlesStored:await one("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39",[])};
 }
 
+// How many kept records hold each input. A record with an input missing is still
+// kept, so only this shows a source that has quietly stopped. null means the
+// counts could not be read.
+export async function readFeatureFill(client){
+ try{
+  const rows=(await client.query(
+   "SELECT e.key feature,count(*)::int records,count(*) FILTER (WHERE jsonb_typeof(e.value)<>'null')::int held "+
+   "FROM phase7_private.pre_fragment_v39 f CROSS JOIN LATERAL jsonb_each((convert_from(f.packet_bytes,'UTF8')::jsonb)->'featureBuckets') e "+
+   "GROUP BY e.key ORDER BY e.key")).rows;
+  return Object.fromEntries(rows.map(r=>[r.feature,{records:r.records,held:r.held}]));
+ }catch{return null}
+}
+
+// An input the settings expect, held by too few of the records that have a place
+// for it. Judged only once there are enough records to mean something.
+export function assessFeatureFill(fill,{minimumRecords,minimumShare}={}){
+ return Object.entries(minimumShare??{}).flatMap(([feature,share])=>{
+  const count=fill?.[feature];
+  return count&&count.records>=minimumRecords&&count.held<count.records*share?[{problem:"FEATURE_MOSTLY_MISSING",feature,held:count.held,of:count.records}]:[];
+ });
+}
+
 export function assessYield(days){
  return days.filter(d=>d.planned>0).flatMap(d=>{const lost=STEPS.find(step=>!(d[step]>0));return lost?[{day:d.day,nothingAt:lost}]:[]});
 }
@@ -119,7 +141,10 @@ export async function collectionYield({client,root,now,attestationOn=false}){
   const day=date(now-SETTLE_MS-back*DAY);
   if(planned.has(day))days.push({day,planned:planned.get(day),...await readDayCounts(client,on.manifest_sha256,day)});
  }
- const lost=assessYield(days),partial=assessPartialLoss(days,yieldAlarmSettings(root).minimumShare,{attestationOn}),now_=[];
+ const settings=yieldAlarmSettings(root);
+ const lost=assessYield(days),partial=assessPartialLoss(days,settings.minimumShare,{attestationOn}),now_=[];
+ const features=await readFeatureFill(client);
+ now_.push(...assessFeatureFill(features,settings.features));
  // A count that could not be read is unknown, which is not the same as fine.
  if(attestationOn)for(const d of days)if(d.attested===null&&d.byHorizon.some(h=>h.horizon==="T-6h"&&h.preserved>0))
   now_.push({problem:"VERIFIED_COUNT_UNREADABLE",day:d.day});
@@ -130,7 +155,7 @@ export async function collectionYield({client,root,now,attestationOn=false}){
   now_.push({problem:"DAY_NOT_PUBLISHED",day:date(soon)});
  return {status:lost.length?"A_FINISHED_DAY_KEPT_NOTHING":partial.length?"A_FINISHED_DAY_LOST_TOO_MUCH":now_.length?"SOMETHING_IS_WRONG_NOW":
    days.length?"YIELD_REPORTED":"NO_FINISHED_DAY_YET",
-  alarm:lost.length>0||partial.length>0||now_.length>0,pausedHorizons:loadPausedHorizons(),labels:await readLabelCounts(client,on.manifest_sha256),cycle:window.cycle,lost,partial,now:now_,days};
+  alarm:lost.length>0||partial.length>0||now_.length>0,pausedHorizons:loadPausedHorizons(),labels:await readLabelCounts(client,on.manifest_sha256),features,cycle:window.cycle,lost,partial,now:now_,days};
 }
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){

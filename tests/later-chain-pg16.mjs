@@ -614,10 +614,12 @@ try{
  for(const grant of reportReaderGrants())await q(grant);
  const reader=new pg.Client({...config,user:REPORT_ROLE,password});await reader.connect();
  try{
-  const {readDayCounts:asReader,readLabelCounts:labelsAsReader,readOverdue:overdueAsReader}=await import("../scripts/uv022-collection-yield.mjs");
+  const {readDayCounts:asReader,readLabelCounts:labelsAsReader,readOverdue:overdueAsReader,readFeatureFill}=await import("../scripts/uv022-collection-yield.mjs");
   const today=new Date().toISOString().slice(0,10);
   assert.deepEqual(await asReader(reader,stable.manifestSha256,today),await readDayCounts(admin,stable.manifestSha256,today));
   assert.deepEqual(await labelsAsReader(reader,stable.manifestSha256),labels);
+  const fill=await readFeatureFill(reader);
+  assert.ok(fill?.congestion_band?.held>0,"the report cannot count which inputs the records hold");
   assert.equal(await overdueAsReader(reader,stable.manifestSha256,Date.now()+3600000),0);
   assert.equal((await reader.query("SELECT 1 FROM clean.adb_phase6_authorization")).rows.length,1);
   await assert.rejects(()=>reader.query("SELECT * FROM clean.fids_query_response"),/permission denied/);
