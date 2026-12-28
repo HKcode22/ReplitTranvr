@@ -214,3 +214,60 @@ test('without a retention setting the backfill keeps its configured days', async
   const r = await feed.runCycle();
   assert.equal(r.nationalBackfillDaysKept, undefined);
 });
+import { writeJson, readJson } from '../server/live/store.mjs';
+import { mergeVisibleLegs } from '../server/live/normalize.mjs';
+import { slimLogLeg } from '../server/live/feed.mjs';
+
+test('the per-date log cache holds the same merged legs as merging every board at once', async () => {
+  // Dec 28: the feed no longer merges 60 days of 30 airports' boards in memory each cycle.
+  const store = memoryStore();
+  const { adb } = fakeAdb();
+  let t = Date.parse('2026-12-23T12:00:00Z');
+  const feed = createFeed({ adb, store, fetch: fakeFetch(), now: () => t, readTrips: () => [], env: {} });
+  const mk = (flight, origin, dest, date, dep, extra = {}) => ({ key: `${flight}|${origin}|${date}`, flight, carrier: flight.slice(0, 2),
+    origin, dest, originTz: 'UTC', destTz: 'UTC', schedDep: dep, schedArr: dep + 2 * H, actDep: null, actArr: null,
+    status: 'Scheduled', cancelled: false, diverted: false, reg: 'N1', model: 'Boeing 737-800', ...extra });
+  const d19 = Date.parse('2026-12-19T15:00:00Z'), d20 = Date.parse('2026-12-20T23:00:00Z');
+  const boards = {
+    'boards/2026-12-19/ORD-1.json': { pulledAt: d19 + H, legs: [mk('AA1', 'ORD', 'ATL', '2026-12-19', d19, { actDep: d19 + 20 * M, status: 'Departed', seenAt: d19 + H })] },
+    'boards/2026-12-20/ORD-1.json': { pulledAt: d20 + H, legs: [mk('UA2', 'ORD', 'ATL', '2026-12-20', d20, { actDep: d20 + 30 * M, seenAt: d20 + H })] },
+    // the arrival of UA2 is seen on the next day's board at the other airport
+    'boards/2026-12-21/ATL-0.json': { pulledAt: d20 + 6 * H, legs: [mk('UA2', 'ORD', 'ATL', '2026-12-20', d20, { actDep: d20 + 30 * M, actArr: d20 + 2.5 * H, status: 'Arrived', seenAt: d20 + 6 * H })] },
+    'boards/2026-12-19/ATL-1.json': { pulledAt: d19 + 9 * H, legs: [mk('AA1', 'ORD', 'ATL', '2026-12-19', d19, { actDep: d19 + 20 * M, actArr: d19 + 2.2 * H, status: 'Arrived', seenAt: d19 + 9 * H })] }
+  };
+  for (const [p, r] of Object.entries(boards)) await writeJson(store, p, r);
+  const dates = ['2026-12-19', '2026-12-20', '2026-12-21'];
+  const got = await feed.refreshDateLogs(dates, t);
+  const all = mergeVisibleLegs(Object.values(boards).flatMap(r => r.legs), t).map(slimLogLeg);
+  for (const apt of ['ORD', 'ATL']) {
+    const cached = [];
+    for (const d of dates) if (got.get(d).has(apt)) cached.push(...await readJson(store, `logindex/${d}/apt/${apt}.json`, []));
+    const want = all.filter(l => l.origin === apt || l.dest === apt);
+    const byKey = a => [...a].sort((x, y) => x.key < y.key ? -1 : 1);
+    assert.deepEqual(byKey(cached), byKey(want));
+  }
+  const ua2 = (await readJson(store, 'logindex/2026-12-20/apt/ATL.json')).find(l => l.key.startsWith('UA2'));
+  assert.equal(ua2.actArr, d20 + 2.5 * H);
+  // a second pass reads the cache; a board pulled again rebuilds its dates
+  const built = (await readJson(store, 'logindex/2026-12-20/meta.json')).builtAt;
+  t += H;
+  await feed.refreshDateLogs(dates, t);
+  assert.equal((await readJson(store, 'logindex/2026-12-20/meta.json')).builtAt, built);
+  await writeJson(store, 'boards/2026-12-21/ATL-0.json', { ...boards['boards/2026-12-21/ATL-0.json'], pulledAt: t });
+  await writeJson(store, 'logindex/2026-12-21/stamps.json', { ...(await readJson(store, 'logindex/2026-12-21/stamps.json')), 'boards/2026-12-21/ATL-0.json': t });
+  t += M;
+  await feed.refreshDateLogs(dates, t);
+  assert.ok((await readJson(store, 'logindex/2026-12-20/meta.json')).builtAt > built);
+});
+
+test('retention deletes the log cache no later than the boards it was read from', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ret-'));
+  try {
+    for (const top of ['boards', 'logindex']) for (const d of ['2026-10-01', '2026-10-02', '2026-10-03']) mkdirSync(join(root, top, d), { recursive: true });
+    const now = Date.parse('2026-10-09T12:00:00Z');
+    const plan = planRetention(root, { now, days: 6, extended: false }).map(p => p.path).sort();
+    // boards of Oct 2 and older go; the cache of Oct 3 (read from the Oct 2 board too) goes with them
+    for (const d of ['2026-10-01', '2026-10-02']) assert.ok(plan.includes(join('boards', d)));
+    for (const d of ['2026-10-01', '2026-10-02', '2026-10-03']) assert.ok(plan.includes(join('logindex', d)));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

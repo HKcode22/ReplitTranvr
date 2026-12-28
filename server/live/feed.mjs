@@ -290,8 +290,89 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     // This links the latest raw response only, not every field of merged historical legs.
     const rec = { airport: iata, date, half, pulledAt: receivedAt, responseShapeQualified: true, responseAirportScopeQualified: true, pulls: (old?.pulls ?? 0) + 1, legs: merged,
       ...(original ? { latestOriginalResponse: original } : {}) };
+    // the cached stamp and coverage receipt go first, so a crash between the two writes leaves them
+    // unknown (read again from the board) and never older than the board
+    await stampBoard(date, p, null);
     await writeJson(store, p, rec);
+    await stampBoard(date, p, rec);
     return rec;
+  }
+
+  // ---- scoring log cache (Dec 28) ----
+  // The log inputs read every leg touching a flight's two airports over 60+ days. Building that from all
+  // 30 airports' boards each cycle (about 1.5 million board rows) ran the 2 GB machine out of memory.
+  // logindex/<D>/ keeps the merged legs whose key date is D, read from the boards of D-1, D and D+1
+  // (every board a leg of date D can appear on), one file per airport the leg touches. A date is rebuilt
+  // only when one of those boards was pulled again (logindex/<D>/stamps.json lists each board's pulledAt).
+  const stampsPath = d => `logindex/${d}/stamps.json`;
+  const receiptsPath = d => `logindex/${d}/receipts.json`;
+  /** Record (rec) or forget (null) a board's pulledAt and coverage receipt in the cache. */
+  async function stampBoard(date, path, rec) {
+    const s = await readJson(store, stampsPath(date), {}), c = await readJson(store, receiptsPath(date), {});
+    if (rec) { s[path] = rec.pulledAt; c[path] = receiptEntry(path, rec); } else { delete s[path]; delete c[path]; }
+    await writeJson(store, stampsPath(date), s);
+    await writeJson(store, receiptsPath(date), c);
+  }
+  const receiptEntry = (path, r) => { const receipt = boardCoverageReceipt(path, r); return receipt ? { key: `${r.airport}|${r.date}|${r.half}`, receipt } : null; };
+  const keyDate = l => typeof l.key === 'string' ? l.key.split('|')[2] : null;
+  /**
+   * Bring logindex/<D>/ up to date for every date D asked for, and return Map D -> Set of airports with legs.
+   * Dates whose boards did not change since the last build are read from the cache. The rest are rebuilt in
+   * date order, holding the parsed boards of at most four dates at a time, so memory stays small.
+   */
+  async function refreshDateLogs(dates, cutoff) {
+    const sorted = [...new Set(dates)].sort();
+    const stampMemo = new Map();
+    const stampsOf = async d => {
+      if (!stampMemo.has(d)) stampMemo.set(d, { s: await readJson(store, stampsPath(d), {}), files: await store.list(`boards/${d}/`), dirty: false });
+      return stampMemo.get(d);
+    };
+    const fingerprint = async D => {
+      const entries = [];
+      for (const a of [addDays(D, -1), D, addDays(D, 1)]) {
+        const st = await stampsOf(a);
+        for (const f of st.files) { if (!Number.isFinite(st.s[f])) return null; entries.push([f, st.s[f]]); }
+      }
+      return JSON.stringify(entries.sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
+    };
+    const out = new Map(), stale = [];
+    for (const D of sorted) {
+      const meta = await readJson(store, `logindex/${D}/meta.json`);
+      const fp = await fingerprint(D);
+      if (fp !== null && meta?.fp === fp && Number.isFinite(meta.builtAt) && meta.builtAt <= cutoff && Array.isArray(meta.airports))
+        out.set(D, new Set(meta.airports));
+      else stale.push(D);
+    }
+    const parsed = new Map();
+    const boardsOf = async d => {
+      if (parsed.has(d)) return parsed.get(d);
+      const st = await stampsOf(d), rows = [];
+      for (const f of st.files) {
+        const r = await readJson(store, f);
+        if (!r) continue;
+        if (Number.isFinite(r.pulledAt) && st.s[f] !== r.pulledAt) { st.s[f] = r.pulledAt; st.dirty = true; }
+        for (const l of r.legs ?? []) rows.push(preMergeLeg(l));
+      }
+      parsed.set(d, rows);
+      return rows;
+    };
+    for (const D of stale) {
+      for (const k of [...parsed.keys()]) if (k < addDays(D, -1)) parsed.delete(k);
+      const rows = [];
+      for (const a of [addDays(D, -1), D, addDays(D, 1)]) for (const l of await boardsOf(a)) if (keyDate(l) === D) rows.push(l);
+      const builtAt = now();
+      const byApt = new Map();
+      for (const l of mergeVisibleLegs(rows, builtAt).map(slimLogLeg)) for (const apt of new Set([l.origin, l.dest])) {
+        if (!byApt.has(apt)) byApt.set(apt, []);
+        byApt.get(apt).push(l);
+      }
+      for (const [apt, legs] of byApt) await writeJson(store, `logindex/${D}/apt/${apt}.json`, legs);
+      const airports = [...byApt.keys()].sort();
+      await writeJson(store, `logindex/${D}/meta.json`, { fp: await fingerprint(D), builtAt, airports });
+      out.set(D, new Set(airports));
+    }
+    for (const [d, st] of stampMemo) if (st.dirty) await writeJson(store, stampsPath(d), st.s);
+    return out;
   }
 
   /** Every leg seen at any airport on the given local dates (the outcome log). */
@@ -314,12 +395,18 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     return mergeVisibleLegs(all, cutoff).map(slimLogLeg);
   }
 
+  // Dec 28: coverage receipts come from logindex/<D>/receipts.json (kept by pullBoard), so a scored flight
+  // no longer parses every board file of 33 days; a board with no cached receipt is read once.
   async function pullsIndex(dates) {
     const idx = new Map();
-    for (const d of dates) for (const f of await store.list(`boards/${d}/`)) {
-      const r = await readJson(store, f);
-      const receipt = boardCoverageReceipt(f,r);
-      if (receipt) idx.set(`${r.airport}|${r.date}|${r.half}`, receipt);
+    for (const d of dates) {
+      const c = await readJson(store, receiptsPath(d), {});
+      let changed = false;
+      for (const f of await store.list(`boards/${d}/`)) {
+        if (!Object.hasOwn(c, f)) { c[f] = receiptEntry(f, await readJson(store, f)); changed = true; }
+        if (c[f]?.receipt) idx.set(c[f].key, c[f].receipt);
+      }
+      if (changed) await writeJson(store, receiptsPath(d), c);
     }
     return idx;
   }
@@ -711,23 +798,24 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         // Dec 28: one index per cycle covering every watched flight's dates (one copy per flight date
         // ran the feed out of memory once the national log held 60 days). The log inputs filter by
         // their own day windows, so extra days in the index change no value.
-        if (!logIndex.has('all')) {
+        // Dec 28: the log comes from the per-date cache (dateLog), read only for this flight's two airports.
+        if (!logIndex.has('dates')) {
           const all = new Set(logDates);
           for (const b of active) {
             const d0 = b.f.date;
             for (const d of [addDays(d0, -2), addDays(d0, -1), d0, addDays(d0, 1)]) all.add(d);
             for (let k = 0; k < 62; k++) all.add(addDays(d0, -k));
           }
-          const byApt = new Map();
-          // keep only the fields the log inputs read (logFeatures in inputs.mjs), about a third of a leg
-          for (const l of await readLogSlim([...all].sort())) for (const apt of new Set([l.origin, l.dest])) {
-            if (!byApt.has(apt)) byApt.set(apt, []);
-            byApt.get(apt).push(l);
-          }
-          logIndex.set('all', byApt);
+          logIndex.set('dates', await refreshDateLogs([...all], T));
         }
-        const byApt = logIndex.get('all');
-        const outcomeLog = [...new Set([...(byApt.get(leg.origin) ?? []), ...(byApt.get(leg.dest) ?? [])])];
+        const outcomeLog = [];
+        {
+          const seen = new Set();
+          for (const apt of [leg.origin, leg.dest]) for (const [d, apts] of logIndex.get('dates')) {
+            if (!apts.has(apt)) continue;
+            for (const l of await readJson(store, `logindex/${d}/apt/${apt}.json`, [])) if (!seen.has(l.key)) { seen.add(l.key); outcomeLog.push(l); }
+          }
+        }
         const capturedAt = now();
         const leadAtCapture = (leg.schedDep - capturedAt) / HOUR;
         if (!Number.isFinite(capturedAt) || capturedAt < T) throw Error('Feature source clock reversed or invalid');
@@ -1109,7 +1197,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     return new Set([...qualified].filter(k=>pending[k]&&!pending[k].conflict&&!identityConflicts.has(k)));
   }
 
-  return { runCycle, gradeAll: () => gradeAll(now(), { graded: 0, errors: [] }), state };
+  return { runCycle, gradeAll: () => gradeAll(now(), { graded: 0, errors: [] }), state, refreshDateLogs };
 }
 
 /** Sends one advisor email through a webhook (for example a Zapier, Make or mail-service hook) the team sets up. */

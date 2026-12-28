@@ -46,6 +46,12 @@ export function planRetention(rootDir, { now = Date.now(), days = DEFAULT_RETENT
       add(join(root, top, e.name), top, Date.parse(e.name + 'T00:00:00Z') - DAY);
     }
   }
+  // Dec 28: the scoring log cache (feed.mjs) holds the legs of local date D taken from the boards of D-1, D
+  // and D+1, so it is aged from D minus two days and never outlives the oldest board it was read from.
+  for (const e of ls(join(root, 'logindex'))) {
+    if (!e.isDirectory() || !DATE_DIR.test(e.name)) continue;
+    add(join(root, 'logindex', e.name), 'logindex', Date.parse(e.name + 'T00:00:00Z') - 2 * DAY);
+  }
   // Dec 27: national daily summaries hold per-plane daily counts built from AeroDataBox boards;
   // they follow the same window (kept past 6 days only on a plan with Extended caching).
   for (const e of ls(join(root, 'national'))) {
