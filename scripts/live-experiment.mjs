@@ -11,7 +11,7 @@ import { getHeapStatistics } from 'node:v8';
 import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { experimentSettings, estimateUnits, unitsSpent, classifyCycle, clearDeadLease, deadLease, acquireSupervisorLock,
+import { experimentSettings, nextWaitMs, estimateUnits, unitsSpent, classifyCycle, clearDeadLease, deadLease, acquireSupervisorLock,
   storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, objectStorageClient, backupOnce, auditBackupSnapshot, restoreIfEmpty, defaultBucketId } from '../server/live/experiment.mjs';
 import { planRetention, applyRetention } from '../server/live/retention.mjs';
 import { pickDepartures, watchlistTrip, mergeWatchlist, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
@@ -329,7 +329,7 @@ while (!stopping) {
     state.stopReason='backup failure: no further provider cycles';stopping=true;process.exitCode=1;
   } }
   if (stopping) break;
-  await new Promise(r => setTimeout(r, cfg.tickMinutes * 60_000));
+  await new Promise(r => setTimeout(r, nextWaitMs(now, Date.now(), cfg.tickMinutes)));
 }
 save();
 // Early cap/error exits must not skip the final retention check. Never
