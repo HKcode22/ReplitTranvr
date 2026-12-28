@@ -39,6 +39,10 @@ export function composeSettlementValues({env,code,trust,packetPolicy,preReviewer
  const postPem=text(env.P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64,"OUTCOME_PUBLIC_KEY");
  need(publicKeyFingerprint(postPem)===env.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256,"OUTCOME_PUBLIC_KEY_PIN");
  need(sha(env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256),"PROTOCOL");
+ // The key that reviews outcome requests may not also sign a match. Required in
+ // every job, so that every job composes the same settings.
+ const routeReviewer=JSON.parse(text(env.P6_PRIVATE_POST_REVIEWER_TRUST_BASE64,"ROUTE_REVIEWER")).postReviewerFingerprintSha256;
+ need(sha(routeReviewer),"ROUTE_REVIEWER");
  return assembleSettlementScope({
   reviewedCodeSha:code,
   trust:{manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,
@@ -50,7 +54,7 @@ export function composeSettlementValues({env,code,trust,packetPolicy,preReviewer
   associationRightsReviewSha256:reviewSha,
   preReviewerPublicKeyPem,postReviewerPublicKeyPem:postPem,
   forbiddenSignerFingerprints:[trust.dayReviewerFingerprintSha256,trust.queryReviewerFingerprintSha256,
-   packetPolicy.reviewerFingerprintSha256,env.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256],
+   packetPolicy.reviewerFingerprintSha256,env.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256,routeReviewer],
   expectedPublisherSessionLogin:publisherLogin,
   effectiveUtc:daily.validFromUtc,validUntilUtc:until,projectionAccessNotAfterUtc:until,
   maximumProjectionSeconds:LINK_SECONDS,

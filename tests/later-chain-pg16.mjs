@@ -307,6 +307,7 @@ try{
  const attest=async()=>{
   const e={...env,V39_P5_POST_APPROVED_CODE_SHA:code,P6_PRIVATE_POST_STORED_REVIEW_APPROVED:"1",P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED:"1",
    V39_P5_PROVIDER_CONTRACT_SHA256:provider,[ASSOCIATION_REVIEW_APPROVAL]:associationReviewSha256(),
+   P6_PRIVATE_POST_REVIEWER_TRUST_BASE64:b64({independentPostReviewerPinsApproved:true,postReviewerFingerprintSha256:fp("route"),postReviewerPublicKeyPem:pem("route")}),
    P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64:b64(pem("post")),[ATTEST_KEY]:secretKey("attest"),[ATTEST_PUBLIC_KEY]:b64(pem("attest"))};
   const ctx=preAttestContext(e,code,{publisherLogin:store.publisherLogin});
   const input=preAttestIssueInput(e,ctx,{calendar,sourceLimits:{...limits,manifestSha256:manifest,rightsSha256:rights,pacingHeadroomSeconds:5}});
@@ -334,9 +335,7 @@ try{
   // The outcome jobs' inputs, composed from these rows, then signed, published
   // and read back by the code the jobs run, and matched against the settlement rules.
   const oe={...e,GITHUB_RUN_ID:"123456789",
-   [OUTCOME_REVIEW_APPROVAL]:outcomeReviewSha256(),P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:conditional,
-   P6_PRIVATE_POST_REVIEWER_TRUST_BASE64:b64(JSON.stringify({independentPostReviewerPinsApproved:true,
-    postReviewerFingerprintSha256:fp("route"),postReviewerPublicKeyPem:pem("route")}))};
+   [OUTCOME_REVIEW_APPROVAL]:outcomeReviewSha256(),P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:conditional};
   for(const name of COMPOSED_NAMES)delete oe[name];
   const plan=b64(JSON.stringify({reviewedCodeSha:code,sourceLimits:{manifestSha256:manifest,rightsNotAfterUtc:iso(now+40*86400000)},
    roles:{REVIEW_PUBLISHER:{expectedLogin:store.publisherLogin}}}));
