@@ -1,7 +1,8 @@
 # UV022: work left before deployment
 
-Updated 2026-12-28. **UV022 is not ready.** Cycle 2 is switched on. Its first provider request is
-due 2027-01-02 00:00 UTC (24-hour requests from Dec 31 23:45 UTC). Production has collected nothing yet.
+Updated 2026-12-28. **UV022 is not ready.** Cycle 2 is switched on. 24-hour requests are paused, so
+its first provider request is a 6-hour one, due about 2027-01-01 17:45 UTC. Production has collected
+nothing yet.
 A rehearsal on real flights with a throwaway database passed on Dec 28 (run 52249415780).
 
 "Before deployment" means: must work before that first request, or the data from those days is lost
@@ -32,7 +33,8 @@ Order of work, by what is lost if it is late:
       Extend again before then. These jobs do nearly all the waking; GitHub's own schedule
       rarely fires.
 - [ ] 2. Airport draw, due Dec 30 16:00 Pacific. Runs on its own; read back that it happened.
-- [ ] 3. Day 1 prepared and published before Jan 2. *tested; not live*
+- [ ] 3. Day 1 prepared and published before its first request (about Jan 1 17:45 UTC), with
+      room to fix a failure. *tested; not live*
 
 ## 2. Outcome labels (largest gap)
 
@@ -67,11 +69,16 @@ exist and nothing drives them.
       and bundle pass with fixture values (`production-contract-pg16.mjs`), not yet with
       composed ones: a test run cannot wait the hours between a flight and its outcome. Real flights
       (run 52249415780): 297 stored, 52 records, 4 of 4 followed cutoffs kept on time, one
-      attested, one outcome request captured, no source value left. *partly tested*
+      attested, one outcome request captured, no source value left. Fixed Dec 28: the signed review
+      and settlement jobs asked for the fragment-reader login under a name with no secret and not in
+      the role plan, so no label could have been settled. *partly tested*
 - [ ] 13. Field check before anything expires: each planned feature and label is in Packet B or
       marked missing with the reason, and Packet B is compared with the full source view
       (coverage, label counts, missingness, by airport, carrier and route) (Packet B; f.8
-      section 12). *missing*
+      section 12). Known limit, read on Dec 28: long-term records hold times, reported status and a
+      few weather, history and position values, and **no airport, carrier or route**. The 16
+      pre-departure features are not the whole design. Keeping those three would need a new
+      rights decision and new signed rules, before the cycle that should carry them. *missing*
 
 - [ ] 35. Attest each kept record before its cutoff (about 3 minutes after the write). Without
       this no outcome can ever be linked to it. The job now loops through the window and builds
@@ -84,6 +91,10 @@ exist and nothing drives them.
       90-minute records, or record that they are features only. *missing*
 
 ## 3. The 24-hour horizon
+
+**Paused for now (Dec 28):** no 24-hour request is sent, so no units are spent on responses that
+cannot become records (`config/phase6b/paused-horizons.json`; empty the list to resume). Items 14
+to 16 are therefore not part of Cycle 2's launch, and resuming later only covers flights still ahead.
 
 2,048 of Cycle 2's 6,144 planned requests (4,096 units) are for it. Until item 14 is done their
 responses cannot become records. The database role exists in the role plan; the job, its database
@@ -111,7 +122,9 @@ captured before its cutoff cannot be added later.
       proof, so the proof step must read the saved report first. A practice run with the reader
       alone put weather in 0 of 2 records (run 52260333564). Checked Dec 28 (run 52268856926):
       your rules keep visibility and wind in long-term records; the two forecast categories only in
-      the temporary snapshot. *part written; no job*
+      the temporary snapshot. Not being wired before launch: the step that verifies a record must
+      re-read the exact same saved report, and if it cannot, that flight can never be labelled.
+      It needs a saved-report history every job reads by the same pin. *part written; no job*
 - [ ] 18. ADSB.lol, 2 optional features (previous aircraft position), plus the airborne arrival
       estimate and the estimated take-off time as a second-grade label (Amendment E section C).
       *code exists; no job*
@@ -140,12 +153,14 @@ captured before its cutoff cannot be added later.
       cron jobs renew without your API key. Needs a relay change and its pins. *missing*
 
 - [ ] 40. The daily report counts only the current cycle, by airport and horizon, and alarms on
-      partial loss (`config/phase6b/yield-alarm.json`). Attested records are counted. *written*
+      partial loss (`config/phase6b/yield-alarm.json`). Attested records are counted, and a count
+      that cannot be read raises the alarm. *written*
 - [ ] 41. The daily report also counts outcomes and completed label bundles. *missing*
 - [ ] 42. The daily report reads with its own read-only database login instead of the owner's.
       Needs a new production role, so your approval. *missing*
 - [ ] 43. A job that covered only part of its work never reports plain success. Check each step's
-      exit against a partly failed input. *missing*
+      exit against a partly failed input. The record producer no longer reports success when its
+      scan stops at a page limit (Dec 28); the other steps are unchecked. *partly written*
 - [x] 44. Measured Dec 27: dispatch to running job 8 s median, 26 s worst (107 jobs); clock wake
       to running job 24 s median, 88 s at 95%, 244 s worst (50 runs). Wakes are 6 min apart
       (10 worst); jobs stay alive 12 min and check every 30 s.
@@ -155,7 +170,8 @@ captured before its cutoff cannot be added later.
 - [ ] 27. Minimum coverage and sample targets per cycle and split (Phase 6B section 3).
 - [ ] 28. Train, validation and test split for Cycle 2 (20/5/6 days) fixed before collection and
       carried on each kept row (Packet B).
-- [ ] 29. No flight or group crosses splits, horizons or cycles (Phase 7B section 3).
+- [ ] 29. A flight or group stays in one split and one cycle. It may appear at more than one
+      horizon, inside the same split (Phase 7B section 3).
 - [ ] 30. Provider rights and retention for training on derived records written down (Packet B).
 
 - [ ] 45. Who reviews: the signing keys are separate but all yours, and the review files were
@@ -169,7 +185,9 @@ captured before its cutoff cannot be added later.
       database provider's settings. *missing*
 - [ ] 32. A flight with no leg ID but marked "not private, not charter" would never get a record.
       The provider does not send those markers today; make the code safe if it starts.
-- [ ] 33. Release register entry for every release (Phase 6B sections 9 and 10).
+- [ ] 33. Release register entry for every release, and one final acceptance record for the
+      release that collects: commit, CI runs, approval pins, role plan, database access, budget,
+      rights, stop switch, no replay, relay, retention and rollback (Phase 6B sections 9 and 10).
 
 - [ ] 46. After the source copies are deleted, the kept records and labels still read back
       complete (Packet B). *missing; follows item 12*
