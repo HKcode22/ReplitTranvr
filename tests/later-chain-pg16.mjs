@@ -611,6 +611,12 @@ try{
  for(const name of ["arrival_delta","state_band","congestion_band",...(LIVE?[]:["wind_band","visibility_band"])])
   assert.equal(held[name],rowsKept.length,name+" is missing from a kept record");
  step("PASS_NO_SOURCE_VALUE_IN_THE_KEPT_RECORDS");
+ // Seen against kept, while the source rows still exist. Totals only here.
+ const {readCoverage}=await import("../scripts/uv022-coverage.mjs");
+ const coverage=(await readCoverage({query:q})).total;
+ console.log("UV022_LATER_CHAIN_COVERAGE",JSON.stringify(coverage));
+ if(!LIVE)assert.deepEqual(coverage,{seen:FLIGHTS,enrolled:FLIGHTS,kept:FLIGHTS});
+ else assert.ok(coverage.kept>=1&&coverage.seen>=coverage.enrolled);
  // The daily yield queries, against the real tables this chain just filled.
  const {readDayCounts}=await import("../scripts/uv022-collection-yield.mjs");
  let totals={published:0,requested:0,stored:0,enrolled:0,preserved:0};
