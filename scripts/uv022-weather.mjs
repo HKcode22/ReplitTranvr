@@ -1,6 +1,7 @@
 // Run on every record wake, beside the record job. The reports are kept with their
-// times in the data branch's history, so what was known at any record's cutoff
-// can be joined to it later; no record waits for them or names them.
+// times in the data branch's history. No record waits for them or names them, and
+// Cycle 2 rows keep no airport or time of day, so these files cannot be joined to
+// those rows. Weather reaches a row only through the signed field proof.
 //   collect <dir>   airports of the windows coming up, then their NOAA reports
 //   publish <dir>   commit them to the data branch (the only step with a token)
 // Weather is optional: any failure is reported and the records go on without it.

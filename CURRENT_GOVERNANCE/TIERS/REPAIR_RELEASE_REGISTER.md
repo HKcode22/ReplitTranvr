@@ -1619,3 +1619,11 @@ First S081 [CI #50985638211](https://github.com/HKcode22/ReplitTranvr/actions/ru
 
 ### 2026-12-21 S082 I466/T464 Stage B signed-role ACL diagnostic bridge, exact CI pending
 Correct original `--verify-configured-catalog-scope` on exact GitHub detached HEAD only in existing disarmed protected actor census job, including separate authenticated child. Adds optional no-paid per-scope SOURCE/PREPARE/PRE/POST contract checks without broad DB/provider or new secret prerequisite; missing plan or SQL ACL is explicit scoped HOLD, not successful paid GO. No new F family or Stage C predeploy blocker. [S082 checkpoint](../../checkpoints-progress/2026-12-21_S082_GITHUB_DETACHED_CATALOG_B_ADMISSION_DIAGNOSTIC.md).
+
+### 2026-12-28 6B-UV022 release 5dcb898094dbcddff35c12897659837c03d5f632 (branch phase6b/uv022-clean-restart)
+Prior released SHA 3d89efd1c8bb078a35b1ce7b40feecb869cbde09. Scope: outcome requests moved to each window part's end (an answer is usable only within two hours of departure, so the earlier schedule could label nothing), 6-hour answer use, batch and size limits; weather snapshot job; balance and yield after outcome requests; read-only report login script.
+CI: offline regression [52292163124](https://github.com/HKcode22/ReplitTranvr/actions/runs/52292163124) success. Same server code on a disposable database, run 52289671165: record to labelled bundle, unchanged after source deletion.
+Pins: relay approved branch SHA, post-approved code SHA, outcome review approval 19a131646d0d9a1542286e4faf1e27edf634d0c0eadce26a13e9017fc483a6d4, role plan e9e20ec06b91a5228c7e60d603a97f7c80319e715b33d0bd032ce26ac9945878 (15 roles, source access until 2027-02-14T06:00Z). Non-paid actor audit [52294140644](https://github.com/HKcode22/ReplitTranvr/actions/runs/52294140644): 9 role matches, 6 restricted sessions.
+Release made with no record waiting on an outcome (next busy time 2027-01-01T17:45Z). Provider units used: none. Production schema or data changes: none.
+Observed: three no-provider jobs in run 52293438670 stopped with ROLE_PLAN_SCOPE because they started before the new role plan was set.
+Rollback: repin the prior SHA and its role plan. Not shown live: any real request, record or label.

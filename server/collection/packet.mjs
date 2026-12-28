@@ -338,6 +338,14 @@ export function requireDetachedAssociationEvidence(result){
  need(detachedEvidenceReadbacks.has(result),"ACTUAL_DETACHED_ASSOCIATION_EVIDENCE_REQUIRED");
  return result.privateEvidence;
 }
+export function labelCandidateCounts(drafts){
+ const counts={};
+ for(const d of drafts){
+  const status=/^[A-Z_]{1,64}$/.test(d?.status??"")?d.status:"OTHER";
+  counts[status]=(counts[status]??0)+1;
+ }
+ return counts;
+}
 export async function readDetachedAssociationEvidence({reader,expectedLogin,policy,readPostDrafts,entries,assertCommissioned,signal}){
  need(policies.has(policy)&&typeof readPostDrafts==="function"&&Array.isArray(entries)&&entries.length>=1&&entries.length<=96&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","ASSOCIATION_EVIDENCE_SCOPE");
  const refs=new Map(),conflicts=new Set();let rejected=0;
@@ -368,6 +376,8 @@ export async function readDetachedAssociationEvidence({reader,expectedLogin,poli
  if(post?.status!=="DETACHED_POST_PRIVATE_COMPARISON_DRAFTS_NO_GO"||!post.privateOriginal||!Array.isArray(post.privateDrafts)||!await admitted())return finish("ASSOCIATION_EVIDENCE_POST_UNAVAILABLE",[],null,refs.size);
  const observed=clock(post.observedAtUtc),prior=clock(fragmentRead.observedAtUtc);
  need(observed>=prior&&observed<clock(policy.contract.researchExpiryUtc)&&observed<clock(post.privateOriginal.sourceExpiresAtUtc),"ASSOCIATION_EVIDENCE_CLOCK");
+ // Why a record did or did not get a label: counts only, never a flight.
+ console.log("UV022_LABEL_CANDIDATES "+JSON.stringify(labelCandidateCounts(post.privateDrafts)));
  const byGroup=new Map(),seen=new Set();
  // An unexpected group is still a broken route/scope contract. Repeated
  // drafts for an expected group invalidate that group alone; never select

@@ -50,6 +50,8 @@ exist and nothing drives them.
       schedule revision. Real gate-out stays marked unknown (Amendment E).
 - [ ] 6. Cancelled, diverted, unknown and not-yet-due stored as their own states, never "on time"
       (f.8 section 7.3 to 7.4; Phase 6B section 8). *written*
+      Dec 28: a cancelled flight is held and never labelled; the matching job now logs how many
+      records got each reason. Keeping that state beside the row still needs a new table.
 - [x] 7. Settlement settings (scope, matching rules) are computed from the cycle's signed values
       by the attestation and outcome jobs, so nothing is typed per cycle. Rules check passed on
       the test database (run 52236339996).
@@ -139,7 +141,9 @@ captured before its cutoff cannot be added later.
       re-read the exact same saved report, and if it cannot, that flight can never be labelled.
       It needs a saved-report history every job reads by the same pin. *part written; no job*
       Dec 28: a job now saves origin-airport reports beside every record wake, on branch
-      `uv022-weather`, to be joined to records by time. Destination category is not saved.
+      `uv022-weather`. Correction, same day: kept rows hold no airport and no time of day, so
+      those files **cannot be joined to them**. Weather only counts once the signed field proof
+      names it, which needs new signed rules; rows made before that release will not have it.
 - [ ] 18. ADSB.lol, 2 optional features (previous aircraft position), plus the airborne arrival
       estimate and the estimated take-off time as a second-grade label (Amendment E section C).
       *code exists; no job*
@@ -166,6 +170,9 @@ captured before its cutoff cannot be added later.
       death between marking a label write and making it (no replay, by design; the run fails and
       you get the email). A killed paid request is never re-sent.
 - [ ] 25. Load test of overlapping cutoffs at 1, 2, 4, 8 and 16 lanes (C+D section 8). *missing*
+      Dec 28: claiming work is load-tested in CI at 1 to 16 lanes and 500 tasks (p99 12 ms,
+      cutoff margin 170 s). The record write itself is not load-tested; in a session it runs every
+      30 s, up to 16 flights a pass, inside a 3-minute claim window.
 - [ ] 26. The daily day-preparation, request, enrollment, proof and PRE jobs shown running in
       sequence on the real schedule with no manual command. *each tested; sequence not live*
 
@@ -219,6 +226,8 @@ captured before its cutoff cannot be added later.
 - [ ] 33. Release register entry for every release, and one final acceptance record for the
       release that collects: commit, CI runs, approval pins, role plan, database access, budget,
       rights, stop switch, no replay, relay, retention and rollback (Phase 6B sections 9 and 10).
+      Dec 28: register entry written for release 5dcb8980. The final acceptance record is left
+      for the end.
 
 - [x] 46. After the source copies are deleted, the kept records and labels still read back
       complete (Packet B). *missing; follows item 12*
