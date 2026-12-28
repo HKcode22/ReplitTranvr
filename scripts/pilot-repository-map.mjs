@@ -198,6 +198,103 @@ export function unapprovedFileRemovals(diff,relocations=[]){
   return moves.get(from)!==to;
  });
 }
+// Owner-authorized retirement of exactly 14 named plans. Preserve their
+// original bytes and modes. No waiver for any other original file.
+export const GOVERNANCE_PLAN_MOVES=Object.freeze([
+  {
+    "from": "governance/DELIVERY.md",
+    "to": "docs/archive/pilot-governance-2026-12-28/DELIVERY.md",
+    "mode": "100644",
+    "sha": "09717c6ccd3da76b2323c38ea7737b086cb08e01"
+  },
+  {
+    "from": "governance/EXTERNAL_SOURCE_MATRIX.md",
+    "to": "docs/archive/pilot-governance-2026-12-28/EXTERNAL_SOURCE_MATRIX.md",
+    "mode": "100644",
+    "sha": "a4457c97548332f524341e156d1b65ed35308942"
+  },
+  {
+    "from": "governance/FEATURE_PARITY.md",
+    "to": "docs/archive/pilot-governance-2026-12-28/FEATURE_PARITY.md",
+    "mode": "100644",
+    "sha": "e44b0a54de7280629d07133afda3a3f1708703c7"
+  },
+  {
+    "from": "governance/PILOT_CONTRACT.md",
+    "to": "docs/archive/pilot-governance-2026-12-28/PILOT_CONTRACT.md",
+    "mode": "100644",
+    "sha": "b52958270b4d4caab556e9ecaa4a6b73b887059f"
+  },
+  {
+    "from": "governance/PILOT_EIGHT_DAY_ML_EXECUTION_CHARTER.md",
+    "to": "docs/archive/pilot-governance-2026-12-28/PILOT_EIGHT_DAY_ML_EXECUTION_CHARTER.md",
+    "mode": "100644",
+    "sha": "5dfd387a8ac7211d5deff9eabd6185257acc7dfa"
+  },
+  {
+    "from": "governance/PILOT_FOUR_STEP_TRAVELPLEX_EXECUTION.md",
+    "to": "docs/archive/pilot-governance-2026-12-28/PILOT_FOUR_STEP_TRAVELPLEX_EXECUTION.md",
+    "mode": "100644",
+    "sha": "f7b397d07b80dd67a1e07c9b84cf6443de7e10b5"
+  },
+  {
+    "from": "governance/PILOT_ML_METHODS_PLAYBOOK.md",
+    "to": "docs/archive/pilot-governance-2026-12-28/PILOT_ML_METHODS_PLAYBOOK.md",
+    "mode": "100644",
+    "sha": "0d26baa6c4d87529eb723dd1cd598072c83c7917"
+  },
+  {
+    "from": "governance/PILOT_RESEARCH_PLAN.md",
+    "to": "docs/archive/pilot-governance-2026-12-28/PILOT_RESEARCH_PLAN.md",
+    "mode": "100644",
+    "sha": "509306ab8654df3e69b6c3fe93b83c13a572671a"
+  },
+  {
+    "from": "governance/PRODUCT_MODEL_GOAL.md",
+    "to": "docs/archive/pilot-governance-2026-12-28/PRODUCT_MODEL_GOAL.md",
+    "mode": "100644",
+    "sha": "8c574300c544abc434a614c98db497190b3c52ff"
+  },
+  {
+    "from": "governance/SCIENTIFIC_DATA_AND_ML_STANDARD.md",
+    "to": "docs/archive/pilot-governance-2026-12-28/SCIENTIFIC_DATA_AND_ML_STANDARD.md",
+    "mode": "100644",
+    "sha": "1648d57faf52febcc1c37578af818369f828df0a"
+  },
+  {
+    "from": "governance/SCIENTIFIC_RISKS.md",
+    "to": "docs/archive/pilot-governance-2026-12-28/SCIENTIFIC_RISKS.md",
+    "mode": "100644",
+    "sha": "e3b906377425d09ea89b8d94b22a093e47386b16"
+  },
+  {
+    "from": "governance/SEVEN_DAY_PILOT.md",
+    "to": "docs/archive/pilot-governance-2026-12-28/SEVEN_DAY_PILOT.md",
+    "mode": "100644",
+    "sha": "215732868ec97bbc4140658bf2601a9525f3aadf"
+  },
+  {
+    "from": "governance/TEAM_COMBINED_MODEL_DIRECTION.md",
+    "to": "docs/archive/pilot-governance-2026-12-28/TEAM_COMBINED_MODEL_DIRECTION.md",
+    "mode": "100644",
+    "sha": "19fdf98a1d1d858c7ae199cf55b93a3cf81ad8c6"
+  },
+  {
+    "from": "governance/WEATHER_SOURCE_FEASIBILITY.md",
+    "to": "docs/archive/pilot-governance-2026-12-28/WEATHER_SOURCE_FEASIBILITY.md",
+    "mode": "100644",
+    "sha": "0e6040d79b411bbae00c3eb521074aefb819106d"
+  }
+].map(Object.freeze));
+export function verifyGovernancePlanMoves(current){
+ const have=new Map(current.filter(x=>x.type==='blob').map(x=>[x.path,x]));
+ for(const r of GOVERNANCE_PLAN_MOVES){
+  const f=have.get(r.to);
+  if(!f||f.sha!==r.sha||f.mode!==r.mode||have.has(r.from))
+   throw Error('PILOT_GOVERNANCE_ORIGINAL_BLOB_LOSS '+r.from);
+ }
+ return GOVERNANCE_PLAN_MOVES.length;
+}
 export function checkRepository(){
  const original=parseGitTree(git('ls-tree','-r','--full-tree','HEAD'));
  const baseline=parseOriginalPaths(readFileSync(resolve(ROOT,'governance/PILOT_ORIGINAL_PATH_BASELINE.tsv'),'utf8'));
@@ -205,11 +302,13 @@ export function checkRepository(){
  const manifest=readRelocationManifest();
  const cp=readCheckpointRelocationManifest();
  const preserved=verifyCheckpointRelocations(original,cp.relocations);
- const allRelocations=[...manifest.relocations,...cp.relocations];
+ const governanceOriginals=verifyGovernancePlanMoves(original);
+ const allRelocations=[...manifest.relocations,...cp.relocations,...GOVERNANCE_PLAN_MOVES];
+ const governanceBaseline=baseline.filter(x=>GOVERNANCE_PLAN_MOVES.some(r=>r.from===x.path)).length;
  const checkpointBaseline=baseline.filter(x=>x.path.startsWith('checkpoints/')).length;
  const originalPaths=originalPathStatus(original,baseline,allRelocations);
  if(originalPaths.missing.length||originalPaths.modeChanged.length||originalPaths.changedBlobs.length||
-    originalPaths.moved!==192+checkpointBaseline)
+    originalPaths.moved!==192+checkpointBaseline+governanceBaseline)
   throw Error('PILOT_ORIGINAL_BASELINE_PATH_LOSS '+JSON.stringify(originalPaths));
  const bad={};
  for(const path of NAV){
@@ -245,7 +344,7 @@ export function checkRepository(){
   linkRepairedHistoricalMarkdown:manifest.relocations.filter(x=>Boolean(x.currentDocSha)).length,
   unwantedGeneratedAliasesRemoved:manifest.removedGeneratedNavigationAliases,navigationPages:NAV.length,
   deletedOrRenamedFiles:0,unapprovedFileRemovals:0,
-  explicitlyAuthorizedExactBlobCheckpointMoves:314,lastCommitDiffChecked,
+  explicitlyAuthorizedExactBlobCheckpointMoves:314,explicitlyAuthorizedExactBlobGovernanceMoves:governanceOriginals,originalGovernanceBaselinePathsConserved:governanceBaseline,lastCommitDiffChecked,
   originalIntegrityAlwaysChecked:true,readOnly:true};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

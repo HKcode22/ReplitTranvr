@@ -1,5 +1,7 @@
 # Travnr Pilot — research and engineering
 
+**Current owner-directed governance (Dec 27 Pacific):** [Execution checklist](governance/01_COMBINED_PRODUCT/EXECUTION_PLAN.md) · [Combined product direction](governance/01_COMBINED_PRODUCT/PRODUCT_DIRECTION.md) · [ML methods](governance/02_ML_SCIENCE/ML_METHODS.md) · [Data and evaluation standard](governance/02_ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md). These four replace the 14 listed former plans; original versions and dated guidance preserved. The execution checklist alone determines active execution priorities. Jan 4/5 freezes unchanged; no additional paid AeroDataBox, no teammate assignment or automatic promotion; LIVE_CUSTOMER_HOLD.
+
 **The real repository is organized in its existing top-level folders — without duplicate workspace shortcuts.** Use [scripts](scripts/README.md) for code, [research](research/README.md) for flat research documentation, [reports](reports/README.md) for preserved experiment results, [data](data/README.md) for original FAA derived sources, [models](models/README.md) for saved bundles, and [checkpoints](checkpoints-progress/README.md) for progress. The user-rejected `00-PILOT-WORKSPACE/` and `PILOT/` symlink copies were removed. **192 scientific files were moved to appropriate canonical folders with original Git blob SHAs and file modes preserved**, not discarded. [Full relocation manifest](governance/PILOT_RESEARCH_RELOCATION_MANIFEST.json) records every original and destination path. The original content is also accessible in Git history.
 
 **Independent from UV022 Phase 6B AeroDataBox collection.** This GitHub **pilot branch** holds an open, inspectable historical BTS ML prototype and local advisor demo. Do not confuse a successful BTS train with a live T−6h flight prediction or customer-ready agent.
@@ -27,7 +29,7 @@
 - **[Sunday private email-import plan](governance/TRAVELPORT_CONNECTION.md)** — synthetic proof vs unapproved real mailbox/API.
 - **[Actual ML training jobs and code](docs/ML_TRAINING_MAP.md)** — named GitHub Action steps and research artifacts.
 - **[Sunday acceptance and commands](docs/SUNDAY_ACCEPTANCE.md)** — public preview vs localhost private import.
-- **[Additional public and licensed data sources](governance/EXTERNAL_SOURCE_MATRIX.md)** — strict as-of and rights distinctions.
+- **[Additional public and licensed data sources](https://github.com/HKcode22/ReplitTranvr/blob/90b0e1607ce469ba682317dcd48843990e2ffb2b/governance/EXTERNAL_SOURCE_MATRIX.md)** — strict as-of and rights distinctions.
 - **[Measured tail-chain and weather evidence](reports/BTS_TAIL_WEATHER_RESEARCH.md)** — corrected prior-leg association and archive forecast diagnostic, with explicit non-qualified live-feature status.
 - **[Verified CatBoost/LightGBM feature-ablation results](reports/BTS_2024_2026_RICH_FEATURES.md)** — all 34 month source-column inventory and actual positive/negative experiments.
 - **[Prior-aircraft tail-chain study](governance/TAIL_CHAIN_RESEARCH.md)** — bounded rotation association, not fabricated T−6 assignment.
@@ -36,14 +38,14 @@
 - **[FlightAware and Travnr competitive strategy](governance/COMPETITIVE_STRATEGY.md)** — documented strengths, hypotheses and proof required.
 - **[One-million-row challenger results](reports/BTS_2024_2026_CHALLENGERS.md)** — completed same-cohort comparison; no promotion.
 - **[Demo and beginner guide](docs/LEARN_THE_PIPELINE.md)** — interactive walkthrough and exact code locations.
-- **[Seven-day delivery plan](governance/SEVEN_DAY_PILOT.md)** — demo, data quality, stronger ML and prospective evidence milestones.
+- **[Seven-day delivery plan](https://github.com/HKcode22/ReplitTranvr/blob/90b0e1607ce469ba682317dcd48843990e2ffb2b/governance/SEVEN_DAY_PILOT.md)** — demo, data quality, stronger ML and prospective evidence milestones.
 - **[Engineering handbook: what, why, how, when, where](docs/PILOT_ENGINEERING_HANDBOOK.md)** — actual data and model construction, source comparison, storage and meaning.
 - **[Team Replit setup](docs/REPLIT_TEAM_SETUP.md)** — fresh safe checkout, verified artifact and private preview.
-- **[Governing product/model goal](governance/PRODUCT_MODEL_GOAL.md)** — staged differentiating product, outcomes and measurable evidence.
+- **[Governing product/model goal](https://github.com/HKcode22/ReplitTranvr/blob/90b0e1607ce469ba682317dcd48843990e2ffb2b/governance/PRODUCT_MODEL_GOAL.md)** — staged differentiating product, outcomes and measurable evidence.
 - **[Completed 34-month results](reports/BTS_2024_2026_MULTISEASON.md)** — actual 20 million parsed rows, 9.05 GB, sample, timing and evaluation.
 - **[Where every file and dataset lives](docs/HOW_TO_FIND_EVERYTHING.md)** — GitHub vs Replit vs GitHub Actions vs PostgreSQL; local diagnostics and port collision.
 - **[Official BTS 2024–2026 dataset catalog](docs/DATA_CATALOG.md)** — exact 34 monthly archives, CSV names, SHA reproducibility and predeclared splits.
-- **[Pilot scientific protocol](governance/PILOT_RESEARCH_PLAN.md)** — three-year seasonal cohort, train/validation/sealed test, labels, as-of leakage, tail/flight identity, bias and outcome standards.
+- **[Pilot scientific protocol](https://github.com/HKcode22/ReplitTranvr/blob/90b0e1607ce469ba682317dcd48843990e2ffb2b/governance/PILOT_RESEARCH_PLAN.md)** — three-year seasonal cohort, train/validation/sealed test, labels, as-of leakage, tail/flight identity, bias and outcome standards.
 - **[Trained model SHA registry](models/README.md)** — exact verified model/manifest weights checksums and GitHub artifact link.
 - **[Already verified model card and metrics](reports/BTS_2026_JUN_OCT_REFERENCE.md)** — *historical* run with actual SHA-256 and error performance, not the prospective multi-season experiment.
 - **[Customer product and competitive hypothesis](docs/PRODUCT_HYPOTHESIS.md)** — why a flight-status predictor alone does not differentiate Travnr.
@@ -108,7 +110,7 @@ In the pilot checkout: `npm run demo:public`. This verifies or retrieves the reg
 [Verified separate-target report](reports/BTS_2024_2026_SEPARATE_TARGETS.md) documents actual cancellation and delay severity metrics. The [competitive strategy](governance/COMPETITIVE_STRATEGY.md) now includes direct substitutes, overlap, testable wedge and stop/pivot criteria. The anonymous demo includes a synthetic decision lab showing why raw risk alone is not a useful advisor queue; it does not compare real vendor performance.
 
 ### Archived weather feasibility
-[Three-airport coverage experiment](governance/WEATHER_SOURCE_FEASIBILITY.md) tests a small public TAF archive join without AeroDataBox. No actual time-aware prediction is claimed. The experimental candidate and daily-review-budget comparisons use the challenger workflow, not the currently served reference model.
+[Three-airport coverage experiment](https://github.com/HKcode22/ReplitTranvr/blob/90b0e1607ce469ba682317dcd48843990e2ffb2b/governance/WEATHER_SOURCE_FEASIBILITY.md) tests a small public TAF archive join without AeroDataBox. No actual time-aware prediction is claimed. The experimental candidate and daily-review-budget comparisons use the challenger workflow, not the currently served reference model.
 
 ## Prediction-first development
 [Full field and model plan](governance/PREDICTION_FEATURE_PLAN.md) expands static schedule candidates, frozen historical rates and CatBoost/LightGBM. [Verified budget and weather results](reports/BTS_REVIEW_BUDGET_WEATHER.md) record actual negative weather coverage and weak material-event recall. The demo is not the focus of new prediction work. Root Replit uses `.replit` run `npm run demo:public`; legacy custom workflows may require selecting the correct command.

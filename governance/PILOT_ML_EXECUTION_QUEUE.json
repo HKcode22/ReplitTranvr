@@ -78,8 +78,10 @@
   "noAutomaticPromotion": true,
   "executionMode": "CONTINUOUS_READY_WORK_NO_DAILY_ALLOCATION",
   "planningDocuments": [
-    "PILOT_EIGHT_DAY_ML_EXECUTION_CHARTER.md",
-    "PILOT_ML_METHODS_PLAYBOOK.md"
+    "01_COMBINED_PRODUCT/EXECUTION_PLAN.md",
+    "01_COMBINED_PRODUCT/PRODUCT_DIRECTION.md",
+    "02_ML_SCIENCE/ML_METHODS.md",
+    "02_ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md"
   ],
   "researchBaselineNote": "Original 24-fit baseline preserved for historical regression; subsequent receipts separate.",
   "additionalVerifiedResearch": [
@@ -97,7 +99,7 @@
     "intendedFits": 12,
     "actualVerifiedFits": 12,
     "parallelIndependentJob": "faa-coverage",
-    "noProtectedLabels": true,
+    "noProtectedLabels": false,
     "runId": 52217491438,
     "jobId": 161475407135,
     "sourceCoverage": {
@@ -119,6 +121,8 @@
     "calibrationSchedules": 100000,
     "artifactBytes": 12480383,
     "artifactBytesIndependentlyDownloaded": false,
-    "scopeNote": "Nine static schedule features, fixed exposed Feb–Mar 2026 comparison. Earlier AGENTS.md April 2024 sealed declaration conflicts with E01 month eligibility; the experiment included April 2024. Preserve results but do not use affected fits for independent selection or promotion; reconcile earlier restriction before additional affected fits."
-  }
+    "scopeNote": "Nine static schedule features, fixed exposed Feb–Mar 2026 comparison. Earlier AGENTS.md April 2024 sealed declaration conflicts with E01 month eligibility; the experiment included April 2024. Preserve results but do not use affected fits for independent selection or promotion; reconcile earlier restriction before additional affected fits.",
+    "protectedRoleStatus": "APRIL_2024_SCOPE_CONFLICT_UNRESOLVED_DO_NOT_PROMOTE"
+  },
+  "primaryExecutionDocument": "01_COMBINED_PRODUCT/EXECUTION_PLAN.md"
 }
