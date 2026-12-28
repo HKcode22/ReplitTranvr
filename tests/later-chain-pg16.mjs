@@ -605,6 +605,8 @@ try{
  const held={};
  for(const record of rowsKept)for(const [name,value] of Object.entries(record.rows[0].featureBuckets))held[name]=(held[name]??0)+(value===null?0:1);
  console.log("UV022_LATER_CHAIN_FEATURES",JSON.stringify({records:rowsKept.length,held}));
+ // On real flights, the Phase 7B export reads what was kept (counts only).
+ if(LIVE){const {readDataset}=await import("../scripts/uv022-phase7b-dataset.mjs");report("DATASET",(await readDataset({query:q})).summary);}
  // Departure shift is rightly empty when the board gives no revised time.
  for(const name of ["arrival_delta","state_band","congestion_band",...(LIVE?[]:["wind_band","visibility_band"])])
   assert.equal(held[name],rowsKept.length,name+" is missing from a kept record");

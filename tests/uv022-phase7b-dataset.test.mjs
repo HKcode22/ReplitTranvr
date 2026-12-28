@@ -5,7 +5,7 @@ import {buildDataset} from "../scripts/uv022-phase7b-dataset.mjs";
 const row=(id,split,extra={})=>({releaseRowId:id,horizon:"T-6h",split,cohortBucket:split==="test"?25:0,
  featureBuckets:{state_bin:1,wind_bin:null},qualityFlags:2,...extra});
 const fragment=r=>({rows:[r]});
-const bundle=(r,value)=>({packet:{rows:[{...r,censoring:"censored",qualityFlags:r.qualityFlags|0x10000000}]},
+const bundle=(r,value)=>({schema:"v39.phase7.conditional-schedule-derived-bundle.v1",packet:{rows:[{...r,censoring:"censored",qualityFlags:r.qualityFlags|0x10000000}]},
  conditional:{rows:[{releaseRowId:r.releaseRowId,value,censoring:"observed"}]}});
 
 test("one row per record, with its label and what was missing",()=>{
@@ -27,6 +27,9 @@ test("held-out test labels and input counts stay sealed",()=>{
  assert.deepEqual([rows[0].label,rows[0].labelSealed],[null,true]);
  const h=summary.byHorizon["T-6h"];
  assert.deepEqual([h.records,h.testRecords,h.labelled,h.labelOnes,h.inputs.state_bin.present],[1,1,0,0,0]);
+});
+test("a bundle of another kind stops the export",()=>{
+ assert.throws(()=>buildDataset({fragments:[],bundles:[{...bundle(row("a","train"),1),schema:"v39.phase7.durable-derived-bundle.v1"}]}),/BUNDLE_SCHEMA/);
 });
 test("two different copies of one record, or two labels, stop the export",()=>{
  const a=row("a","train");

@@ -28,6 +28,9 @@ export function buildDataset({fragments,bundles}){
  };
  for(const packet of fragments)for(const r of packet.rows)add(r);
  for(const bundle of bundles){
+  // Cycle 2 writes schedule-revision bundles only. Another kind would hold
+  // labels this export does not read, so it stops rather than leave them out.
+  need(bundle.schema==="v39.phase7.conditional-schedule-derived-bundle.v1","BUNDLE_SCHEMA");
   // A bundle's copy of a record is marked as settled; the record is the same.
   for(const r of bundle.packet.rows)add({...r,qualityFlags:r.qualityFlags&~0x10000000});
   for(const t of bundle.conditional.rows){
