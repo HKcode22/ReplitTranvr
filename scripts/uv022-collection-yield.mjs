@@ -112,6 +112,9 @@ export async function collectionYield({client,root,now,attestationOn=false}){
   if(planned.has(day))days.push({day,planned:planned.get(day),...await readDayCounts(client,on.manifest_sha256,day)});
  }
  const lost=assessYield(days),partial=assessPartialLoss(days,yieldAlarmSettings(root).minimumShare,{attestationOn}),now_=[];
+ // A count that could not be read is unknown, which is not the same as fine.
+ if(attestationOn)for(const d of days)if(d.attested===null&&d.byHorizon.some(h=>h.horizon==="T-6h"&&h.preserved>0))
+  now_.push({problem:"VERIFIED_COUNT_UNREADABLE",day:d.day});
  const overdue=await readOverdue(client,on.manifest_sha256,now);
  if(overdue>0)now_.push({problem:"REQUESTS_OVERDUE",count:overdue});
  const soon=plannedTimes(root,window.cycle).filter(at=>at>=now&&at<now+PUBLISH_LEAD_MS).sort((a,b)=>a-b)[0];

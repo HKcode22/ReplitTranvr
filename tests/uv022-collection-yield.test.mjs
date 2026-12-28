@@ -51,5 +51,7 @@ test("an unreadable attestation store does not stop the report",async()=>{
  const planned=plannedByDate(root,2),first=[...planned.keys()].sort()[0],now=at(first+"T00:00:00Z")+2.5*86400000;
  const inner=client(true,{...full,enrolled:4,preserved:4});
  const r=await collectionYield({client:{query:async(sql,args)=>{if(sql.includes("frozen_native_packet"))throw new Error("denied");return inner.query(sql,args)}},root,now,attestationOn:true});
- assert.deepEqual([r.status,r.days[0].attested,r.days[0].byAirport[0].airport],["YIELD_REPORTED",null,"WSSS"]);
+ assert.deepEqual([r.status,r.days[0].attested,r.days[0].byAirport[0].airport],["SOMETHING_IS_WRONG_NOW",null,"WSSS"]);
+ // With 6-hour records kept, not knowing how many were verified is raised.
+ assert.ok(r.alarm&&r.now.some(x=>x.problem==="VERIFIED_COUNT_UNREADABLE"));
 });
