@@ -24,12 +24,13 @@ async function upcomingAirports(env){
  need(hash(raw)===env.UV022_PROTECTED_ROLE_PLAN_SHA256,"ROLE_PLAN_PIN");
  const plan=loadProtectedRolePlan(raw,env.UV022_PROTECTED_ROLE_PLAN_SHA256);
  const code=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();
- need(plan.reviewedCodeSha===code&&plan.roles.DAY_READER,"ROLE_PLAN_SCOPE");
- const name=plan.roles.DAY_READER.databaseUrlEnv;
+ need(plan.reviewedCodeSha===code&&plan.roles.SOURCE_WRITE,"ROLE_PLAN_SCOPE");
+ const name=plan.roles.SOURCE_WRITE.databaseUrlEnv;
  const ports=createProtectedRuntimePorts({plan,env:{[name]:env[name]},actualCodeSha:code});
+ // The same login the outcome job reads this table with, read only.
  try{
-  need(await ports.commission(["DAY_READER"])===true,"READER");
-  const c=await ports.get("DAY_READER").connect();
+  need(await ports.commission(["SOURCE_WRITE"])===true,"READER");
+  const c=await ports.get("SOURCE_WRITE").connect();
   try{
    await c.query("BEGIN READ ONLY");
    const {rows}=await c.query(UPCOMING_AIRPORTS_SQL);

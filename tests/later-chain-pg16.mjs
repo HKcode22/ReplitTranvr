@@ -48,7 +48,8 @@ const step=name=>console.log("UV022_LATER_CHAIN",name);
 // public log: only counts, codes and positions in the code.
 const LIVE=process.env.UV022_LIVE_PROVIDER_KEY??"";
 const report=(name,value)=>console.log("UV022_LIVE",name,JSON.stringify(value));
-if(LIVE)for(const event of ["uncaughtException","unhandledRejection"])process.on(event,e=>{
+for(const event of ["uncaughtException","unhandledRejection"])process.on(event,e=>{
+ if(!LIVE){console.error(e);process.exit(1)}
  const safe=/^[A-Z0-9_]+$/.test(e?.message??"")?e.message:"(withheld)";
  console.log("UV022_LIVE FAILED",e?.name,e?.code??"",safe,Number.isFinite(e?.actual)?"actual="+e.actual+" expected="+e.expected:"");
  console.log(String(e?.stack??"").split("\n").filter(l=>/^\s+at /.test(l)).slice(0,8).join("\n"));
@@ -321,10 +322,11 @@ try{
  // otherwise. The record job's own reader turns them into fields.
  const {collectWeather,createStoredWeatherReader}=await import("../server/collection/weather-store.mjs");
  const {UPCOMING_AIRPORTS_SQL}=await import("../scripts/uv022-weather.mjs");
- const lister=await store.reader.connect();
+ // With the login the outcome job reads the same table with.
+ const lister=await sourcePool.connect();
  const upcoming=(await lister.query(UPCOMING_AIRPORTS_SQL)).rows.map(r=>r.airport_icao);
  lister.release();
- assert.ok(upcoming.includes("WSSS"),"the record job's reader cannot list the airports");
+ assert.ok(upcoming.includes("WSSS"),"the airports cannot be listed");
  const seconds=()=>Math.floor(Date.now()/1000);
  const made=url=>url.includes("/metar")?[{icaoId:"WSSS",metarType:"METAR",obsTime:seconds()-600,visib:6,wspd:9}]:
   [{icaoId:"WSSS",issueTime:new Date((seconds()-3600)*1000).toISOString(),validTimeFrom:seconds()-3600,validTimeTo:seconds()+86400,
