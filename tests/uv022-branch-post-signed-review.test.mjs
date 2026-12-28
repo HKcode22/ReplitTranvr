@@ -202,9 +202,10 @@ test("S170 existing independently published Packet B settlement is not suppresse
   const bootstrap=j.split("Nonpaid native signed POST settlement regressions without credentials")[1].split("Issue independently reviewed")[0];
   assert.match(bootstrap,/id: verify_post_settlement_runtime/);
   const receiver=j.split("Settle only independently signed and retained Packet B with distinct restricted roles")[1].split("Report incomplete scientific review coverage")[0];
-  assert(receiver.includes("if: $"+"{{ !cancelled() && steps.verify_post_settlement_runtime.outcome == 'success' }}"));
+  const composed=j.includes("id: outcome_inputs");
+  assert(receiver.includes("if: $"+"{{ "+(composed?"steps.outcome_inputs.outputs.ready == 'true' && (!cancelled() && steps.verify_post_settlement_runtime.outcome == 'success')":"!cancelled() && steps.verify_post_settlement_runtime.outcome == 'success'")+" }}"));
   assert.doesNotMatch(receiver,/steps\.(?:issue_post_review|publish_post_review)\.(?:outcome|conclusion|outputs)|continue-on-error:/);
-  assert.match(receiver,/node scripts\/uv022-branch-post-settlement-runtime\.mjs --once/);
+  assert.match(receiver,composed?/node scripts\/uv022-outcome-inputs\.mjs run scripts\/uv022-branch-post-settlement-runtime\.mjs --once/:/node scripts\/uv022-branch-post-settlement-runtime\.mjs --once/);
   assert.doesNotMatch(receiver,/secrets\.(?:V39_P5_SOURCE_DATABASE_URL|P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64|AERODATABOX_API_KEY)/);
   assert(j.includes("steps.receive_post_settlement.outcome != 'success'"));
   assert.doesNotMatch(j,/continue-on-error:/);

@@ -117,8 +117,44 @@ jobs:
           set -Eeuo pipefail
           set +x
           node scripts/uv022-post-supply-protected-runtime.mjs --audit
-      - name: Issue approved prospective drafts, no database or provider
+      - name: Compose this day's outcome inputs from the cycle's own values
+        id: outcome_inputs
         if: inputs.confirm == 'UV022_PRODUCE_REVIEWED_POST_SUPPLY_NO_PROVIDER' || inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO'
+        shell: bash
+        env:
+          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_POST_REVIEWER_TRUST_BASE64: ${{ secrets.P6_PRIVATE_POST_REVIEWER_TRUST_BASE64 }}
+          P6_NONPAID_DAILY_POLICY_BASE64: ${{ secrets.P6_NONPAID_DAILY_POLICY_BASE64 }}
+          P6_PHASE7_PRE_POLICY_BASE64: ${{ secrets.P6_PHASE7_PRE_POLICY_BASE64 }}
+          P6_PHASE7_PRE_CYCLE_REVIEW_BASE64: ${{ secrets.P6_PHASE7_PRE_CYCLE_REVIEW_BASE64 }}
+          P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256: ${{ secrets.P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256 }}
+          P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64 }}
+          P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256 }}
+          P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64 }}
+          P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 }}
+          P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64 }}
+          P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256 }}
+          P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64 }}
+          UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}
+          UV022_POST_SETTLEMENT_SCOPE_BASE64: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_BASE64 }}
+          P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256: ${{ vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 }}
+          UV022_OUTCOME_REVIEW_APPROVED_SHA256: ${{ vars.UV022_OUTCOME_REVIEW_APPROVED_SHA256 }}
+          UV022_ASSOCIATION_REVIEW_APPROVED_SHA256: ${{ vars.UV022_ASSOCIATION_REVIEW_APPROVED_SHA256 }}
+        run: node scripts/uv022-outcome-inputs.mjs compose
+      - name: Issue approved prospective drafts, no database or provider
+        if: steps.outcome_inputs.outputs.ready == 'true' && (inputs.confirm == 'UV022_PRODUCE_REVIEWED_POST_SUPPLY_NO_PROVIDER' || inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO')
         shell: bash
         env:
           V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
@@ -141,9 +177,9 @@ jobs:
         run: |
           set -Eeuo pipefail
           set +x
-          node scripts/uv022-post-supply-protected-runtime.mjs --issue
+          node scripts/uv022-outcome-inputs.mjs run scripts/uv022-post-supply-protected-runtime.mjs --issue
       - name: Publish independently signed supply and verify restricted readback, no signer
-        if: inputs.confirm == 'UV022_PRODUCE_REVIEWED_POST_SUPPLY_NO_PROVIDER' || inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO'
+        if: steps.outcome_inputs.outputs.ready == 'true' && (inputs.confirm == 'UV022_PRODUCE_REVIEWED_POST_SUPPLY_NO_PROVIDER' || inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO')
         shell: bash
         env:
           V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
@@ -169,7 +205,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           set +x
-          node scripts/uv022-post-supply-protected-runtime.mjs --publish
+          node scripts/uv022-outcome-inputs.mjs run scripts/uv022-post-supply-protected-runtime.mjs --publish
       - name: Erase private prospective supply handoff
         if: always()
         shell: bash
@@ -869,8 +905,43 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund >/dev/null
           node scripts/uv022-verify-governance.mjs
           node --test tests/uv022-branch-post-acquire.test.mjs tests/uv022-branch-post-current-run-review.test.mjs
+      - name: Compose this day's outcome inputs from the cycle's own values
+        id: outcome_inputs
+        shell: bash
+        env:
+          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_POST_REVIEWER_TRUST_BASE64: ${{ secrets.P6_PRIVATE_POST_REVIEWER_TRUST_BASE64 }}
+          P6_NONPAID_DAILY_POLICY_BASE64: ${{ secrets.P6_NONPAID_DAILY_POLICY_BASE64 }}
+          P6_PHASE7_PRE_POLICY_BASE64: ${{ secrets.P6_PHASE7_PRE_POLICY_BASE64 }}
+          P6_PHASE7_PRE_CYCLE_REVIEW_BASE64: ${{ secrets.P6_PHASE7_PRE_CYCLE_REVIEW_BASE64 }}
+          P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256: ${{ secrets.P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256 }}
+          P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64 }}
+          P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256 }}
+          P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64 }}
+          P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 }}
+          P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64 }}
+          P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256 }}
+          P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64 }}
+          UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}
+          UV022_POST_SETTLEMENT_SCOPE_BASE64: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_BASE64 }}
+          P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256: ${{ vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 }}
+          UV022_OUTCOME_REVIEW_APPROVED_SHA256: ${{ vars.UV022_OUTCOME_REVIEW_APPROVED_SHA256 }}
+          UV022_ASSOCIATION_REVIEW_APPROVED_SHA256: ${{ vars.UV022_ASSOCIATION_REVIEW_APPROVED_SHA256 }}
+        run: node scripts/uv022-outcome-inputs.mjs compose
       - name: Select independently signed POST intent with restricted read-only census, no provider
-        if: inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' || inputs.confirm == 'UV022_VERIFY_SIGNED_POST_READINESS_NO_PROVIDER'
+        if: steps.outcome_inputs.outputs.ready == 'true' && (inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' || inputs.confirm == 'UV022_VERIFY_SIGNED_POST_READINESS_NO_PROVIDER')
         id: post_lifecycle_preflight
         shell: bash
         env:
@@ -898,9 +969,9 @@ jobs:
         run: |
           set -Eeuo pipefail
           set +x
-          node scripts/uv022-branch-post-lifecycle-preflight.mjs --once
+          node scripts/uv022-outcome-inputs.mjs run scripts/uv022-branch-post-lifecycle-preflight.mjs --once
       - name: Publish independently reviewed signed route under current GitHub run ID, no GET
-        if: inputs.confirm == 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE' || (inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' && steps.post_lifecycle_preflight.outputs.due == 'true')
+        if: steps.outcome_inputs.outputs.ready == 'true' && (inputs.confirm == 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE' || (inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' && steps.post_lifecycle_preflight.outputs.due == 'true'))
         shell: bash
         # Native post-route reviewer's signature is supplied independently
         # from the owner-pinned artifact. This isolated step has NO provider,
@@ -927,11 +998,11 @@ jobs:
           set -Eeuo pipefail
           set +x
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
-          node scripts/uv022-branch-post-route-publish-runtime.mjs --once
+          node scripts/uv022-outcome-inputs.mjs run scripts/uv022-branch-post-route-publish-runtime.mjs --once
           echo 'UV022_CURRENT_RUN_ROUTE_PUBLISHED_READBACK_VERIFIED_NO_PROVIDER_NOT_PAID_GO'
 
       - name: Exact independently signed route with one-use POST reservation, or HOLD
-        if: inputs.confirm == 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE' || (inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' && steps.post_lifecycle_preflight.outputs.due == 'true')
+        if: steps.outcome_inputs.outputs.ready == 'true' && (inputs.confirm == 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE' || (inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' && steps.post_lifecycle_preflight.outputs.due == 'true'))
         id: post_acquire
         shell: bash
         env:
@@ -964,7 +1035,7 @@ jobs:
           set -Eeuo pipefail
           set +x
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
-          node scripts/uv022-branch-post-acquire-runtime.mjs --once
+          node scripts/uv022-outcome-inputs.mjs run scripts/uv022-branch-post-acquire-runtime.mjs --once
           echo 'UV022_POST_ORIGINAL_ACQUISITION_ATTEMPT_NOT_PHYSICAL_NOT_PACKETB_NOT_SCIENCE_GO'
       - name: Erase private current-run POST selection
         if: always()
@@ -1099,7 +1170,43 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund >/dev/null
           node scripts/uv022-verify-governance.mjs
           node --test tests/uv022-branch-post-settlement.test.mjs tests/uv022-branch-post-signed-review.test.mjs
+      - name: Compose this day's outcome inputs from the cycle's own values
+        id: outcome_inputs
+        shell: bash
+        env:
+          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_POST_REVIEWER_TRUST_BASE64: ${{ secrets.P6_PRIVATE_POST_REVIEWER_TRUST_BASE64 }}
+          P6_NONPAID_DAILY_POLICY_BASE64: ${{ secrets.P6_NONPAID_DAILY_POLICY_BASE64 }}
+          P6_PHASE7_PRE_POLICY_BASE64: ${{ secrets.P6_PHASE7_PRE_POLICY_BASE64 }}
+          P6_PHASE7_PRE_CYCLE_REVIEW_BASE64: ${{ secrets.P6_PHASE7_PRE_CYCLE_REVIEW_BASE64 }}
+          P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256: ${{ secrets.P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256 }}
+          P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64 }}
+          P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256 }}
+          P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64 }}
+          P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 }}
+          P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64 }}
+          P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256 }}
+          P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64 }}
+          UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}
+          UV022_POST_SETTLEMENT_SCOPE_BASE64: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_BASE64 }}
+          P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256: ${{ vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 }}
+          UV022_OUTCOME_REVIEW_APPROVED_SHA256: ${{ vars.UV022_OUTCOME_REVIEW_APPROVED_SHA256 }}
+          UV022_ASSOCIATION_REVIEW_APPROVED_SHA256: ${{ vars.UV022_ASSOCIATION_REVIEW_APPROVED_SHA256 }}
+        run: node scripts/uv022-outcome-inputs.mjs compose
       - name: Issue independently reviewed signed conditional POST from real retained originals only
+        if: steps.outcome_inputs.outputs.ready == 'true'
         id: issue_post_review
         shell: bash
         # Issuer alone has original restricted SOURCE read + scientific signer;
@@ -1135,10 +1242,11 @@ jobs:
           set -Eeuo pipefail
           set +x
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
-          node scripts/uv022-branch-post-signed-review-runtime.mjs --issue
+          node scripts/uv022-outcome-inputs.mjs run scripts/uv022-branch-post-signed-review-runtime.mjs --issue
           echo 'UV022_POST_SIGNED_REVIEW_ISSUER_NOT_PUBLISHED_NO_PROVIDER_NOT_PHYSICAL'
 
       - name: Publish signed review under independent no-signer protected PostgreSQL role
+        if: steps.outcome_inputs.outputs.ready == 'true'
         id: publish_post_review
         shell: bash
         # File is mode 0600 in this same ephemeral runner, never an Actions
@@ -1166,7 +1274,7 @@ jobs:
           set -Eeuo pipefail
           set +x
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
-          node scripts/uv022-branch-post-signed-review-runtime.mjs --publish
+          node scripts/uv022-outcome-inputs.mjs run scripts/uv022-branch-post-signed-review-runtime.mjs --publish
           echo 'UV022_POST_SETTLEMENT_REVIEW_PUBLISHED_INDEPENDENT_READBACK_NOT_SCIENCE_GO'
 
       - name: Settle only independently signed and retained Packet B with distinct restricted roles
@@ -1174,7 +1282,7 @@ jobs:
         # wake's issuer or publisher. The receiver rechecks its own exact
         # authority, retention, role and one-use attempt/readback contract.
         # Do not run on cancellation or failed executable/bootstrap tests.
-        if: ${{ !cancelled() && steps.verify_post_settlement_runtime.outcome == 'success' }}
+        if: ${{ steps.outcome_inputs.outputs.ready == 'true' && (!cancelled() && steps.verify_post_settlement_runtime.outcome == 'success') }}
         id: receive_post_settlement
         shell: bash
         env:
@@ -1203,10 +1311,10 @@ jobs:
           set -Eeuo pipefail
           set +x
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
-          node scripts/uv022-branch-post-settlement-runtime.mjs --once
+          node scripts/uv022-outcome-inputs.mjs run scripts/uv022-branch-post-settlement-runtime.mjs --once
           echo 'UV022_SIGNED_POST_SETTLEMENT_NOT_PAID_POST_NOT_PHYSICAL_NOT_SCIENCE_GO'
       - name: Report incomplete scientific review coverage after preserving verified peers
-        if: ${{ !cancelled() && steps.verify_post_settlement_runtime.outcome == 'success' && (steps.issue_post_review.outputs.coverage_complete != 'true' || steps.publish_post_review.outputs.coverage_complete != 'true' || steps.receive_post_settlement.outcome != 'success') }}
+        if: ${{ steps.outcome_inputs.outputs.ready == 'true' && (!cancelled() && steps.verify_post_settlement_runtime.outcome == 'success' && (steps.issue_post_review.outputs.coverage_complete != 'true' || steps.publish_post_review.outputs.coverage_complete != 'true' || steps.receive_post_settlement.outcome != 'success')) }}
         shell: bash
         run: |
           echo UV022_POST_PARTIAL_COVERAGE_PRESERVED_PEERS_NOT_ACCEPTANCE
@@ -1295,12 +1403,48 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund >/dev/null
           node scripts/uv022-verify-governance.mjs
           node --test tests/uv022-branch-post-recovery.test.mjs
+      - name: Compose this day's outcome inputs from the cycle's own values
+        id: outcome_inputs
+        shell: bash
+        env:
+          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_POST_REVIEWER_TRUST_BASE64: ${{ secrets.P6_PRIVATE_POST_REVIEWER_TRUST_BASE64 }}
+          P6_NONPAID_DAILY_POLICY_BASE64: ${{ secrets.P6_NONPAID_DAILY_POLICY_BASE64 }}
+          P6_PHASE7_PRE_POLICY_BASE64: ${{ secrets.P6_PHASE7_PRE_POLICY_BASE64 }}
+          P6_PHASE7_PRE_CYCLE_REVIEW_BASE64: ${{ secrets.P6_PHASE7_PRE_CYCLE_REVIEW_BASE64 }}
+          P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256: ${{ secrets.P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256 }}
+          P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64 }}
+          P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256 }}
+          P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64 }}
+          P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 }}
+          P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64 }}
+          P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256 }}
+          P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64 }}
+          UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}
+          UV022_POST_SETTLEMENT_SCOPE_BASE64: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_BASE64 }}
+          P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256: ${{ vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 }}
+          UV022_OUTCOME_REVIEW_APPROVED_SHA256: ${{ vars.UV022_OUTCOME_REVIEW_APPROVED_SHA256 }}
+          UV022_ASSOCIATION_REVIEW_APPROVED_SHA256: ${{ vars.UV022_ASSOCIATION_REVIEW_APPROVED_SHA256 }}
+        run: node scripts/uv022-outcome-inputs.mjs compose
       - name: Read already signed and retained POST custody, no GET
+        if: steps.outcome_inputs.outputs.ready == 'true'
         shell: bash
         run: |
           set -Eeuo pipefail
           set +x
-          node scripts/uv022-branch-post-recovery-runtime.mjs --once
+          node scripts/uv022-outcome-inputs.mjs run scripts/uv022-branch-post-recovery-runtime.mjs --once
           echo 'UV022_POST_CUSTODY_READBACK_NOT_NEW_PAID_POST_OR_PHYSICAL_LABEL'
 
 

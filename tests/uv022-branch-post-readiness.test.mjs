@@ -61,7 +61,7 @@ test("readiness-only workflow runs the protected census and cannot fall through 
  const publish=job.split("      - name: Publish independently reviewed signed route under current GitHub run ID, no GET")[1].split("      - name: Exact independently signed route with one-use POST reservation, or HOLD")[0];
  const acquire=job.split("      - name: Exact independently signed route with one-use POST reservation, or HOLD")[1].split("      - name: Erase private current-run POST selection")[0];
  assert.match(selection,/inputs\.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' \|\| inputs\.confirm == 'UV022_VERIFY_SIGNED_POST_READINESS_NO_PROVIDER'/);
- assert.match(selection,/node scripts\/uv022-branch-post-lifecycle-preflight\.mjs --once/);
+ assert.match(selection,workflow.includes("uv022-outcome-inputs.mjs")?/node scripts\/uv022-outcome-inputs\.mjs run scripts\/uv022-branch-post-lifecycle-preflight\.mjs --once/:/node scripts\/uv022-branch-post-lifecycle-preflight\.mjs --once/);
  assert.match(publish,/inputs\.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' && steps\.post_lifecycle_preflight\.outputs\.due == 'true'/);
  assert.match(acquire,/inputs\.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' && steps\.post_lifecycle_preflight\.outputs\.due == 'true'/);
  assert.doesNotMatch(publish,/UV022_VERIFY_SIGNED_POST_READINESS_NO_PROVIDER/);
