@@ -3,7 +3,9 @@
 // faa_adv_scrape.py, faa_adv_parse.py, build_extra_live.py): an advisory counts only from its send (signature) time.
 const BASE = 'https://www.fly.faa.gov';
 const SKIP = /VOLCANIC|OCEANIC|NATOTS|HOTLINE|TCA\/|SWAP|CDRS|ROUTE RQD|FCA RQD|REROUTE|EXTENDED FLIGHT PLAN|NRP|OUTLOOK|ROUTE CLOSURE|ROUTE RQD|ROUTE FYI|ROUTE RMD|CTP|SPACE|LAUNCH|RVSM|TEST/;
-const HDR = /ADVZY\s+(\d+)\s+(\S+)\s+(\d\d)\/(\d\d)\/(\d{2,4})\s+(.*)/;
+// Dec 28: the facility can hold a space ("ADVZY 144 DENVER SKI/ZXX 12/26/2026"); with \S+ such an
+// advisory never parsed, counted as a failed page, and marked every FAA feed incomplete.
+const HDR = /ADVZY\s+(\d+)\s+(.+?)\s+(\d\d)\/(\d\d)\/(\d{2,4})\s+(.*)/;
 const SIG = /(\d\d)\/(\d\d)\/(\d\d)\s+(\d\d):(\d\d)/;
 const HR = 3_600_000;
 
@@ -265,7 +267,7 @@ export function faaFeatures(source, { origin, dest, T, dep, arr }) {
   for (const [side, apt] of [['o', origin], ['d', dest]]) {
     if (!fresh) { z[`z_${side}_plan`] = null; continue; }
     const lv = plans.filter(p => p.sig === latest && p.apt === apt).map(p => p.lvl + 1);
-    z[`z_${side}_plan`] = lv.length ? Math.max(...lv) : 0;
+    z[`z_${side}_plan`] = lv.length ? lv.reduce((a, b) => (b > a ? b : a)) : 0;
   }
   return z;
 }

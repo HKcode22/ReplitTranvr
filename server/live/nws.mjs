@@ -101,6 +101,25 @@ export async function fetchPoint({ lat, lon }, now, {
   return r;
 }
 
+/** Dec 28: Iowa State's point services time out often (about half the airports in one live cycle),
+ * and one family missing kept a flight from scoring for an hour. Keep each family's last good copy
+ * for up to keepMs and refetch every cycle until all four are fresh. fetchedAt stays the latest
+ * receipt (the as-of gate in nwsFeatures), and familyFetchedAt / oldestFamilyAt record each copy's age. */
+export const NWS_FAMILIES = ['spc1', 'spc2', 'spc3', 'vtec'];
+export function mergeNwsPoint(old, fresh, T, keepMs = 2 * 3_600_000) {
+  const out = {}, at = {};
+  for (const f of NWS_FAMILIES) {
+    const oldAt = old?.familyFetchedAt?.[f] ?? old?.fetchedAt;
+    if (fresh && fresh[f] != null && Number.isFinite(fresh.fetchedAt)) { out[f] = fresh[f]; at[f] = fresh.fetchedAt; }
+    else if (old && old[f] != null && Number.isFinite(oldAt) && oldAt <= T && T - oldAt <= keepMs) { out[f] = old[f]; at[f] = oldAt; }
+    else out[f] = null;
+  }
+  const times = Object.values(at);
+  if (!times.length) return null;
+  return { ...out, fetchedAt: Math.max(...times), oldestFamilyAt: Math.min(...times), familyFetchedAt: at };
+}
+export const nwsPointComplete = pt => Boolean(pt) && NWS_FAMILIES.every(f => pt[f] != null);
+
 async function getJson(fetch, url, deadline) {
   for (let k = 0; k < 3; k++) {
     const left = Math.ceil(deadline - performance.now());

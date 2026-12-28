@@ -48,7 +48,7 @@ export function boardAlternatives(alert, boards, { now = Date.now(), limit = 6, 
   if (!alert || !validInstant(alert.schedDep) || typeof alert.origin !== 'string' || typeof alert.dest !== 'string') return empty('ALERT_INVALID');
   const records = (Array.isArray(boards) ? boards : []).filter(r => r && validInstant(r.pulledAt) && r.pulledAt <= now && Array.isArray(r.legs));
   if (!records.length) return empty('NO_SAVED_ORIGIN_BOARD');
-  const boardReadAt = Math.max(...records.map(r => r.pulledAt));
+  const boardReadAt = records.reduce((m, r) => (r.pulledAt > m ? r.pulledAt : m), -Infinity);
   const alertKey = typeof alert.id === 'string' ? alert.id.split(':').slice(2).join(':') : '';
   const earliest = now + minLeadMinutes * MIN, latest = alert.schedDep + windowHours * HOUR;
   // A leg can appear in several board halves; newest copy wins only if

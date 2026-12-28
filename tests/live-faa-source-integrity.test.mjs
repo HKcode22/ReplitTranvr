@@ -119,3 +119,14 @@ test('same-signature FAA severity or staffing disagreements cannot choose first 
  const same=faaFeatures({events:[a,{...a}],plans:[]},base);
  assert.equal(same.z_o_gs,1);assert.equal(same.z_o_gs_avg,20);assert.equal(same.z_o_gs_staff,0);
 });
+test('an advisory whose facility holds a space ("DENVER SKI/ZXX") parses, so it no longer fails the FAA feed',async()=>{
+ const ski=header.replace(/ADVZY\s+\d+\s+\S+/,'ADVZY 002 DENVER SKI/ZXX');
+ assert.notEqual(ski,header);
+ assert.equal(inspectAdvisoryDetailOriginal([ski,...signature].map(x=>'<p>'+x+'</p>').join(''),'2026-12-22',2),'IDENTITY_MATCH');
+ const fetch=async url=>({ok:true,text:async()=>url.includes('adv_list')?datedList(new URL(url).searchParams.get('date')):
+  [ski.replace('12/22/2026',new URL(url).searchParams.get('adv_date').replace(/^(..)(..)(....)$/,'$1/$2/$3')),'SIGNATURE:',
+   new URL(url).searchParams.get('adv_date').replace(/^(..)(..)..(..)$/,'$3/$1/$2')+' 14:00'].map(x=>'<p>'+x+'</p>').join('')});
+ const r=await fetchAdvisories(T,{fetch,receivedAt:()=>T});
+ assert.equal(r.failed,0);
+ assert.equal(r.complete,true);
+});
