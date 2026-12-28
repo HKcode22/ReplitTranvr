@@ -317,6 +317,11 @@ try{
   const today=new Date().toISOString().slice(0,10),counted=await readDayCounts({query:(sql,args)=>q(sql,args)},manifest,today);
   assert.equal(counted.attested,1,"the report does not see the stored attestation");
   step("ATTESTED_FIRST_FLIGHT_BEFORE_CUTOFF");
+  // The outcome request composer's own query, on the real published rows.
+  const {OUTCOME_WINDOWS_SQL}=await import("../scripts/uv022-outcome-request-compose.mjs");
+  const windows=(await q(OUTCOME_WINDOWS_SQL,[manifest,(await q("SELECT min(run_day_index)::int d FROM clean.phase5_fids_allowed_query_v39 WHERE manifest_sha256=$1 AND horizon='T-6h'",[manifest])).rows[0].d,"T-6h"])).rows;
+  assert.ok(windows.length>0&&windows.every(w=>w.airport_iana_timezone&&w.provider_contract_sha256),"published rows lack what a request needs");
+  step("OUTCOME_WINDOWS_READ");
  };
  assert.equal(await preOnce(),0,"nothing is due yet");
  for(const [name,cutoff,total] of [["FIRST_FLIGHT",cutoffFirst,1],["SECOND_FLIGHT",cutoffSecond,2]]){

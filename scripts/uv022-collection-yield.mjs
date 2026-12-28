@@ -67,7 +67,7 @@ export async function readDayCounts(client,manifestSha256,day){
  const byHorizon=(await client.query(RECORDS_BY_HORIZON,args)).rows;
  // null means "could not be read", which is reported and never counted as zero.
  let attested=null;
- try{attested=(await client.query(ATTESTED,args)).rows[0]?.attested??null}catch{}
+ try{attested=(await client.query(ATTESTED,args)).rows[0]?.attested??null}catch{attested=null}
  return {...Object.fromEntries(["published","requested","stored"].map(k=>[k,sum(byAirport,k)])),
   ...Object.fromEntries(["enrolled","preserved","missed","quarantined"].map(k=>[k,sum(byHorizon,k)])),
   attested,byAirport,byHorizon};

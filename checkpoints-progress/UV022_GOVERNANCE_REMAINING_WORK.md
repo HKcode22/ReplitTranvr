@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-27 (second update). **UV022 is not ready.** Cycle 2 is switched on. Its first provider request is
+Updated 2026-12-27 (third update). **UV022 is not ready.** Cycle 2 is switched on. Its first provider request is
 due 2027-01-02 00:00 UTC. Nothing has been collected from a real flight yet.
 
 "Before deployment" means: must work before that first request, or the data from those days is lost
@@ -12,12 +12,9 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## 1. Dates that cannot move
 
-- [ ] 1. Extend the two cron-job.org clock jobs before Dec 30 08:00 UTC (your API key,
-      `scripts/uv022-owner-cron-lease.mjs`). Both renewal runs you approved failed
-      (`HOLD_CRON_ADMIN_JOB_READBACK`), as did the daily automatic one. These jobs are the
-      "backup" by name but do nearly all the waking: since Dec 26 they dispatched 485 wakes and
-      GitHub's own schedule fired 9 times. The longest expiry the relay's audit accepts is about
-      Jan 17 08:00 UTC, so this is needed again before then.
+- [x] 1. Cron-job.org clock jobs extended to Jan 17 08:00 UTC by you and read back (Dec 27).
+      Extend again before then. These jobs do nearly all the waking; GitHub's own schedule
+      rarely fires.
 - [ ] 2. Airport draw, due Dec 30 16:00 Pacific. Runs on its own; read back that it happened.
 - [ ] 3. Day 1 prepared and published before Jan 2. *tested; not live*
 
@@ -31,18 +28,20 @@ exist and nothing drives them.
 - [x] 4. Packet B rules for Cycle 2 are stored and accepted by the signer. Kept from the flight:
       scheduled arrival, provider-revised departure, reported status; route and carrier are
       linked only. No stored field needs long-term rights.
-- [ ] 5. Outcome matching rules: which provider outcome belongs to which record, and the label.
-      Primary label: schedule revision. Real gate-out stays marked unknown (Amendment E). The
-      review is written (`config/phase6b/reviews/detached-association.md`); it needs your
-      approval. *written*
+- [x] 5. Outcome matching rules: the linking review is approved by you (Dec 27). Primary label:
+      schedule revision. Real gate-out stays marked unknown (Amendment E).
 - [ ] 6. Cancelled, diverted, unknown and not-yet-due stored as their own states, never "on time"
       (f.8 section 7.3 to 7.4; Phase 6B section 8). *written*
 - [ ] 7. Settlement settings (scope, matching rules) computed from the cycle's signed values, so
       nothing is typed per cycle. Used by the attestation; the outcome jobs still have to use it.
       *written*
-- [ ] 8. Daily job that builds the outcome request routes from each published day, signs and
-      publishes them before their window. *builder, signer, publisher written; the job is missing*
-- [ ] 9. Confirm Cycle 2's budget funds the outcome requests, then arm them. *missing*
+- [ ] 8. Daily job that builds the outcome requests from each published day, signs and publishes
+      them before their window. The builder is written and the existing signer and validator
+      accept its draft; no job runs it yet. It needs your approval of
+      `config/phase6b/reviews/outcome-request.md`. *written; not wired*
+- [ ] 9. Arm the outcome requests. Cost is small: 8 requests (16 units) a day, about 500 units a
+      cycle. Still to do: confirm the database budget accepts them, then your go-ahead, because
+      this is automatic paid acquisition. *missing*
 - [ ] 10. Outcome request, matching and Packet B write run on their own from the wake. *written;
       switches off*
 - [ ] 11. Recover outcomes when the source copy has expired. *written*
@@ -54,7 +53,7 @@ exist and nothing drives them.
 - [ ] 35. Attest each kept record before its cutoff (about 3 minutes after the write). Without
       this no outcome can ever be linked to it. The job now loops through the window and builds
       its own settings; it also could not have matched a flight without a leg ID (fixed).
-      After your approval of item 5, set `UV022_PRE_ATTESTATION_INTENT_ENABLED=1`. *tested: practice run 52201603804 attested a kept record before its cutoff; not live*
+      After your approval of item 5, set `UV022_PRE_ATTESTATION_INTENT_ENABLED=1`. *tested: practice run 52201603804 attested a kept record before its cutoff; switched on by you Dec 27; no real record yet*
 - [ ] 36. No release while a record is waiting for its outcome: signatures are bound to the
       released code, so a release voids up to 24 hours of them. Carry them across a release,
       or release only in a gap. *missing*
@@ -98,12 +97,26 @@ exist and nothing drives them.
 - [ ] 39. Fix the relay's own lease renewal (it compares more fields than its audit does), so the
       cron jobs renew without your API key. Needs a relay change and its pins. *missing*
 
+- [ ] 40. The daily report counts only the current cycle, by airport and horizon, and alarms on
+      partial loss (`config/phase6b/yield-alarm.json`). Attested records are counted. *written*
+- [ ] 41. The daily report also counts outcomes and completed label bundles. *missing*
+- [ ] 42. The daily report reads with its own read-only database login instead of the owner's.
+      Needs a new production role, so your approval. *missing*
+- [ ] 43. A job that covered only part of its work never reports plain success. Check each step's
+      exit against a partly failed input. *missing*
+- [ ] 44. Measure how long a wake takes to become a running job, against the 3-minute windows.
+      *missing*
+
 ## 6. Rules fixed before any result is seen
 
 - [ ] 27. Minimum coverage and sample targets per cycle and split (Phase 6B section 3).
 - [ ] 28. Train, validation and test split for Cycle 2 recorded (20/5/6).
 - [ ] 29. No flight or group crosses splits, horizons or cycles (Phase 7B section 3).
 - [ ] 30. Provider rights and retention for training on derived records written down (Packet B).
+
+- [ ] 45. Who reviews: the signing keys are separate but all yours, and the review files were
+      drafted by an AI agent and approved by you. Record that as the accepted arrangement, or
+      name an independent reviewer (Amendment C+D). *owner decision*
 
 ## 7. Safety and records
 
@@ -112,6 +125,9 @@ exist and nothing drives them.
 - [ ] 32. A flight with no leg ID but marked "not private, not charter" would never get a record.
       The provider does not send those markers today; make the code safe if it starts.
 - [ ] 33. Release register entry for every release (Phase 6B sections 9 and 10).
+
+- [ ] 46. After the source copies are deleted, the kept records and labels still read back
+      complete (Packet B). *missing; follows item 12*
 
 ## 8. Before Cycle 3 (not before Jan 2)
 
@@ -124,6 +140,11 @@ exist and nothing drives them.
 - [x] Cycle 2 package with the no-leg-ID rules installed; no stored field needs long-term rights.
 - [x] Cycle 2 preservation-rule row added (it was absent).
 - [x] Cycle 2 calendar signed by you and switched on (run 52123038487).
+
+## Not on this list
+
+The Phase 7B training pipeline needs real labelled rows, so it cannot be finished before
+deployment.
 
 ## Sources for this list
 

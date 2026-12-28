@@ -1,0 +1,47 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHash,generateKeyPairSync} from "node:crypto";
+import {composeOutcomeDraft,dispatchWindow,outcomeReviewSha256,outcomeSettings,OUTCOME_REVIEW_APPROVAL} from "../scripts/uv022-outcome-request-compose.mjs";
+import {issueApprovedDetachedPostInventory} from "../scripts/uv022-post-draft-issuer.mjs";
+
+const h=x=>createHash("sha256").update(x).digest("hex"),iso=x=>new Date(x).toISOString();
+const code="a".repeat(40),keys=generateKeyPairSync("ed25519");
+const reviewerTrust={independentPostReviewerPinsApproved:true,postReviewerFingerprintSha256:h(keys.publicKey.export({type:"spki",format:"der"})),
+ postReviewerPublicKeyPem:keys.publicKey.export({type:"spki",format:"pem"}).toString()};
+const trust={independentStudyTrustPinsApproved:true,reviewedCodeSha:code,manifestSha256:h("manifest"),rightsSha256:h("rights"),
+ dayReviewerFingerprintSha256:h("day"),queryReviewerFingerprintSha256:h("query")};
+const day=Date.parse("2027-01-02T00:00:00.000Z"),hour=3600000;
+const rows=["OMAA","OMSJ","SPJC","KDEC"].flatMap((airport,i)=>[0,3].map(start=>({airport_icao:airport,
+ airport_iana_timezone:["Asia/Dubai","Asia/Dubai","America/Lima","America/Chicago"][i],
+ service_window_start_utc:new Date(day+start*hour),service_window_end_utc:new Date(day+(start+2)*hour),provider_contract_sha256:h("contract")})));
+const base=(over={})=>({env:{[OUTCOME_REVIEW_APPROVAL]:outcomeReviewSha256(),P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:h("protocol")},
+ rows,runDayIndex:1,code,trust,postReviewerTrust:reviewerTrust,publisherLogin:"phase6_private_publisher_login_compose",
+ rightsNotAfterUtc:"2027-02-14T06:00:00.000Z",observedAtUtc:iso(day-hour),...over});
+
+test("nothing is drafted without the owner's approval of the review file",()=>{
+ assert.throws(()=>composeOutcomeDraft(base({env:{}})),/REVIEW_NOT_APPROVED_BY_OWNER/);
+});
+test("a published day becomes one request per airport and window, accepted by the existing signer",()=>{
+ const a=composeOutcomeDraft(base()),b=composeOutcomeDraft(base({observedAtUtc:iso(day)}));
+ assert.equal(a.count,8);
+ // The same bytes later, so every job can rebuild the draft it was approved as.
+ assert.equal(a.draftSha256,b.draftSha256);
+ const signed=issueApprovedDetachedPostInventory({draftBytes:a.draftBytes,expectedDraftSha256:a.draftSha256,sourceTrust:trust,
+  postReviewerTrust:reviewerTrust,postReviewerKey:keys.privateKey,reviewedCodeSha:code,githubRunId:"123456789",observedAtUtc:iso(day)});
+ assert.deepEqual([signed.status,signed.issued],["APPROVED_DRAFT_SIGNED_INVENTORY_VERIFIED_NO_GO",8]);
+});
+test("requests whose time has passed, or is beyond the provider rights, are left out",()=>{
+ const late=composeOutcomeDraft(base({observedAtUtc:iso(day+6*hour)}));
+ assert.deepEqual([late.count,late.skipped.dispatchElapsed],[4,4]);
+ const none=composeOutcomeDraft(base({rightsNotAfterUtc:iso(day)}));
+ assert.deepEqual([none.count,none.draftBytes,none.skipped.beyondRights],[0,null,8]);
+});
+test("a dispatch window never crosses UTC midnight or sits against it",()=>{
+ const s=outcomeSettings();
+ for(const end of [20*hour+45*60000,21*hour,22*hour,24*hour-60000]){
+  const w=dispatchWindow(day+end,s),clear=s.utcMidnightClearMinutes*60000;
+  assert.equal(iso(w.start).slice(0,10),iso(w.end).slice(0,10));
+  assert.ok(w.start%86400000>=clear&&w.end%86400000<=86400000-clear,iso(w.start));
+  assert.ok(w.start>=day+end+s.minutesAfterWindowEnd*60000);
+ }
+});
