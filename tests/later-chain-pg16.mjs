@@ -319,7 +319,7 @@ try{
  assert.equal(fieldProofArchive.authorityFingerprintSha256,job.archive.authorityFingerprintSha256);
  const preOnce=async()=>{
   const {PRE}=createProductionLaterPreLanes({readerPool:store.reader,prePool,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,trust:stable,scope,calendar,
-   fieldProofTrust,fieldProofArchive,sourceReadTrust,signal,assertPreCommissioned:async()=>true,livePreAdmission:async()=>true,preIntervalMs:1000,owner:"uv022-chain",claimLimit:LIVE?16:2,leaseSeconds:120},["PRE"]);
+   fieldProofTrust,fieldProofArchive,sourceReadTrust,signal,assertPreCommissioned:async()=>true,livePreAdmission:async()=>true,preIntervalMs:1000,owner:"uv022-chain",claimLimit:2,leaseSeconds:120},["PRE"]);
   const passes=[];
   await runPrePasses(()=>PRE.tick(),signal,r=>passes.push(r));
   for(const r of passes)console.log(JSON.stringify({status:r.status,claimed:r.claimed,verified:r.verified,outcomes:r.outcomes}));
@@ -479,8 +479,12 @@ try{
   for(const cutoff of chosen){
    const wait=cutoff-170000-await dbNow();
    if(wait>0)await sleep(wait);
-   preserved+=await preOnce();
+   // As production does: two at a time, again and again until nothing is left.
+   let got,passes=0;
+   do{got=await preOnce();preserved+=got;passes++;}while(got>0&&await dbNow()<cutoff-5000);
    if(!attested&&preserved){await attest();attested=true;}
+   report("AT_CUTOFF",{due:await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE prediction_cutoff_utc=to_timestamp("+Math.floor(cutoff/1000)+")"),
+    keptSoFar:preserved,batches:passes,secondsLeft:Math.round((cutoff-await dbNow())/1000)});
   }
   report("KEPT",{preserved,fragments:await n("SELECT count(*) FROM phase7_private.pre_fragment_v39"),
    states:(await q("SELECT horizon,state,count(*)::int n FROM clean.phase5_cd_pre_task_v39 GROUP BY 1,2 ORDER BY 1,2")).rows});
