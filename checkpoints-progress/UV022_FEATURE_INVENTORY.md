@@ -32,6 +32,18 @@ Not counted as information: missing marks, copies and encodings of the same valu
 | Visibility | origin report, metres, banded; "10+ miles" and "9999/CAVOK" count as the reporting ceiling | NOAA report saved at least 2 minutes before the response, observed within 6 hours | at the response | no saved report, or none stating it |
 | Wind | origin report, knots, banded | same | at the response | no saved report, variable without a speed |
 
+## Why four approved inputs stay empty
+
+A board request covers at most four hours of departures, and it is made before a cutoff that is
+itself six hours ahead of the flight. So none of the flights on that board has left yet.
+
+| Input | What it needs that Cycle 2 does not have |
+|---|---|
+| Airport departure delay median | departures that already happened: a second board or the delay-statistics endpoint (both cost units and need a signed route), or kept history |
+| Route departure delay median | the same, for one route |
+| Previous-flight turnaround | the arriving aircraft: an arrivals board and the aircraft registration |
+| Previous-aircraft position age | the ADS-B job (item 18) |
+
 ## What the departure board offers
 
 From the provider's specification 1.15.4.0 (`doc.aerodatabox.com/docs/openapi-rapidapi-v1.json`),
