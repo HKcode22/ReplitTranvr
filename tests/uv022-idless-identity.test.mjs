@@ -6,7 +6,7 @@ import {loadFidsFrame,compileFidsSource} from "../server/collection/fids.mjs";
 const bytes=Buffer.from(JSON.stringify({opportunityId:"q1",manifestSha256:"a".repeat(64),contractSha256:"b".repeat(64),airportIcao:"WSSS",
  fromLocal:"2026-10-31T08:00",toLocal:"2026-10-31T12:00",direction:"Departure",
  filters:{withCancelled:false,withCodeshared:true,withCargo:false,withPrivate:false,withLocation:false,withLeg:true},maxRows:100,maxBodyBytes:8192,
- notBeforeMs:100,notAfterMs:200,timeoutMs:1000}));
+ dispatchStartMs:100,dispatchEndMs:200,timeoutMs:2000}));
 const binding={kind:"SOURCE",frame:loadFidsFrame(bytes,createHash("sha256").update(bytes).digest("hex")),
  from:Date.parse("2026-10-31T00:00Z"),to:Date.parse("2026-10-31T04:00Z"),airportIanaTimezone:"Asia/Singapore",providerContractSha256:"c".repeat(64),
  sourceCustody:{providerApiVersion:"v1",fidsProtocolVersion:"v1",conditionalService:{cohortStartUtc:"2026-10-31T00:00:00.000Z",protocolSha256:"d".repeat(64)}}};
