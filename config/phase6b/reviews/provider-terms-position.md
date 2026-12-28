@@ -12,6 +12,10 @@ against the page. Plan terms on the pricing page were not read and may change th
 | Training machine-learning models | **Not addressed** | No written permission or ban |
 | Resale | No resale or sublicensing of contents (5.2) | Nothing is shared |
 
-## Open
-The provider has not said in writing that training on the kept rows is allowed. Asking them is
-the way to close it; the question only the owner can send is in the remaining-work list, item 30.
+## Owner's decision (2026-12-28)
+The basis for keeping and training on the kept rows is Packet B
+(`CURRENT_GOVERNANCE/PACKET_B_DERIVED_RELEASE.md`): coarse values are derived before the source
+data expires, and the long-lived rows cannot rebuild a provider record. That document also says a
+provider reply is not a project hold and that no duplicate email is sent. No further email will be
+sent. The terms still say nothing about training either way; this is the owner's decision, not a
+written permission from the provider.

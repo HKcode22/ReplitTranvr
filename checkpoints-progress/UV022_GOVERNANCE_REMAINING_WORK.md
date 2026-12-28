@@ -14,7 +14,7 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-50 items, 17 done, 33 open. From here an item is added only when a test or a live run
+50 items, 18 done, 32 open. From here an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
 
@@ -174,10 +174,9 @@ captured before its cutoff cannot be added later.
 - [x] 28. Splits by run day (20/5/6), carried on every kept row; boundaries tested.
 - [ ] 29. A flight or group stays in one split and one cycle. It may appear at more than one
       horizon, inside the same split (Phase 7B section 3).
-- [ ] 30. Provider rights and retention for training on derived records written down (Packet B).
-      Written Dec 28 (`config/phase6b/reviews/provider-terms-position.md`). The terms do not
-      mention model training. **Yours to send** to AeroDataBox: "May we keep coarse, bucketed
-      per-flight values derived from your data beyond 7 days, and train prediction models on them?"
+- [x] 30. Recorded Dec 28 (`config/phase6b/reviews/provider-terms-position.md`): your decision
+      that Packet B, deriving coarse values before the source data expires, is the basis for keeping
+      and training on them. The terms do not mention model training. No further email is sent.
 
 - [x] 45. Accepted arrangement recorded Dec 28
       (`config/phase6b/reviews/review-and-safety-arrangement.md`): separate keys, all yours; review
