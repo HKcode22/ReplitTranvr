@@ -15,6 +15,8 @@ test("as-of future optional weather never becomes observed and never blocks vali
  assert.deepEqual(v.packet.rows[0].featureBuckets,{dep_delta:3,wind_band:null,state_band:null});assert.equal(v.packet.rows[0].split,"test");assert.equal(v.diagnostics.origin_metar_wind_kt,"invalid_or_not_as_of");
  assert.throws(()=>buildCanonicalPreFragment(policy,{...s,transformedAtUtc:s.cutoffUtc},[]),/AS_OF_CUSTODY/);
  assert.equal(buildCanonicalPreFragment(policy,scope("T-24h",21),[]).packet.rows[0].split,"validation");
+ for(const [day,split] of [[1,"train"],[20,"train"],[25,"validation"],[26,"test"],[31,"test"]])
+  assert.equal(buildCanonicalPreFragment(policy,scope("T-6h",day),[]).packet.rows[0].split,split,"run day "+day);
 });
 test("reject reversible status coarsening, identity-shaped output and unreviewed policy drift",()=>{
  const bad=structuredClone(profile);bad.fields[2].categories=[["Canceled","CanceledUncertain"],["Unknown","Expected"],["CheckIn","Boarding","GateClosed"],["EnRoute","Departed","Delayed","Approaching","Arrived","Diverted"]];let x=setup(contract,bad);assert.throws(()=>loadPacketBPolicy(x,researchDigest(x.review)),/STATUS_PARITY/);
