@@ -30,7 +30,7 @@ import {OUTCOME_DAYS_SQL,outcomeReviewSha256,outcomeSettings,OUTCOME_REVIEW_APPR
 import {issueApprovedDetachedPostInventory} from "../scripts/uv022-post-draft-issuer.mjs";
 import {readValidatedPostSettlementScope} from "../scripts/uv022-branch-post-settlement-runtime.mjs";
 import {assertPostLifecycleAssociation} from "../scripts/uv022-post-archive-scope.mjs";
-import {createProductionDetachedPostSupplyPublisher,createProductionDetachedPostSupplyReader} from "../server/collection/signed-day.mjs";
+import {createProductionDetachedPostSupplyPublisher,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader,createProductionDetachedPostSupplyReader} from "../server/collection/signed-day.mjs";
 import {createStoredProductionDetachedSettlementSweep,createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector} from "../server/collection/signed-day.mjs";
 import {createProductionConditionalSettlementLane} from "../server/collection/packet.mjs";
 
@@ -472,14 +472,6 @@ try{
   assert.equal(supplied.status,"POST_SUPPLY_READBACK_VERIFIED_NO_GO");
   assert.equal(supplied.verified,outcome.requests);
   step("OUTCOME_ROUTE_SIGNED_PUBLISHED_AND_READ_BACK");
-  // A later wake publishes the day again under its own run number. That run
-  // sends the request, and matching looks it up under the same number.
-  const laterWake={...supply,githubRunId:"123456790"};
-  const sending=JSON.parse(issueApprovedDetachedPostInventory({draftBytes,expectedDraftSha256:hash(draftBytes),sourceTrust:ctx.archiveTrust,postReviewerTrust,
-   postReviewerKey:createPrivateKey(Buffer.from(secretKey("route"),"base64")),reviewedCodeSha:code,githubRunId:"123456790",
-   observedAtUtc:iso(await dbNow()),skipElapsed:true}).privateInventoryBytes.toString("utf8")).entries;
-  const publishAgain=createProductionDetachedPostSupplyPublisher({...laterWake,readerPool:store.reader,writerPool:store.publisher,assertCommissioned:async()=>true});
-  assert.equal((await publishAgain(sending[0])).status,"POST_SUPPLY_COMMITTED_VERIFIED");
   const composed={...oe,...outcome.values};
   const scope=readValidatedPostSettlementScope(composed,code,ctx.archiveTrust);
   const authority=createDetachedSettlementAuthority({packetPolicy:loadPacketBPolicy(scope.packetPolicyInput,composed.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256),
@@ -543,7 +535,7 @@ try{
   assert.equal(sent.captured,1,JSON.stringify(sent));if(!LIVE)assert.equal(calls,1);
   assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39 WHERE category='OUTCOME_REST_UNIT_BUDGET'"),2);
   step("OUTCOME_REQUEST_RESERVED_SENT_AND_CAPTURED");
-  later={signed:sending,scope,composed,ctx,reservePool,reviewPool};
+  later={signed,scope,composed,ctx,reservePool,reviewPool};
  };
  assert.equal(await preOnce(),0,"nothing is due yet");
  if(!LIVE){
@@ -648,8 +640,16 @@ try{
  // ---- From the outcome answer to the kept bundle, as the protected jobs do it.
  async function finishLabels(){
   const {signed,scope,composed,ctx,reservePool,reviewPool}=later;
-  // The first part of the real published window, sent when it falls due.
+  // The first part of the real published window, sent when it falls due. The
+  // wake that sends it files the signed request under its own run number first;
+  // the sender and, later, the matcher read it back from there.
   const entry=signed[0],route=entry.route;
+  const reference={runDayIndex:entry.runDayIndex,requestSha256:route.requestSha256,githubRunId:"123456790",trust:entry.routeTrust};
+  const routeTrustStore={...ctx.archiveTrust,expectedPublisherSessionLogin:store.publisherLogin};
+  const fileRoute=createProductionDetachedPostRoutePublisher({trust:routeTrustStore,references:[reference],readerPool:store.reader,
+   writerPool:store.publisher,assertCommissioned:async()=>true,signal});
+  const filed=await survivesDeath("ROUTE_PUBLISH",()=>fileRoute({reference,input:{route,wire:entry.wire,githubRunId:"123456790"}}));
+  assert.match(filed.status,/VERIFIED/,JSON.stringify(filed));
   await waitUntil(Date.parse(route.postDispatchEarliestUtc)+2000);
   const answer=(number,at)=>({number,status:"Departed",codeshareStatus:"IsOperator",isCargo:false,
    departure:{airport:{icao:"WSSS"},scheduledTime:{utc:iso(at)}},arrival:{airport:{icao:"OMAA"}}});
@@ -658,7 +658,7 @@ try{
   let calls=0;
   const lane=createProductionDetachedPostLane({sourcePool,reviewPool,reservePool,credential:"fixture-only",assertCommissioned:async()=>true,
    liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("unexpected non-200")},signal,githubRunId:"123456790",intervalMs:100,limit:8,parallelism:1,
-   readReviewedRoutes:async()=>[{input:{route,wire:entry.wire,githubRunId:"123456790"},trust:entry.routeTrust}],
+   readReviewedRoutes:createProductionDetachedPostRouteReader({pool:store.reader,trust:routeTrustStore,references:[reference],mode:"ACQUIRE",githubRunId:"123456790"}),
    requestImpl:(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{calls++;const response=Readable.from([body]);response.statusCode=200;response.headers={};callback(response)};return req}});
   const sent=await lane.tick();
   assert.equal(sent.captured,1,JSON.stringify(sent));assert.equal(calls,1);
@@ -676,7 +676,7 @@ try{
    assertCommissioned:async()=>true,signal};
   const sweep=createStoredProductionDetachedSettlementSweep({readerPool:store.reader,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,
    trust:ctx.archiveTrust,packetPolicy:policy,associationTrust,
-   routeReferences:[{runDayIndex:entry.runDayIndex??1,requestSha256:route.requestSha256,githubRunId:"123456790",trust:entry.routeTrust}],
+   routeReferences:[reference],
    postSigningKey:createPrivateKey(Buffer.from(secretKey("post"),"base64")),assertCommissioned:async()=>true,signal,limit:32});
   const reviewed=await survivesDeath("MATCH_SWEEP",()=>sweep());
   console.log(JSON.stringify({status:reviewed.status,selected:reviewed.selected,issued:reviewed.issued,notDue:reviewed.notDue,unverified:reviewed.unverified,unverifiedStages:reviewed.unverifiedStages}));
