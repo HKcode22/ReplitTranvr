@@ -47,20 +47,20 @@ exist and nothing drives them.
       schedule revision. Real gate-out stays marked unknown (Amendment E).
 - [ ] 6. Cancelled, diverted, unknown and not-yet-due stored as their own states, never "on time"
       (f.8 section 7.3 to 7.4; Phase 6B section 8). *written*
--- [x] 7. Settlement settings (scope, matching rules) are computed from the cycle's signed values
+- [x] 7. Settlement settings (scope, matching rules) are computed from the cycle's signed values
       by the attestation and outcome jobs, so nothing is typed per cycle. Rules check passed on
       the test database (run 52236339996).
 - [x] 8. The outcome jobs build each day's requests from the published windows, sign and publish
       them. Proven on the test database up to publication and the matching rules (run
       52227966792). Sends nothing until item 9.
--- [ ] 9. Outcome requests: 8 a day, 16 units. The signed budget covers all 31 days and the
+- [ ] 9. Outcome requests: 8 a day, 16 units. The signed budget covers all 31 days and the
       reserving login has the permission. A composed request was reserved, sent and captured on
       the test database (run 52236339996). Tick when the first real one is read back (Jan 2).
       *tested*
--- [ ] 10. Outcome request, matching and Packet B write run on their own from the wake.
+- [ ] 10. Outcome request, matching and Packet B write run on their own from the wake.
       *wired; tick on the first real label*
 - [ ] 11. Recover outcomes when the source copy has expired. *written*
--- [ ] 12. Practice run on a test database: PRE record, outcome request, label, Packet B bundle, no
+- [ ] 12. Practice run on a test database: PRE record, outcome request, label, Packet B bundle, no
       source value kept. Done with composed values: record, request, send, capture. Matching
       and bundle pass with fixture values (`production-contract-pg16.mjs`), not yet with
       composed ones: a test run cannot wait the hours between a flight and its outcome.
@@ -136,7 +136,7 @@ captured before its cutoff cannot be added later.
       Needs a new production role, so your approval. *missing*
 - [ ] 43. A job that covered only part of its work never reports plain success. Check each step's
       exit against a partly failed input. *missing*
--- [x] 44. Measured Dec 27: dispatch to running job 8 s median, 26 s worst (107 jobs); clock wake
+- [x] 44. Measured Dec 27: dispatch to running job 8 s median, 26 s worst (107 jobs); clock wake
       to running job 24 s median, 88 s at 95%, 244 s worst (50 runs). Wakes are 6 min apart
       (10 worst); jobs stay alive 12 min and check every 30 s.
 
