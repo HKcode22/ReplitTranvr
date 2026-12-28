@@ -109,4 +109,11 @@ jobs:
           FAKETIME_DONT_FAKE_MONOTONIC: '1'
           PGPASSWORD: uv022_disposable_fixture_only
           UV022_PG16_ONLY: later-chain
-        run: LD_PRELOAD="$UV022_FAKETIME_LIB" bash tests/production-contract-pg16.sh
+        # Every value here is made up, so the lines around a failure are also shown
+        # on the run's summary page.
+        run: |
+          set -o pipefail
+          if ! LD_PRELOAD="$UV022_FAKETIME_LIB" bash tests/production-contract-pg16.sh 2>&1 | tee /tmp/uv022chain.log; then
+            grep -E 'rror|UV022_LATER|FATAL|PANIC|actual|expected|^ +at ' /tmp/uv022chain.log | grep -v '^ +at node:' | head -40 | tail -30 | tr '\n' '~' | cut -c1-3500 | sed 's/~/%0A/g; s/^/::error::/'
+            exit 1
+          fi
