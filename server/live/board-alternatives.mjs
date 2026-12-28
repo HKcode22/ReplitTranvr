@@ -11,7 +11,10 @@ import { localDate, localMinutes, addDays, HOUR, MIN } from './util.mjs';
 export const BOARD_OPTION_PREFIX = 'BOARD-';
 export const BOARD_SOURCE = 'DEPARTURES_BOARD_SCHEDULE_NOT_VERIFIED';
 const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-const DEPARTED = new Set(['Departed', 'EnRoute', 'Approaching', 'Arrived', 'Diverted']);
+// Legacy/malformed normalized rows can disagree with their status flags.
+// Explicit terminal or uncertain statuses must never become alternatives.
+const INELIGIBLE_STATUS = new Set(['departed','enroute','approaching','arrived','diverted','canceled','cancelled','canceleduncertain','cancelleduncertain','cancellationuncertain','canceledunknown','cancelledunknown','canceledunconfirmed','cancelledunconfirmed']);
+const terminalStatus = value => typeof value === 'string' && INELIGIBLE_STATUS.has(value.toLowerCase().replace(/[\s_-]/g,''));
 const validInstant = v => Number.isFinite(v) && Number.isFinite(new Date(v).getTime());
 // Equal-time board copies may disagree about schedule, identity or eligibility.
 // Compare the fields that actually affect the advisor option, not row order.
@@ -43,7 +46,7 @@ export function boardAlternatives(alert, boards, { now = Date.now(), limit = 6, 
   const empty = reason => ({ source: BOARD_SOURCE, options: [], details: [], boardReadAt: null, reason,
     nonstopOnly: true, inventoryVerified: false, priceVerified: false, bookingActionAuthorized: false });
   if (!alert || !validInstant(alert.schedDep) || typeof alert.origin !== 'string' || typeof alert.dest !== 'string') return empty('ALERT_INVALID');
-  const records = (Array.isArray(boards) ? boards : []).filter(r => r && Number.isFinite(r.pulledAt) && r.pulledAt <= now && Array.isArray(r.legs));
+  const records = (Array.isArray(boards) ? boards : []).filter(r => r && validInstant(r.pulledAt) && r.pulledAt <= now && Array.isArray(r.legs));
   if (!records.length) return empty('NO_SAVED_ORIGIN_BOARD');
   const boardReadAt = Math.max(...records.map(r => r.pulledAt));
   const alertKey = typeof alert.id === 'string' ? alert.id.split(':').slice(2).join(':') : '';
@@ -53,7 +56,7 @@ export function boardAlternatives(alert, boards, { now = Date.now(), limit = 6, 
   // genuinely newer board is observed (no fallback to an older version).
   const byKey = new Map();
   for (const r of records.sort((a, b) => a.pulledAt - b.pulledAt)) for (const l of r.legs) {
-    if (!l || typeof l.key !== 'string' || !l.key || (l.seenAt != null && (!validInstant(l.seenAt) || l.seenAt > now))) continue;
+    if (!l || typeof l.key !== 'string' || !l.key || (l.seenAt != null && (!validInstant(l.seenAt) || l.seenAt > r.pulledAt))) continue;
     const prior = byKey.get(l.key), sig = boardSignature(l);
     if (!prior || r.pulledAt > prior.readAt) byKey.set(l.key,{leg:l,readAt:r.pulledAt,sig,conflict:false});
     else if (r.pulledAt === prior.readAt && sig !== prior.sig) prior.conflict = true;
@@ -68,7 +71,7 @@ export function boardAlternatives(alert, boards, { now = Date.now(), limit = 6, 
     typeof l.originTz === 'string' && typeof l.destTz === 'string' &&
     Number.isFinite(l.schedDep) && Number.isFinite(l.schedArr) && l.schedArr > l.schedDep &&
     !l.cancelled && !l.cancelUncertain && !l.diverted && !l.identityConflict && !l.sourceStateConflict &&
-    l.actDep == null && !DEPARTED.has(l.status) &&
+    l.actDep == null && !terminalStatus(l.status) &&
     l.schedDep >= earliest && l.schedDep <= latest)
     .map(entry => ({...entry, local:localSchedule(entry.leg)})).filter(entry=>entry.local!==null)
     .sort((a, b) => (sameMarketing(b.leg) - sameMarketing(a.leg)) || a.leg.schedDep - b.leg.schedDep)

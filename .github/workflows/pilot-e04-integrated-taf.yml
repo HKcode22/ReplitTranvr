@@ -1,0 +1,65 @@
+name: Pilot ML — E04 incremental FAA METAR TAF integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e04-integrated-taf.yml'
+      - 'scripts/pilot_e04_integrated_taf_increment.py'
+      - 'scripts/test_pilot_e04_integrated_taf_increment.py'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pilot-e04-integrated-taf
+  cancel-in-progress: false
+jobs:
+  integrated:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify matched source schema and pinned archive refusal
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e04_integrated_taf_increment.py -v
+      - name: Retrieve original TAF roster commitment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18056962641/zip" > previous-taf.zip
+      - name: Rebuild one matched historical cohort and fit eight if qualified
+        run: PYTHONPATH=scripts python scripts/pilot_e04_integrated_taf_increment.py integrated-results previous-taf.zip
+      - name: Verify exact roster, scope and fit receipts
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('integrated-results/report.json'))
+          assert r['sourceMonths']==[f'2025-{m:02d}' for m in range(1,13)]+['2026-01','2026-02','2026-03']
+          assert r['previousTafRosterVerified'] and r['metarRequests']==90 and r['tafAttempts']==45
+          assert not any(r[k] for k in ('protectedMonthsOpened','independentHoldoutEvaluated','customerReady','promotionAllowed','historicalReceiverReceiptVerified','developmentUsedForSelection'))
+          if r['status']=='SOURCE_SUPPORT_HOLD_NO_FIT':
+              assert r['actualModelFitCount']==0
+          else:
+              assert r['status']=='MATCHED_HISTORICAL_RESEARCH' and r['actualModelFitCount']==8
+              assert all(len(t['fits'])==4 and all(f['nativeReloadParity'] for f in t['fits']) for t in r['targets'].values())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-e04-integrated-taf-increment
+          path: |
+            integrated-results/*.json
+            integrated-results/*/*.json
+            integrated-results/*/*.txt
+          retention-days: 30
+          if-no-files-found: warn

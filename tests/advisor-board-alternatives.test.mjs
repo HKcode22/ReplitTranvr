@@ -222,3 +222,13 @@ test('board response body arriving after booking switch cannot modify new bookin
  finish({options:[{id:'BOARD-1',segments:[{carrier:'WN',flightNumber:'1006',date:'2026-12-22'}]}],details:[],inventoryVerified:false,bookingActionAuthorized:false});await pending;
  assert.equal(b.get('options').value,'[]');assert.equal(b.get('fill-board').disabled,false);
 });
+
+
+test('terminal or uncertain status overrides contradictory flags; future-within-board rows are refused',()=>{
+ const valid=leg('1006',T0+3*H);
+ const bad=['Canceled','Cancelled','canceled_uncertain','cancelled-uncertain','CanceledUnconfirmed','Arrived','En Route','Diverted'].map((status,i)=>leg(String(2000+i),T0+2*H,{status}));
+ const badClock=leg('3000',T0+2*H,{seenAt:T0-2*M});
+ const good=boardAlternatives(alert,[{pulledAt:T0-3*M,legs:[...bad,badClock,valid]}],{now:T0});
+ assert.deepEqual(good.options.map(o=>o.segments[0].flightNumber),['1006']);
+ assert.equal(good.bookingActionAuthorized,false);
+});

@@ -12,7 +12,7 @@
       "id": "A1",
       "priority": "P0",
       "status": "E04_E05_NATIVE_SUCCESS_DIAGNOSTIC_ONLY",
-      "next": "E08 in progress; E06 independent tuning and E09 pinned aggregate artifact readback implemented. Do not count unverified fits."
+      "next": "E08 and E09 successful; new matched three-hub integrated TAF incremental experiment, exact prior roster bound and forecast support slices. E06 remains in progress."
     },
     {
       "id": "A2",
@@ -30,12 +30,12 @@
       "id": "A4",
       "priority": "P0",
       "status": "E07_NATIVE_SUCCESS_DIAGNOSTIC_ONLY",
-      "next": "E04/E05 source-conditioned comparisons verified; E08 direct, conditional, joint and fixed mean calibration implementation pending CI."
+      "next": "E08 coherent probability variants verified zero nested violations; E09 audit confirms source-family Brier and capacity tradeoffs. No promotion."
     },
     {
       "id": "A5",
       "priority": "P1",
-      "status": "E06_IMPLEMENTED_CI_PENDING",
+      "status": "E06_RUNNING",
       "next": "Fixed 2025-only forward folds; compare selected and baseline final candidates, January calibration, exposed diagnostic only."
     },
     {
@@ -48,13 +48,13 @@
       "id": "A7",
       "priority": "P0",
       "status": "PARTNER_COMMISSIONING_HOLD",
-      "next": "E12 independent context request lifetime, stale itinerary refusal and overlapping rules result invalidation implemented; exact CI pending. Partner commissioning HOLD."
+      "next": "Previous advisor context lifetime regression verified; terminal/uncertain status and board clock guard implemented, successor CI pending. Partner commissioning HOLD."
     },
     {
       "id": "A8",
       "priority": "P0",
       "status": "ACTIVE",
-      "next": "Prior 1027 Node tests passed but exact checkpoint format guard failed; single historical byte-bound compatibility fix implemented, successor CI pending. No release."
+      "next": "Prior checkpoint guard repair verified, offline 1030/1030, all six software CI green. No release."
     }
   ],
   "research": [
@@ -128,35 +128,33 @@
   "primaryExecutionDocument": "COMBINED_PRODUCT/EXECUTION_PLAN.md",
   "currentModelInventory": "../checkpoints-progress/CURRENT_MODEL_INVENTORY.md",
   "nextIndependentExperiment": {
-    "id": "E08",
-    "workflow": "pilot-e08-full-year-coherent.yml",
-    "status": "RUNNING_SOURCE_AND_TRAINING_WORKFLOW",
+    "id": "E04-INTEGRATED-TAF",
+    "workflow": "pilot-e04-integrated-taf.yml",
+    "status": "IMPLEMENTED_CI_PENDING",
+    "plannedNativeFits": 8,
+    "actualVerifiedFits": 0,
+    "airports": [
+      "STL",
+      "ORD",
+      "ATL"
+    ],
+    "variants": [
+      "STATIC",
+      "TAF",
+      "JOINT",
+      "JOINT_TAF"
+    ],
     "trainingMonths": "2025-01..2025-12",
     "calibrationMonth": "2026-01",
     "exposedDevelopmentMonths": [
       "2026-02",
       "2026-03"
     ],
-    "plannedNativeFits": 8,
-    "actualVerifiedFits": 0,
-    "algorithms": [
-      "LightGBM",
-      "CatBoost"
-    ],
-    "heads": [
-      "cancellation",
-      "material_60",
-      "operated_60_conditional",
-      "joint_state"
-    ],
-    "fixedEnsembleWeights": [
-      0.5,
-      0.5
-    ],
+    "previousTafRosterArtifactId": 18056962641,
+    "metarStationMonthRequests": 90,
+    "tafStationMonthAttempts": 45,
     "noProtectedLabels": true,
-    "promotionAllowed": false,
-    "runId": 52316733097,
-    "jobId": 161800792824
+    "promotionAllowed": false
   },
   "completedIndependentExperiments": [
     {
@@ -190,9 +188,11 @@
       "artifactId": 18036763141,
       "artifactSha256": "d92aa8172e3a972bb49910351d0a646e8573b512e1a74907faa8bd1a3bd3e4f3",
       "artifactBytes": 4287587,
-      "artifactBytesIndependentlyDownloaded": false,
+      "artifactBytesIndependentlyDownloaded": true,
       "originalSourceRowsScanned": 8672761,
-      "conclusion": "Weight 3 worsened Brier both targets; raw and Jan-selected printed diagnostics identical; no promotion."
+      "conclusion": "Weight 3 worsened Brier both targets; raw and Jan-selected printed diagnostics identical; no promotion.",
+      "artifactVerificationRunId": 52318363092,
+      "nativeWeightHashesVerified": true
     },
     {
       "id": "E04",
@@ -236,11 +236,13 @@
       "artifactId": 18057627527,
       "artifactSha256": "eeb001db536d2bc4fd8f19b5f2ef0befc24f3b5eaf3bfd4ad679e2f0516da05f",
       "artifactBytes": 5314729,
-      "artifactBytesIndependentlyDownloaded": false,
+      "artifactBytesIndependentlyDownloaded": true,
       "trainingSchedules": 314050,
       "calibrationSchedules": 26126,
       "developmentSchedules": 51878,
-      "conclusion": "Combined FAA/METAR improves both proper loss and ranking versus static; no independent selection."
+      "conclusion": "Combined FAA/METAR improves both proper loss and ranking versus static; no independent selection.",
+      "artifactVerificationRunId": 52318363092,
+      "nativeWeightHashesVerified": true
     },
     {
       "id": "E04-TAF",
@@ -273,7 +275,7 @@
       "artifactId": 18056962641,
       "artifactSha256": "e129d3c6af87d37c9cc05b44370d2d50c8734cd00f14152505558a73044ae38f",
       "artifactBytes": 2206628,
-      "artifactBytesIndependentlyDownloaded": false,
+      "artifactBytesIndependentlyDownloaded": true,
       "trainingSchedules": 144697,
       "calibrationSchedules": 12018,
       "developmentSchedules": 24777,
@@ -282,7 +284,9 @@
         3086,
         7792
       ],
-      "conclusion": "TAF improves Brier/AP modestly, worsens ECE; limited bounded forecast coverage."
+      "conclusion": "TAF improves Brier/AP modestly, worsens ECE; limited bounded forecast coverage.",
+      "artifactVerificationRunId": 52318363092,
+      "nativeWeightHashesVerified": true
     },
     {
       "id": "E05",
@@ -322,17 +326,82 @@
       "artifactId": 18058531708,
       "artifactSha256": "3f903b0562b0e004e249f8db61fd277c4a067ee8d1127d7c0d77fb14713ab777",
       "artifactBytes": 6504346,
-      "artifactBytesIndependentlyDownloaded": false,
+      "artifactBytesIndependentlyDownloaded": true,
       "trainingSchedules": 314050,
       "calibrationSchedules": 26126,
       "developmentSchedules": 51878,
-      "conclusion": "Fixed compatible specialists improve Brier over clean masked model in all three simulated outages for both targets. Dropout/condition calibration not uniformly superior."
+      "conclusion": "Fixed compatible specialists improve Brier over clean masked model in all three simulated outages for both targets. Dropout/condition calibration not uniformly superior.",
+      "artifactVerificationRunId": 52318363092,
+      "nativeWeightHashesVerified": true
+    },
+    {
+      "id": "E08",
+      "workflow": "pilot-e08-full-year-coherent.yml",
+      "status": "SUCCESS_NATIVE_FITS_EXPOSED_RESEARCH_ONLY",
+      "trainingMonths": "2025-01..2025-12",
+      "calibrationMonth": "2026-01",
+      "exposedDevelopmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "plannedNativeFits": 8,
+      "actualVerifiedFits": 8,
+      "algorithms": [
+        "LightGBM",
+        "CatBoost"
+      ],
+      "heads": [
+        "cancellation",
+        "material_60",
+        "operated_60_conditional",
+        "joint_state"
+      ],
+      "fixedEnsembleWeights": [
+        0.5,
+        0.5
+      ],
+      "noProtectedLabels": true,
+      "promotionAllowed": false,
+      "runId": 52316733097,
+      "jobId": 161800792824,
+      "artifactId": 18059472925,
+      "artifactSha256": "9440f9ed998eaa83a3f1eefce6b4f774f3768a91981040d87f463ead69031dae",
+      "artifactBytes": 19644606,
+      "artifactBytesIndependentlyDownloaded": false,
+      "trainingSchedules": 314050,
+      "conditionalFitRows": 309251,
+      "calibrationSchedules": 26126,
+      "developmentSchedules": 51878,
+      "conclusion": "Coherent variants eliminate nested probability violations; coherent fixed ensemble cancellation Brier .019301056 / AUC .814714; conditional ensemble M60 .083617614 / AUC .735815."
+    },
+    {
+      "id": "E09",
+      "workflow": "pilot-e09-artifact-diagnostics.yml",
+      "status": "SUCCESS_PINNED_ARTIFACT_AUDIT",
+      "pinnedArtifactIds": [
+        18057627527,
+        18056962641,
+        18058531708,
+        18036763141
+      ],
+      "expectedExistingFitReceipts": 26,
+      "plannedNativeFits": 0,
+      "actualVerifiedFits": 0,
+      "promotionAllowed": false,
+      "runId": 52318363092,
+      "jobId": 161806414089,
+      "artifactId": 18060331298,
+      "artifactSha256": "dec375cb26c217d7050071589a1004756fbf21c8158dc856848b913912bb21db",
+      "artifactBytes": 20798,
+      "actualVerifiedExistingFitReceipts": 26,
+      "sameE04E05CohortVerified": true,
+      "conclusion": "Four ZIP and 26 weights hash verified by separate CI; paired intervals, matched capacity, subgroup deltas; combined FAA/METAR improvements vs static exclude zero; standalone TAF and fixed specialists vs masked clean uncertainty crosses zero."
     }
   ],
   "parallelIndependentExperiment": {
     "id": "E06",
     "workflow": "pilot-e06-bounded-tuning.yml",
-    "status": "IMPLEMENTED_CI_PENDING",
+    "status": "RUNNING_SOURCE_AND_TRAINING_WORKFLOW",
     "trainingMonths": "2025-01..2025-12",
     "calibrationMonth": "2026-01",
     "exposedDevelopmentMonths": [
@@ -359,21 +428,8 @@
     "maximumIntendedFits": 16,
     "actualVerifiedFits": 0,
     "noProtectedLabels": true,
-    "promotionAllowed": false
-  },
-  "additionalParallelExperiment": {
-    "id": "E09",
-    "workflow": "pilot-e09-artifact-diagnostics.yml",
-    "status": "IMPLEMENTED_CI_PENDING",
-    "pinnedArtifactIds": [
-      18057627527,
-      18056962641,
-      18058531708,
-      18036763141
-    ],
-    "expectedExistingFitReceipts": 26,
-    "plannedNativeFits": 0,
-    "actualVerifiedFits": 0,
-    "promotionAllowed": false
+    "promotionAllowed": false,
+    "runId": 52318362852,
+    "jobId": 161806413843
   }
 }
