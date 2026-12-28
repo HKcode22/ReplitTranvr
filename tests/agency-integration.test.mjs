@@ -1,0 +1,237 @@
+// Agency integration foundation: API keys, booking API, change handling, the live
+// feed watchlist hand-off and signed outbound webhooks. Invented data only; no
+// network except a loopback test server; no real agency, traveler or CRM.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createApiKey, verifyApiKey, revokeApiKey, listApiKeys } from '../server/integration/api-keys.mjs';
+import { checkBookingInput, upsertBooking, readBookings, writeWatchlist, tripIdFor, BookingInputError } from '../server/integration/bookings.mjs';
+import { addEndpoint, queueEvent, deliverDue, releaseHeld, bookingEvent, signPayload, verifySignature, alertEvents, crmActivity, checkEndpointUrl } from '../server/integration/webhooks.mjs';
+import { createBookingApi, integrationPaths } from '../server/integration/booking-api.mjs';
+import { readPrivateJson } from '../server/integration/private-file.mjs';
+import { loadWatchlist } from '../server/live/feed.mjs';
+import { memoryStore, writeJson, appendJsonl } from '../server/live/store.mjs';
+
+const ID_KEY = 'k'.repeat(40);
+const NOW = new Date('2027-01-10T15:00:00Z');
+const sample = () => JSON.parse(readFileSync(new URL('../examples/integration/booking-synthetic.json', import.meta.url)));
+function setup() {
+  const dir = mkdtempSync(join(tmpdir(), 'agency-int-'));
+  return integrationPaths({ PILOT_INTEGRATION_DIR: dir });
+}
+
+test('API keys: shown once, hashed at rest, scoped to an agency, revocable', () => {
+  const p = setup();
+  const k = createApiKey(p.keysPath, { agencyId: 'travelplex', label: 'test', now: NOW });
+  assert.match(k.key, /^tvk_[0-9a-f]{12}_[A-Za-z0-9_-]{43}$/);
+  assert.ok(!readFileSync(p.keysPath, 'utf8').includes(k.key.split('_')[2]));
+  assert.equal(statSync(p.keysPath).mode & 0o077, 0);
+  assert.deepEqual(verifyApiKey(p.keysPath, k.key), { keyId: k.id, agencyId: 'travelplex', scopes: ['bookings:write', 'bookings:read'] });
+  assert.equal(verifyApiKey(p.keysPath, k.key.slice(0, -1) + (k.key.endsWith('A') ? 'B' : 'A')), null);
+  assert.equal(verifyApiKey(p.keysPath, 'tvk_000000000000_' + 'a'.repeat(43)), null);
+  assert.equal(verifyApiKey(p.keysPath, 'not a key'), null);
+  assert.equal(listApiKeys(p.keysPath)[0].hash, undefined);
+  assert.equal(revokeApiKey(p.keysPath, k.id, NOW), true);
+  assert.equal(verifyApiKey(p.keysPath, k.key), null);
+  assert.throws(() => createApiKey(p.keysPath, { agencyId: 'Bad Agency!' }));
+});
+
+test('booking input refuses traveler details and malformed segments', () => {
+  const ok = checkBookingInput(sample());
+  assert.equal(ok.segments.length, 2);
+  for (const extra of [{ travelerName: 'A Person' }, { email: 'a@b.c' }, { phone: '555' }, { ticketNumber: '0011' }])
+    assert.throws(() => checkBookingInput({ ...sample(), ...extra }), e => e instanceof BookingInputError && e.code === 'UNSUPPORTED_FIELD');
+  const seg = s => ({ ...sample(), segments: [{ ...sample().segments[0], ...s }] });
+  assert.throws(() => checkBookingInput(seg({ origin: 'STL', dest: 'STL' })));
+  assert.throws(() => checkBookingInput(seg({ date: '2027-02-30' })));
+  assert.throws(() => checkBookingInput(seg({ departureLocal: '25:00' })));
+  assert.throws(() => checkBookingInput(seg({ name: 'x' })));
+  assert.throws(() => checkBookingInput({ ...sample(), recordLocator: 'ab' }));
+  assert.equal(checkBookingInput(seg({ flightNumber: '0042', carrier: 'wn' })).segments[0].flightNumber, '42');
+});
+
+test('change handling: create, replay, update, out-of-order, cancel', () => {
+  const p = setup();
+  const up = (input, now = NOW) => upsertBooking(p.bookingsPath, { agencyId: 'travelplex', idKey: ID_KEY, input, now });
+  const a = up(sample());
+  assert.equal(a.change, 'created'); assert.equal(a.booking.tripId, tripIdFor(ID_KEY, 'travelplex', 'SYNTH-1001'));
+  assert.equal(up(sample()).change, 'unchanged');
+  const changed = { ...sample(), revision: 2, segments: [sample().segments[0], { ...sample().segments[1], flightNumber: '999' }] };
+  const b = up(changed);
+  assert.equal(b.change, 'updated'); assert.equal(b.added.length, 1); assert.equal(b.removed.length, 1);
+  assert.equal(up({ ...sample(), revision: 1 }).change, 'stale');
+  assert.equal(up({ ...changed, segments: [sample().segments[0]] }).change, 'stale'); // same revision, different content
+  const c = up({ bookingId: 'SYNTH-1001', status: 'cancelled', revision: 3, source: 'travelport' });
+  assert.equal(c.change, 'cancelled'); assert.equal(c.booking.segments.length, 2);
+  assert.equal(up({ bookingId: 'NOPE-1', status: 'cancelled' }).change, 'unknown_cancel');
+  const other = upsertBooking(p.bookingsPath, { agencyId: 'other-agency', idKey: ID_KEY, input: sample(), now: NOW });
+  assert.equal(other.change, 'created'); assert.notEqual(other.booking.tripId, a.booking.tripId);
+  assert.equal(readBookings(p.bookingsPath).length, 2);
+});
+
+test('watchlist hand-off is read by the live feed as is', async () => {
+  const p = setup();
+  upsertBooking(p.bookingsPath, { agencyId: 'travelplex', idKey: ID_KEY, input: sample(), now: NOW });
+  upsertBooking(p.bookingsPath, { agencyId: 'travelplex', idKey: ID_KEY, now: NOW,
+    input: { ...sample(), bookingId: 'OLD-1', segments: [{ ...sample().segments[0], date: '2026-12-01', arrivalDate: '2026-12-01' }] } });
+  const r = writeWatchlist(p.watchlistPath, { bookingsPath: p.bookingsPath, today: NOW });
+  assert.equal(r.written, 1);
+  assert.equal(statSync(p.watchlistPath).mode & 0o077, 0);
+  const text = readFileSync(p.watchlistPath, 'utf8');
+  for (const secret of ['ZZTEST', 'crm-contact-0001', 'SYNTH-1001']) assert.ok(!text.includes(secret));
+  const watch = await loadWatchlist({ watchlistFile: p.watchlistPath });
+  assert.equal(watch.length, 2);
+  assert.equal(watch[0].trip.id, tripIdFor(ID_KEY, 'travelplex', 'SYNTH-1001'));
+  assert.deepEqual(watch[1].f, sample().segments[1]);
+});
+
+async function withServer(p, fn) {
+  const env = { PILOT_INTEGRATION_ID_KEY: ID_KEY };
+  const server = createBookingApi({ env, paths: p, now: () => NOW });
+  await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try { await fn(base); } finally { await new Promise(ok => server.close(ok)); }
+}
+
+test('booking API: key required, create, read back, idempotent replay, cancel, queued webhooks', async () => {
+  const p = setup();
+  const k = createApiKey(p.keysPath, { agencyId: 'travelplex', now: NOW });
+  addEndpoint(p.hooksPath, { agencyId: 'travelplex', url: 'https://hooks.example.com/travnr', now: NOW });
+  await withServer(p, async base => {
+    const h = { authorization: `Bearer ${k.key}`, 'content-type': 'application/json' };
+    assert.equal((await fetch(base + '/v1/health')).status, 200);
+    assert.equal((await fetch(base + '/v1/bookings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 401);
+    assert.equal((await fetch(base + '/v1/bookings', { method: 'POST', headers: { ...h, 'content-type': 'text/plain' }, body: '{}' })).status, 415);
+    const bad = await fetch(base + '/v1/bookings', { method: 'POST', headers: h, body: JSON.stringify({ ...sample(), email: 'x@y.z' }) });
+    assert.equal(bad.status, 400); assert.deepEqual(await bad.json(), { error: 'UNSUPPORTED_FIELD' });
+    const post = () => fetch(base + '/v1/bookings', { method: 'POST', headers: { ...h, 'idempotency-key': 'req-0001-abc' }, body: JSON.stringify(sample()) });
+    const r1 = await post(); const j1 = await r1.json();
+    assert.equal(r1.status, 201); assert.equal(j1.change, 'created'); assert.equal(j1.webhooksQueued, 1); assert.equal(j1.watchlistTrips, 1);
+    const r2 = await post(); assert.equal(r2.status, 201); assert.equal(r2.headers.get('idempotent-replay'), 'true');
+    const g = await fetch(base + '/v1/bookings/SYNTH-1001', { headers: h });
+    assert.equal(g.status, 200); assert.equal((await g.json()).booking.recordLocator, 'ZZTEST');
+    assert.equal((await fetch(base + '/v1/bookings/UNKNOWN-9', { headers: h })).status, 404);
+    const stale = await fetch(base + '/v1/bookings', { method: 'POST', headers: h, body: JSON.stringify({ ...sample(), revision: 0 }) });
+    assert.equal(stale.status, 400);
+    const cancel = await fetch(base + '/v1/bookings/SYNTH-1001/cancel', { method: 'POST', headers: h, body: JSON.stringify({ revision: 2 }) });
+    assert.equal(cancel.status, 200); assert.equal((await cancel.json()).watching, false);
+    assert.deepEqual(JSON.parse(readFileSync(p.watchlistPath, 'utf8')), { trips: [] });
+    const q = readPrivateJson(p.queuePath, () => null).deliveries;
+    assert.deepEqual(q.map(d => d.event.type), ['booking.created', 'booking.cancelled']);
+  });
+});
+
+test('booking API: another agency cannot read a booking', async () => {
+  const p = setup();
+  const a = createApiKey(p.keysPath, { agencyId: 'travelplex', now: NOW });
+  const b = createApiKey(p.keysPath, { agencyId: 'other-agency', scopes: ['bookings:read'], now: NOW });
+  await withServer(p, async base => {
+    await fetch(base + '/v1/bookings', { method: 'POST', headers: { authorization: `Bearer ${a.key}`, 'content-type': 'application/json' }, body: JSON.stringify(sample()) });
+    assert.equal((await fetch(base + '/v1/bookings/SYNTH-1001', { headers: { authorization: `Bearer ${b.key}` } })).status, 404);
+    const w = await fetch(base + '/v1/bookings', { method: 'POST', headers: { authorization: `Bearer ${b.key}`, 'content-type': 'application/json' }, body: JSON.stringify(sample()) });
+    assert.equal(w.status, 403);
+  });
+});
+
+test('webhooks: shadow holds, send needs approval, signed delivery, retry and give up', async () => {
+  const p = setup();
+  const e = addEndpoint(p.hooksPath, { agencyId: 'travelplex', url: 'https://hooks.example.com/x', now: NOW });
+  const r = upsertBooking(p.bookingsPath, { agencyId: 'travelplex', idKey: ID_KEY, input: sample(), now: NOW });
+  const ev = bookingEvent(r, NOW);
+  assert.equal(queueEvent(p, ev, NOW), 1);
+  assert.equal(queueEvent(p, ev, NOW), 0); // same event never queued twice
+  const shadow = await deliverDue(p, { now: () => NOW, fetchImpl: () => { throw Error('must not send'); } });
+  assert.equal(shadow.held, 1);
+  await assert.rejects(deliverDue(p, { mode: 'send', env: {}, now: () => NOW }), /not authorized/);
+  assert.equal(releaseHeld(p, NOW), 1);
+  const seen = [];
+  const env = { PILOT_WEBHOOK_SEND_AUTHORIZED: 'YES' };
+  let status = 500;
+  const fetchImpl = async (url, opt) => { seen.push({ url, opt }); return { status }; };
+  assert.equal((await deliverDue(p, { mode: 'send', env, fetchImpl, now: () => NOW })).retrying, 1);
+  assert.equal((await deliverDue(p, { mode: 'send', env, fetchImpl, now: () => NOW })).due, 0); // waits a minute
+  status = 204;
+  const later = new Date(NOW.getTime() + 61_000);
+  assert.equal((await deliverDue(p, { mode: 'send', env, fetchImpl, now: () => later })).delivered, 1);
+  const last = seen.at(-1);
+  assert.equal(last.url, 'https://hooks.example.com/x');
+  assert.equal(last.opt.redirect, 'manual');
+  const secret = JSON.parse(readFileSync(p.hooksPath, 'utf8')).endpoints[0].secret;
+  assert.ok(verifySignature(secret, last.opt.body, last.opt.headers['travnr-signature'], Math.floor(later.getTime() / 1000)));
+  assert.ok(!verifySignature(secret, last.opt.body + ' ', last.opt.headers['travnr-signature'], Math.floor(later.getTime() / 1000)));
+  assert.ok(!verifySignature(secret, last.opt.body, last.opt.headers['travnr-signature'], Math.floor(later.getTime() / 1000) + 3600));
+  const payload = JSON.parse(last.opt.body);
+  assert.equal(payload.type, 'booking.created'); assert.equal(payload.crm.externalIds.recordLocator, 'ZZTEST');
+  // a 400 from the receiver is not retried
+  const r2 = upsertBooking(p.bookingsPath, { agencyId: 'travelplex', idKey: ID_KEY, now: NOW, input: { ...sample(), revision: 2, segments: [sample().segments[0]] } });
+  queueEvent(p, bookingEvent(r2, NOW), NOW); status = 400;
+  assert.equal((await deliverDue(p, { mode: 'send', env, fetchImpl, now: () => later })).failed, 1);
+  assert.equal(e.id.startsWith('whe_'), true);
+  assert.throws(() => checkEndpointUrl('http://hooks.example.com/x'));
+  assert.throws(() => checkEndpointUrl('https://127.0.0.1/x'));
+  assert.throws(() => checkEndpointUrl('https://user:pw@hooks.example.com/x'));
+  assert.throws(() => checkEndpointUrl('https://localhost/x'));
+  assert.ok(signPayload('s', 'b', 1).startsWith('t=1,v1='));
+});
+
+test('alert level changes on API bookings become alert events, others are only counted', async () => {
+  const p = setup();
+  const r = upsertBooking(p.bookingsPath, { agencyId: 'travelplex', idKey: ID_KEY, input: sample(), now: NOW });
+  const store = memoryStore();
+  const trip = r.booking.tripId;
+  await writeJson(store, 'alerts/current.json', { [`${trip}:0`]: { headline: 'Historical research model scores only', reasons: ['Inbound plane late'], actions: ['Check the airline status.'] } });
+  await appendJsonl(store, 'alerts/log/2027-01-10.jsonl', [
+    { at: NOW.getTime(), id: `${trip}:0:WN1234`, from: 'normal', to: 'act', dot: 0.9 },
+    { at: NOW.getTime(), id: `${'f'.repeat(24)}:0:AA1`, from: null, to: 'watch' },
+  ]);
+  const a = await alertEvents({ store, bookingsPath: p.bookingsPath, cursorPath: p.cursorPath }, { now: NOW });
+  assert.equal(a.events.length, 1); assert.equal(a.skipped, 1);
+  const ev = a.events[0];
+  assert.equal(ev.type, 'alert.level_changed'); assert.equal(ev.data.toLevel, 'act');
+  assert.equal(ev.data.researchOnly, true); assert.equal(ev.data.dot, undefined);
+  assert.equal(ev.data.booking.recordLocator, 'ZZTEST');
+  const crm = crmActivity(ev);
+  assert.equal(crm.kind, 'task'); assert.match(crm.subject, /Act now: WN1234 STL-DEN 2027-01-12/);
+  assert.match(crm.body, /Research-only/);
+  const { writePrivateJson } = await import('../server/integration/private-file.mjs');
+  writePrivateJson(p.cursorPath, a.cursor);
+  const again = await alertEvents({ store, bookingsPath: p.bookingsPath, cursorPath: p.cursorPath }, { now: NOW });
+  assert.equal(again.events.length, 0);
+});
+
+test('flight identity: codeshare operating flight, airport time zones, arrival date and schedule version', async () => {
+  const base = { carrier: 'AA', flightNumber: '0100', date: '2027-03-14', origin: 'JFK', dest: 'LAX', departureLocal: '09:00', arrivalLocal: '12:15' };
+  const full = { ...base, operatingCarrier: 'B6', operatingFlightNumber: '9100', originTimeZone: 'America/New_York',
+    destTimeZone: 'America/Los_Angeles', arrivalDate: '2027-03-14', scheduleVersion: 'TP-v3' };
+  const b = checkBookingInput({ bookingId: 'CS-1', segments: [full] }).segments[0];
+  assert.equal(b.codeshare, true);
+  assert.equal(b.departureUtc, '2027-03-14T13:00:00.000Z'); // first day of US daylight time
+  assert.equal(b.arrivalUtc, '2027-03-14T19:15:00.000Z');
+  assert.equal(b.arrivalDateKnown, true);
+  assert.match(b.scheduleHash, /^[0-9a-f]{16}$/);
+  // No arrival instant is invented without the agency's arrival date.
+  const noDate = checkBookingInput({ bookingId: 'CS-2', segments: [{ ...full, arrivalDate: undefined }] }).segments[0];
+  assert.equal(noDate.arrivalUtc, null); assert.equal(noDate.arrivalDateKnown, false);
+  // Same marketing and operating flight is not a codeshare.
+  assert.equal(checkBookingInput({ bookingId: 'CS-3', segments: [{ ...base, operatingCarrier: 'AA', operatingFlightNumber: '100' }] }).segments[0].codeshare, false);
+  const code = f => { try { checkBookingInput({ bookingId: 'X-1', segments: [f] }); return 'ok'; } catch (e) { return e.code; } };
+  assert.equal(code({ ...base, operatingCarrier: 'B6' }), 'OPERATING_FLIGHT');
+  assert.equal(code({ ...base, originTimeZone: 'Mars/Olympus' }), 'TIME_ZONE');
+  assert.equal(code({ ...base, originTimeZone: 'EST' }), 'TIME_ZONE');
+  assert.equal(code({ ...base, departureLocal: '02:30', originTimeZone: 'America/New_York' }), 'LOCAL_TIME_DOES_NOT_EXIST');
+  assert.equal(code({ ...full, arrivalDate: '2027-03-13' }), 'ARRIVAL_DATE');
+  assert.equal(code({ ...full, arrivalLocal: '05:00' }), 'ARRIVAL_BEFORE_DEPARTURE');
+  assert.equal(code({ ...full, scheduleVersion: 'bad version!' }), 'SCHEDULE_VERSION');
+  // The live feed watches the operating flight; a schedule version change alone is an update.
+  const p = setup();
+  const up = input => upsertBooking(p.bookingsPath, { agencyId: 'travelplex', idKey: ID_KEY, input, now: NOW });
+  assert.equal(up({ bookingId: 'CS-1', source: 'sabre', segments: [full] }).change, 'created');
+  assert.equal(up({ bookingId: 'CS-1', source: 'sabre', segments: [full] }).change, 'unchanged');
+  assert.equal(up({ bookingId: 'CS-1', source: 'sabre', segments: [{ ...full, scheduleVersion: 'TP-v4' }] }).change, 'updated');
+  writeWatchlist(p.watchlistPath, { bookingsPath: p.bookingsPath, today: NOW });
+  const watch = await loadWatchlist({ watchlistFile: p.watchlistPath });
+  assert.deepEqual(watch[0].f, { carrier: 'B6', flightNumber: '9100', date: '2027-03-14', origin: 'JFK', dest: 'LAX', departureLocal: '09:00', arrivalLocal: '12:15' });
+  assert.equal(readBookings(p.bookingsPath)[0].segments[0].scheduleVersion, 'TP-v4');
+});
