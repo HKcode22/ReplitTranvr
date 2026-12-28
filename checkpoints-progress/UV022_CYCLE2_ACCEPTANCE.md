@@ -91,9 +91,16 @@ UV022_OWNER_DATABASE_URL="$DATABASE_URL" node scripts/uv022-coverage.mjs
 - A missed window is not replayed: requests and records for it are lost.
 - The relay's managed cron jobs stay on. Their leases end Jan 17; renewal needs item 39.
 
+## Proven on real flights, outside production
+
+Rehearsal of Dec 28 (run 52329697480, 4 units, throwaway database, test keys): 7 of 7 due
+flights kept before cutoff, all six inputs on every record, no source value inside any record,
+records unchanged after the source was deleted.
+
 ## Not proven yet
 
 - A real request, record, outcome and label in production.
+- A real label: the rehearsal's flights had not left yet.
 - A restart in the middle of a real window (only a killed worker on a disposable database).
 - Deletion of kept records at their research end date.
 

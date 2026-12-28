@@ -14,7 +14,7 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-90 items, 44 done, 46 open. Items 52 to 90 were added on Dec 28 on your direction
+90 items, 45 done, 45 open. Items 52 to 90 were added on Dec 28 on your direction
 (section 9). Otherwise an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
@@ -92,11 +92,15 @@ exist and nothing drives them.
       Dec 28: the comparison is now `scripts/uv022-coverage.mjs` (seen, enrolled and kept by
       airport, carrier and route), passing on the practice chain. Labels cannot be split that way.
       Tick after it has run on real data.
+      Dec 28: run on real flights in the rehearsal: 109 seen, 66 enrolled, 7 kept (run
+      52329697480). Tick after it runs on a production day.
 
 - [ ] 35. Attest each kept record before its cutoff (about 3 minutes after the write). Without
       this no outcome can ever be linked to it. The job now loops through the window and builds
       its own settings; it also could not have matched a flight without a leg ID (fixed).
       After your approval of item 5, set `UV022_PRE_ATTESTATION_INTENT_ENABLED=1`. *tested: practice run 52201603804 attested a kept record before its cutoff; switched on by you Dec 27; no real record yet*
+      Dec 28: on real flights in a rehearsal, 2 of 2 attested before cutoff (run 52329697480).
+      Tick on the first production record.
 - [x] 36. No release while a record is waiting for its outcome: signatures are bound to the
       released code. Built Dec 28: `node scripts/uv022-release-gap.mjs` says whether now is safe
       (exit 3 with the time to wait for if not); every planned day leaves a gap. It is run before
@@ -332,13 +336,18 @@ table at the end of this section.
 ### Outcomes, proof and release
 
 - [ ] 84. A lawful source of real departure and arrival outcomes (BTS for US, others to find), kept apart from the schedule-revision label. **Cycle 2**
-- [ ] 85. Every added input proven end to end: there before the cutoff, signed, right meaning, readable after the source is deleted, joined to its label, no leakage or duplicates, with a coverage report. **Release for the six inputs, then each addition**
+- [x] 85. Every added input proven end to end: there before the cutoff, signed, right meaning, readable after the source is deleted, joined to its label, no leakage or duplicates, with a coverage report. **Release for the six inputs, then each addition**
       Dec 28: busyness, visibility and wind proven through to the labelled bundle (run 52321814598); the older three are on production records. Stays open for later additions.
+      Dec 28: on real flights (run 52329697480) all six filled inputs were on 7 of 7 kept records,
+      attested before cutoff and unchanged after the source was deleted. Any input added later
+      needs the same proof.
 - [ ] 86. Phase 7B reads the labelled bundles into a dataset, with present and missing counts per input, airport and horizon. **Cycle 2** *missing*
       Dec 28: `scripts/uv022-phase7b-dataset.mjs` writes one row per record with its label and
       counts present and missing inputs by horizon and split; test labels stay sealed. Records hold
       no airport, so there are no airport counts. Passed on the practice chain (run 52324103139);
       tick when it has read real records.
+      Dec 28: it read 7 real records (run 52329697480). Open only for the airport split, which
+      the records cannot give without a new field rule.
 - [x] 87. The daily report counts which inputs records hold and raises the alarm if one stops arriving. **Release** *written*
       Dec 28: report and alarm in this release.
 - [x] 88. `npm audit`: the 3 findings (1 low, 2 moderate) read and recorded. No forced upgrade. **Release** Done Dec 28: all three are in test tooling (vitest, its mocker) or a Windows-only development server (esbuild); none runs in collection.
