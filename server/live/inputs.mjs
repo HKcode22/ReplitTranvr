@@ -451,6 +451,31 @@ export function sameFlightHistory(target,l) {
     l.schedDep < target.schedDep);
 }
 
+/**
+ * Dec 28: a next-day board row often has no call sign, so a regional flight keeps its selling
+ * airline (UA6164) while the same flight's past legs carry the operator from their call signs
+ * (OO6164, SkyWest). BTS, and so training, files it under the operator. When the target names
+ * only the selling airline, return the operator its own past legs show: same selling airline,
+ * number and route, received by T, in the 29 days before, at least minLegs of them, and all
+ * naming one operator. Otherwise null (the target is left as it is).
+ */
+export function operatorFromHistory(target, legs, T, { minLegs = 3 } = {}) {
+  if (!target || target.carrier !== target.marketing || !Number.isFinite(T)) return null;
+  const tz = target.originTz ?? 'UTC';
+  const date = localDate(target.schedDep, tz);
+  const same = (legs ?? []).filter(l => l && !l.identityConflict &&
+    l.marketing === target.marketing && l.digits === target.digits &&
+    l.origin === target.origin && l.dest === target.dest &&
+    Number.isFinite(l.schedDep) && l.schedDep < target.schedDep && legSeenBy(l, T) &&
+    localDate(l.schedDep, tz) >= addDays(date, -29) && localDate(l.schedDep, tz) < date);
+  if (same.length < minLegs) return null;
+  const ops = new Set(same.map(l => l.carrier));
+  if (ops.size !== 1) return null;
+  const op = [...ops][0];
+  if (!op || op === target.marketing || !/^[A-Z0-9]{2}$/.test(op)) return null;
+  return { carrier: op, legs: same.length };
+}
+
 export function visibleFlightHistoryRows(target, history, T) {
   if (!Number.isFinite(T)) throw Error('Original history requires an explicit as-of cutoff');
   const tz = target.originTz ?? 'UTC';
@@ -605,7 +630,9 @@ export function buildInput(ctx) {
   // duration for arrival-specific forecasts or operational programs.
   const arrT = arrivalKnown ? target.schedArr : null;
   const wxo = metarAt(wxO?.metars, T), wxd = metarAt(wxD?.metars, T);
-  const wxfo = tafAt(wxO?.tafs, T, target.schedDep), wxfd = arrivalKnown ? tafAt(wxD?.tafs, T, arrT) : tafAt([], T, target.schedDep);
+  // Dec 28: ctx.tafTrainingTail reads a target past the forecast's end as training did (weather.mjs tafAt)
+  const tafOpt = { trainingTail: ctx.tafTrainingTail === true };
+  const wxfo = tafAt(wxO?.tafs, T, target.schedDep, tafOpt), wxfd = arrivalKnown ? tafAt(wxD?.tafs, T, arrT, tafOpt) : tafAt([], T, target.schedDep, tafOpt);
   for (const [k, w] of Object.entries({ wxo, wxd, wxfo, wxfd })) if (!w.known) missing.push(k);
   const strip = w => {
     const { known, obsTime: _o, issueTime: _i, ...rest } = w;
