@@ -91,7 +91,7 @@ export async function readFeatureFill(client){
  try{
   const rows=(await client.query(
    "SELECT e.key feature,count(*)::int records,count(*) FILTER (WHERE jsonb_typeof(e.value)<>'null')::int held "+
-   "FROM phase7_private.pre_fragment_v39 f CROSS JOIN LATERAL jsonb_each((convert_from(f.packet_bytes,'UTF8')::jsonb)->'featureBuckets') e "+
+   "FROM phase7_private.pre_fragment_v39 f CROSS JOIN LATERAL jsonb_each((convert_from(f.packet_bytes,'UTF8')::jsonb)->'rows'->0->'featureBuckets') e "+
    "GROUP BY e.key ORDER BY e.key")).rows;
   return Object.fromEntries(rows.map(r=>[r.feature,{records:r.records,held:r.held}]));
  }catch{return null}

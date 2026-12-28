@@ -584,7 +584,7 @@ try{
  // reports; with real ones a station may leave visibility or wind out.
  const rowsKept=(await q("SELECT convert_from(packet_bytes,'UTF8') AS body FROM phase7_private.pre_fragment_v39")).rows.map(r=>JSON.parse(r.body));
  const held={};
- for(const record of rowsKept)for(const [name,value] of Object.entries(record.featureBuckets??record.packet?.featureBuckets??{}))held[name]=(held[name]??0)+(value===null?0:1);
+ for(const record of rowsKept)for(const [name,value] of Object.entries(record.rows[0].featureBuckets))held[name]=(held[name]??0)+(value===null?0:1);
  console.log("UV022_LATER_CHAIN_FEATURES",JSON.stringify({records:rowsKept.length,held}));
  for(const name of ["arrival_delta","dep_delta","state_band","congestion_band",...(LIVE?[]:["wind_band","visibility_band"])])
   assert.equal(held[name],rowsKept.length,name+" is missing from a kept record");
