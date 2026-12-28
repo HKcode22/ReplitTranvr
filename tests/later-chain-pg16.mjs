@@ -92,7 +92,7 @@ async function installPrivateStore(){
 async function installAttestationRead(){
  await q(migration("V0115"));
  await q("GRANT USAGE,CREATE ON SCHEMA phase7_private TO neondb_owner");
- await q("GRANT SELECT ON phase7_private.pre_fragment_v39,phase7_private.pre_source_link_v39,phase7_private.pre_preservation_policy_v39,clean.flight_snapshots,clean.phase5_cd_pre_task_v39,clean.phase5_fids_original_binding_v39,clean.phase5_fids_allowed_query_v39,clean.fids_query_response,clean.flight_population TO neondb_owner");
+ await q("GRANT SELECT ON phase7_private.pre_fragment_v39,phase7_private.pre_source_link_v39,phase7_private.pre_preservation_policy_v39,clean.flight_snapshots,clean.phase5_cd_pre_task_v39,clean.phase5_fids_original_binding_v39,clean.phase5_fids_allowed_query_v39,clean.fids_query_response,clean.flight_population,clean.phase5_t24_postcommit_witness_v39 TO neondb_owner");
  await q("ALTER FUNCTION phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text) OWNER TO neondb_owner");
  const role="phase7_post_scoped_prod20261120",pool=await makeRole(role);
  await q("GRANT USAGE ON SCHEMA phase7_private TO "+role);
