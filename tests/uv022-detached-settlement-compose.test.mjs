@@ -48,7 +48,7 @@ test("composed settings are accepted by the policy checks and the signer rules",
  const {preAttestContext,preAttestIssueInput}=await import("../scripts/uv022-pre-attest-execution.mjs");
  const {contract,profile,setup,h}=await import("./packet-fixture.mjs");
  const {researchDigest}=await import("../server/collection/packet.mjs");
- const keys=Object.fromEntries(["day","query","later","lane","proof","post","attest"].map(k=>[k,key()]));
+ const keys=Object.fromEntries(["day","query","later","lane","proof","post","attest","route"].map(k=>[k,key()]));
  const pem=k=>keys[k].publicKey.export({type:"spki",format:"pem"}).toString();
  const fp=k=>h(keys[k].publicKey.export({type:"spki",format:"der"}));
  const secret=k=>b64(keys[k].privateKey.export({type:"pkcs8",format:"pem"}));
@@ -78,9 +78,11 @@ test("composed settings are accepted by the policy checks and the signer rules",
   P6_NONPAID_DAILY_POLICY_BASE64:b64(daily),P6_NONPAID_DAILY_POLICY_SHA256:h(daily),
   P5_CD_GH_STANDALONE_LATER_APPROVED:"1",P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256:standalone,P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:conditional,
   [ASSOCIATION_REVIEW_APPROVAL]:associationReviewSha256(),
+  P6_PRIVATE_POST_REVIEWER_TRUST_BASE64:b64(JSON.stringify({postReviewerFingerprintSha256:fp("route")})),
   P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64:secret("attest"),[PUBLIC_KEY]:b64(pem("attest"))};
  const ctx=preAttestContext(e,code,{publisherLogin:"phase6_private_publisher_login_compose"});
  assert.equal(ctx.authority.scope.packetBReviewSha256,reviewSha);
+ assert.ok(ctx.review.forbiddenSignerFingerprints.includes(fp("route")),"the route reviewer could sign a match");
  const input=preAttestIssueInput(e,ctx,{calendar:{policyBytes:daily,policySha256:h(daily),dayPlans},
   sourceLimits:{manifestSha256:manifest,rightsSha256:rights,rightsNotAfterUtc:iso(now+86400000)}});
  assert.equal(input.scope.conditionalPreScope.protocolSha256,conditional);
