@@ -383,7 +383,7 @@ try{
   step("OUTCOME_ROUTE_MATCHES_SETTLEMENT_RULES");
   // Send it: the composed request against the real reservation, budget and
   // custody functions, with a fake provider. The window is moved into the past
-  // so the request is due now; everything else is composed as in production.
+  // so the request falls due in a moment; everything else is composed as in production.
   const rolePost="phase5_other_rest_reserve_prod_20261108",roleReview="phase5_other_rest_review_prod_20261108";
   const reservePool=await makeRole(rolePost,"phase5_p5_other_rest_reserve_login_20261110");
   const reviewPool=await makeRole(roleReview,"phase5_p5_other_rest_review_login_20261110");
@@ -400,7 +400,7 @@ try{
    await installer.query(scientificReaderInstallSql("post"));
   }finally{await installer.end()}
   await q("REVOKE CREATE ON SCHEMA clean FROM neondb_owner");
-  const sendNow=await dbNow(),windowEnd=sendNow-(outcomeSettings().minutesAfterWindowEnd*60000)-20000;
+  const sendNow=await dbNow(),windowEnd=sendNow-(outcomeSettings().minutesAfterWindowEnd*60000)+20000;
   const due=await composeInputs({env:oe,code,nowMs:sendNow,readTrust:()=>ctx.archiveTrust,root,
    readDays:async(m,horizon)=>(await q(OUTCOME_DAYS_SQL,[m,horizon])).rows.slice(0,1).map(r=>({...r,
     service_window_start_utc:new Date(windowEnd-3600000),service_window_end_utc:new Date(windowEnd)}))});
@@ -411,6 +411,7 @@ try{
    observedAtUtc:iso(await dbNow()),skipElapsed:true}).privateInventoryBytes.toString("utf8")).entries;
   assert.equal(dueSigned.length,1);
   const request=dueSigned[0].route;
+  await sleep(Math.max(0,Date.parse(request.postDispatchEarliestUtc)-await dbNow())+1000);
   const body=Buffer.from(JSON.stringify({departures:[{number:"SQ999",codeshareStatus:"IsOperator",isCargo:false,isPrivate:false,isCharter:false,
    departure:{airport:{icao:request.airportIcao},scheduledTime:{utc:iso(windowEnd-1800000)}},arrival:{airport:{icao:"OMAA"}}}]}));
   let calls=0;
