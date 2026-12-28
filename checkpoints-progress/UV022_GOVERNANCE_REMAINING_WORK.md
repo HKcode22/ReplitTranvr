@@ -144,6 +144,8 @@ captured before its cutoff cannot be added later.
 - [ ] 47. History, 4 features: previous turnaround, usual delay for the route and for the
       airport, airport congestion. Needs a reviewed source of past observations.
       *reader code exists; no source, no job*
+      Dec 28: airport congestion is now filled from the departure board; the other three wait for a
+      source of past observations (why, in the feature inventory).
 - [x] 48. Confirm the signed Cycle 2 field rules allow these 10 to be kept. If not, new rules
       must be reviewed and signed before the features can be stored. Checked Dec 27: all allowed.
 
