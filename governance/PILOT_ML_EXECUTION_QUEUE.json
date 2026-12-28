@@ -12,7 +12,7 @@
       "id": "A1",
       "priority": "P0",
       "status": "E04_IMPLEMENTED_CI_PENDING",
-      "next": "Full-year six-hub FAA/METAR run 52305517831 in progress; independent TAF qualification 44/45 parsed or quarantined, 1 failed. New three-hub TAF flight-level ablation conditional on actual support."
+      "next": "Both E04 workflows running. E05 new full-year FAA-only robustness and source-compatible specialists implemented independently; no additional METAR retrieval. Evaluate native receipts when concluded."
     },
     {
       "id": "A2",
@@ -23,8 +23,8 @@
     {
       "id": "A3",
       "priority": "P0",
-      "status": "E01_COMPLETED_SCOPE_REVIEW",
-      "next": "Legacy E01 rerun refused before source access; preserve old evidence and independently reconcile role conflict. Role-safe 2025-only work continues."
+      "status": "E01_SCOPE_HOLD_VERIFIED",
+      "next": "Legacy protected-role hold and FAA-only source census CI 52308810818 SUCCESS; scope conflict remains unresolved."
     },
     {
       "id": "A4",
@@ -48,7 +48,7 @@
       "id": "A7",
       "priority": "P0",
       "status": "PARTNER_COMMISSIONING_HOLD",
-      "next": "E12 advisor trip duplicate refusal verified by previous CI; new same-time contradictory board option quarantine and invalid time-zone/clock refusal implemented, new CI pending. Partner commissioning HOLD."
+      "next": "E12 previous board conflict refusal verified; new concurrent draft preservation and per-option source clock display implemented, successor CI pending. Partner commissioning HOLD."
     },
     {
       "id": "A8",
@@ -207,7 +207,7 @@
   "parallelIndependentExperiment": {
     "id": "E04-TAF",
     "workflow": "pilot-e04-full-year-taf.yml",
-    "status": "IMPLEMENTED_CI_PENDING",
+    "status": "RUNNING_SOURCE_AND_TRAINING_WORKFLOW",
     "plannedNativeFits": 4,
     "actualVerifiedFits": 0,
     "airports": [
@@ -228,6 +228,41 @@
       "STATIC",
       "TAF"
     ],
+    "noProtectedLabels": true,
+    "promotionAllowed": false,
+    "runId": 52308811014
+  },
+  "additionalParallelExperiment": {
+    "id": "E05",
+    "workflow": "pilot-e05-full-year-faa.yml",
+    "status": "IMPLEMENTED_CI_PENDING",
+    "trainingMonths": "2025-01..2025-12",
+    "calibrationMonth": "2026-01",
+    "exposedDevelopmentMonths": [
+      "2026-02",
+      "2026-03"
+    ],
+    "plannedNativeFits": 10,
+    "actualVerifiedFits": 0,
+    "candidates": [
+      "CLEAN_FULL",
+      "DROPOUT_FULL",
+      "ORIGIN_SPECIALIST",
+      "PEER_SPECIALIST",
+      "STATIC"
+    ],
+    "scenarios": [
+      "NOMINAL",
+      "ORIGIN_UNAVAILABLE",
+      "PEER_UNAVAILABLE",
+      "ALL_FAA_UNAVAILABLE"
+    ],
+    "minimumSourceRowsPerRoleAndFamily": 100,
+    "calibration": [
+      "global January intercept",
+      "condition-specific January intercept"
+    ],
+    "simulatedOutages": true,
     "noProtectedLabels": true,
     "promotionAllowed": false
   }

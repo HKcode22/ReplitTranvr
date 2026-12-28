@@ -97,16 +97,21 @@ async function fillFromBoard(){
   if(r.status===409||r.status===404){clearReview();renderAlerts();$('review-notice').textContent='Alert changed or expired. Reopen the current flight.';return;}
   const j=await r.json();
   if(!r.ok||j.inventoryVerified!==false||j.bookingActionAuthorized!==false||!Array.isArray(j.options)||!Array.isArray(j.details))throw Error('bad board response');
+  // The advisor can edit alternatives while the saved-board request is
+  // pending. Merge into the CURRENT draft, never the pre-request snapshot.
+  try{opts=JSON.parse($('options').value)}catch{$('option-message').textContent='Alternatives changed while reading the board. Repair the JSON and retry.';return;}
+  if(!Array.isArray(opts)){$('option-message').textContent='Alternatives changed while reading the board. Repair the JSON and retry.';return;}
   const sig=o=>JSON.stringify((o?.segments??[]).map(x=>[x.carrier,x.flightNumber,x.date]));
   opts=opts.filter(o=>!String(o?.id??'').startsWith('BOARD-'));
   const have=new Set(opts.map(sig)),detail=new Map(j.details.map(d=>[d.id,d]));
   const added=[];
-  for(const o of j.options){if(opts.length>=10)break;if(have.has(sig(o)))continue;opts.push(o);added.push(o);}
+  for(const o of j.options){if(opts.length>=10)break;if(have.has(sig(o)))continue;have.add(sig(o));opts.push(o);added.push(o);}
   $('options').value=JSON.stringify(opts,null,1);invalidateReview();
   const read=j.boardReadAt?when(j.boardReadAt):'never';
   const notes=added.map(o=>{const d=detail.get(o.id);return d&&(d.estimatedDepartureLocal||d.boardStatus!=='Expected'&&d.boardStatus!=='Scheduled')?`${d.flight}: board shows ${d.boardStatus}${d.estimatedDepartureLocal?', estimated '+d.estimatedDepartureLocal:''}`:null;}).filter(Boolean);
+  const ages=added.map(o=>detail.get(o.id)).filter(d=>d&&Number.isFinite(d.boardReadAt)).map(d=>`${d.flight}: saved ${when(d.boardReadAt)}`);
   $('option-message').textContent=added.length
-   ?`Added ${added.length} later nonstop${added.length>1?'s':''} from the departures board read ${read}. Schedule only: no fares or seats. Confirm each in Travelport or Sabre, then run the check.${notes.length?' '+notes.join('; ')+'.':''}`
+   ?`Added ${added.length} later nonstop${added.length>1?'s':''} from the departures board (latest saved read ${read}). Schedule only: no fares or seats. Confirm each in Travelport or Sabre, then run the check.${notes.length?' '+notes.join('; ')+'.':''}${ages.length?' Per-option source times: '+ages.join('; ')+'.':''}`
    :j.reason==='NO_SAVED_ORIGIN_BOARD'?`No departures board is saved for ${selected.origin} yet. Search the GDS, including connections.`:`No later nonstop on the saved departures board (read ${read}). Search the GDS, including connections.`;
  }catch{if(epoch===reviewEpoch)$('option-message').textContent='Departures board unavailable. Enter alternatives from the GDS.';}
  finally{if(epoch===reviewEpoch)$('fill-board').disabled=false;}

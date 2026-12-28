@@ -183,3 +183,24 @@ test('invalid saved board time zone and out-of-range clock do not disrupt valid 
  assert.deepEqual(boardPathsFor({...alert,schedDep:1e30}),[]);
  assert.equal(boardAlternatives({...alert,schedDep:1e30},[],{now:T0}).reason,'ALERT_INVALID');
 });
+
+
+test('board fill preserves edits made during the request, deduplicates and shows per-option source times',async()=>{
+ let resolve;
+ const response=new Promise(r=>{resolve=r});
+ const b=browser({board:response});await b.api.load();b.api.openCheck('a');
+ const option={id:'BOARD-1',priceUsd:null,seatsAvailable:null,segments:[{carrier:'WN',flightNumber:'1006',date:'2026-12-22',origin:'STL',dest:'DEN',departureLocal:'13:10',arrivalLocal:'14:35'}]};
+ const pending=b.api.fillFromBoard();
+ const edited={id:'OPTION-NEW',segments:[{...option.segments[0],carrier:'AA',flightNumber:'300'}]};
+ b.get('options').value=JSON.stringify([edited]);
+ resolve({ok:true,status:200,json:async()=>({options:[option,{...option,id:'BOARD-2'}],details:[{id:'BOARD-1',flight:'WN1006',boardStatus:'Expected',boardReadAt:1000}],boardReadAt:2000,inventoryVerified:false,bookingActionAuthorized:false})});
+ await pending;
+ assert.deepEqual(JSON.parse(b.get('options').value).map(x=>x.id),['OPTION-NEW','BOARD-1']);
+ assert.match(b.get('option-message').textContent,/Per-option source times: WN1006: saved/);
+});
+test('board fill refuses invalid JSON edited during request rather than overwriting the draft',async()=>{
+ let resolve;const response=new Promise(r=>{resolve=r});const b=browser({board:response});await b.api.load();b.api.openCheck('a');
+ const pending=b.api.fillFromBoard();b.get('options').value='not yet finished';
+ resolve({ok:true,status:200,json:async()=>({options:[],details:[],inventoryVerified:false,bookingActionAuthorized:false})});await pending;
+ assert.equal(b.get('options').value,'not yet finished');assert.match(b.get('option-message').textContent,/Repair the JSON/);
+});
