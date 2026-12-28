@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 // A job that did only part of its work must not report plain success.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -36,4 +37,13 @@ for(const [name,exit] of Object.entries(partial))test("partial work is not succe
 test("partial work is not success: proofs and records that stopped short",()=>{
  assert.equal(laterProofsOk({status:"LATER_PROOFS_COMPLETE",unreadableProof:1,withoutReceipt:0}),false);
  assert.equal(laterRecordsOk({status:"LATER_RECORDS_COMPLETE",truncated:true}),false);
+});
+
+test("balance and yield are checked after an outcome request too",()=>{
+ const workflow=readFileSync(".github/workflows/phase6-private-transport-two-login-readonly-manual.yml","utf8");
+ for(const name of ["protected-branch-provider-quota","protected-branch-collection-yield"]){
+  const job=workflow.slice(workflow.indexOf("\n  "+name+":\n"),workflow.indexOf("    steps:",workflow.indexOf("\n  "+name+":\n")));
+  assert.ok(job.includes("needs: [protected-branch-signed-source-one-get, protected-branch-detached-post-acquire]"),name);
+  assert.ok(job.includes("needs.protected-branch-detached-post-acquire.outputs.settlement_candidate == 'true'"),name);
+ }
 });
