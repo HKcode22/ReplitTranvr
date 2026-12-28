@@ -3,7 +3,7 @@
 // signer, publisher and validator. The same inputs always give the same bytes,
 // so every job that needs the draft can rebuild it instead of storing it.
 import {createHash,createPublicKey} from "node:crypto";
-import {readFileSync} from "node:fs";
+import {readFileSync,readdirSync} from "node:fs";
 import {join} from "node:path";
 import {existingPostRequestSha} from "../server/collection/production.mjs";
 
@@ -38,6 +38,16 @@ export const OUTCOME_DAYS_SQL=
  "FROM clean.phase5_fids_allowed_query_v39 WHERE manifest_sha256=$1 AND horizon=$2 "+
  "ORDER BY run_day_index,service_window_start_utc,airport_icao";
 
+// The budget fingerprint this cycle was staged with, from its own stage settings.
+export function stagedBudgetSha256(root,manifestSha256){
+ const base=join(root,"config/phase6b");
+ for(const name of readdirSync(base).filter(n=>/^cycle-\d+$/.test(n))){
+  let settings;try{settings=JSON.parse(readFileSync(join(base,name,"stage-settings.json"),"utf8"))}catch{continue}
+  if(settings.signedManifestSha256===manifestSha256)return settings.signedCostSha256;
+ }
+ return undefined;
+}
+
 // The day a job works on now: the earliest whose review has begun and whose
 // last request still has settlement time left. Asking, sending and settling
 // all get the same day, so they rebuild the same draft.
@@ -69,7 +79,7 @@ export function dispatchWindow(windowEndMs,s){
  return {start,end:start+length};
 }
 
-export function composeOutcomeDraft({env,rows,runDayIndex,code,trust,postReviewerTrust,publisherLogin,rightsNotAfterUtc,observedAtUtc,root=process.cwd()}){
+export function composeOutcomeDraft({env,rows,runDayIndex,code,trust,postReviewerTrust,publisherLogin,rightsNotAfterUtc,categoryBudgetSha256,observedAtUtc,root=process.cwd()}){
  const review=outcomeReviewSha256(root),s=outcomeSettings(root);
  need(env[OUTCOME_REVIEW_APPROVAL]===review,"REVIEW_NOT_APPROVED_BY_OWNER");
  need(/^[a-f0-9]{40}$/.test(code??"")&&trust?.reviewedCodeSha===code&&sha(trust.manifestSha256)&&sha(trust.rightsSha256),"TRUST");
@@ -80,6 +90,8 @@ export function composeOutcomeDraft({env,rows,runDayIndex,code,trust,postReviewe
  need(sha(env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256),"CONDITIONAL_PROTOCOL");
  need(/^phase6_private_publisher_login_[a-z0-9_]{6,50}$/.test(publisherLogin??""),"PUBLISHER");
  need(Number.isInteger(runDayIndex)&&runDayIndex>=1&&runDayIndex<=31,"RUN_DAY");
+ // The database reserves units only for the budget this cycle was staged with.
+ need(sha(categoryBudgetSha256),"CATEGORY_BUDGET");
  const now=Date.parse(observedAtUtc),rights=Date.parse(rightsNotAfterUtc);
  need(Number.isFinite(now)&&Number.isFinite(rights),"CLOCK");
  const entries=[],skipped={notYetDue:0,beyondRights:0};
@@ -104,11 +116,11 @@ export function composeOutcomeDraft({env,rows,runDayIndex,code,trust,postReviewe
   const sourceAccessNotAfterUtc=iso(start+60000);
   const r={schema:"v39.phase6.detached-physical-post-review.v1",manifestSha256:trust.manifestSha256,reviewedCodeSha:code,
    requestSha256:route.requestSha256,conditionalPolicySha256:env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256,reviewedSourceRightsSha256:trust.rightsSha256,
-   reviewedProviderPriceSha256:review,reviewedCategoryBudgetSha256:review,detachedGeometryRightsReviewSha256:review,independentEligibilityReviewSha256:review,
+   reviewedProviderPriceSha256:review,reviewedCategoryBudgetSha256:categoryBudgetSha256,detachedGeometryRightsReviewSha256:review,independentEligibilityReviewSha256:review,
    reviewerFingerprintSha256:reviewer,reviewedAtUtc:iso(reviewed),sourceAccessNotAfterUtc,validUntilUtc:iso(end+60000),routeRetentionNotAfterUtc:iso(end+120000)};
   const routeTrust={pins:{independentDetachedGeometryReviewApproved:true,expectedManifestSha256:r.manifestSha256,expectedReviewedCodeSha:code,
     expectedConditionalPolicySha256:r.conditionalPolicySha256,expectedSourceRightsSha256:r.reviewedSourceRightsSha256,expectedProviderPriceSha256:review,
-    expectedCategoryBudgetSha256:review,expectedDetachedGeometryRightsReviewSha256:review,expectedIndependentEligibilityReviewSha256:review,
+    expectedCategoryBudgetSha256:categoryBudgetSha256,expectedDetachedGeometryRightsReviewSha256:review,expectedIndependentEligibilityReviewSha256:review,
     expectedReviewerFingerprintSha256:reviewer,expectedSourceAccessNotAfterUtc:sourceAccessNotAfterUtc,policyValidFromUtc:iso(reviewed-60000),
     policyValidUntilUtc:iso(end+180000),maximumRouteRetentionNotAfterUtc:iso(reviewed+604800000)},
    limits:{timeoutMs:s.timeoutMs,maxBodyBytes:s.maxBodyBytes,maxRows:s.maxRows,maxRangeMinutes:s.maxRangeMinutes,rightsNotAfterUtc:iso(rightsEnd)},
