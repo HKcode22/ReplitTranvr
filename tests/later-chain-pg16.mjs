@@ -202,6 +202,29 @@ try{
  const midnight=Date.parse(day(now)+"T00:00:00.000Z")+86400000;
  if(midnight-now<40*60000){await sleep(midnight-now+1000);now=await dbNow()}
 
+ // Weather comes first: on real reports it waits two minutes, longer than the
+ // source request window below stays open.
+ // Weather saved before the source response, on a local copy of the data
+ // branch: NOAA itself when live, a made-up report otherwise. The record
+ // material reads it the way it does in production.
+ {
+  const {collectWeather}=await import("../server/collection/weather-store.mjs");
+  const {publishWeather}=await import("../scripts/uv022-weather.mjs");
+  const root=mkdtempSync(join(tmpdir(),"uv022-chain-weather-")),dir=join(root,"collected"),remote=join(root,"remote.git");
+  execFileSync("git",["init","--quiet","--bare",remote]);
+  const savedMs=LIVE?Date.now():now-600000;
+  const made=[{icaoId:"WSSS",metarType:"METAR",obsTime:Math.floor(savedMs/1000)-300,visib:6,wspd:9}];
+  const saved=await collectWeather(["WSSS"],{now:()=>savedMs,...(LIVE?{}:{requestImpl:async()=>({status:200,arrayBuffer:async()=>Buffer.from(JSON.stringify(made))})})});
+  mkdirSync(dir);
+  for(const [file,bytes] of saved.files)writeFileSync(join(dir,file),bytes);
+  writeFileSync(join(dir,"index.json"),JSON.stringify(saved.index));
+  process.env.GIT_COMMITTER_DATE=iso(savedMs).replace(/\.\d{3}Z$/,"Z");
+  publishWeather({dir,base:root,url:remote});
+  delete process.env.GIT_COMMITTER_DATE;
+  process.env.UV022_RECORD_WEATHER="1";process.env.UV022_WEATHER_REMOTE=remote;
+  // A snapshot counts only two minutes after it was saved.
+  if(LIVE){await sleep(130000);now=await dbNow()}
+ }
  // A T-6h source query whose two flights reach their cutoffs about 19 and 23
  // minutes from now: a flight without a leg ID must be reviewed 15 minutes
  // before its cutoff.
@@ -262,27 +285,6 @@ try{
  // fixture; one flight has a provider leg id and one does not.
  // Only the fields the provider's published AirportFlightContract has: no leg
  // ID, and no private, charter or general-aviation field.
- // Weather saved before the source response, on a local copy of the data
- // branch: NOAA itself when live, a made-up report otherwise. The record
- // material reads it the way it does in production.
- {
-  const {collectWeather}=await import("../server/collection/weather-store.mjs");
-  const {publishWeather}=await import("../scripts/uv022-weather.mjs");
-  const root=mkdtempSync(join(tmpdir(),"uv022-chain-weather-")),dir=join(root,"collected"),remote=join(root,"remote.git");
-  execFileSync("git",["init","--quiet","--bare",remote]);
-  const savedMs=LIVE?Date.now():now-600000;
-  const made=[{icaoId:"WSSS",metarType:"METAR",obsTime:Math.floor(savedMs/1000)-300,visib:6,wspd:9}];
-  const saved=await collectWeather(["WSSS"],{now:()=>savedMs,...(LIVE?{}:{requestImpl:async()=>({status:200,arrayBuffer:async()=>Buffer.from(JSON.stringify(made))})})});
-  mkdirSync(dir);
-  for(const [file,bytes] of saved.files)writeFileSync(join(dir,file),bytes);
-  writeFileSync(join(dir,"index.json"),JSON.stringify(saved.index));
-  process.env.GIT_COMMITTER_DATE=iso(savedMs).replace(/\.\d{3}Z$/,"Z");
-  publishWeather({dir,base:root,url:remote});
-  delete process.env.GIT_COMMITTER_DATE;
-  process.env.UV022_RECORD_WEATHER="1";process.env.UV022_WEATHER_REMOTE=remote;
-  // A snapshot counts only two minutes after it was saved.
-  if(LIVE)await sleep(130000);
- }
  const departure=(number,at)=>({number,status:"Expected",codeshareStatus:"IsOperator",isCargo:false,
   departure:{airport:{icao:"WSSS"},scheduledTime:{utc:iso(at)}},arrival:{airport:{icao:"OMAA"},scheduledTime:{utc:iso(at+7*3600000)}},airline:{icao:"SIA",iata:"SQ"}});
  const body=Buffer.from(JSON.stringify({departures:LOAD?Array.from({length:LOAD},(_,i)=>departure("SQ "+(1000+i),service)):[departure("SQ 123",service),departure("SQ 789",service+4*60000)]}));
