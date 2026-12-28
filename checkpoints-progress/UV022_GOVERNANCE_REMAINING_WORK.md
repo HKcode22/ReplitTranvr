@@ -118,6 +118,8 @@ login secret and a reviewer key do not exist.
 
 - [ ] 14. Build the 24-hour record path: its own witness step, enrollment and PRE record
       (f.8 section 5.2). The writer accepts 24-hour records only with that witness. *missing job*
+      Dec 28: correction, a witness login secret and a reviewer key from November are stored (not yet
+      checked). What is missing is a wake lane, the 24-hour review step and a practice run.
 - [ ] 15. A 24-hour failure never blocks 6-hour or 90-minute records. *check with item 16*
 - [ ] 16. Practice run for the 24-hour path. *missing*
 
