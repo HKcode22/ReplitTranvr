@@ -17,6 +17,10 @@ jobs:
   later-chain:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        horizon: [T-6h, T-90m]
     services:
       postgres:
         image: postgres:16
@@ -49,8 +53,9 @@ jobs:
             migrations/baseline
             migrations/staged
             data-collection/phase5/review-tools
-      - name: Run one cycle's T-6h path from source response to kept record
+      - name: Run one cycle's later path from source response to kept record
         env:
+          UV022_LATER_HORIZON: ${{ matrix.horizon }}
           PGPASSWORD: uv022_disposable_fixture_only
           UV022_PG16_ONLY: later-chain
         run: bash tests/production-contract-pg16.sh

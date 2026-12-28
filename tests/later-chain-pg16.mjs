@@ -43,6 +43,11 @@ const n=async(sql,args=[])=>Number(Object.values(await row(sql,args))[0]);
 const dbNow=async()=>(await row("SELECT clock_timestamp() t")).t.getTime();
 const password="uv022_contract_fixture_only";
 const step=name=>console.log("UV022_LATER_CHAIN",name);
+// The same chain for either later horizon. Only 6-hour records are verified
+// and labelled, so a 90-minute run ends at the kept record.
+const HORIZON=process.env.UV022_LATER_HORIZON||"T-6h";
+const OFFSET={"T-6h":21600000,"T-90m":5400000}[HORIZON];
+assert.ok(OFFSET,"unknown horizon");
 // With a provider key, the same chain runs on real flights (the live rehearsal).
 // The database is still disposable, and nothing from a flight may reach this
 // public log: only counts, codes and positions in the code.
@@ -154,7 +159,7 @@ try{
  // minutes from now: a flight without a leg ID must be reviewed 15 minutes
  // before its cutoff.
  const start=Math.floor(now/1000)*1000-1000,end=start+60000;
- const service=Math.ceil((now+21600000+(LIVE?24:19)*60000)/60000)*60000,cutoffFirst=service-21600000,cutoffSecond=cutoffFirst+4*60000;
+ const service=Math.ceil((now+OFFSET+(LIVE?24:19)*60000)/60000)*60000,cutoffFirst=service-OFFSET,cutoffSecond=cutoffFirst+4*60000;
  const manifest=h("manifest"),rights=h("rights"),cal=H("b"),cfg=hash("fixture config"),frame=hash("fixture frame"),draw=H("e"),provider=H("1"),release=H("2"),category=H("3"),price=H("4"),grid=H("5"),range=H("6"),run="12345678910",query=hash("fixture query"),code="9".repeat(40);
  const local=ms=>iso(ms+8*3600000).slice(0,16);
  await q("INSERT INTO clean.adb_phase6_authorization(authorization_id,manifest_sha256,calendar_hash,config_hash,code_sha,schema_version,phase6_start_date,alert_cap_per_parent_day,unsettled_burst_margin_credits,protected_alert_floor,enabled,predecessor_evidence_ids) VALUES('UV022-CHAIN',$1,$2,$3,$4,'v39',$5,1900,10,1000,true,'[\"synthetic-uv022\"]'::jsonb)",[manifest,cal,cfg,code,day(now)]);
@@ -172,7 +177,7 @@ try{
   await q("INSERT INTO clean.phase5_fids_cycle_rest_category_cap_v39(manifest_sha256,category,ceiling_units) VALUES($1,$2,$3)",[manifest,cat,units]);
   await q("INSERT INTO clean.phase5_fids_utc_rest_category_budget_v39(manifest_sha256,charge_day_utc,category,planned_units) VALUES($1,$2,$3,$4)",[manifest,day(now),cat,units]);
  }
- await q("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc,state) VALUES($1,$2,1,'UV022-CHAIN-T6','HUB','T-6h','WSSS',$3,$4,$5,$6,'00000',$7,$8,$9,$10,'Asia/Singapore','1.15.4','v39',$11,$12,$13,$14,'PREPARED')",[query,manifest,draw,release,rights,provider,iso(service),iso(service+14400000),local(service),local(service+14400000),iso(start),day(now),iso(end),iso(cutoffFirst)]);
+ await q("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc,state) VALUES($1,$2,1,'UV022-CHAIN-T6','HUB','"+HORIZON+"','WSSS',$3,$4,$5,$6,'00000',$7,$8,$9,$10,'Asia/Singapore','1.15.4','v39',$11,$12,$13,$14,'PREPARED')",[query,manifest,draw,release,rights,provider,iso(service),iso(service+14400000),local(service),local(service+14400000),iso(start),day(now),iso(end),iso(cutoffFirst)]);
  await q("INSERT INTO clean.phase5_fids_exact_query_partition_v39(query_digest,manifest_sha256,segment_index,partition_index,window_shape,rest_category,reviewed_provider_range_sha256) VALUES($1,$2,1,1,'4h','FIDS_BASE_UNITS',$3)",[query,manifest,range]);
  step("CYCLE_ROWS_READY");
 
@@ -184,7 +189,7 @@ try{
  const wire=(review,k)=>Buffer.from(JSON.stringify({review,signatureBase64:sign(null,Buffer.from(review.audience+":v1\n"+JSON.stringify(review)),keys[k].privateKey).toString("base64")}));
  const registryPath="data-collection/phase5/frozen/source_day01_registry_chain.json",packetPath="data-collection/phase5/frozen/sourceq_day01_chain.json";
  const limits={timeoutMs:LIVE?30000:5000,maxBodyBytes:LIVE?4194304:100000,maxRows:LIVE?1000:100,sourceAccessSeconds:82800,rightsNotAfterUtc:iso(now+48*3600000)};
- const packet={schema:"v39.phase5.github-source-one-query-template.v2",manifestSha256:manifest,queryDigestSha256:query,plan:{acquisition:{runDayIndex:1,slot:"HUB",horizon:"T-6h",icao:"WSSS",queryKey:"UV022-CHAIN-T6",apiUnitsPerAttempt:2,maxAttempts:1,providerQueryDirection:"Departure",serviceWindowStartUtc:iso(service),serviceWindowEndUtc:iso(service+14400000),scheduledRequestUtc:iso(start),earliestPlannedCutoffUtc:iso(cutoffFirst),plannedAirportSelectionUtc:iso(now-25*3600000),physicalChargeDayUtc:day(now),maxResponseAndPersistSeconds:120},day:{runDayIndex:1,scheduledStartUtc:iso(service)},sourcePartition:{schema:"v39.phase5.amendment-c.source-segment-partition.v1",reviewedProviderRangeEvidenceSha256:range,verifiedProviderMaxRangeMinutes:240,windowShape:"4h",segmentIndex:1,partitionIndex:1},expectedEarlyDrawSha256:draw,reviewedReleaseSha256:release,reviewedProviderRightsSha256:rights,openapiSha256:provider,independentlyApprovedSourceAndRetention:true,githubOnlyOwnerApproved:true,localFrom:local(service),localTo:local(service+14400000),ianaTimezone:"Asia/Singapore",providerApiVersion:"1.15.4",fidsProtocolVersion:"v39",conditionalService:{protocolSha256:h("fixture conditional protocol"),cohortStartUtc:iso(service),effectiveUtc:iso(now-86400000),reviewedConditionalServiceScope:true}}};
+ const packet={schema:"v39.phase5.github-source-one-query-template.v2",manifestSha256:manifest,queryDigestSha256:query,plan:{acquisition:{runDayIndex:1,slot:"HUB",horizon:HORIZON,icao:"WSSS",queryKey:"UV022-CHAIN-T6",apiUnitsPerAttempt:2,maxAttempts:1,providerQueryDirection:"Departure",serviceWindowStartUtc:iso(service),serviceWindowEndUtc:iso(service+14400000),scheduledRequestUtc:iso(start),earliestPlannedCutoffUtc:iso(cutoffFirst),plannedAirportSelectionUtc:iso(now-25*3600000),physicalChargeDayUtc:day(now),maxResponseAndPersistSeconds:120},day:{runDayIndex:1,scheduledStartUtc:iso(service)},sourcePartition:{schema:"v39.phase5.amendment-c.source-segment-partition.v1",reviewedProviderRangeEvidenceSha256:range,verifiedProviderMaxRangeMinutes:240,windowShape:"4h",segmentIndex:1,partitionIndex:1},expectedEarlyDrawSha256:draw,reviewedReleaseSha256:release,reviewedProviderRightsSha256:rights,openapiSha256:provider,independentlyApprovedSourceAndRetention:true,githubOnlyOwnerApproved:true,localFrom:local(service),localTo:local(service+14400000),ianaTimezone:"Asia/Singapore",providerApiVersion:"1.15.4",fidsProtocolVersion:"v39",conditionalService:{protocolSha256:h("fixture conditional protocol"),cohortStartUtc:iso(service),effectiveUtc:iso(now-86400000),reviewedConditionalServiceScope:true}}};
  const packetBytes=Buffer.from(JSON.stringify(packet)),registryBytes=Buffer.from(JSON.stringify({schema:"v39.phase5.signed-per-day-source-batch-readonly.v1",manifestSha256:manifest,runDayIndex:1,entries:[{filePath:packetPath,expectedPacketSha256:hash(packetBytes),expectedQueryDigestSha256:query}]}));
  const expiry=iso(now+6*3600000),valid=iso(now+3*3600000),registryEvidence=H("a"),queryEvidence=H("d");
  const queryReview={schema:"v39.phase6.external-source-post-review-ed25519.v1",audience:"HKcode22/ReplitTranvr:PHASE6_PRIVATE_SOURCE_POST_REVIEW",kind:"SOURCE_QUERY_PACKET",logicalPath:packetPath,contentSha256:hash(packetBytes),reviewedCodeSha:code,manifestSha256:manifest,rightsSha256:rights,runDayIndex:1,shardIndex:1,externalReviewEvidenceSha256:queryEvidence,reviewedAtUtc:iso(now-240000),retentionNotAfterUtc:expiry,validUntilUtc:valid,reviewerPublicKeyFingerprintSha256:fp("query")};
@@ -486,7 +491,7 @@ try{
   assert.equal(await preOnce(),1,name+" was not preserved before its cutoff");
   assert.equal(await n("SELECT count(*) FROM phase7_private.pre_fragment_v39"),total);
   step("PRESERVED_"+name);
-  if(name==="FIRST_FLIGHT")await attest();
+  if(name==="FIRST_FLIGHT"&&HORIZON==="T-6h")await attest();
  }
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots WHERE prediction_state='PRE_DEPARTURE' AND created_at<prediction_cutoff_utc"),2);
  }else{
@@ -501,7 +506,7 @@ try{
    // As production does: two at a time, again and again until nothing is left.
    let got,passes=0;
    do{got=await preOnce();preserved+=got;passes++;}while(got>0&&await dbNow()<cutoff-5000);
-   if(!attested&&preserved){await attest();attested=true;}
+   if(!attested&&preserved&&HORIZON==="T-6h"){await attest();attested=true;}
    report("AT_CUTOFF",{due:await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE prediction_cutoff_utc=to_timestamp("+Math.floor(cutoff/1000)+")"),
     keptSoFar:preserved,batches:passes,secondsLeft:Math.round((cutoff-await dbNow())/1000)});
   }
