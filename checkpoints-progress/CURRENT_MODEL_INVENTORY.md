@@ -1,6 +1,6 @@
 # Travnr pilot — current model inventory and research evidence
 
-**Inspection:** Dec 28, 2026, Pacific. Exact source parent: `8ddda2606fda8ec42bd5e1e91e9cf096bf68e19b`. This is a rolling evidence snapshot, not a fifth governing plan. [Execution plan](../governance/COMBINED_PRODUCT/EXECUTION_PLAN.md) · [Product direction](../governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md) · [ML methods](../governance/ML_SCIENCE/ML_METHODS.md) · [Data/evaluation](../governance/ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md).
+**Inspection:** Dec 28, 2026, Pacific. Exact source parent: `84b38df11f98aa4b3b68245e1492c7b2453aa4da`. This is a rolling evidence snapshot, not a fifth governing plan. [Execution plan](../governance/COMBINED_PRODUCT/EXECUTION_PLAN.md) · [Product direction](../governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md) · [ML methods](../governance/ML_SCIENCE/ML_METHODS.md) · [Data/evaluation](../governance/ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md).
 
 ## 1. How many models do we have?
 
@@ -15,7 +15,7 @@
 | 70 recent completed native research fits | Nine independently recorded recent studies below; includes baseline refits, not 70 distinct architectures |
 | 286 cumulative reported research fits | Prior historical running tally 240 + later verified 8 + 12 + 4 + 22; **not independently deduplicated lifetime total**. Do not add 28 weights or calibrators to it. |
 | 0 independently accepted commercial models | Official shadow remains research/operational feasibility only; no customer promotion |
-| 8 E08 intended new native fits | LightGBM and CatBoost direct/conditional/joint; not yet verified |
+| 22–24 intended new native fits | E08 eight running; E06 14–16 conditional fits; no new receipts verified yet |
 
 [Combined V1](../models/combined/v1/manifest.json), [V2](../models/combined/v2/manifest.json), [V3](../models/combined/v3/manifest.json), [official shadow release](../governance/PILOT_OFFICIAL_SHADOW_RELEASE.json), [static registry](../models/REGISTRY.json), [candidate registry](../models/CANDIDATE_REGISTRY.json), [fixed Dec 27 baseline](../governance/PILOT_MODEL_EVIDENCE_BASELINE_2026_12_27.md).
 
@@ -128,3 +128,13 @@ Run 52308811014 job 161773887628; artifact 18056962641 (2206628 bytes, SHA256 e1
 | All FAA unavailable | .021401737 / .021212186 / .021184096 | .095860307 / .094316597 / .094359978 |
 
 Run 52311462902 job 161782862138; artifact 18058531708 (6504346 bytes, SHA256 3f903b0562b0e004e249f8db61fd277c4a067ee8d1127d7c0d77fb14713ab777); 10 actual fits 314050 rows, 5.77–11.43s. Fixed specialists better than clean masked all outages, dropout not uniform, condition calibration mixed; no live routing authority. E08 [new trainer](../scripts/pilot_e08_full_year_coherent.py) compares two algorithms, direct cancellation/M60, noncancel conditional departure delay and joint 3-state, common known label roster, January calibration, fixed means and zero nested violations for coherent heads, eight intended fits. E12 delayed-board response body and real input event lifetime protection, exact predecessor 1025/1025 green and 632 reports. Current 70 recent verified fits / 286 provisional lifetime reported. LIVE_CUSTOMER_HOLD.
+
+## 10. Dec 28 — E06 bounded tuning and E09 artifact readback
+
+E08 [run 52316733097](https://github.com/HKcode22/ReplitTranvr/actions/runs/52316733097) job 161800792824 was still building/fitting at inspection; no verified new fits. Prior exact head 84b38df1 [offline run 52316732917](https://github.com/HKcode22/ReplitTranvr/actions/runs/52316732917), job 161800796817: all 1027 Node tests passed, zero failure/skip, but workflow FAILED at canonical timestamped checkpoint verifier because report 633 omitted two required headings. Other five software workflows green. Added a narrow date/name/source SHA/exact Git blob compatibility rule for the already committed immutable report (blob d2110c702a34aa2cc2d1166a5e9d63032a3a3b61), plus negative tests; new reports must keep canonical sections. Successor CI unverified.
+
+[New E06 trainer](../scripts/pilot_e06_bounded_tuning.py) and [workflow](../.github/workflows/pilot-e06-bounded-tuning.yml): 2025 Jan–Jun fit/Jul–Aug validation, Jan–Aug fit/Sep–Oct validation, three fixed LightGBM settings, six inner fits per target; choose pooled raw Brier with baseline margin .00005, then full 2025 baseline and selected fit if distinct. 14–16 intended fits, no duplicate if baseline wins. January calibrates, Feb-Mar exposed diagnostics only; no selection on 2026, native reload, paired date blocks and capacity/subgroup reporting. Same six-hub FAA-only research cohort; no new METAR requests.
+
+[New E09 audit](../scripts/pilot_e09_artifact_diagnostics.py) and [workflow](../.github/workflows/pilot-e09-artifact-diagnostics.yml): read four exact completed research ZIP artifacts by pinned SHA256, verify 26 existing native weight receipts, E04/E05 matched identity hash, extract paired intervals, 10% all-scheduled capacity and qualified subgroup deltas, exact E07 chosen calibration method. No retraining or new source acquisition, 0 additional fits. Actual audit result pending.
+
+E12 [advisor.js](../server/live/advisor.js) context request separated from draft epoch, stale 404/409 closes affected review, no late cross-booking update, invalidates overlapping result before applying new scope; regression tests added. All live data and teammate models unchanged. Current 70 verified recent native fits, 286 provisional lifetime reported; no new fits counted. LIVE_CUSTOMER_HOLD.

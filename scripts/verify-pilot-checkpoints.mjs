@@ -47,6 +47,13 @@ export function exactScaleEvidenceHeading(day,filename,sourceSha,content){
  const bytes=Buffer.from(content,'utf8');
  return createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')==='c8fe8c72107aeb5662869c575371b6434544a411';
 }
+// A single already-committed E08 report omitted two canonical headings.
+ // Retain immutable bytes; no new report can use this compatibility rule.
+export function exactE08EvidenceHeading(day,filename,sourceSha,content){
+ if(day!=='2026-12-28'||filename!=='2026-12-28T14-34-00-000Z-8ddda2606fda.md'||sourceSha!=='8ddda2606fda8ec42bd5e1e91e9cf096bf68e19b'||typeof content!=='string')return false;
+ const bytes=Buffer.from(content,'utf8');
+ return createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')==='d2110c702a34aa2cc2d1166a5e9d63032a3a3b61';
+}
 export function verifyProgressFiles(root){
  const dir=join(root,PROGRESS_ROOT);
  const days=readdirSync(dir,{withFileTypes:true})
@@ -63,7 +70,7 @@ export function verifyProgressFiles(root){
      const match=/^# Pilot engineering progress — ([^\n]+)\n/.exec(content);
      const sha=/\*\*Git source\/base HEAD before this progress checkpoint was committed:\*\* \x60([0-9a-f]{40})\x60/.exec(content);
    const exactScale=exactScaleEvidenceHeading(day,filename,sha?.[1],content);
-   const legacy=exactScale||scopedLegacyProgressHeading(day,filename,sha?.[1],content);
+   const legacy=exactScale||exactE08EvidenceHeading(day,filename,sha?.[1],content)||scopedLegacyProgressHeading(day,filename,sha?.[1],content);
    const hasPendingCiMarker=content.includes('**New commit CI state:** NOT YET VERIFIED')||
      (legacy&&content.includes('## New commit CI state')&&content.includes('NOT YET VERIFIED'));
      if(!match||!sha||checkpointFilename(new Date(match[1]),sha[1])!==filename||

@@ -1,0 +1,62 @@
+name: Pilot ML — E06 bounded chronological hyperparameter tuning
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e06-bounded-tuning.yml'
+      - 'scripts/pilot_e06_bounded_tuning.py'
+      - 'scripts/test_pilot_e06_bounded_tuning.py'
+concurrency:
+  group: pilot-e06-bounded-tuning
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  tuning:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test chronological folds and fixed selection contract
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e06_bounded_tuning.py -v
+      - name: Rebuild actual FAA cohort and execute bounded native fits
+        run: PYTHONPATH=scripts python scripts/pilot_e06_bounded_tuning.py e06-results
+      - name: Verify exact receipts and no evaluation selection
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('e06-results/report.json'))
+          assert r['sourceMonths']==[f'2025-{m:02d}' for m in range(1,13)]+['2026-01','2026-02','2026-03']
+          assert not any(r[k] for k in ('protectedMonthsOpened','independentHoldoutEvaluated','customerReady','promotionAllowed','historicalReceiverReceiptVerified','developmentUsedForSelection','januaryUsedForSelection'))
+          if r['status']=='SOURCE_SUPPORT_HOLD_NO_FIT':
+              assert r['actualModelFitCount']==0
+          else:
+              assert r['status']=='MATCHED_HISTORICAL_RESEARCH' and 14<=r['actualModelFitCount']<=16
+              for t in r['targets'].values():
+                  assert t['actualModelFitCount']==(7 if t['baselineWinnerReused'] else 8)
+                  assert all(f['nativeReloadParity'] and f['lastFitDate']<='2025-12-31' for f in t['fits'])
+                  assert t['selection']['selectionUsedJanuaryOrDevelopment'] is False
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-e06-bounded-tuning
+          path: |
+            e06-results/*.json
+            e06-results/*/*.json
+            e06-results/*/*.txt
+          retention-days: 30
+          if-no-files-found: warn

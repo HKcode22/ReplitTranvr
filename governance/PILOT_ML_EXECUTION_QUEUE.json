@@ -12,7 +12,7 @@
       "id": "A1",
       "priority": "P0",
       "status": "E04_E05_NATIVE_SUCCESS_DIAGNOSTIC_ONLY",
-      "next": "22 fits verified; full-source historical benefits and specialist fallback evidence recorded; E08 coherent modeling started, E09 paired detailed artifact diagnosis remains."
+      "next": "E08 in progress; E06 independent tuning and E09 pinned aggregate artifact readback implemented. Do not count unverified fits."
     },
     {
       "id": "A2",
@@ -35,8 +35,8 @@
     {
       "id": "A5",
       "priority": "P1",
-      "status": "READY_WHEN_DATA_AVAILABLE",
-      "next": "Bounded inner-temporal tuning and class-weight/calibration comparison after relevant data ready"
+      "status": "E06_IMPLEMENTED_CI_PENDING",
+      "next": "Fixed 2025-only forward folds; compare selected and baseline final candidates, January calibration, exposed diagnostic only."
     },
     {
       "id": "A6",
@@ -48,13 +48,13 @@
       "id": "A7",
       "priority": "P0",
       "status": "PARTNER_COMMISSIONING_HOLD",
-      "next": "Prior advisor draft merge verified; delayed response body and input-event/button lifetime hardening implemented, pending new CI. Partner commissioning HOLD."
+      "next": "E12 independent context request lifetime, stale itinerary refusal and overlapping rules result invalidation implemented; exact CI pending. Partner commissioning HOLD."
     },
     {
       "id": "A8",
       "priority": "P0",
       "status": "ACTIVE",
-      "next": "Independent release acceptance, exact CI, security and rollback"
+      "next": "Prior 1027 Node tests passed but exact checkpoint format guard failed; single historical byte-bound compatibility fix implemented, successor CI pending. No release."
     }
   ],
   "research": [
@@ -130,7 +130,7 @@
   "nextIndependentExperiment": {
     "id": "E08",
     "workflow": "pilot-e08-full-year-coherent.yml",
-    "status": "IMPLEMENTED_CI_PENDING",
+    "status": "RUNNING_SOURCE_AND_TRAINING_WORKFLOW",
     "trainingMonths": "2025-01..2025-12",
     "calibrationMonth": "2026-01",
     "exposedDevelopmentMonths": [
@@ -154,7 +154,9 @@
       0.5
     ],
     "noProtectedLabels": true,
-    "promotionAllowed": false
+    "promotionAllowed": false,
+    "runId": 52316733097,
+    "jobId": 161800792824
   },
   "completedIndependentExperiments": [
     {
@@ -326,5 +328,52 @@
       "developmentSchedules": 51878,
       "conclusion": "Fixed compatible specialists improve Brier over clean masked model in all three simulated outages for both targets. Dropout/condition calibration not uniformly superior."
     }
-  ]
+  ],
+  "parallelIndependentExperiment": {
+    "id": "E06",
+    "workflow": "pilot-e06-bounded-tuning.yml",
+    "status": "IMPLEMENTED_CI_PENDING",
+    "trainingMonths": "2025-01..2025-12",
+    "calibrationMonth": "2026-01",
+    "exposedDevelopmentMonths": [
+      "2026-02",
+      "2026-03"
+    ],
+    "configs": [
+      "BASELINE",
+      "COMPACT",
+      "RICHER"
+    ],
+    "innerFolds": [
+      {
+        "fitThrough": "2025-06",
+        "validation": "2025-07..2025-08"
+      },
+      {
+        "fitThrough": "2025-08",
+        "validation": "2025-09..2025-10"
+      }
+    ],
+    "selection": "Pooled raw Brier on inner validation, improvement over baseline > 0.00005",
+    "minimumIntendedFits": 14,
+    "maximumIntendedFits": 16,
+    "actualVerifiedFits": 0,
+    "noProtectedLabels": true,
+    "promotionAllowed": false
+  },
+  "additionalParallelExperiment": {
+    "id": "E09",
+    "workflow": "pilot-e09-artifact-diagnostics.yml",
+    "status": "IMPLEMENTED_CI_PENDING",
+    "pinnedArtifactIds": [
+      18057627527,
+      18056962641,
+      18058531708,
+      18036763141
+    ],
+    "expectedExistingFitReceipts": 26,
+    "plannedNativeFits": 0,
+    "actualVerifiedFits": 0,
+    "promotionAllowed": false
+  }
 }

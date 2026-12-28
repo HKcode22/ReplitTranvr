@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const when=ms=>new Date(ms).toLocaleString([], {weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const LABEL={act:'Act now',watch:'Watch',normal:'Normal',unscored:'Not scored'};
-let alerts=[],current=null,reviewed=null,context=null,selectedSegments=[],reviewEpoch=0,loadEpoch=0,boardEpoch=0;
+let alerts=[],current=null,reviewed=null,context=null,selectedSegments=[],reviewEpoch=0,loadEpoch=0,boardEpoch=0,contextEpoch=0;
 const TICKET={validatingCarrier:'',ticketStock:null,issueDate:'',fareBrand:'',cabin:'',ticketType:'unknown',totalPaidUsd:null,merchantOfRecord:'unknown'};
 const OPTIONS=[];
 const OPT_FIELDS=['carrier','flight','date','origin','dest','dep','arr','price','seats'];
@@ -18,7 +18,7 @@ const uniqueAlert=id=>{
 const sameReview=(a,b)=>reviewable(a)&&reviewable(b)&&a.id===b.id&&a.scoredAt===b.scoredAt&&
   a.rulesCheck.scheduleBinding===b.rulesCheck.scheduleBinding;
 function clearReview(){
-  reviewEpoch++;boardEpoch++;$('fill-board').disabled=false;current=null;reviewed=null;context=null;selectedSegments=[];$('check').hidden=true;$('ticket').value='';$('options').value='';$('client').value='';
+  reviewEpoch++;boardEpoch++;contextEpoch++;$('fill-board').disabled=false;$('load-context').disabled=false;current=null;reviewed=null;context=null;selectedSegments=[];$('check').hidden=true;$('ticket').value='';$('options').value='';$('client').value='';
   for(const k of OPT_FIELDS)$('opt-'+k).value='';$('option-message').textContent='';
   for(const k of TICKET_FIELDS)$('ticket-'+k).value=['type','merchant'].includes(k)?'unknown':'';
   $('ticket-message').textContent='';$('ticket-segments').innerHTML='';$('scope-message').textContent='';
@@ -45,23 +45,27 @@ function setTicketSegment(index,checked){
  invalidateReview();$('scope-message').textContent='Ticket scope changed; run the rules check again.';
 }
 async function loadContext(){
- if(!reviewable(current))return;
- invalidateReview();const selected=current,epoch=reviewEpoch;
+ if(!reviewable(current)||$('load-context').disabled)return;
+ invalidateReview();const selected=current,request=++contextEpoch;$('load-context').disabled=true;
  context=null;selectedSegments=[];$('ticket-segments').innerHTML='';
  $('scope-message').textContent='Loading current schedule…';
  try{
   const r=await fetch('/api/review-context',{method:'POST',headers:{'Content-Type':'application/json','X-Travnr-Local':'1'},
    body:JSON.stringify({alertId:selected.id,expectedScheduleBinding:selected.rulesCheck.scheduleBinding,expectedScoredAt:selected.scoredAt})});
-  const j=await r.json();if(epoch!==reviewEpoch||!sameReview(selected,current))return;
+  const j=await r.json();if(request!==contextEpoch||!sameReview(selected,current))return;
+  if(r.status===409||r.status===404){clearReview();renderAlerts();$('review-notice').textContent='Alert or itinerary changed. Refresh and reopen the current flight.';return;}
   if(!r.ok||!snapshotMatches(j.reviewSnapshot,selected)||j.ticketMembershipVerified!==false||j.bookingActionAuthorized!==false||
     !Array.isArray(j.segments)||j.segments.length<1||j.segments.length>12||!Number.isInteger(j.affectedFlight)||
     j.segments.some((s,i)=>s.index!==i)||!j.segments.some(s=>s.index===j.affectedFlight))throw Error('Unqualified itinerary');
-  context=j;selectedSegments=[j.affectedFlight];
+  // A rules check submitted while the context was loading must not be
+  // presented as a check of the newly loaded scope.
+  invalidateReview();context=j;selectedSegments=[j.affectedFlight];
   const box=$('ticket-segments');
   box.innerHTML=j.segments.map(s=>'<label class="segment-check"><input type="checkbox" data-ticket-segment="'+s.index+'" '+(s.index===j.affectedFlight?'checked disabled':'')+'> '+esc(s.carrier)+esc(s.flightNumber)+' · '+esc(s.origin)+'–'+esc(s.dest)+' · '+esc(s.date)+' '+esc(s.departureLocal)+' local'+(s.index===j.affectedFlight?' (affected)':'')+'</label>').join('');
   for(const cb of box.querySelectorAll('[data-ticket-segment]'))cb.addEventListener('change',()=>setTicketSegment(Number(cb.dataset.ticketSegment),cb.checked));
   $('scope-message').textContent='Schedule only; select additional flights only after checking the same ticket.';
- }catch{if(epoch===reviewEpoch)$('scope-message').textContent='Itinerary unavailable or changed; only affected flight included.';}
+ }catch{if(request===contextEpoch&&sameReview(selected,current))$('scope-message').textContent='Itinerary unavailable or changed; only affected flight included.';}
+ finally{if(request===contextEpoch)$('load-context').disabled=false;}
 }
 function addOption(){
  if(!reviewable(current))return;

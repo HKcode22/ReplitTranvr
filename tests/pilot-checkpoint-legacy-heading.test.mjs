@@ -63,3 +63,12 @@ test('published scale checkpoint exception binds exact immutable bytes and all i
  assert.equal(exactScaleEvidenceHeading('2026-12-29',n,s,c),false);
  assert.equal(exactScaleEvidenceHeading(d,n.replace('03-33','03-34'),s,c),false);
 });
+
+import {exactE08EvidenceHeading} from '../scripts/verify-pilot-checkpoints.mjs';
+test('only the immutable published E08 report can use its exact heading compatibility rule',()=>{
+ const d='2026-12-28',n='2026-12-28T14-34-00-000Z-8ddda2606fda.md',s='8ddda2606fda8ec42bd5e1e91e9cf096bf68e19b';
+ const c=readFileSync(new URL('../checkpoints-progress/'+d+'/'+n,import.meta.url),'utf8');
+ assert.equal(exactE08EvidenceHeading(d,n,s,c),true);
+ for(const [day,name,sha,body] of [[d,n,s,c+'\n'],[d,n,'0'.repeat(40),c],['2026-12-29',n,s,c],[d,n.replace('14-34','14-35'),s,c]])
+  assert.equal(exactE08EvidenceHeading(day,name,sha,body),false);
+});

@@ -22,9 +22,9 @@ test('server refuses a previously displayed alert when its level is no longer re
 });
 function browser(){
  let roster=[card(),card('b',200,'b'.repeat(64))],pending=[];
- const elements=new Map();
+ const elements=new Map(),listeners=new Map();
  const get=id=>{if(!elements.has(id))elements.set(id,{value:'',textContent:'',innerHTML:'',hidden:true,disabled:false,
-  addEventListener(){},querySelectorAll(){return []},scrollIntoView(){}});return elements.get(id)};
+  addEventListener(name,fn){listeners.set(id+':'+name,fn)},querySelectorAll(){return []},scrollIntoView(){}});return elements.get(id)};
  const fetch=async(url,opts)=>{
   if(url==='/api/alerts')return {ok:true,json:async()=>({alerts:roster})};
   if(url==='/api/status')return {ok:true,json:async()=>({chain:{ok:true,count:0}})};
@@ -33,7 +33,7 @@ function browser(){
  const source=readFileSync(new URL('../server/live/advisor.js',import.meta.url),'utf8');
  const api=runInNewContext(source.replace('refresh();setInterval(refresh,60000);','')+
   '\n;({load,openCheck,run,clearReview,addOption,applyTicket,loadContext,setTicketSegment})',{document:{getElementById:get},fetch});
- return {api,get,pending,setRoster:v=>{roster=v}};
+ return {api,get,pending,setRoster:v=>{roster=v},input:id=>listeners.get(id+':input')?.()};
 }
 test('advisor browser clears prior booking draft, submits viewed snapshot and ignores late response',async()=>{
  const b=browser();await b.api.load();b.api.openCheck('a');
@@ -126,4 +126,25 @@ test('context only applies to current alert and explicit additional segment sele
  b.pending[1].resolve({ok:false,status:409,json:async()=>({})});await check;
  const other=b.api.run();assert.equal(b.pending[2].body.sameTicketFlights,undefined);
  b.pending[2].resolve({ok:false,status:422,json:async()=>({error:'test'})});await other;
+});
+
+
+test('context survives draft input changes but invalidates an overlapping rules result',async()=>{
+ const b=browser();await b.api.load();b.api.openCheck('a');
+ const p=b.api.loadContext();b.get('client').value='corporate';b.input('client');
+ const check=b.api.run();assert.equal(b.pending[1].body.sameTicketFlights,undefined);
+ const seg={index:0,carrier:'AA',flightNumber:'123',origin:'STL',dest:'ORD',date:'2026-12-28',departureLocal:'07:00',arrivalLocal:'08:00'};
+ b.pending[0].resolve({ok:true,status:200,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64)},affectedFlight:0,segments:[seg],ticketMembershipVerified:false,bookingActionAuthorized:false})});
+ await p;assert.match(b.get('scope-message').textContent,/Schedule only/);assert.equal(b.get('load-context').disabled,false);assert.equal(b.get('client').value,'corporate');
+ b.pending[1].resolve({ok:true,status:200,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64)},engineVersion:'STALE',result:{tasks:[]},rebookingOptions:[],inventoryVerified:false,bookingActionAuthorized:false})});
+ await check;assert.doesNotMatch(b.get('result').innerHTML,/STALE/);
+ const fresh=b.api.run();assert.deepEqual(b.pending[2].body.sameTicketFlights,[0]);b.pending[2].resolve({ok:false,status:422,json:async()=>({})});await fresh;
+});
+test('context request reporting stale itinerary closes review; switched booking is not cleared by late response',async()=>{
+ const b=browser();await b.api.load();b.api.openCheck('a');
+ const p=b.api.loadContext();b.pending[0].resolve({ok:false,status:409,json:async()=>({error:'changed'})});await p;
+ assert.equal(b.get('check').hidden,true);assert.equal(b.get('load-context').disabled,false);assert.match(b.get('review-notice').textContent,/changed/);
+ b.api.openCheck('a');const old=b.api.loadContext();b.api.openCheck('b');
+ b.pending[1].resolve({ok:false,status:404,json:async()=>({})});await old;
+ assert.equal(b.get('check').hidden,false);assert.equal(b.get('load-context').disabled,false);
 });

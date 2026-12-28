@@ -1,0 +1,46 @@
+name: Pilot ML — E09 pinned artifact uncertainty and advisor capacity audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e09-artifact-diagnostics.yml'
+      - 'scripts/pilot_e09_artifact_diagnostics.py'
+      - 'scripts/test_pilot_e09_artifact_diagnostics.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  artifact-diagnostics:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e09_artifact_diagnostics.py -v
+      - name: Download four exact previously completed private research artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir e09-input
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18057627527/zip" > e09-input/E04.zip
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18056962641/zip" > e09-input/E04_TAF.zip
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18058531708/zip" > e09-input/E05.zip
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18036763141/zip" > e09-input/E07.zip
+      - name: Verify immutable archives and native weights, extract only aggregate evidence
+        run: |
+          PYTHONPATH=scripts python scripts/pilot_e09_artifact_diagnostics.py e09-input e09-aggregate.json
+          python - <<'PY'
+          import json
+          r=json.load(open('e09-aggregate.json'))
+          assert r['verifiedFitReceipts']==26 and r['newNativeFits']==0
+          assert r['sameE04E05CohortVerified'] and not r['customerReady'] and not r['promotionAllowed']
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-e09-aggregate-diagnostics
+          path: e09-aggregate.json
+          retention-days: 30
