@@ -12,7 +12,7 @@
       "id": "A1",
       "priority": "P0",
       "status": "E04_IMPLEMENTED_CI_PENDING",
-      "next": "Review actual 15-month six-hub source cohort, 90 METAR receipts, conditional eight fits, parallel 45 TAF attempts."
+      "next": "Full-year six-hub FAA/METAR run 52305517831 in progress; independent TAF qualification 44/45 parsed or quarantined, 1 failed. New three-hub TAF flight-level ablation conditional on actual support."
     },
     {
       "id": "A2",
@@ -24,7 +24,7 @@
       "id": "A3",
       "priority": "P0",
       "status": "E01_COMPLETED_SCOPE_REVIEW",
-      "next": "Preserve E01 evidence; resolve historical April 2024 holdout scope before using affected fits. Independently advance 2025-only source-rich and calibration research without protected labels."
+      "next": "Legacy E01 rerun refused before source access; preserve old evidence and independently reconcile role conflict. Role-safe 2025-only work continues."
     },
     {
       "id": "A4",
@@ -48,7 +48,7 @@
       "id": "A7",
       "priority": "P0",
       "status": "PARTNER_COMMISSIONING_HOLD",
-      "next": "E12 duplicate private itinerary identity fail-closed implemented; exact CI pending, partner commissioning HOLD."
+      "next": "E12 advisor trip duplicate refusal verified by previous CI; new same-time contradictory board option quarantine and invalid time-zone/clock refusal implemented, new CI pending. Partner commissioning HOLD."
     },
     {
       "id": "A8",
@@ -122,14 +122,15 @@
     "artifactBytes": 12480383,
     "artifactBytesIndependentlyDownloaded": false,
     "scopeNote": "Nine static schedule features, fixed exposed Feb–Mar 2026 comparison. Earlier AGENTS.md April 2024 sealed declaration conflicts with E01 month eligibility; the experiment included April 2024. Preserve results but do not use affected fits for independent selection or promotion; reconcile earlier restriction before additional affected fits.",
-    "protectedRoleStatus": "APRIL_2024_SCOPE_CONFLICT_UNRESOLVED_DO_NOT_PROMOTE"
+    "protectedRoleStatus": "APRIL_2024_SCOPE_CONFLICT_UNRESOLVED_LEGACY_RERUN_REFUSED",
+    "recurrencePrevention": "Legacy build and direct Apr24 scale exporter fail before source read; CI runs source-free hold guard, not legacy training."
   },
   "primaryExecutionDocument": "COMBINED_PRODUCT/EXECUTION_PLAN.md",
   "currentModelInventory": "../checkpoints-progress/CURRENT_MODEL_INVENTORY.md",
   "nextIndependentExperiment": {
     "id": "E04",
     "workflow": "pilot-e04-full-year-rich.yml",
-    "status": "IMPLEMENTED_CI_PENDING",
+    "status": "FAA_METAR_RUNNING_TAF_CENSUS_SUCCESS",
     "trainingMonths": "2025-01..2025-12",
     "calibrationMonth": "2026-01",
     "exposedDevelopmentMonths": [
@@ -149,7 +150,22 @@
     "tafIncludedInFit": false,
     "faaPlansIncludedInFit": false,
     "noProtectedLabels": true,
-    "promotionAllowed": false
+    "promotionAllowed": false,
+    "runId": 52305517831,
+    "jobId": 161762758037,
+    "tafQualification": {
+      "jobId": 161762758384,
+      "artifactId": 18054796486,
+      "artifactSha256": "6dcbf40816e27df725d6a6c1f95d647d2616e0390978a260264dc86c2bc9d94a",
+      "artifactBytes": 4834,
+      "artifactBytesIndependentlyDownloaded": false,
+      "attempts": 45,
+      "parsedOrExplicitlyQuarantined": 44,
+      "failed": 1,
+      "failedMonth": "2025-12",
+      "failedAirport": "STL",
+      "actualFits": 0
+    }
   },
   "completedIndependentExperiments": [
     {
@@ -187,5 +203,32 @@
       "originalSourceRowsScanned": 8672761,
       "conclusion": "Weight 3 worsened Brier both targets; raw and Jan-selected printed diagnostics identical; no promotion."
     }
-  ]
+  ],
+  "parallelIndependentExperiment": {
+    "id": "E04-TAF",
+    "workflow": "pilot-e04-full-year-taf.yml",
+    "status": "IMPLEMENTED_CI_PENDING",
+    "plannedNativeFits": 4,
+    "actualVerifiedFits": 0,
+    "airports": [
+      "STL",
+      "ORD",
+      "ATL"
+    ],
+    "trainingMonths": "2025-01..2025-12",
+    "calibrationMonth": "2026-01",
+    "exposedDevelopmentMonths": [
+      "2026-02",
+      "2026-03"
+    ],
+    "stationMonthAttempts": 45,
+    "minimumForecastRowsPerRole": 100,
+    "minimumForecastFractionPerRole": 0.05,
+    "variants": [
+      "STATIC",
+      "TAF"
+    ],
+    "noProtectedLabels": true,
+    "promotionAllowed": false
+  }
 }

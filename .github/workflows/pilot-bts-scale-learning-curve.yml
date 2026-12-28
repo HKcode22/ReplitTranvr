@@ -35,27 +35,15 @@ jobs:
           python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
           node --check scripts/export-pilot-scale-month.mjs
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_bts_scale_learning_curve.py -v
-      - name: Build 39 actual monthly source shards and fit 12 native models
-        run: PYTHONPATH=scripts python scripts/pilot_bts_scale_learning_curve.py scale-results
-      - name: Verify actual fit count and research-only boundaries
+      - name: Verify legacy protected-role hold without reading original data
         run: |
-          python - <<'PY'
-          import json
-          r=json.load(open('scale-results/report.json'))
-          assert r['actualModelFitCount']==12 and r['sourceMonthCount']==39
-          assert r['calibrationSchedules']==100000 and r['developmentSchedules']==200000
-          assert not r['protectedMonthsOpened'] and not r['customerReady'] and not r['promotionAllowed']
-          assert all(len(t['fits'])==6 and all(f['nativeReloadParity'] for f in t['fits']) for t in r['targets'].values())
-          PY
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: travnr-pilot-bts-scale-learning-curves
-          path: |
-            scale-results/*.json
-            scale-results/*.txt
-          retention-days: 30
-          if-no-files-found: warn
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {role} from './scripts/export-pilot-scale-month.mjs';
+          assert.throws(()=>role('2024-04'),/April 2024 protected/);
+          assert.equal(role('2025-01'),'train');
+          JS
+          echo 'HOLD: legacy 39-month E01 training disabled pending independent April 2024 role reconciliation. Historical artifacts preserved.'
   faa-coverage:
     if: github.ref == 'refs/heads/pilot'
     runs-on: ubuntu-latest

@@ -164,3 +164,22 @@ test('a refused rules check tells the advisor which field to fix without echoing
  assert.ok(!hints.join(' ').includes('Jo Smith'));
  assert.deepEqual(advisorCheckHints(null),[]);
 });
+
+
+test('contradictory equal-time board copies never select an arbitrary alternative',()=>{
+ const valid=leg('1006',T0+3*H),cancelled={...valid,cancelled:true,status:'Canceled'},other=leg('1007',T0+5*H);
+ const board=legs=>({pulledAt:T0-5*M,legs});
+ for(const pair of [[board([valid,other]),board([cancelled])],[board([cancelled]),board([valid,other])]]){
+  assert.deepEqual(boardAlternatives(alert,pair,{now:T0}).options.map(x=>x.segments[0].flightNumber),['1007']);
+ }
+ assert.deepEqual(boardAlternatives(alert,[board([valid,valid])],{now:T0}).options.map(x=>x.segments[0].flightNumber),['1006']);
+ assert.deepEqual(boardAlternatives(alert,[board([valid,cancelled]),{pulledAt:T0,legs:[valid]}],{now:T0}).options.map(x=>x.segments[0].flightNumber),['1006']);
+ assert.equal(boardAlternatives(alert,[board([valid]),{pulledAt:T0,legs:[cancelled]}],{now:T0}).options.length,0);
+});
+test('invalid saved board time zone and out-of-range clock do not disrupt valid options',()=>{
+ const valid=leg('1007',T0+5*H),bad=leg('1006',T0+3*H,{destTz:'INVALID/TIMEZONE'}),huge=leg('1008',T0+4*H,{schedArr:1e30});
+ const out=boardAlternatives(alert,[{pulledAt:T0,legs:[bad,huge,valid]}],{now:T0,limit:1});
+ assert.deepEqual(out.options.map(x=>x.segments[0].flightNumber),['1007']);
+ assert.deepEqual(boardPathsFor({...alert,schedDep:1e30}),[]);
+ assert.equal(boardAlternatives({...alert,schedDep:1e30},[],{now:T0}).reason,'ALERT_INVALID');
+});

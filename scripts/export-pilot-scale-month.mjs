@@ -10,6 +10,7 @@ import {parseFrozenScheduleTokens,FROZEN_SCHEDULE_KEYS as KEYS} from '../server/
 export const MONTHS=Object.freeze([...Array.from({length:36},(_,i)=>String(2023+Math.floor(i/12))+'-'+String(i%12+1).padStart(2,'0')),'2026-01','2026-02','2026-03']);
 export const CAP=150000;
 export function role(month){
+ if(month==='2024-04')throw Error('HOLD: April 2024 protected role conflict; do not read source');
  if(!MONTHS.includes(month))throw Error('Unapproved source month');
  return month<'2026-01'?'train':month==='2026-01'?'calibration':'development';
 }

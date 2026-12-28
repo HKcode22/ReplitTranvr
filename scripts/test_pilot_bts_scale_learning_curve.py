@@ -1,4 +1,7 @@
 import unittest
+from unittest.mock import patch
+from pathlib import Path
+from pilot_bts_scale_learning_curve import build,require_legacy_scope
 import pandas as pd
 from pilot_bts_scale_learning_curve import MONTHS,CONFIGS,KEYS,FIELDS,quotas,choose,categorical_views
 class ScaleTests(unittest.TestCase):
@@ -20,3 +23,9 @@ class ScaleTests(unittest.TestCase):
   _,x,y,d=categorical_views(a,b,b)
   self.assertTrue(x.isna().all().all());self.assertTrue(y.isna().all().all())
   self.assertEqual(d[FIELDS[0]],['a','b'])
+
+ def test_disputed_legacy_run_refuses_before_fetch(self):
+  with patch('pilot_bts_scale_learning_curve.fetch') as fetch:
+   with self.assertRaisesRegex(ValueError,'April 2024'):require_legacy_scope()
+   with self.assertRaisesRegex(ValueError,'April 2024'):build(Path('.'),Path('.'))
+   fetch.assert_not_called()

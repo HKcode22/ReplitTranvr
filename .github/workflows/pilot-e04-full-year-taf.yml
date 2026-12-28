@@ -1,0 +1,61 @@
+name: Pilot ML — E04 full-year qualified TAF forecast ablation
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e04-full-year-taf.yml'
+      - 'scripts/pilot_e04_full_year_taf.py'
+      - 'scripts/test_pilot_e04_full_year_taf.py'
+concurrency:
+  group: pilot-e04-full-year-taf
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  taf-models:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test source refusal, retries, coverage and strict segment parser
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e04_full_year_taf.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_origin_taf_models.py -v
+      - name: Rebuild matched three-hub 15-month cohort and fit four if qualified
+        run: PYTHONPATH=scripts python scripts/pilot_e04_full_year_taf.py e04-taf-models
+      - name: Verify role, source support and native fit receipts
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('e04-taf-models/report.json'))
+          assert r['sourceMonths']==[f'2025-{m:02d}' for m in range(1,13)]+['2026-01','2026-02','2026-03']
+          assert r['stationMonthAttempts']==45 and r['airports']==['STL','ORD','ATL']
+          assert not any(r[k] for k in ('protectedMonthsOpened','independentHoldoutEvaluated','customerReady','promotionAllowed','historicalReceiverReceiptVerified'))
+          if r['status']=='SOURCE_SUPPORT_HOLD_NO_FIT':
+              assert r['actualModelFitCount']==0
+          else:
+              assert r['status']=='MATCHED_HISTORICAL_RESEARCH' and r['actualModelFitCount']==4
+              assert all(t['actualModelFitCount']==2 and all(f['nativeReloadParity'] for f in t['fits']) for t in r['targets'].values())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-e04-qualified-taf-models
+          path: |
+            e04-taf-models/*.json
+            e04-taf-models/*/*.json
+            e04-taf-models/*/*.txt
+          retention-days: 30
+          if-no-files-found: warn

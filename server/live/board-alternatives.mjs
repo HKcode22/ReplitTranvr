@@ -12,10 +12,24 @@ export const BOARD_OPTION_PREFIX = 'BOARD-';
 export const BOARD_SOURCE = 'DEPARTURES_BOARD_SCHEDULE_NOT_VERIFIED';
 const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const DEPARTED = new Set(['Departed', 'EnRoute', 'Approaching', 'Arrived', 'Diverted']);
+const validInstant = v => Number.isFinite(v) && Number.isFinite(new Date(v).getTime());
+// Equal-time board copies may disagree about schedule, identity or eligibility.
+// Compare the fields that actually affect the advisor option, not row order.
+const BOARD_FIELDS = ['flight','marketing','digits','origin','dest','originTz','destTz','schedDep','schedArr',
+  'cancelled','cancelUncertain','diverted','identityConflict','sourceStateConflict','actDep','status','estDep'];
+const boardSignature = leg => JSON.stringify(BOARD_FIELDS.map(k => leg[k] ?? null));
+function localSchedule(leg) {
+  if (!validInstant(leg.schedDep) || !validInstant(leg.schedArr) || !leg.originTz || !leg.destTz) return null;
+  try {
+    return {date:localDate(leg.schedDep,leg.originTz),
+      departureLocal:hhmm(localMinutes(leg.schedDep,leg.originTz)),
+      arrivalLocal:hhmm(localMinutes(leg.schedArr,leg.destTz))};
+  } catch { return null; } // One malformed saved row cannot break other valid options.
+}
 
 /** Board files that can hold same-route departures for this alert (its UTC day -1 .. +1, both halves). */
 export function boardPathsFor(alert) {
-  if (!alert || typeof alert.origin !== 'string' || !/^[A-Z]{3}$/.test(alert.origin) || !Number.isFinite(alert.schedDep)) return [];
+  if (!alert || typeof alert.origin !== 'string' || !/^[A-Z]{3}$/.test(alert.origin) || !validInstant(alert.schedDep)) return [];
   const day = new Date(alert.schedDep).toISOString().slice(0, 10);
   return [-1, 0, 1].flatMap(n => [0, 1].map(h => `boards/${addDays(day, n)}/${alert.origin}-${h}.json`));
 }
@@ -28,19 +42,25 @@ export function boardPathsFor(alert) {
 export function boardAlternatives(alert, boards, { now = Date.now(), limit = 6, minLeadMinutes = 45, windowHours = 24 } = {}) {
   const empty = reason => ({ source: BOARD_SOURCE, options: [], details: [], boardReadAt: null, reason,
     nonstopOnly: true, inventoryVerified: false, priceVerified: false, bookingActionAuthorized: false });
-  if (!alert || !Number.isFinite(alert.schedDep) || typeof alert.origin !== 'string' || typeof alert.dest !== 'string') return empty('ALERT_INVALID');
+  if (!alert || !validInstant(alert.schedDep) || typeof alert.origin !== 'string' || typeof alert.dest !== 'string') return empty('ALERT_INVALID');
   const records = (Array.isArray(boards) ? boards : []).filter(r => r && Number.isFinite(r.pulledAt) && r.pulledAt <= now && Array.isArray(r.legs));
   if (!records.length) return empty('NO_SAVED_ORIGIN_BOARD');
   const boardReadAt = Math.max(...records.map(r => r.pulledAt));
   const alertKey = typeof alert.id === 'string' ? alert.id.split(':').slice(2).join(':') : '';
   const earliest = now + minLeadMinutes * MIN, latest = alert.schedDep + windowHours * HOUR;
-  // A leg can appear in several board halves; keep the copy from the newest board.
+  // A leg can appear in several board halves; newest copy wins only if
+  // unambiguous. Contradictory equal-time copies are quarantined until a
+  // genuinely newer board is observed (no fallback to an older version).
   const byKey = new Map();
   for (const r of records.sort((a, b) => a.pulledAt - b.pulledAt)) for (const l of r.legs) {
-    if (l && typeof l.key === 'string' && (l.seenAt == null || l.seenAt <= now)) byKey.set(l.key, { leg: l, readAt: r.pulledAt });
+    if (!l || typeof l.key !== 'string' || !l.key || (l.seenAt != null && (!validInstant(l.seenAt) || l.seenAt > now))) continue;
+    const prior = byKey.get(l.key), sig = boardSignature(l);
+    if (!prior || r.pulledAt > prior.readAt) byKey.set(l.key,{leg:l,readAt:r.pulledAt,sig,conflict:false});
+    else if (r.pulledAt === prior.readAt && sig !== prior.sig) prior.conflict = true;
   }
   const sameMarketing = l => l.marketing === (alert.marketing ? alert.marketing.slice(0, 2) : String(alert.flight ?? '').slice(0, 2));
-  const pool = [...byKey.values()].filter(({ leg: l }) =>
+  const pool = [...byKey.values()].filter(({ leg: l, conflict }) =>
+    !conflict &&
     l.origin === alert.origin && l.dest === alert.dest && l.key !== alertKey &&
     !(l.flight === alert.flight && l.schedDep === alert.schedDep) &&
     typeof l.marketing === 'string' && /^[A-Z0-9]{2}$/.test(l.marketing) &&
@@ -50,18 +70,19 @@ export function boardAlternatives(alert, boards, { now = Date.now(), limit = 6, 
     !l.cancelled && !l.cancelUncertain && !l.diverted && !l.identityConflict && !l.sourceStateConflict &&
     l.actDep == null && !DEPARTED.has(l.status) &&
     l.schedDep >= earliest && l.schedDep <= latest)
+    .map(entry => ({...entry, local:localSchedule(entry.leg)})).filter(entry=>entry.local!==null)
     .sort((a, b) => (sameMarketing(b.leg) - sameMarketing(a.leg)) || a.leg.schedDep - b.leg.schedDep)
     .slice(0, Math.max(0, Math.min(limit, 10)));
   const options = [], details = [];
-  pool.forEach(({ leg: l, readAt }, i) => {
+  pool.forEach(({ leg: l, readAt, local }, i) => {
     const id = BOARD_OPTION_PREFIX + (i + 1);
     options.push({ id, priceUsd: null, seatsAvailable: null, segments: [{
-      carrier: l.marketing, flightNumber: l.digits, date: localDate(l.schedDep, l.originTz),
+      carrier: l.marketing, flightNumber: l.digits, date: local.date,
       origin: l.origin, dest: l.dest,
-      departureLocal: hhmm(localMinutes(l.schedDep, l.originTz)), arrivalLocal: hhmm(localMinutes(l.schedArr, l.destTz)) }] });
+      departureLocal: local.departureLocal, arrivalLocal: local.arrivalLocal }] });
     details.push({ id, flight: `${l.marketing}${l.digits}`, sameAirline: sameMarketing(l),
       boardStatus: String(l.status ?? 'Unknown'),
-      estimatedDepartureLocal: Number.isFinite(l.estDep) && l.estDep !== l.schedDep ? hhmm(localMinutes(l.estDep, l.originTz)) : null,
+      estimatedDepartureLocal: validInstant(l.estDep) && l.estDep !== l.schedDep ? hhmm(localMinutes(l.estDep, l.originTz)) : null,
       boardReadAt: readAt });
   });
   return { source: BOARD_SOURCE, options, details, boardReadAt, reason: options.length ? null : 'NO_LATER_NONSTOP_ON_SAVED_BOARD',

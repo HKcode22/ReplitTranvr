@@ -1,6 +1,6 @@
 # Travnr pilot — current model inventory and research evidence
 
-**Inspection:** Dec 28, 2026, Pacific. Exact source parent: `951511e1b5598dad772b6ba10afdd780158a0489`. This is a rolling evidence snapshot, not a fifth governing plan. [Execution plan](../governance/COMBINED_PRODUCT/EXECUTION_PLAN.md) · [Product direction](../governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md) · [ML methods](../governance/ML_SCIENCE/ML_METHODS.md) · [Data/evaluation](../governance/ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md).
+**Inspection:** Dec 28, 2026, Pacific. Exact source parent: `c2054e446abba0ba6dcf6fe91d81d91b3aa56244`. This is a rolling evidence snapshot, not a fifth governing plan. [Execution plan](../governance/COMBINED_PRODUCT/EXECUTION_PLAN.md) · [Product direction](../governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md) · [ML methods](../governance/ML_SCIENCE/ML_METHODS.md) · [Data/evaluation](../governance/ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md).
 
 ## 1. How many models do we have?
 
@@ -15,7 +15,7 @@
 | 48 recent completed native research fits | Six independently recorded recent studies below; includes baseline refits, not 44 new architectures |
 | 264 cumulative reported research fits | Prior historical running tally 240 + later verified 8 + 12 + 4; **not independently deduplicated lifetime total**. Do not add 28 weights or calibrators to it. |
 | 0 independently accepted commercial models | Official shadow remains research/operational feasibility only; no customer promotion |
-| 8 E04 intended new native fits | New implementation; 0 verified, conditional on source support |
+| 12 E04 intended new native fits across two jobs | Eight FAA/METAR and four TAF ablation fits; 0 verified at inspection, conditional on actual source support |
 
 [Combined V1](../models/combined/v1/manifest.json), [V2](../models/combined/v2/manifest.json), [V3](../models/combined/v3/manifest.json), [official shadow release](../governance/PILOT_OFFICIAL_SHADOW_RELEASE.json), [static registry](../models/REGISTRY.json), [candidate registry](../models/CANDIDATE_REGISTRY.json), [fixed Dec 27 baseline](../governance/PILOT_MODEL_EVIDENCE_BASELINE_2026_12_27.md).
 
@@ -84,3 +84,9 @@ Raw and January-selected printed metrics identical; exact map identity not confi
 ## 6. Next implementation
 
 E04 [trainer](../scripts/pilot_e04_full_year_rich.py), [exporter](../scripts/export-pilot-e04-month.mjs), [workflow](../.github/workflows/pilot-e04-full-year-rich.yml): 12 eligible 2025 fit months, Jan26 calibration, Feb–Mar exposed diagnosis, six hubs, four source variants x two targets (8 intended LightGBM fits). Event-only FAA retained notice features, no plan fields or inferred clear conditions; origin/peer and supported destination METAR proxies. 90 station-month METAR requests, separate 45-attempt [TAF qualification](../scripts/pilot_e04_taf_qualification.py) with no TAF fit yet. Source support gate before training. E12 [advisor lookup](../server/booking/advisor-trip-lookup.mjs) duplicate trip refusal and [tests](../tests/advisor-mailbox-bridge.test.mjs). New CI not verified at authoring. E01 protected-date conflict remains held. Real partner intake, prospective outcome and acceptance remain HOLD; no paid ADB or promotion. Exact parent all five green, 1011/1011 offline, 623 reports.
+
+## 7. Dec 28 successor evidence — TAF and product
+
+Exact prior commit `c2054e446abba0ba6dcf6fe91d81d91b3aa56244`: six software workflows green; offline 1014/1014, 0 failed, 0 skipped, 625 reports. [E04 run](https://github.com/HKcode22/ReplitTranvr/actions/runs/52305517831) source-rich job 161762758037 still running at inspection; no new native fits counted. Independent TAF qualification job 161762758384 SUCCESS, four strict parser tests, 45 station-month attempts, 44 parsed or explicitly quarantined and one acquisition refusal (STL Dec25). [Artifact 18054796486](https://github.com/HKcode22/ReplitTranvr/actions/runs/52305517831/artifacts/18054796486), 4,834 bytes, metadata SHA256 6dcbf40816e27df725d6a6c1f95d647d2616e0390978a260264dc86c2bc9d94a; ZIP not independently downloaded. Parsed archive != qualified flight segment; no actual fit from census.
+
+[New TAF ablation](../scripts/pilot_e04_full_year_taf.py) reuses the role-safe 15-month original BTS exporter and strict TAF segment parser; three airports STL/ORD/ATL, matched schedule vs schedule+six forecast features, fixed Jan intercept; 4 intended native fits only if at least 100 bounded forecast rows and 5% of scheduled rows in every role. Bounded transient retries; quarantine/refusal retained as missing, no row removal by source availability. No true receipt or independent live grade. [Workflow](../.github/workflows/pilot-e04-full-year-taf.yml). E01 old run now blocked before source access, not a resolution of historical scope. E12 advisor board alternatives reject equal-time conflicting copies and malformed time zone/date. Prior 48 recent fits / provisional 264 unchanged. LIVE_CUSTOMER_HOLD; no partner authorization or actual commercial acceptance.

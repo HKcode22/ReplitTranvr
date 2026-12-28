@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""S1a/S1b: fixed schedule-only national learning curves, no protected outcomes.
+"""S1a/S1b: historical fixed schedule-only national learning curves.
+The original experiment included the disputed April 2024 month. Its historical
+execution is now held; independent role-safe studies may import pure helpers.
 Monthly source construction uses existing JS normalizer and duplicate audit.
 No model promotion or dynamic T-minus claims. No raw rows exported by CI.
 """
@@ -33,7 +35,12 @@ def choose(d,month,n):
         raise ValueError('Duplicate or invalid original identity')
     # Stable nested selection; independent of labels and input row order.
     return d.sort_values('identity',kind='stable').iloc[:n].copy()
+def require_legacy_scope():
+    if '2024-04' in MONTHS:
+        raise ValueError('HOLD: historical scale experiment includes disputed April 2024; independent role reconciliation required before any original source access')
+
 def build(out,local):
+    require_legacy_scope() # reject entire old experiment before first download
     receipts=[]
     for month in MONTHS:
         y,m=map(int,month.split('-'))
@@ -103,6 +110,7 @@ def fit_one(target,name,train,cal,dev,tx,cx,dx,out,dictionaries):
     write(out/(stem+'.json'),rec)
     return rec,pred
 def run(out):
+    require_legacy_scope()
     out.mkdir()
     with tempfile.TemporaryDirectory(prefix='pilot-scale-shards-') as directory:
         local=Path(directory);receipts=build(out,local)
