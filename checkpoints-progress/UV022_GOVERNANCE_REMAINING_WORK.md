@@ -12,16 +12,16 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-50 items, 7 done, 43 open. From here an item is added only when a test or a live run
+50 items, 9 done, 41 open. From here an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
 
 Order of work, by what is lost if it is late:
 
-1. **Lost for good if missing when collection runs** (items 2, 3, 8, 9, 10, 12, 14, 16, 17, 18, 36, 47): features not captured
+1. **Lost for good if missing when collection runs** (items 2, 3, 9, 10, 12, 14, 16, 17, 18, 36, 47): features not captured
    before a cutoff, and outcomes not fetched within about a day.
 2. **Needed for the data to be usable and trustworthy; can be finished while collecting**
-   (items 6, 7, 11, 13, 15, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 37, 38, 40, 41, 43, 44, 45, 46, 50).
+   (items 6, 7, 11, 13, 15, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 37, 38, 40, 41, 43, 44, 45, 46).
 3. **Needed before later dates** (items 25, 34, 35, 39, 42, 49): next cycle, clock renewal, research end,
    live confirmation.
 
@@ -50,10 +50,9 @@ exist and nothing drives them.
 - [ ] 7. Settlement settings (scope, matching rules) computed from the cycle's signed values, so
       nothing is typed per cycle. Used by the attestation; the outcome jobs still have to use it.
       *written*
-- [ ] 8. Daily job that builds the outcome requests from each published day, signs and publishes
-      them before their window. The builder is written and the existing signer and validator
-      accept its draft; no job runs it yet. It needs your approval of
-      `config/phase6b/reviews/outcome-request.md`. *written; not wired*
+-- [x] 8. The outcome jobs build each day's requests from the published windows, sign and publish
+      them. Proven on the test database up to publication and the matching rules (run
+      52227966792). Sends nothing until item 9.
 - [ ] 9. Arm the outcome requests. Cost is small: 8 requests (16 units) a day, about 500 units a
       cycle. Still to do: confirm the database budget accepts them, then your go-ahead, because
       this is automatic paid acquisition. *missing*
@@ -162,8 +161,9 @@ captured before its cutoff cannot be added later.
 
 - [ ] 49. Kept records are deleted at their research end date. The deletion code exists; no
       workflow runs it (Packet B; Packet A profile). *code exists; no job*
-- [ ] 50. A check that data actually landed, separate from a successful wake
-      (`server/collection/freshness.mjs`). *code exists; no job*
+-- [x] 50. A check that data actually landed, separate from a successful wake: the collection
+      report counts requested and stored per day, flags overdue requests and emails on failure.
+      The older unused `freshness.mjs` is left in place.
 
 ## 8. Before Cycle 3 (not before Jan 2)
 
