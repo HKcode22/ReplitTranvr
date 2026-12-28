@@ -1,7 +1,8 @@
 # UV022: work left before deployment
 
-Updated 2026-12-27 (third update). **UV022 is not ready.** Cycle 2 is switched on. Its first provider request is
-due 2027-01-02 00:00 UTC. Nothing has been collected from a real flight yet.
+Updated 2026-12-28. **UV022 is not ready.** Cycle 2 is switched on. Its first provider request is
+due 2027-01-02 00:00 UTC (24-hour requests from Dec 31 23:45 UTC). Production has collected nothing yet.
+A rehearsal on real flights with a throwaway database passed on Dec 28 (run 52249415780).
 
 "Before deployment" means: must work before that first request, or the data from those days is lost
 and cannot be rebuilt. Checks that can only be made on real flights are in
@@ -64,8 +65,9 @@ exist and nothing drives them.
 - [ ] 12. Practice run on a test database: PRE record, outcome request, label, Packet B bundle, no
       source value kept. Done with composed values: record, request, send, capture. Matching
       and bundle pass with fixture values (`production-contract-pg16.mjs`), not yet with
-      composed ones: a test run cannot wait the hours between a flight and its outcome.
-      *partly tested*
+      composed ones: a test run cannot wait the hours between a flight and its outcome. Real flights
+      (run 52249415780): 297 stored, 52 records, 4 of 4 followed cutoffs kept on time, one
+      attested, one outcome request captured, no source value left. *partly tested*
 - [ ] 13. Field check before anything expires: each planned feature and label is in Packet B or
       marked missing with the reason, and Packet B is compared with the full source view
       (coverage, label counts, missingness, by airport, carrier and route) (Packet B; f.8
@@ -83,7 +85,9 @@ exist and nothing drives them.
 
 ## 3. The 24-hour horizon
 
-2,048 of Cycle 2's 6,144 planned requests are for it.
+2,048 of Cycle 2's 6,144 planned requests (4,096 units) are for it. Until item 14 is done their
+responses cannot become records. The database role exists in the role plan; the job, its database
+login secret and a reviewer key do not exist.
 
 - [ ] 14. Build the 24-hour record path: its own witness step, enrollment and PRE record
       (f.8 section 5.2). The writer accepts 24-hour records only with that witness. *missing job*
@@ -102,7 +106,10 @@ captured before its cutoff cannot be added later.
 
 - [ ] 17. Weather as known at the cutoff, 4 features (origin visibility and wind, origin and
       destination forecast category), stored with its time, never blocking PRE (f.8 section 10;
-      Amendment E). *code exists; no job*
+      Amendment E). The record job now saves NOAA reports to the branch `uv022-weather` before
+      issuing and reads them back: origin visibility, wind and forecast category. **Not collected:
+      destination forecast.** To check: whether the stored rules keep weather in the long-term
+      record or only in the temporary snapshot. *written; not released*
 - [ ] 18. ADSB.lol, 2 optional features (previous aircraft position), plus the airborne arrival
       estimate and the estimated take-off time as a second-grade label (Amendment E section C).
       *code exists; no job*
@@ -182,6 +189,8 @@ captured before its cutoff cannot be added later.
 - [x] Cycle 2 package with the no-leg-ID rules installed; no stored field needs long-term rights.
 - [x] Cycle 2 preservation-rule row added (it was absent).
 - [x] Cycle 2 calendar signed by you and switched on (run 52123038487).
+- [x] Live rehearsal on real flights, 4 units, throwaway database (run 52249415780, Dec 28).
+      Ask for another by raising `run` in `config/phase6b/live-rehearsal.json`.
 
 ## Not on this list
 
