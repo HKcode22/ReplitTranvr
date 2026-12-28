@@ -3,7 +3,7 @@
 // enrollment and the PRE writer, exactly as the protected jobs call them.
 // Synthetic keys, rules, airports and flights. No network, no provider call.
 import assert from "node:assert/strict";
-import {createHash,generateKeyPairSync,sign} from "node:crypto";
+import {createHash,createPrivateKey,generateKeyPairSync,sign} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
 import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
@@ -12,6 +12,7 @@ import pg from "pg";
 import {readProductionSignedSourceChild,createProductionLaterPreLanes} from "../server/collection/signed-day.mjs";
 import {runProtectedStoredSourceChild} from "../server/collection/protected-runtime.mjs";
 import {researchDigest,loadPacketBPolicy} from "../server/collection/packet.mjs";
+import {createDetachedSettlementAuthority} from "../server/collection/association.mjs";
 import {preservationRow,installPreservationRow} from "../server/collection/preservation-row.mjs";
 import {loadLaterInputs,runLaterStage,stageEnvironment} from "../scripts/uv022-branch-later-runtime.mjs";
 import {runEnrollmentPasses,originalReviewedLaterScope} from "../scripts/uv022-prepare-runtime.mjs";
@@ -21,6 +22,12 @@ import {preAttestContext,preAttestIssueInput} from "../scripts/uv022-pre-attest-
 import {associationReviewSha256,ASSOCIATION_REVIEW_APPROVAL} from "../scripts/uv022-detached-settlement-compose.mjs";
 import {PUBLIC_KEY as ATTEST_PUBLIC_KEY,SIGNING_KEY as ATTEST_KEY} from "../scripts/uv022-pre-attest-once.mjs";
 import {createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher} from "../server/collection/signed-day.mjs";
+import {composeInputs,COMPOSED_NAMES} from "../scripts/uv022-outcome-inputs.mjs";
+import {OUTCOME_DAYS_SQL,outcomeReviewSha256,OUTCOME_REVIEW_APPROVAL} from "../scripts/uv022-outcome-request-compose.mjs";
+import {issueApprovedDetachedPostInventory} from "../scripts/uv022-post-draft-issuer.mjs";
+import {readValidatedPostSettlementScope} from "../scripts/uv022-branch-post-settlement-runtime.mjs";
+import {assertPostLifecycleAssociation} from "../scripts/uv022-post-archive-scope.mjs";
+import {createProductionDetachedPostSupplyPublisher,createProductionDetachedPostSupplyReader} from "../server/collection/signed-day.mjs";
 
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
 const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
@@ -155,7 +162,7 @@ try{
  step("CYCLE_ROWS_READY");
 
  // The signed day: the source query packet, its registry and index revision 1.
- const keys=Object.fromEntries(["day","query","later","lane","proof","post","attest"].map(k=>[k,generateKeyPairSync("ed25519")]));
+ const keys=Object.fromEntries(["day","query","later","lane","proof","post","attest","route"].map(k=>[k,generateKeyPairSync("ed25519")]));
  const fp=k=>hash(keys[k].publicKey.export({type:"spki",format:"der"})),pem=k=>keys[k].publicKey.export({type:"spki",format:"pem"}).toString();
  const secretKey=k=>Buffer.from(keys[k].privateKey.export({type:"pkcs8",format:"pem"})).toString("base64");
  const stable={independentStudyTrustPinsApproved:true,expectedReaderSessionLogin:store.readerLogin,reviewedCodeSha:code,manifestSha256:manifest,calendarSha256:cal,releaseSha256:release,rightsSha256:rights,dayReviewerFingerprintSha256:fp("day"),dayReviewerPublicKeyPem:pem("day"),queryReviewerFingerprintSha256:fp("query"),queryReviewerPublicKeyPem:pem("query")};
@@ -322,6 +329,44 @@ try{
   const windows=(await q(OUTCOME_WINDOWS_SQL,[manifest,(await q("SELECT min(run_day_index)::int d FROM clean.phase5_fids_allowed_query_v39 WHERE manifest_sha256=$1 AND horizon='T-6h'",[manifest])).rows[0].d,"T-6h"])).rows;
   assert.ok(windows.length>0&&windows.every(w=>w.airport_iana_timezone&&w.provider_contract_sha256),"published rows lack what a request needs");
   step("OUTCOME_WINDOWS_READ");
+  // The outcome jobs' inputs, composed from these rows, then signed, published
+  // and read back by the code the jobs run, and matched against the settlement rules.
+  const oe={...e,GITHUB_RUN_ID:"123456789",
+   [OUTCOME_REVIEW_APPROVAL]:outcomeReviewSha256(),P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:conditional,
+   P6_PRIVATE_POST_REVIEWER_TRUST_BASE64:b64(JSON.stringify({independentPostReviewerPinsApproved:true,
+    postReviewerFingerprintSha256:fp("route"),postReviewerPublicKeyPem:pem("route")}))};
+  for(const name of COMPOSED_NAMES)delete oe[name];
+  const plan=b64(JSON.stringify({reviewedCodeSha:code,sourceLimits:{manifestSha256:manifest,rightsNotAfterUtc:iso(now+40*86400000)},
+   roles:{REVIEW_PUBLISHER:{expectedLogin:store.publisherLogin}}}));
+  oe.UV022_PROTECTED_ROLE_PLAN_BASE64=plan;oe.UV022_PROTECTED_ROLE_PLAN_SHA256=hash(Buffer.from(plan,"base64"));
+  const outcome=await composeInputs({env:oe,code,nowMs:await dbNow(),readTrust:()=>ctx.archiveTrust,
+   readDays:async(m,horizon)=>(await q(OUTCOME_DAYS_SQL,[m,horizon])).rows});
+  console.log(JSON.stringify({status:outcome.status,runDayIndex:outcome.runDayIndex,requests:outcome.requests,skipped:outcome.skipped}));
+  assert.equal(outcome.status,"COMPOSED");
+  const draftBytes=Buffer.from(outcome.values.UV022_POST_REVIEWED_ROUTE_BASE64,"base64");
+  const postReviewerTrust=JSON.parse(Buffer.from(oe.P6_PRIVATE_POST_REVIEWER_TRUST_BASE64,"base64").toString("utf8"));
+  const issued=issueApprovedDetachedPostInventory({draftBytes,expectedDraftSha256:hash(draftBytes),sourceTrust:ctx.archiveTrust,postReviewerTrust,
+   postReviewerKey:createPrivateKey(Buffer.from(secretKey("route"),"base64")),reviewedCodeSha:code,githubRunId:"123456789",
+   observedAtUtc:iso(await dbNow()),skipElapsed:true});
+  assert.equal(issued.issued,outcome.requests);
+  const signed=JSON.parse(issued.privateInventoryBytes.toString("utf8")).entries;
+  const supply={draftBytes,expectedDraftSha256:hash(draftBytes),trust:{...ctx.archiveTrust,expectedPublisherSessionLogin:store.publisherLogin},
+   postReviewerTrust,githubRunId:"123456789",signal};
+  const publishRoute=createProductionDetachedPostSupplyPublisher({...supply,readerPool:store.reader,writerPool:store.publisher,assertCommissioned:async()=>true});
+  for(const wire of signed)assert.equal((await publishRoute(wire)).status,"POST_SUPPLY_COMMITTED_VERIFIED");
+  assert.equal((await publishRoute(signed[0])).status,"POST_SUPPLY_ALREADY_VERIFIED");
+  const supplied=await createProductionDetachedPostSupplyReader({...supply,pool:store.reader})();
+  assert.equal(supplied.status,"POST_SUPPLY_READBACK_VERIFIED_NO_GO");
+  assert.equal(supplied.verified,outcome.requests);
+  step("OUTCOME_ROUTE_SIGNED_PUBLISHED_AND_READ_BACK");
+  const composed={...oe,...outcome.values};
+  const scope=readValidatedPostSettlementScope(composed,code,ctx.archiveTrust);
+  const authority=createDetachedSettlementAuthority({packetPolicy:loadPacketBPolicy(scope.packetPolicyInput,composed.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256),
+   policyBytes:Buffer.from(scope.associationPolicyBase64,"base64"),expectedPolicySha256:composed.UV022_POST_ASSOCIATION_POLICY_SHA256,
+   preReviewerPublicKeyPem:scope.preReviewerPublicKeyPem,postReviewerPublicKeyPem:scope.postReviewerPublicKeyPem,
+   forbiddenSignerFingerprints:scope.forbiddenSignerFingerprints});
+  for(const x of signed)assertPostLifecycleAssociation({input:{wire:x.wire,route:x.route},reference:{trust:x.routeTrust}},scope,authority,iso(await dbNow()));
+  step("OUTCOME_ROUTE_MATCHES_SETTLEMENT_RULES");
  };
  assert.equal(await preOnce(),0,"nothing is due yet");
  for(const [name,cutoff,total] of [["FIRST_FLIGHT",cutoffFirst,1],["SECOND_FLIGHT",cutoffSecond,2]]){
