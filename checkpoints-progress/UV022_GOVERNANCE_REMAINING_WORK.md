@@ -12,13 +12,13 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-50 items, 6 done, 44 open. From here an item is added only when a test or a live run
+50 items, 7 done, 43 open. From here an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
 
 Order of work, by what is lost if it is late:
 
-1. **Lost for good if missing when collection runs** (items 2, 3, 8, 9, 10, 12, 14, 16, 17, 18, 36, 47, 48): features not captured
+1. **Lost for good if missing when collection runs** (items 2, 3, 8, 9, 10, 12, 14, 16, 17, 18, 36, 47): features not captured
    before a cutoff, and outcomes not fetched within about a day.
 2. **Needed for the data to be usable and trustworthy; can be finished while collecting**
    (items 6, 7, 11, 13, 15, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 37, 38, 40, 41, 43, 44, 45, 46, 50).
@@ -105,7 +105,7 @@ captured before its cutoff cannot be added later.
 - [ ] 47. History, 4 features: previous turnaround, usual delay for the route and for the
       airport, airport congestion. Needs a reviewed source of past observations.
       *reader code exists; no source, no job*
-- [ ] 48. Confirm the signed Cycle 2 field rules allow these 10 to be kept. If not, new rules
+- [x] 48. Confirm the signed Cycle 2 field rules allow these 10 to be kept. If not, new rules
       must be reviewed and signed before the features can be stored. *unchecked*
 
 ## 5. Running without you

@@ -9,5 +9,6 @@
  "timeoutMs": 30000,
  "maxBodyBytes": 1048576,
  "maxRows": 500,
- "maxRangeMinutes": 180
+ "maxRangeMinutes": 180,
+ "settleHours": 6
 }

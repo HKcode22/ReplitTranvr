@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
-import {composeOutcomeDraft,dispatchWindow,outcomeReviewSha256,outcomeSettings,OUTCOME_REVIEW_APPROVAL} from "../scripts/uv022-outcome-request-compose.mjs";
+import {composeOutcomeDraft,dispatchWindow,outcomeReviewSha256,outcomeSettings,selectOutcomeDay,OUTCOME_REVIEW_APPROVAL} from "../scripts/uv022-outcome-request-compose.mjs";
 import {issueApprovedDetachedPostInventory} from "../scripts/uv022-post-draft-issuer.mjs";
 
 const h=x=>createHash("sha256").update(x).digest("hex"),iso=x=>new Date(x).toISOString();
@@ -51,4 +51,17 @@ test("a dispatch window never crosses UTC midnight or sits against it",()=>{
   assert.ok(w.start%86400000>=clear&&w.end%86400000<=86400000-clear,iso(w.start));
   assert.ok(w.start>=day+end+s.minutesAfterWindowEnd*60000);
  }
+});
+
+test("a job picks the same day while asking, sending and settling, then moves on",()=>{
+ const s=outcomeSettings();
+ const all=[1,2].flatMap(d=>rows.map(r=>({...r,run_day_index:d,
+  service_window_start_utc:new Date(r.service_window_start_utc.getTime()+(d-1)*24*hour),
+  service_window_end_utc:new Date(r.service_window_end_utc.getTime()+(d-1)*24*hour)})));
+ const at=h=>selectOutcomeDay(all,day+h*hour,s)?.runDayIndex??null;
+ assert.equal(at(-24),null);
+ assert.deepEqual([at(0),at(5),at(8),at(13)],[1,1,1,1]);
+ assert.equal(at(20),2);
+ assert.equal(at(96),null);
+ assert.equal(selectOutcomeDay(all,day+8*hour,s).rows.length,8);
 });

@@ -22,7 +22,7 @@ export function outcomeSettings(root=process.cwd()){
  const int=(k,low,high)=>Number.isSafeInteger(s[k])&&s[k]>=low&&s[k]<=high;
  need(s.schema==="travnr.uv022.outcome-requests.v1"&&s.horizon==="T-6h"&&int("minutesAfterWindowEnd",30,720)&&
   int("dispatchWindowMinutes",5,30)&&int("reviewLeadHours",1,48)&&int("utcMidnightClearMinutes",0,120)&&
-  int("timeoutMs",1000,60000)&&int("maxBodyBytes",1024,4194304)&&int("maxRows",1,10000)&&int("maxRangeMinutes",1,360),"SETTINGS");
+  int("timeoutMs",1000,60000)&&int("maxBodyBytes",1024,4194304)&&int("maxRows",1,10000)&&int("maxRangeMinutes",1,360)&&int("settleHours",1,48),"SETTINGS");
  return s;
 }
 
@@ -31,6 +31,26 @@ export const OUTCOME_WINDOWS_SQL=
  "SELECT DISTINCT airport_icao,airport_iana_timezone,service_window_start_utc,service_window_end_utc,provider_contract_sha256 "+
  "FROM clean.phase5_fids_allowed_query_v39 WHERE manifest_sha256=$1 AND run_day_index=$2 AND horizon=$3 "+
  "ORDER BY service_window_start_utc,airport_icao";
+
+// Every published day's rows, so a job can tell which day it is working on.
+export const OUTCOME_DAYS_SQL=
+ "SELECT DISTINCT run_day_index,airport_icao,airport_iana_timezone,service_window_start_utc,service_window_end_utc,provider_contract_sha256 "+
+ "FROM clean.phase5_fids_allowed_query_v39 WHERE manifest_sha256=$1 AND horizon=$2 "+
+ "ORDER BY run_day_index,service_window_start_utc,airport_icao";
+
+// The day a job works on now: the earliest whose review has begun and whose
+// last request still has settlement time left. Asking, sending and settling
+// all get the same day, so they rebuild the same draft.
+export function selectOutcomeDay(rows,nowMs,s){
+ const days=new Map();
+ for(const row of rows){
+  const w=dispatchWindow(new Date(row.service_window_end_utc).getTime(),s),d=days.get(row.run_day_index)??{first:Infinity,last:0,rows:[]};
+  d.first=Math.min(d.first,w.start);d.last=Math.max(d.last,w.start);d.rows.push(row);days.set(row.run_day_index,d);
+ }
+ for(const [runDayIndex,d] of [...days].sort((a,b)=>a[0]-b[0]))
+  if(nowMs>=d.last-s.reviewLeadHours*3600000&&nowMs<=d.last+s.settleHours*3600000)return {runDayIndex,rows:d.rows};
+ return null;
+}
 
 function localMinute(ms,zone){
  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:zone,calendar:"iso8601",numberingSystem:"latn",
