@@ -72,12 +72,41 @@ async function makeRole(role,login=role){
  await q("GRANT USAGE ON SCHEMA clean TO "+role);
  return scopedPool(role,login);
 }
+// A worker that dies part-way: from the chosen database call on, every
+// connection it holds is gone and no further call succeeds.
+const DIES=Boolean(process.env.UV022_WORKER_DIES);
+const fuse={left:Infinity,blown:false};
+function mortal(client){
+ let gone=false;
+ const release=x=>{if(!gone){gone=true;client.release(fuse.blown?true:x)}};
+ return {release,query:async(...args)=>{
+  if(fuse.blown||fuse.left--<=0){fuse.blown=true;release(true);throw Object.assign(Error("UV022_WORKER_DIED"),{code:"UV022_WORKER_DIED"})}
+  return client.query(...args);
+ }};
+}
+// Runs a free step with the worker dying one call later each time, until a run
+// gets through untouched. Whatever a dead run left behind must not stop that.
+async function survivesDeath(name,run){
+ if(!DIES)return run();
+ for(let after=0;after<2000;after++){
+  fuse.left=after;fuse.blown=false;
+  let result,error;
+  try{result=await run()}catch(e){error=e}
+  const died=fuse.blown;fuse.left=Infinity;fuse.blown=false;
+  if(died)continue;
+  if(error)throw error;
+  console.log("UV022_LATER_CHAIN SURVIVED_"+name,after,"deaths");
+  return result;
+ }
+ throw Error("UV022_NEVER_FINISHED_"+name);
+}
 function scopedPool(role,login){
- const pool=new pg.Pool({...config,user:login,password,max:2});pools.push(pool);
+ const pool=new pg.Pool({...config,user:login,password,max:2,connectionTimeoutMillis:8000});pools.push(pool);
  // The jobs deliberately hide database errors. Here every value is synthetic,
  // so print them: a refusal is otherwise a status code with no cause.
  return {connect:async()=>{const c=await pool.connect();try{if(login!==role)await c.query("SET ROLE "+role)}catch(e){c.release(true);throw e}
-  return {release:x=>c.release(x),query:async(...args)=>{try{return await c.query(...args)}catch(e){console.log("UV022_LATER_CHAIN_SQL",role,e.code,LIVE?(/^[A-Z0-9_]+$/.test(e.message)?e.message:"(withheld)"):e.message);throw e}}}}};
+  const worker=mortal(c);
+  return {release:worker.release,query:async(...args)=>{try{return await worker.query(...args)}catch(e){if(!fuse.blown)console.log("UV022_LATER_CHAIN_SQL",role,e.code,LIVE?(/^[A-Z0-9_]+$/.test(e.message)?e.message:"(withheld)"):e.message);throw e}}}}};
 }
 const staged=".uv022-contracts/migrations/staged";
 const migration=v=>{const files=readdirSync(staged).filter(x=>x.startsWith(v+"__"));assert.equal(files.length,1);return readFileSync(staged+"/"+files[0],"utf8")};
@@ -287,17 +316,17 @@ try{
  const stagePools={reader:store.reader,source:sourcePool,publisher:store.publisher};
  const stageRun=stage=>runLaterStage({stage,pools:stagePools,sourceReadTrust,assertCommissioned:async()=>true,signal:new AbortController().signal,
   inputs:{...loadLaterInputs(stageEnvironment(env,stage),code,{builtAt:iso(now-86400000),stage}),publisherLogin:store.publisherLogin}});
- const records=await stageRun("records");
+ const records=await survivesDeath("RECORDS",()=>stageRun("records"));
  console.log(JSON.stringify(records));
  assert.equal(records.ok,true);
  const published=records.packets.published;
- if(!LIVE){assert.equal(published,2);assert.equal(records.receipts.stored,2);}
- else{report("RECORDS",records);assert.ok(published>=1,"no flight became a packet");}
+ if(!LIVE&&!DIES){assert.equal(published,2);assert.equal(records.receipts.stored,2);}
+ else if(LIVE){report("RECORDS",records);assert.ok(published>=1,"no flight became a packet");}
  step("PACKETS_AND_RECEIPTS_PUBLISHED");
- const proofs=await stageRun("proofs");
+ const proofs=await survivesDeath("PROOFS",()=>stageRun("proofs"));
  console.log(JSON.stringify(proofs));
  assert.equal(proofs.ok,true);
- if(!LIVE)assert.equal(proofs.proofs.stored,2);else{report("PROOFS",proofs);assert.ok(proofs.proofs.stored>=1);}
+ if(!LIVE){if(!DIES)assert.equal(proofs.proofs.stored,2);}else{report("PROOFS",proofs);assert.ok(proofs.proofs.stored>=1);}
  step("PROOFS_PUBLISHED");
  const again=await stageRun("records"),proofsAgain=await stageRun("proofs");
  assert.equal(again.packets.published,0);assert.equal(again.receipts.due,0);assert.equal(proofsAgain.proofs.due,0);
@@ -310,7 +339,7 @@ try{
  const scope=originalReviewedLaterScope(stable,{independentlyApprovedStandaloneProtocolSha256:standalone,conditionalPreScope});
  const signal=new AbortController().signal;
  const {PREPARE}=createProductionLaterPreLanes({readerPool:store.reader,preparePool:prepare,trust:stable,scope,calendar,assertEnrollmentCommissioned:async()=>true,signal,prepareIntervalMs:1000},["PREPARE"]);
- const enrolled=await runEnrollmentPasses(()=>PREPARE.tick(),signal);
+ const enrolled=await survivesDeath("ENROLLMENT",()=>runEnrollmentPasses(()=>PREPARE.tick(),signal));
  console.log(JSON.stringify({status:enrolled.status,newlyRegistered:enrolled.newlyRegistered,rejected:enrolled.rejected}));
  assert.equal(enrolled.status,"ENROLLMENT_TICK_COMPLETE");
  const tasks=await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39");
@@ -373,13 +402,13 @@ try{
   const input=preAttestIssueInput(e,ctx,{calendar,sourceLimits:{...limits,manifestSha256:manifest,rightsSha256:rights,pacingHeadroomSeconds:5}});
   const sweep=createStoredProductionDetachedPreAttestationSweep({...input,readerPool:store.reader,sourcePool,scopedPool:scopedPoolForLinks,
    assertCommissioned:async()=>true,signal,limit:96,softDeadlineMs:Date.now()+60000});
-  const batch=await sweep();
+  const batch=await survivesDeath("ATTEST_SWEEP",()=>sweep());
   console.log(JSON.stringify({status:batch.status,selected:batch.selected,issued:batch.issued,unverified:batch.unverified,unverifiedStages:batch.unverifiedStages,coverageComplete:batch.coverageComplete}));
   if(!LIVE)assert.equal(batch.issued,1,"the kept record was not attested before its cutoff");
   else assert.ok(batch.issued>=1,"no kept record was attested before its cutoff");
   const publish=createProductionDetachedPreAttestationPublisher({trust:{...ctx.archiveTrust,expectedPublisherSessionLogin:store.publisherLogin},
    packetPolicy:ctx.policy,associationTrust:ctx.associationTrust,readerPool:store.reader,writerPool:store.publisher,assertCommissioned:async()=>true,signal});
-  const first=await publish(batch.privateWires[0]);
+  const first=await survivesDeath("ATTEST_PUBLISH",()=>publish(batch.privateWires[0]));
   console.log(JSON.stringify({status:first.status}));
   assert.equal((await publish(batch.privateWires[0])).status,"DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED");
   for(const wire of batch.privateWires.slice(1))await publish(wire);
@@ -640,22 +669,27 @@ try{
    trust:ctx.archiveTrust,packetPolicy:policy,associationTrust,
    routeReferences:[{runDayIndex:entry.runDayIndex??1,requestSha256:route.requestSha256,githubRunId:"123456790",trust:entry.routeTrust}],
    postSigningKey:createPrivateKey(Buffer.from(secretKey("post"),"base64")),assertCommissioned:async()=>true,signal,limit:32});
-  const reviewed=await sweep();
+  const reviewed=await survivesDeath("MATCH_SWEEP",()=>sweep());
   console.log(JSON.stringify({status:reviewed.status,selected:reviewed.selected,issued:reviewed.issued,notDue:reviewed.notDue,unverified:reviewed.unverified,unverifiedStages:reviewed.unverifiedStages}));
   assert.equal(reviewed.issued,1,"the attested flight was not matched with its outcome");
   const publish=createProductionDetachedSettlementPublisher({...archive,writerPool:store.publisher,readerPool:store.reader});
-  for(const item of reviewed.privateWires)assert.match((await publish(item)).status,/VERIFIED/);
+  for(const item of reviewed.privateWires)assert.match((await survivesDeath("MATCH_PUBLISH",()=>publish(item))).status,/VERIFIED/);
   step("OUTCOME_MATCH_SIGNED_AND_PUBLISHED");
-  const bundlePool=user=>{const pool=new pg.Pool({...config,user,password:"uv022_bundle_fixture_only",max:1});pools.push(pool);return pool};
+  const bundlePool=user=>{const pool=new pg.Pool({...config,user,password:"uv022_bundle_fixture_only",max:1,connectionTimeoutMillis:8000});pools.push(pool);
+   return {connect:async()=>mortal(await pool.connect()),query:async(...args)=>{const worker=mortal(await pool.connect());try{return await worker.query(...args)}finally{worker.release()}}}};
+  const bundleReader=bundlePool("phase7_bundle_reader_prod20261120"),bundleWriter=bundlePool("phase7_bundle_writer_prod20261120");
+  // Each attempt is a new process: nothing remembered from a dead one.
+  await survivesDeath("LABELLED_BUNDLE",async()=>{
   const select=createProductionDetachedSettlementSelector({...archive,pool:store.reader,fragmentReader,fragmentReaderLogin:p7Login,
    writerPool:store.publisher,mode:"SETTLE",authorizeAttempt:async()=>true});
-  const settle=createProductionConditionalSettlementLane({mode:"SETTLE",reader:bundlePool("phase7_bundle_reader_prod20261120"),
-   writer:bundlePool("phase7_bundle_writer_prod20261120"),policy,readReviewedBundles:select,claimSelectedBundle:select.claimOnce,
+  const settle=createProductionConditionalSettlementLane({mode:"SETTLE",reader:bundleReader,
+   writer:bundleWriter,policy,readReviewedBundles:select,claimSelectedBundle:select.claimOnce,
    assertCommissioned:async()=>true,liveAdmission:async()=>true,signal,intervalMs:100,limit:8,batchDurableReadback:true});
   for(let pass=0;pass<4&&!await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39");pass++){
    const result=await settle.tick();
    console.log(JSON.stringify({status:result.status,selected:result.selected,verified:result.verified,outcomes:result.outcomes}));
   }
+  });
   const rows=(await q("SELECT payload_bytes FROM phase7_private.derived_release_bundle_v39")).rows.map(r=>JSON.parse(r.payload_bytes.toString("utf8")));
   assert.equal(rows.length,1,"no kept bundle");
   assert.deepEqual(rows[0].conditional.rows.map(r=>[r.value,r.censoring]),[[1,"observed"]]);
