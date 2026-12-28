@@ -72,12 +72,24 @@ exist and nothing drives them.
 - [ ] 38. Practice run for a 90-minute record. Only the 6-hour path has been run end to end.
       *missing*
 
-## 4. Weather and aircraft inputs
+## 4. The rest of the 16 frozen features
 
-- [ ] 17. Weather as known at the cutoff (METAR, TAF), stored with its time, never blocking PRE
-      (f.8 section 10; Amendment E). *code exists; no job*
-- [ ] 18. Aircraft position and airborne arrival estimate from ADSB.lol, optional
-      (Amendment E section C). *code exists; no job*
+The frozen design (`REFERENCE/SCIENTIFIC_FREEZE_2026-11-22.md`) has 16 pre-departure features.
+A Cycle 2 record keeps 3 flight values (scheduled arrival, revised departure, reported status)
+and links origin, destination and carrier. **The other 10 are collected by no job.** A value not
+captured before its cutoff cannot be added later.
+
+- [ ] 17. Weather as known at the cutoff, 4 features (origin visibility and wind, origin and
+      destination forecast category), stored with its time, never blocking PRE (f.8 section 10;
+      Amendment E). *code exists; no job*
+- [ ] 18. ADSB.lol, 2 optional features (previous aircraft position), plus the airborne arrival
+      estimate and the estimated take-off time as a second-grade label (Amendment E section C).
+      *code exists; no job*
+- [ ] 47. History, 4 features: previous turnaround, usual delay for the route and for the
+      airport, airport congestion. Needs a reviewed source of past observations.
+      *reader code exists; no source, no job*
+- [ ] 48. Confirm the signed Cycle 2 field rules allow these 10 to be kept. If not, new rules
+      must be reviewed and signed before the features can be stored. *unchecked*
 
 ## 5. Running without you
 
@@ -121,7 +133,8 @@ exist and nothing drives them.
 ## 7. Safety and records
 
 - [ ] 31. Database backups and point-in-time recovery respect the deletion deadlines
-      (f.8 gate P; Packet A). Needs a check in your database provider's settings. *missing*
+      (f.8 gate P; Packet A), and the database credentials have a rotation plan. Needs a check in your
+      database provider's settings. *missing*
 - [ ] 32. A flight with no leg ID but marked "not private, not charter" would never get a record.
       The provider does not send those markers today; make the code safe if it starts.
 - [ ] 33. Release register entry for every release (Phase 6B sections 9 and 10).
@@ -148,7 +161,9 @@ deployment.
 
 ## Sources for this list
 
-V3.9 current execution and the full f.8 plan (section headings, gates, deliverables and guards),
-Phase 6B, Phase 7B, precedence rules, most of Phase 5B, tier summaries, parts of Packet A, Packet B,
-Amendment E and C+D. The large recovery, simplification and causal registers and the source library
-were not read line by line.
+V3.9 current execution, the f.8 plan's section headings, gates and data sections, the frozen
+feature review and field parity audit, canonical Amendment E, the failure-family catalogue,
+Phase 6B, Phase 7B, precedence rules, most of Phase 5B, tier summaries, parts of Packet A,
+Packet B and C+D. The long recovery, repair, causal and simplification registers (history of
+past fixes), the source library and the implementation log were not read line by line, so this
+list can still be missing something.
