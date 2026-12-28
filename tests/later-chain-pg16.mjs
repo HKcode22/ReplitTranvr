@@ -172,10 +172,10 @@ try{
  for(const [slot,airport,region] of [["HUB","WSSS","ASIA"],["MID_A","OMAA","MIDDLE_EAST"],["MID_B","SKBO","SOUTH_AMERICA"],["REGIONAL","KGPT","NORTH_AMERICA"]]){
   await q("INSERT INTO clean.adb_sampling_draw(run_day_index,slot_id,target_region,draw_type,selected_icao,frozen_draw_seed,adaptive_state_hash,probability_vector,airport_layer_design_probability,selected_at_utc) VALUES(1,$1,$2,'NEW_TEMPLATE',$3,'uv022-ci',$4,$5::jsonb,$6,$7)",[slot,region,airport,slot==="REGIONAL"?H("9"):null,slot==="REGIONAL"?JSON.stringify([{icao:airport,probability:1,drawScore:1}]):null,slot==="REGIONAL"?1:null,iso(now-25*3600000)]);
  }
- await q("INSERT INTO clean.phase5_fids_cycle_budget_v39(manifest_sha256,cycle_api_ceiling,other_category_reserved_units,protected_api_floor_units) VALUES($1,2000,4,1000)",[manifest]);
- await q("INSERT INTO clean.phase5_fids_day_budget_v39(manifest_sha256,run_day_index,budget_day_utc,calendar_hash,config_hash,frame_hash,early_draw_sha256,daily_api_ceiling,daily_other_reserved_units) VALUES($1,1,$2,$3,$4,$5,$6,20,4)",[manifest,day(service),cal,cfg,frame,draw]);
  // The moved clock sends the second outcome request on a later day.
  const chargeDays=CLOCK?[day(now),day(now+86400000)]:[day(now)];
+ await q("INSERT INTO clean.phase5_fids_cycle_budget_v39(manifest_sha256,cycle_api_ceiling,other_category_reserved_units,protected_api_floor_units) VALUES($1,2000,$2,1000)",[manifest,4*chargeDays.length]);
+ await q("INSERT INTO clean.phase5_fids_day_budget_v39(manifest_sha256,run_day_index,budget_day_utc,calendar_hash,config_hash,frame_hash,early_draw_sha256,daily_api_ceiling,daily_other_reserved_units) VALUES($1,1,$2,$3,$4,$5,$6,20,4)",[manifest,day(service),cal,cfg,frame,draw]);
  for(const charge of chargeDays)
   await q("INSERT INTO clean.phase5_fids_utc_charge_budget_v39(manifest_sha256,charge_day_utc,daily_api_ceiling,daily_other_reserved_units) VALUES($1,$2,20,4)",[manifest,charge]);
  await q("INSERT INTO clean.phase5_fids_seven_rest_release_v39(manifest_sha256,reviewed_source_request_grid_sha256,reviewed_provider_range_sha256,verified_provider_max_range_minutes,reviewed_category_budget_sha256) VALUES($1,$2,$3,240,$4)",[manifest,grid,range,category]);
