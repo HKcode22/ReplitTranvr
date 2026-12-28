@@ -179,8 +179,10 @@ captured before its cutoff cannot be added later.
 
 - [ ] 39. Fix the relay's own lease renewal (it compares more fields than its audit does), so the
       cron jobs renew without your API key. Needs a relay change and its pins. *missing*
-      Dec 28: relay fixed (PR 52) and its dry run names the one remaining mismatch: the stored
-      token differs from the secret. Needs your one command.
+      Dec 28: relay fixed (PR 52). You set the secret at 13:48 UTC and dry run 52322003855 still
+      shows one mismatch: clock jobs 8890475 and 8890476 at cron-job.org hold a different token.
+      **Your step, by Jan 10** (leases end Jan 17): on cron-job.org, in both jobs, set the header
+      `Authorization` to `Bearer ` followed by the same token you put in the secret.
 
 - [x] 40. The daily report counts only the current cycle, by airport and horizon, and alarms on
       partial loss (`config/phase6b/yield-alarm.json`). Attested records are counted, and a count
