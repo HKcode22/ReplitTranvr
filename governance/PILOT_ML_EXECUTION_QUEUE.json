@@ -30,7 +30,7 @@
       "id": "A4",
       "priority": "P0",
       "status": "READY",
-      "next": "E07 compare calibration on chronological January subfolds; never choose by exposed Feb–Mar development; E09 paired date/airport error analysis."
+      "next": "E07 independent 2025-only 4-fit calibration/class-weight study implemented; inspect exact new CI and paired error diagnostics"
     },
     {
       "id": "A5",
@@ -78,10 +78,10 @@
   "noAutomaticPromotion": true,
   "executionMode": "CONTINUOUS_READY_WORK_NO_DAILY_ALLOCATION",
   "planningDocuments": [
-    "01_COMBINED_PRODUCT/EXECUTION_PLAN.md",
-    "01_COMBINED_PRODUCT/PRODUCT_DIRECTION.md",
-    "02_ML_SCIENCE/ML_METHODS.md",
-    "02_ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md"
+    "COMBINED_PRODUCT/EXECUTION_PLAN.md",
+    "COMBINED_PRODUCT/PRODUCT_DIRECTION.md",
+    "ML_SCIENCE/ML_METHODS.md",
+    "ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md"
   ],
   "researchBaselineNote": "Original 24-fit baseline preserved for historical regression; subsequent receipts separate.",
   "additionalVerifiedResearch": [
@@ -124,5 +124,33 @@
     "scopeNote": "Nine static schedule features, fixed exposed Feb–Mar 2026 comparison. Earlier AGENTS.md April 2024 sealed declaration conflicts with E01 month eligibility; the experiment included April 2024. Preserve results but do not use affected fits for independent selection or promotion; reconcile earlier restriction before additional affected fits.",
     "protectedRoleStatus": "APRIL_2024_SCOPE_CONFLICT_UNRESOLVED_DO_NOT_PROMOTE"
   },
-  "primaryExecutionDocument": "01_COMBINED_PRODUCT/EXECUTION_PLAN.md"
+  "primaryExecutionDocument": "COMBINED_PRODUCT/EXECUTION_PLAN.md",
+  "currentModelInventory": "../checkpoints-progress/CURRENT_MODEL_INVENTORY.md",
+  "nextIndependentExperiment": {
+    "id": "E07",
+    "workflow": "pilot-2025-calibration-study.yml",
+    "status": "IMPLEMENTED_CI_PENDING",
+    "trainingMonths": "2025-01..2025-12",
+    "calibrationMonth": "2026-01",
+    "exposedDevelopmentMonths": [
+      "2026-02",
+      "2026-03"
+    ],
+    "plannedNativeFits": 4,
+    "actualVerifiedFits": 0,
+    "positiveWeights": [
+      1,
+      3
+    ],
+    "calibrationMethods": [
+      "raw",
+      "intercept",
+      "platt",
+      "beta",
+      "isotonic"
+    ],
+    "selection": "early January fit, late January Brier choice, full January refit",
+    "noProtectedLabels": true,
+    "promotionAllowed": false
+  }
 }

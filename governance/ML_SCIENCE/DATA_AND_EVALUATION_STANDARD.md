@@ -1,6 +1,6 @@
 # Travnr — data, scientific evidence and evaluation standard
 
-**Effective December 27, 2026 Pacific. Binding pilot-only scientific standard.** Consolidates science, research protocol, source matrix, weather feasibility, feature parity and risks. [Execution plan](../01_COMBINED_PRODUCT/EXECUTION_PLAN.md) sets priorities; [product direction](../01_COMBINED_PRODUCT/PRODUCT_DIRECTION.md) sets customer scope; [ML methods](ML_METHODS.md) is reference. Stricter existing roles, rights and promotion requirements remain; no UV022 changes or additional paid AeroDataBox acquisition by owner/assistant. Historical source results do not establish customer qualification.
+**Effective December 27, 2026 Pacific. Binding pilot-only scientific standard.** Consolidates science, research protocol, source matrix, weather feasibility, feature parity and risks. [Execution plan](../COMBINED_PRODUCT/EXECUTION_PLAN.md) sets priorities; [product direction](../COMBINED_PRODUCT/PRODUCT_DIRECTION.md) sets customer scope; [ML methods](ML_METHODS.md) is reference. Stricter existing roles, rights and promotion requirements remain; no UV022 changes or additional paid AeroDataBox acquisition by owner/assistant. Historical source results do not establish customer qualification.
 
 ## 0. One project, one team, multiple scientific candidates
 
@@ -23,7 +23,7 @@ Contributions merged by Mahid/Claude (original combined v1/v2 LightGBM), the pil
 | --- | --- | --- | --- |
 | `cancel` | BTS `Cancelled=1` | All eligible labelled scheduled flights, unknown outcomes excluded and counted | Cancellation probability |
 | `material60` | cancelled **OR** noncancelled observed gate departure ≥60 minutes late | All eligible flights with a known cancellation flag and applicable observed departure label; exclusions counted | Primary material intervention research |
-| `dep15_legacy` | cancelled OR `DepDel15=1` | Separate historical pilot-contract outcome | Preserve [PILOT_CONTRACT](../01_COMBINED_PRODUCT/PRODUCT_DIRECTION.md) original 15m target without passing it off as material60 |
+| `dep15_legacy` | cancelled OR `DepDel15=1` | Separate historical pilot-contract outcome | Preserve [PILOT_CONTRACT](../COMBINED_PRODUCT/PRODUCT_DIRECTION.md) original 15m target without passing it off as material60 |
 | `dot` | arrived ≥15m late OR cancelled OR diverted | Distinct peer research population with valid DOT outcome | Original combined-v2 April/June reported headline; **not** cancellation/material60 |
 | `operated_departure_severity` | numeric noncancelled delay, optional threshold/quantile | Operated flights with observed physical gate-departure label; exclude cancellations, diversions and missing labels as separately reported | Conditional operated delay, not unconditional flight severity |
 
@@ -177,3 +177,19 @@ Status: **HISTORICAL RESEARCH BASELINE, NOT VALIDATED CUSTOMER ALERT SYSTEM**. R
 - [WEATHER_SOURCE_FEASIBILITY.md — exact original](https://github.com/HKcode22/ReplitTranvr/blob/90b0e1607ce469ba682317dcd48843990e2ffb2b/governance/WEATHER_SOURCE_FEASIBILITY.md)
 
 Historical empirical appendices retained byte-identically in [archive](../../docs/archive/pilot-governance-2026-12-28/) and pinned source. Earlier figures and examples are not current approvals or permission to open protected labels.
+
+
+## 14. Preflight, validation and artifact acceptance checklist
+
+- [ ] Source selection allowlist checked before download, exact month/role and original official URL/hash; independent original bytes, schema, timezone/identity and duplicate audit. No protected month download, including April 2024 conflict; keep source logs and negative results. No raw flight identity/PII/paid records uploaded.
+- [ ] Explicit feature field dictionary, type/unit, origin, cutoff/availability and missingness semantics. Source timestamp ordered and valid for forecasted interval; original receipt unknown -> retrospective proxy only. Validate no label-derived leakage, cross-role duplicate, invalid target, unknown-to-zero, future source, post-cutoff revision, inferred tail.
+- [ ] Source coverage by actual schedule role/month/airport/horizon; complete-case and all-scheduled denominators, known/unknown outcomes, sparse support and excluded rows. Freeze same roster and target definition across candidates. Count scanned, sampled, selected, known and fitted separately.
+- [ ] Separate fit, earlier inner selection, calibration, exposed diagnosis and independent final role. Fit transformations, weighting, feature selection and early stop only in allowed training roles. E07 January 1–15 map fit, January 16–31 choose, all January refit, Feb–Mar exposed diagnostic. Do not declare independent efficacy. Exact protected split approval needed for future holdout.
+- [ ] Metric audit: Brier/log loss/AP/ROC, reliability ECE/bins/intercept/slope, prevalence comparison, precision/recall, fixed 5/10/20% daily capacity with unknown separate, group/date paired intervals and sparse subgroup flags; conditional severity quantile and MAE only with valid label. Separate raw/calibrated and candidate choice. No threshold selected on sealed or exposed comparison.
+- [ ] Actual native fit elapsed time and full workflow time separately, trained head/target, exact eligible rows/events/date range, algorithm/library/config/seed, source and feature SHA, weight/calibrator SHA and reload parity. Save all maps and model receipts; model file is not exact original training proof. Verify artifact metadata and actual bytes separately; temporary CI artifacts not permanent storage.
+- [ ] Source eligibility, missingness routing, model coherence, exact model/horizon/target binding, fallback/no-score and serving parity before use. Independent real prospective receipt, grade and partner permission before commercial claim. No artificial labels or fictional output. Report failures and HOLD precisely, not suppressed.
+- [ ] New source or feature candidate: official documentation/paper, lawful rights and actual original schema sample; time/validity QA; bounded extraction; matched ablation; operational availability/latency; decision with uncertainty. Sources such as traffic management, weather forecast, airspace, public schedule, airport network, historical demand and verified aircraft are options, not a guarantee of access or value.
+
+## 15. Evidence inventory and reproducibility
+
+[Current model census](../../checkpoints-progress/CURRENT_MODEL_INVENTORY.md) distinguishes model families, saved artifacts, fit counts, target/horizon and evidence strength; [CI ledger](../ML_CI_EVIDENCE.md) and [current status](../../checkpoints-progress/CURRENT_STATUS.md) preserve actual progress. Maintain precise per-study counts and deduplicate by immutable run/job/target/config/artifact identity; don't add registered weights to cumulative fits, count calibrators as base models, or infer an unknown original training run from saved weights.

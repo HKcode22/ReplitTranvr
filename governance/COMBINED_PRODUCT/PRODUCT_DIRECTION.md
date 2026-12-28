@@ -1,6 +1,6 @@
 # Travnr — combined product and model direction
 
-**Effective December 27, 2026 Pacific. Binding pilot product contract and technical direction.** [Execution checklist](EXECUTION_PLAN.md) is the only working plan; [scientific standard](../02_ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md) remains binding; [ML methods](../02_ML_SCIENCE/ML_METHODS.md) is reference. Earlier 15-minute historical classifier preserved as distinct legacy target. No original-study authorization or automatic release.
+**Effective December 27, 2026 Pacific. Binding pilot product contract and technical direction.** [Execution checklist](EXECUTION_PLAN.md) is the only working plan; [scientific standard](../ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md) remains binding; [ML methods](../ML_SCIENCE/ML_METHODS.md) is reference. Earlier 15-minute historical classifier preserved as distinct legacy target. No original-study authorization or automatic release.
 
 ## 1. Customer outcome
 
@@ -65,3 +65,49 @@ Authorized advisor checks exact ticket, waiver, fare, corporate policy, interlin
 - [PILOT_CONTRACT.md — original](https://github.com/HKcode22/ReplitTranvr/blob/90b0e1607ce469ba682317dcd48843990e2ffb2b/governance/PILOT_CONTRACT.md) (`b52958270b4d4caab556e9ecaa4a6b73b887059f`)
 - [PRODUCT_MODEL_GOAL.md — original](https://github.com/HKcode22/ReplitTranvr/blob/90b0e1607ce469ba682317dcd48843990e2ffb2b/governance/PRODUCT_MODEL_GOAL.md) (`8c574300c544abc434a614c98db497190b3c52ff`)
 - [TEAM_COMBINED_MODEL_DIRECTION.md — original](https://github.com/HKcode22/ReplitTranvr/blob/90b0e1607ce469ba682317dcd48843990e2ffb2b/governance/TEAM_COMBINED_MODEL_DIRECTION.md) (`19fdf98a1d1d858c7ae199cf55b93a3cf81ad8c6`)
+
+
+## 8. Current model families, responsibilities and intended evolution
+
+[Current live model census](../../checkpoints-progress/CURRENT_MODEL_INVENTORY.md) records actual saved artifacts, family, head/horizon, target, reported and verified fit counts, metrics and release status. It is updated independently of this binding product direction.
+
+| Architecture | Goal | Improve next |
+|---|---|---|
+| Combined V1 historical HGB/LightGBM ensembles | Original benchmark, nine heads | Preserve lineage and compare qualified feature/target equivalents, not replace artifacts |
+| Combined V2 LightGBM nine heads | DOT, cancel, material at T24/T6/T120 | Original matrix and source availability audit, matched per-head grade, native parity |
+| Combined V3/V3.1 nine heads | Richer original combined shadow; V3.1 policy not newly fitted weights | Verify actual feature-source clocks, safe missingness, target calibration/grade, restricted supported scope |
+| BTS static logistic/HGB/tree research | Cheap schedule prior, meaningful baseline | Causal history, scale/recency, calibrated cancel and M60, robust fallback |
+| FAA/weather rich LightGBM/CatBoost | Improve useful risk with early operational context | Full eligible 2025 coverage; group ablations, origin/dest/peer, quality and outage |
+| Source-specific specialists/joint/ensemble | Handle unavailable dynamic inputs, preserve coherent marginals | Matched support and calibration, label-independent routing; no automatic switch |
+| Conditional severity / connection | Support actual advisor intervention | Separate labels/quantiles and connection truth; no inference from composite alone |
+
+No number of model fits establishes customer readiness. Distinguish stored file count, unique weights, head count, model families, experiment configurations, actual full fits and commercial approval.
+
+## 9. Concrete end-to-end product acceptance scenarios
+
+These are requirements to test on actual authorized cases; synthetic tests can only establish software behavior. Each scenario needs exact source/input, expected contract, actual result, refusal or user-facing behavior and CI/runtime receipt.
+
+| Scenario | Expected supported behavior |
+|---|---|
+| Booked operating flight with verified source | Exact carrier/leg/date/UTC, schedule version, eligible horizon; correct frozen risk and clear source age, no disclosure of PNR |
+| Codeshare, duplicate, revision or removed segment | Resolve actual operating identity or refuse; preserve prior frozen receipt, no duplicate grade or stale card |
+| Missing, stale, contradictory or inaccessible source | Explicit status/why, qualified fallback only or no-score; never fake clear weather/normal status/assigned tail |
+| Elevated cancellation or material delay | Calibrated target-specific probabilities with support, review priority at advisor capacity, evidence and human verification; no promise event occurs |
+| Real departure-board alternative | Existing authorized board/timestamp; eligible same-route/connection, local time and same-ticket/new-ticket caveats; no guessed availability, fare or waiver |
+| Policy or ticket unknown/refused | Clear missing requirement and human follow-up; no automatic action |
+| Due independent outcome | Original forecast matched by exact version/horizon, one grade, unknown or not due retained, honest false/missed review and lead time |
+| Restart/network outage | Recover lease and append receipts without duplicates, fail closed, bounded retries, preserve lawful data; rollback tested |
+| Real advisor trial | Authorized real itinerary and existing workflow comparator, actual human review/time/effort/policy feedback, no unauthorized emails or booking |
+
+### Delivery package checklist
+
+- [ ] Product scope and actual TravelPlex approved workflow; supported target/horizon/carrier/airport/source and known exclusions.
+- [ ] Exact build/weights/calibration/feature manifests, version and reproducible evidence; native parity and release safeguard.
+- [ ] Advisor-readable interface with confidence, freshness, actionable reason, no-score, verified ticket/policy caveat and human acceptance.
+- [ ] Secure hosting/runbook, auth/roles, private data location and retention, secrets handling, retry/health/monitoring, restart and rollback; owner steps only if necessary.
+- [ ] Independent outcome and paired workflow evaluation, actual sample/coverage/false/missed review, model limits and supported prospective claim.
+- [ ] Explicit owner/partner GO/HOLD per capability, not blanket ready merely by deadline.
+
+## 10. Research-to-serving contract
+
+The serving package must use exactly the admitted training feature order and units, source eligibility rules, categorical dictionaries, missingness, model/calibrator hash, target/horizon, and support conditions. Native reload plus Node/Python parity when applicable; a model is not deployed merely because CI saved an artifact. Validate threshold/decision separately from probability. Freeze source identity, cutoff and schedule revision, preserve previous predictions. Compare drift and no-score/coverage over actual periods, disable only affected unsupported capability; rollback to approved incumbent or no-score, never experimental fallback automatically.

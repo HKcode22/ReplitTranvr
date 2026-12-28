@@ -295,6 +295,34 @@ export function verifyGovernancePlanMoves(current){
  }
  return GOVERNANCE_PLAN_MOVES.length;
 }
+// The owner subsequently removed numeric prefixes from exactly four active
+// plans and revised their content. Their prior versions remain in Git history.
+// Original 14 archive blob guards are unchanged. No other removal is allowed.
+export const CURRENT_PLAN_RENAMES=Object.freeze([
+  {
+    "from": "governance/01_COMBINED_PRODUCT/EXECUTION_PLAN.md",
+    "to": "governance/COMBINED_PRODUCT/EXECUTION_PLAN.md"
+  },
+  {
+    "from": "governance/01_COMBINED_PRODUCT/PRODUCT_DIRECTION.md",
+    "to": "governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md"
+  },
+  {
+    "from": "governance/02_ML_SCIENCE/ML_METHODS.md",
+    "to": "governance/ML_SCIENCE/ML_METHODS.md"
+  },
+  {
+    "from": "governance/02_ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md",
+    "to": "governance/ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md"
+  }
+].map(Object.freeze));
+export function verifyCurrentPlanPaths(current){
+ const have=new Map(current.filter(x=>x.type==='blob').map(x=>[x.path,x]));
+ for(const r of CURRENT_PLAN_RENAMES){
+  if(have.has(r.from)||have.get(r.to)?.mode!=='100644')throw Error('PILOT_ACTIVE_PLAN_PATH_LOSS '+r.to);
+ }
+ return CURRENT_PLAN_RENAMES.length;
+}
 export function checkRepository(){
  const original=parseGitTree(git('ls-tree','-r','--full-tree','HEAD'));
  const baseline=parseOriginalPaths(readFileSync(resolve(ROOT,'governance/PILOT_ORIGINAL_PATH_BASELINE.tsv'),'utf8'));
@@ -303,6 +331,7 @@ export function checkRepository(){
  const cp=readCheckpointRelocationManifest();
  const preserved=verifyCheckpointRelocations(original,cp.relocations);
  const governanceOriginals=verifyGovernancePlanMoves(original);
+ const currentPlanCount=verifyCurrentPlanPaths(original);
  const allRelocations=[...manifest.relocations,...cp.relocations,...GOVERNANCE_PLAN_MOVES];
  const governanceBaseline=baseline.filter(x=>GOVERNANCE_PLAN_MOVES.some(r=>r.from===x.path)).length;
  const checkpointBaseline=baseline.filter(x=>x.path.startsWith('checkpoints/')).length;
@@ -330,7 +359,7 @@ export function checkRepository(){
  let lastCommitDiffChecked=false;
  if(ancestry.length>1){
   const diff=git('diff-tree','-r','--no-commit-id','--name-status','-M',ancestry[1],'HEAD');
-  const changes=unapprovedFileRemovals(diff,allRelocations);
+  const changes=unapprovedFileRemovals(diff,[...allRelocations,...CURRENT_PLAN_RENAMES]);
   if(changes.length)throw Error('PILOT_UNAPPROVED_FILE_REMOVALS '+JSON.stringify(changes));
   lastCommitDiffChecked=true;
  }
@@ -344,7 +373,7 @@ export function checkRepository(){
   linkRepairedHistoricalMarkdown:manifest.relocations.filter(x=>Boolean(x.currentDocSha)).length,
   unwantedGeneratedAliasesRemoved:manifest.removedGeneratedNavigationAliases,navigationPages:NAV.length,
   deletedOrRenamedFiles:0,unapprovedFileRemovals:0,
-  explicitlyAuthorizedExactBlobCheckpointMoves:314,explicitlyAuthorizedExactBlobGovernanceMoves:governanceOriginals,originalGovernanceBaselinePathsConserved:governanceBaseline,lastCommitDiffChecked,
+  explicitlyAuthorizedExactBlobCheckpointMoves:314,explicitlyAuthorizedExactBlobGovernanceMoves:governanceOriginals,originalGovernanceBaselinePathsConserved:governanceBaseline,activePlanPathsVerified:currentPlanCount,lastCommitDiffChecked,
   originalIntegrityAlwaysChecked:true,readOnly:true};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

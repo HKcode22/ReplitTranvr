@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {GOVERNANCE_PLAN_MOVES,verifyGovernancePlanMoves} from '../scripts/pilot-repository-map.mjs';
+import {GOVERNANCE_PLAN_MOVES,verifyGovernancePlanMoves,CURRENT_PLAN_RENAMES,verifyCurrentPlanPaths,unapprovedFileRemovals} from '../scripts/pilot-repository-map.mjs';
 const root=new URL('../',import.meta.url);
 const json=p=>JSON.parse(readFileSync(new URL(p,root),'utf8'));
 test('preserved combined model baseline counts distinct weights, not refits',()=>{
@@ -34,7 +34,7 @@ test('governing execution queue records ordered freezes and conservative release
 
 test('four canonical documents and exactly fourteen byte-preserved retired originals',()=>{
  const q=json('governance/PILOT_ML_EXECUTION_QUEUE.json');
- assert.deepEqual(q.planningDocuments,["01_COMBINED_PRODUCT/EXECUTION_PLAN.md","01_COMBINED_PRODUCT/PRODUCT_DIRECTION.md","02_ML_SCIENCE/ML_METHODS.md","02_ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md"]);
+ assert.deepEqual(q.planningDocuments,["COMBINED_PRODUCT/EXECUTION_PLAN.md","COMBINED_PRODUCT/PRODUCT_DIRECTION.md","ML_SCIENCE/ML_METHODS.md","ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md"]);
  assert.equal(GOVERNANCE_PLAN_MOVES.length,14);
  const rows=GOVERNANCE_PLAN_MOVES.map(r=>({type:'blob',path:r.to,mode:r.mode,sha:r.sha}));
  assert.equal(verifyGovernancePlanMoves(rows),14);
@@ -42,4 +42,13 @@ test('four canonical documents and exactly fourteen byte-preserved retired origi
  assert.throws(()=>verifyGovernancePlanMoves(rows.map((r,i)=>i===0?{...r,sha:'a'.repeat(40)}:r)),/GOVERNANCE_ORIGINAL_BLOB_LOSS/);
  assert.throws(()=>verifyGovernancePlanMoves([...rows,{...rows[0],path:GOVERNANCE_PLAN_MOVES[0].from}]),/GOVERNANCE_ORIGINAL_BLOB_LOSS/);
  for(const r of GOVERNANCE_PLAN_MOVES){const b=readFileSync(new URL(r.to,root));assert.equal(createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),r.sha);}
+});
+
+test('only four explicitly renamed current plan paths are permitted',()=>{
+ const rows=CURRENT_PLAN_RENAMES.map(r=>({type:'blob',path:r.to,mode:'100644',sha:'b'.repeat(40)}));
+ assert.equal(verifyCurrentPlanPaths(rows),4);
+ assert.throws(()=>verifyCurrentPlanPaths(rows.slice(1)),/ACTIVE_PLAN_PATH_LOSS/);
+ assert.throws(()=>verifyCurrentPlanPaths([...rows,{...rows[0],path:CURRENT_PLAN_RENAMES[0].from}]),/ACTIVE_PLAN_PATH_LOSS/);
+ const r=CURRENT_PLAN_RENAMES[0];assert.deepEqual(unapprovedFileRemovals('R80\t'+r.from+'\t'+r.to,CURRENT_PLAN_RENAMES),[]);
+ assert.equal(unapprovedFileRemovals('D\tgovernance/5B.md',CURRENT_PLAN_RENAMES).length,1);
 });

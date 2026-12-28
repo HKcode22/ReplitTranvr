@@ -4,8 +4,9 @@ on:
   push:
     branches: [pilot]
     paths:
-      - 'governance/PILOT_EIGHT_DAY_ML_EXECUTION_CHARTER.md'
-      - 'governance/PILOT_ML_METHODS_PLAYBOOK.md'
+      - 'governance/COMBINED_PRODUCT/**'
+      - 'governance/ML_SCIENCE/**'
+      - 'checkpoints-progress/CURRENT_MODEL_INVENTORY.md'
       - 'governance/PILOT_MODEL_EVIDENCE_BASELINE_2026_12_27.md'
       - 'governance/PILOT_ML_EXECUTION_QUEUE.json'
       - 'tests/pilot-ml-execution-charter.test.mjs'
