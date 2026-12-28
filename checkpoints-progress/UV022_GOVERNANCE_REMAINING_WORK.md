@@ -293,6 +293,9 @@ table at the end of this section.
 ### Provider, plans and budget
 
 - [ ] 76. Provider profiles for RapidAPI and API.Market: gateway, headers, quota reader (`aerodataboxLimiter_v3.ts`), request and receipt identity, both runtimes, retention rule. Offline tests and free checks first; no automatic account switching. **Cycle 3** *missing*
+      Dec 28: gateway and headers written and tested (`server/collection/marketplace.mjs`), RapidAPI
+      unchanged and the default. API.Market reports quota through its usage API, so that reader
+      waits for a real key. Nothing in the paid path selects API.Market.
 - [ ] 77. Unit forecast covering both branches, so shared units cannot run out unseen. **Cycle 3** *missing*
 - [ ] 78. Second key stored apart as `AERODATABOX_API_MARKET_KEY`, for UV022 and for the pilot's environment. The existing key is not touched. **Your and Mahid's step**
 - [ ] 79. Your plan's price, name and auto-renewal read on the RapidAPI billing page. The January date is when units reset. **Your step**

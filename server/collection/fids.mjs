@@ -3,7 +3,7 @@
 import {createHash} from "node:crypto";
 import {request as httpsRequest} from "node:https";
 import {copyBoundedSourceBytes} from "./receipt.mjs";
-const HOST="aerodatabox.p.rapidapi.com";
+import {MARKETPLACES,RAPIDAPI_BASE,marketplaceRequest} from "./marketplace.mjs";
 const sha=/^[a-f0-9]{64}$/;
 const airport=/^[A-Z0-9]{4}$/;
 const integer=Number.isSafeInteger;
@@ -44,7 +44,7 @@ export function loadFidsFrame(bytes,expectedSha256){
   !positive(x.timeoutMs)||x.timeoutMs>2147483647||!positive(x.maxBodyBytes)||!positive(x.maxRows))throw Error("INVALID_FIDS_FRAME");
  const params=new URLSearchParams({direction:x.direction});
  for(const k of flags)params.set(k,String(x.filters[k]));
- const url="https://"+HOST+"/flights/airports/icao/"+[x.airportIcao,x.fromLocal,x.toLocal].map(encodeURIComponent).join("/")+"?"+params;
+ const url=RAPIDAPI_BASE+"/flights/airports/icao/"+[x.airportIcao,x.fromLocal,x.toLocal].map(encodeURIComponent).join("/")+"?"+params;
  const f=Object.freeze({...x,filters:Object.freeze({...x.filters}),sha256:expectedSha256,url});
  frames.add(f);return f;
 }
@@ -53,7 +53,7 @@ const match=(a,b)=>a?.opportunityId===b.opportunityId&&a?.attemptId===b.attemptI
 // A transport-only primitive, one request, no redirect handling, no retry,
 // no persistent connection and no implicit body decompression. A non-200
 // outcome does not need a body. Preserve entity bytes, not TCP/TLS framing.
-function readEntityOnce(frame,key,requestImpl){
+function readEntityOnce(frame,key,requestImpl,marketplace){
  return new Promise((resolve,reject)=>{
   let req,res,timer,done=false;
   const finish=(error,value)=>{
@@ -63,7 +63,8 @@ function readEntityOnce(frame,key,requestImpl){
   };
   timer=setTimeout(()=>finish("FIDS_REQUEST_DEADLINE"),frame.timeoutMs);
   try{
-   req=requestImpl(frame.url,{method:"GET",agent:false,headers:{"x-rapidapi-host":HOST,"x-rapidapi-key":key,"accept":"application/json","accept-encoding":"identity"}},response=>{
+   const to=marketplaceRequest(marketplace,frame.url,key);
+   req=requestImpl(to.url,{method:"GET",agent:false,headers:{...to.headers,"accept":"application/json","accept-encoding":"identity"}},response=>{
     res=response;
     const httpStatus=res.statusCode;
     if(!integer(httpStatus)||httpStatus<100||httpStatus>599){finish("FIDS_HTTP_STATUS_UNKNOWN");return;}
@@ -89,8 +90,8 @@ function readEntityOnce(frame,key,requestImpl){
 // Actual protected claim adapter must confirm the exact request hash,
 // one-use physical attempt and authoritative fresh DB clock. The credential
 // is injected by the authorized runtime, never stored or logged here.
-export function createFidsTransport({frame,credential,claimDispatchOnce,requestImpl=httpsRequest,now=Date.now}){
- if(!frames.has(frame)||typeof credential!=="string"||!credential||/[\r\n]/.test(credential)||typeof claimDispatchOnce!=="function"||typeof requestImpl!=="function"||typeof now!=="function")throw Error("INVALID_FIDS_TRANSPORT");
+export function createFidsTransport({frame,credential,claimDispatchOnce,requestImpl=httpsRequest,now=Date.now,marketplace="rapidapi"}){
+ if(!frames.has(frame)||typeof credential!=="string"||!credential||/[\r\n]/.test(credential)||typeof claimDispatchOnce!=="function"||typeof requestImpl!=="function"||typeof now!=="function"||!Object.hasOwn(MARKETPLACES,marketplace))throw Error("INVALID_FIDS_TRANSPORT");
  const issued=new Set();
  return async claim=>{
   if(!object(claim)||claim.status!=="RESERVED_COMMITTED"||claim.opportunityId!==frame.opportunityId||claim.requestSha256!==frame.sha256||typeof claim.attemptId!=="string"||!claim.attemptId)throw Error("FIDS_CLAIM_SCOPE_MISMATCH");
@@ -103,7 +104,7 @@ export function createFidsTransport({frame,credential,claimDispatchOnce,requestI
   if(ack.status!=="DISPATCH_COMMITTED"||!clock(ack.databaseNowMs)||ack.databaseNowMs<frame.dispatchStartMs||ack.databaseNowMs>=frame.dispatchEndMs)throw Error("FIDS_DISPATCH_ACK_UNVERIFIED");
   const current=now();
   if(!clock(current)||current<frame.dispatchStartMs||current>=frame.dispatchEndMs)return {...claim,status:"OUTSIDE_ORIGINAL_WINDOW"};
-  return {...claim,...await readEntityOnce(frame,credential,requestImpl)};
+  return {...claim,...await readEntityOnce(frame,credential,requestImpl,marketplace)};
  };
 }
 function canonicalNumber(x){
