@@ -182,9 +182,12 @@ try{
  for(const cat of ["FIDS_BASE_UNITS","FIDS_SPLIT_UNITS","FIDS_RETRY_UNIT_BUDGET","VALIDATION_UNIT_BUDGET","OUTCOME_REST_UNIT_BUDGET","HISTORY_BOOTSTRAP_UNIT_BUDGET","DIAGNOSTIC_UNIT_BUDGET"]){
   // Base units are exactly two per signed source query; this cycle has one.
   const units=cat==="FIDS_BASE_UNITS"?2:cat==="OUTCOME_REST_UNIT_BUDGET"?4:0;
-  await q("INSERT INTO clean.phase5_fids_cycle_rest_category_cap_v39(manifest_sha256,category,ceiling_units) VALUES($1,$2,$3)",[manifest,cat,units]);
-  for(const charge of chargeDays)
-   await q("INSERT INTO clean.phase5_fids_utc_rest_category_budget_v39(manifest_sha256,charge_day_utc,category,planned_units) VALUES($1,$2,$3,$4)",[manifest,charge,cat,units]);
+  // The cycle cap covers every charge day together. A later day has no source
+  // query of its own, so it plans no base units.
+  const planned=chargeDays.map((charge,i)=>[charge,i&&cat==="FIDS_BASE_UNITS"?0:units]);
+  await q("INSERT INTO clean.phase5_fids_cycle_rest_category_cap_v39(manifest_sha256,category,ceiling_units) VALUES($1,$2,$3)",[manifest,cat,planned.reduce((sum,[,n])=>sum+n,0)]);
+  for(const [charge,n] of planned)
+   await q("INSERT INTO clean.phase5_fids_utc_rest_category_budget_v39(manifest_sha256,charge_day_utc,category,planned_units) VALUES($1,$2,$3,$4)",[manifest,charge,cat,n]);
  }
  await q("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc,state) VALUES($1,$2,1,'UV022-CHAIN-T6','HUB','"+HORIZON+"','WSSS',$3,$4,$5,$6,'00000',$7,$8,$9,$10,'Asia/Singapore','1.15.4','v39',$11,$12,$13,$14,'PREPARED')",[query,manifest,draw,release,rights,provider,iso(service),iso(service+14400000),local(service),local(service+14400000),iso(start),day(now),iso(end),iso(cutoffFirst)]);
  await q("INSERT INTO clean.phase5_fids_exact_query_partition_v39(query_digest,manifest_sha256,segment_index,partition_index,window_shape,rest_category,reviewed_provider_range_sha256) VALUES($1,$2,1,1,'4h','FIDS_BASE_UNITS',$3)",[query,manifest,range]);
