@@ -69,8 +69,8 @@ delay" without history of our own.
 |---|---|---|
 | NOAA Aviation Weather | 100 requests a minute; 30 days of history; no licence statement in the page text | in use; read its disclaimer page |
 | ADSB.lol | ODbL 1.0 (share-alike on a published derived database); 500 requests a day without a key | keep its values separable; decide on share-alike |
-| BTS on-time data | **not read** (the site refused the tool) | read its terms by hand |
-| FAA airport status | **no terms visible** (the page needs a browser) | read its terms by hand |
+| BTS on-time data | no official reuse statement found by search; US federal works are generally not copyrighted (general rule, not BTS's own words) | read [transtats](https://transtats.bts.gov/ontime/Index.aspx) terms by hand |
+| FAA airport status | no single public-domain statement; release of airspace-status data is governed by [Order 1200.22F](https://www.faa.gov/documentLibrary/media/Order/Order_1200.22F.pdf) (search result, not read in full) | read that order before item 63 |
 
 ## Compared with main before the restart
 
