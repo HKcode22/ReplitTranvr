@@ -215,7 +215,7 @@ try{
   const at=i===0?now:now+i*86400000;
   return Buffer.from(JSON.stringify({schema:"v39.phase6.reviewed-future-day-source-plan.v1",runDayIndex:i+1,templates:Array.from({length:12},()=>({runDayIndex:i+1,horizon:"T-6h",scheduledRequestUtc:iso(at-3600000),earliestPlannedCutoffUtc:iso(at+3600000),serviceWindowEndUtc:iso(at+10*3600000)}))}));
  });
- const content=h("content"),standalone=H("2"),conditional=H("0");
+ const content=h("content"),standalone=H("2"),conditional=h("fixture conditional protocol");
  const dailyPolicy=Buffer.from(JSON.stringify({schema:"v39.phase6.delegated-daily-source-review-policy.v1",delegatedDailyPacketProductionApproved:true,approvedCodeSha:code,manifestSha256:manifest,calendarSha256:cal,releaseSha256:release,rightsSha256:rights,
   validFromUtc:iso(now-86400000),validUntilUtc:iso(now+40*86400000),dayPlanSha256s:dayPlans.map((b,i)=>({runDayIndex:i+1,sha256:hash(b)})),
   nativeLaterReview:{approved:true,privatePublicationApproved:true,laterReviewerFingerprintSha256:fp("later"),laterReviewerPublicKeyPem:pem("later"),standaloneNoT24ProtocolSha256:standalone,frameSha256:frame,configSha256:cfg,runAndRetentionEvidenceSha256:h("run"),
