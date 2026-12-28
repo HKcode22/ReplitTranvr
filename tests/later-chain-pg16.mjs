@@ -317,9 +317,24 @@ try{
  const fieldProofTrust={policy:{...rules,reviewSha256},policySha256:reviewSha256,reviewerPublicKeyPem:pem("proof"),reviewerFingerprintSha256:fp("proof")};
  const fieldProofArchive=reviewedNativePreProofArchive(env,stable,{policyBytes:dailyPolicy},fieldProofTrust);
  assert.equal(fieldProofArchive.authorityFingerprintSha256,job.archive.authorityFingerprintSha256);
+ // Weather saved before the passes: NOAA itself when live, two made-up reports
+ // otherwise. The record job's own reader turns them into fields.
+ const {collectWeather,createStoredWeatherReader}=await import("../server/collection/weather-store.mjs");
+ const {UPCOMING_AIRPORTS_SQL}=await import("../scripts/uv022-weather.mjs");
+ const upcoming=(await store.reader.query(UPCOMING_AIRPORTS_SQL)).rows.map(r=>r.airport_icao);
+ assert.ok(upcoming.includes("WSSS"),"the record job's reader cannot list the airports");
+ const seconds=()=>Math.floor(Date.now()/1000);
+ const made=url=>url.includes("/metar")?[{icaoId:"WSSS",metarType:"METAR",obsTime:seconds()-600,visib:6,wspd:9}]:
+  [{icaoId:"WSSS",issueTime:new Date((seconds()-3600)*1000).toISOString(),validTimeFrom:seconds()-3600,validTimeTo:seconds()+86400,
+   fcsts:[{timeFrom:seconds()-3600,timeTo:seconds()+86400,fcstChange:null,visib:"6+",clouds:[{cover:"SCT",base:4000}]}]}];
+ const saved=await collectWeather(upcoming,LIVE?{}:{requestImpl:async url=>({status:200,arrayBuffer:async()=>Buffer.from(JSON.stringify(made(url)))})});
+ const savedAt=new Date().toISOString();
+ if(LIVE)report("WEATHER",{airports:upcoming.length,batches:saved.files.size,failed:saved.failed});
+ const weather=createStoredWeatherReader({reviewSha256:h("weather review"),
+  load:async()=>({index:saved.index,committedAtUtc:savedAt,readFile:async file=>saved.files.get(file)})});
  const preOnce=async()=>{
   const {PRE}=createProductionLaterPreLanes({readerPool:store.reader,prePool,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,trust:stable,scope,calendar,
-   fieldProofTrust,fieldProofArchive,sourceReadTrust,signal,assertPreCommissioned:async()=>true,livePreAdmission:async()=>true,preIntervalMs:1000,owner:"uv022-chain",claimLimit:2,leaseSeconds:120},["PRE"]);
+   fieldProofTrust,fieldProofArchive,sourceReadTrust,signal,assertPreCommissioned:async()=>true,livePreAdmission:async()=>true,preIntervalMs:1000,owner:"uv022-chain",claimLimit:2,readReviewedSupplemental:weather,leaseSeconds:120},["PRE"]);
   const passes=[];
   await runPrePasses(()=>PRE.tick(),signal,r=>passes.push(r));
   for(const r of passes)console.log(JSON.stringify({status:r.status,claimed:r.claimed,verified:r.verified,outcomes:r.outcomes}));
@@ -494,6 +509,12 @@ try{
  const sources=LIVE?(await q("SELECT DISTINCT flight_number v FROM clean.flight_population WHERE length(flight_number)>=5 UNION SELECT DISTINCT call_sign FROM clean.flight_population WHERE length(call_sign)>=5")).rows.map(r=>r.v):["WSSS","OMAA","SIA","SQ 123","SQ 789","SQ123",iso(service).slice(0,16)];
  assert.equal(sources.filter(value=>kept.includes(value)).length,0,"a source value was kept");
  if(LIVE)report("NO_SOURCE_VALUE_KEPT",{valuesChecked:sources.length,recordBytes:kept.length});
+ // Which records carry a weather value: the temporary snapshot, and the kept one.
+ const weatherValue='origin_(metar_visibility_m|metar_wind_kt|taf_flight_category)\\\\?": ?\\\\?"?([0-9]|VFR|IFR|MVFR|LIFR)';
+ console.log("UV022_LATER_CHAIN_WEATHER",JSON.stringify({
+  snapshotsWithWeather:await n("SELECT count(*) FROM clean.flight_snapshots s WHERE to_jsonb(s)::text ~ '"+weatherValue+"'"),
+  snapshots:await n("SELECT count(*) FROM clean.flight_snapshots WHERE prediction_state='PRE_DEPARTURE'"),
+  keptRecordsNamingWeather:(kept.match(/origin_(metar|taf)/g)??[]).length}));
  step("PASS_NO_SOURCE_VALUE_IN_THE_KEPT_RECORDS");
  // The daily yield queries, against the real tables this chain just filled.
  const {readDayCounts}=await import("../scripts/uv022-collection-yield.mjs");

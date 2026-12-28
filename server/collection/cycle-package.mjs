@@ -102,6 +102,10 @@ export function preservationPolicyShape(storedPolicyBase64){
   featuresRulesAllow:all.filter(f=>ruled(f)!==undefined&&ruled(f)!=="LONG_TERM_RIGHTS_REQUIRED"),
   featuresNeedingRights:all.filter(f=>ruled(f)==="LONG_TERM_RIGHTS_REQUIRED"),
   featuresWithNoRule:all.filter(f=>ruled(f)===undefined),
+  // Names only: what a long-term record can hold, and what stays temporary.
+  keptInLongTermRecords:(stored.profile?.fields??[]).filter(f=>f.role==="feature").map(f=>f.sourceField),
+  labelsInLongTermRecords:(stored.profile?.fields??[]).filter(f=>f.role!=="feature").map(f=>f.sourceField),
+  temporaryOnly:all.filter(f=>ruled(f)==="INDEPENDENT_SOURCE_EXACT_LANE"),
   flightFieldsDerived:named("REVIEWED_DERIVED_BUCKET",flight),
   flightFieldsLinkedOnly:named("PURPOSE_BOUND_REFERENCE_LANE",flight),
   flightFieldsExactLane:named("INDEPENDENT_SOURCE_EXACT_LANE",flight),
