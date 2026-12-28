@@ -13,6 +13,10 @@ on:
       - '.github/workflows/uv022-later-chain.yml'
 permissions:
   contents: read
+# On a scratch branch only the newest commit's run matters.
+concurrency:
+  group: uv022-later-chain-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/uv022-scratch/') }}
 jobs:
   later-chain:
     runs-on: ubuntu-24.04
