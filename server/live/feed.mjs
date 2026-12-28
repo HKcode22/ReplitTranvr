@@ -583,6 +583,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   async function runCycle() {
     const T = now();
     metaMemo.clear();
+    // Dec 28: elapsed time at each step of a cycle, so a slow step shows in the deployment log
+    const cycleStart = Date.now();
+    const stage = m => log(`stage ${Math.round((Date.now() - cycleStart) / 1000)} s: ${m}`);
     // Model bytes are loaded and validated before airport/board/provider calls,
     // even if this becomes an idle cycle.
     const bundle=loadModel(),modelIdentity=loadedModelIdentity(bundle),binding=officialShadowBinding(bundle);
@@ -622,6 +625,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       try { const airports = await nationalPulls(T, known, report); await nationalSummaries(T, known, airports, report, faaReg); }
       catch (e) { (report.nationalErrors ??= []).push('national feed: ' + e.message); }
       if (report.nationalErrors?.length) log(`national feed: ${report.nationalErrors.length} problem(s); first: ${report.nationalErrors[0]}`);
+      stage(`national pulls and summaries done (${report.nationalSummariesBuilt ?? 0} summaries built)`);
     }
     // 1. which flights matter now
     const active = [];
@@ -697,6 +701,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     };
     for (const iata of airports) await nwsPoint(iata);
     const weather = await fetchWeather([...airports].map(i => known[i]?.icao ?? 'K' + i), { fetch, receivedAt: now }).catch(e => { report.errors.push('weather: ' + e.message); return {}; });
+    stage(`free sources done for ${active.length} watched flights`);
 
     // 3. per flight
     for (const a of active) {
@@ -725,6 +730,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         const rollingDue = a.hoursLeft > 0 && a.hoursLeft <= 12 && (!prevAlert || T - prevAlert.scoredAt >= cfg.rollingRefreshMin * MIN);
         const firstSight = !prevAlert && a.hoursLeft > 0;
         if (!due && (cfg.horizonsOnly || (!rollingDue && !firstSight))) continue;
+        stage(`flight ${a.f.carrier}${a.f.flightNumber} ${a.f.date} (${due ? due + ' h' : 'refresh'}) started`);
         // boards: the halves of the flight's date at both ends that have started (or hold the departure)
         const oDate = a.f.date, depMin = localMinutes(a.dep, a.o.tz);
         const wanted = [[a.o.iata, oDate, halfOf(depMin)], [a.d.iata, localDate(a.dep, a.d.tz), halfOf(localMinutes(a.dep, a.d.tz))]];
@@ -831,7 +837,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
             for (const d of [addDays(d0, -2), addDays(d0, -1), d0, addDays(d0, 1)]) all.add(d);
             for (let k = 0; k < 62; k++) all.add(addDays(d0, -k));
           }
+          stage('log cache check started');
           logIndex.set('dates', await refreshDateLogs([...all], T));
+          stage('log cache ready');
         }
         const outcomeLog = [];
         {
@@ -993,6 +1001,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     // drop alerts for flights long gone
     for (const [k, v] of Object.entries(alerts)) if (T - v.schedDep > KEEP_AFTER_H * HOUR) delete alerts[k];
     await writeJson(store, 'alerts/current.json', alerts);
+    stage('flights done; grading');
     // 4. final board pulls for grading: halves that ended 3+ hours ago at airports with frozen scores
     const qualified = await gradeAll(T, report, { deferCensor: true });
     await finalPulls(T, known, report, qualified);
