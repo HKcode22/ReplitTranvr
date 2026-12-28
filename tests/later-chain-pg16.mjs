@@ -624,6 +624,9 @@ try{
   step("OUTCOME_ANSWER_STORED_ON_TIME");
   // Two hours after the later flight's departure, the answer is matched.
   await jumpTo(service+4*60000+7200000+60000);
+  // By now the reviewed source copy of the first request has expired, so the
+  // match is made from the kept record and the outcome answer alone.
+  assert.ok(Date.parse(expiry)<await dbNow(),"the source copy has not expired yet");
   const policy=loadPacketBPolicy(scope.packetPolicyInput,composed.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256);
   const associationTrust={policyBytes:Buffer.from(scope.associationPolicyBase64,"base64"),expectedPolicySha256:composed.UV022_POST_ASSOCIATION_POLICY_SHA256,
    preReviewerPublicKeyPem:scope.preReviewerPublicKeyPem,postReviewerPublicKeyPem:scope.postReviewerPublicKeyPem,
