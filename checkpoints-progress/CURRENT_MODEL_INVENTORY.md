@@ -1,6 +1,6 @@
 # Travnr pilot — current model inventory and research evidence
 
-**Inspection:** Dec 28, 2026, Pacific. Exact source parent: `c2054e446abba0ba6dcf6fe91d81d91b3aa56244`. This is a rolling evidence snapshot, not a fifth governing plan. [Execution plan](../governance/COMBINED_PRODUCT/EXECUTION_PLAN.md) · [Product direction](../governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md) · [ML methods](../governance/ML_SCIENCE/ML_METHODS.md) · [Data/evaluation](../governance/ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md).
+**Inspection:** Dec 28, 2026, Pacific. Exact source parent: `8ddda2606fda8ec42bd5e1e91e9cf096bf68e19b`. This is a rolling evidence snapshot, not a fifth governing plan. [Execution plan](../governance/COMBINED_PRODUCT/EXECUTION_PLAN.md) · [Product direction](../governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md) · [ML methods](../governance/ML_SCIENCE/ML_METHODS.md) · [Data/evaluation](../governance/ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md).
 
 ## 1. How many models do we have?
 
@@ -12,10 +12,10 @@
 | 9 official V3.1 output heads | Three targets × three horizons; V3.1 is an inference policy, no additional trained weights |
 | 2 registered BTS historical static releases | Registry references to CI artifacts, not additional combined files |
 | 1 registered sparse logistic challenger | Research-only artifact reference, legacy Dep15 target |
-| 48 recent completed native research fits | Six independently recorded recent studies below; includes baseline refits, not 44 new architectures |
-| 264 cumulative reported research fits | Prior historical running tally 240 + later verified 8 + 12 + 4; **not independently deduplicated lifetime total**. Do not add 28 weights or calibrators to it. |
+| 70 recent completed native research fits | Nine independently recorded recent studies below; includes baseline refits, not 70 distinct architectures |
+| 286 cumulative reported research fits | Prior historical running tally 240 + later verified 8 + 12 + 4 + 22; **not independently deduplicated lifetime total**. Do not add 28 weights or calibrators to it. |
 | 0 independently accepted commercial models | Official shadow remains research/operational feasibility only; no customer promotion |
-| 12 E04 intended new native fits across two jobs | Eight FAA/METAR and four TAF ablation fits; 0 verified at inspection, conditional on actual source support |
+| 8 E08 intended new native fits | LightGBM and CatBoost direct/conditional/joint; not yet verified |
 
 [Combined V1](../models/combined/v1/manifest.json), [V2](../models/combined/v2/manifest.json), [V3](../models/combined/v3/manifest.json), [official shadow release](../governance/PILOT_OFFICIAL_SHADOW_RELEASE.json), [static registry](../models/REGISTRY.json), [candidate registry](../models/CANDIDATE_REGISTRY.json), [fixed Dec 27 baseline](../governance/PILOT_MODEL_EVIDENCE_BASELINE_2026_12_27.md).
 
@@ -53,7 +53,10 @@ All versions expose DOT, cancellation and Material60 separately at 24h/6h/2h. DO
 | [52115394913](https://github.com/HKcode22/ReplitTranvr/actions/runs/52115394913) | 8 | Matched LightGBM/CatBoost full/weather fallback |
 | [52217491438](https://github.com/HKcode22/ReplitTranvr/actions/runs/52217491438) | 12 | Native BTS static learning curves: six configurations × two targets |
 | [52261875964](https://github.com/HKcode22/ReplitTranvr/actions/runs/52261875964) | 4 | E07 clean 2025-only fixed class weights and calibration |
-| **Total** | **48** | Actual recent fit receipts, not distinct architecture count |
+| [52305517831](https://github.com/HKcode22/ReplitTranvr/actions/runs/52305517831) | 8 | Full-year FAA/METAR source ablation |
+| [52308811014](https://github.com/HKcode22/ReplitTranvr/actions/runs/52308811014) | 4 | Full-year qualified TAF ablation |
+| [52311462902](https://github.com/HKcode22/ReplitTranvr/actions/runs/52311462902) | 10 | Full-year FAA source dropout/specialists |
+| **Total** | **70** | Actual recent fit receipts, not distinct architecture count |
 
 Latest 12-fit study: 39 source months, 22,599,721 physical rows inspected; max 3,000,000 cancel and 2,999,993 M60 actual fit rows, 100k calibration schedules and 200k exposed dev schedules, nine static features. E01 included April 2024 despite earlier sealed declaration; affected fit family held for independent selection/promotion. Preserve results and reconcile exact role scope. No additional protected label access.
 
@@ -96,3 +99,32 @@ Exact prior commit `c2054e446abba0ba6dcf6fe91d81d91b3aa56244`: six software work
 Exact previous head `9884ba7e8bee2a74158c35e2519b2f8758c3b539`: offline [52310029230](https://github.com/HKcode22/ReplitTranvr/actions/runs/52310029230) 1021/1021 pass, zero fail/skip, 628 checkpoints; same-booking integration and promotion gate success. Teammate live compare/explain scripts and regression tests added in 84aa44e9f/9884ba7e, preserved. E01 source-free hold and FAA coverage run 52308810818 both jobs success; does not reconcile April24. E04 source-rich 52305517831 and TAF 52308811014 still running, zero new fit receipts verified at inspection.
 
 [New E05 trainer](../scripts/pilot_e05_full_year_faa_robustness.py), [workflow](../.github/workflows/pilot-e05-full-year-faa.yml): 15-month role-safe six-hub original BTS and preserved FAA event sources only, no extra METAR downloads; five LightGBM configurations per target (10 intended new fits conditional on role support). Origin and peer event-only features, no plan fields; clean full, day/hub-correlated dropout full, origin specialist, peer specialist, static. Four fixed scenario masks, January global vs condition intercept, fixed compatible specialist routing, native reload parity, matched all-scheduled capacity and paired date-block error. Source masking simulated, not real source availability; no selection on Feb-Mar. E12 concurrent saved-board request no longer overwrites advisor-edited alternatives; dedup and per-option source time shown. No new verified fit count: 48 recent, provisional 264 cumulative. Three workflows together intend up to 22 fits, not an achieved count. Current commercial readiness HOLD.
+
+## 9. Current evidence — Dec 28, 06:33 PST (supersedes earlier pending statuses)
+
+All 22 actual fits verified in native training logs and workflow assertions. Artifact metadata inspected, ZIPs not independently downloaded; paired confidence intervals, detailed capacity and subgroup metrics not read here, no significance claim. E04 and E05 share 314050 train, 26126 Jan calibration, 51878 exposed Feb-Mar development schedules, all fit rows known in printed receipts. Origin FAA coverage 96531/4961/10094, peer FAA 231183/14034/26644, origin METAR 314049/26126/51878, supported destination METAR 31912/2536/4990. Prior source census distinct from actual source receipt. No true as-of/live qualification.
+
+| E04 model | Cancel Brier / AUC / AP / ECE | M60 Brier / AUC / AP / ECE |
+|---|---|---|
+| Static | .021212186 / .653191 / .039006 / .009456 | .094316597 / .629857 / .165726 / .014047 |
+| FAA | .019813309 / .779814 / .147154 / .004004 | .084741896 / .722735 / .334212 / .011226 |
+| METAR | .020352416 / .764058 / .112106 / .006929 | .086909717 / .714382 / .297698 / .007342 |
+| Joint | .019633026 / .797137 / .172535 / .004706 | .082948194 / .740020 / .356225 / .002469 |
+
+Run 52305517831 job 161762758037; artifact 18057627527 (5314729 bytes, SHA256 eeb001db536d2bc4fd8f19b5f2ef0befc24f3b5eaf3bfd4ad679e2f0516da05f); 8 native fits 314050 rows each, 5.62–17.21s. Combined Brier improves relative to static by 7.44% cancel, 12.05% M60; not promotion.
+
+| E04 TAF | Cancel Brier / AUC / AP / ECE | M60 Brier / AUC / AP / ECE |
+|---|---|---|
+| Static | .027876924 / .647154 / .046300 / .020477 | .101501599 / .636768 / .184780 / .021383 |
+| TAF | .027722059 / .650058 / .056040 / .020858 | .100560288 / .639378 / .211233 / .023350 |
+
+Run 52308811014 job 161773887628; artifact 18056962641 (2206628 bytes, SHA256 e129d3c6af87d37c9cc05b44370d2d50c8734cd00f14152505558a73044ae38f); four fits 144697 each, 2.67–4.57s. Calibration 12018 and dev 24777; bounded forecast 33624/3086/7792. Limited incremental evidence, worse ECE, no cross-roster comparison to six hubs.
+
+| E05 scenario | Cancel clean global / fixed specialist / dropout global | M60 clean global / fixed specialist / dropout global |
+|---|---|---|
+| Nominal | .019813309 / .019813309 / .020649294 | .084741896 / .084741896 / .085936514 |
+| Origin unavailable | .021326576 / .020871061 / .021156459 | .093649735 / .092172696 / .093170757 |
+| Peer unavailable | .020234026 / .020029443 / .020551462 | .086355508 / .085361002 / .086414623 |
+| All FAA unavailable | .021401737 / .021212186 / .021184096 | .095860307 / .094316597 / .094359978 |
+
+Run 52311462902 job 161782862138; artifact 18058531708 (6504346 bytes, SHA256 3f903b0562b0e004e249f8db61fd277c4a067ee8d1127d7c0d77fb14713ab777); 10 actual fits 314050 rows, 5.77–11.43s. Fixed specialists better than clean masked all outages, dropout not uniform, condition calibration mixed; no live routing authority. E08 [new trainer](../scripts/pilot_e08_full_year_coherent.py) compares two algorithms, direct cancellation/M60, noncancel conditional departure delay and joint 3-state, common known label roster, January calibration, fixed means and zero nested violations for coherent heads, eight intended fits. E12 delayed-board response body and real input event lifetime protection, exact predecessor 1025/1025 green and 632 reports. Current 70 recent verified fits / 286 provisional lifetime reported. LIVE_CUSTOMER_HOLD.

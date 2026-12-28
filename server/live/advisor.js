@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const when=ms=>new Date(ms).toLocaleString([], {weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const LABEL={act:'Act now',watch:'Watch',normal:'Normal',unscored:'Not scored'};
-let alerts=[],current=null,reviewed=null,context=null,selectedSegments=[],reviewEpoch=0,loadEpoch=0;
+let alerts=[],current=null,reviewed=null,context=null,selectedSegments=[],reviewEpoch=0,loadEpoch=0,boardEpoch=0;
 const TICKET={validatingCarrier:'',ticketStock:null,issueDate:'',fareBrand:'',cabin:'',ticketType:'unknown',totalPaidUsd:null,merchantOfRecord:'unknown'};
 const OPTIONS=[];
 const OPT_FIELDS=['carrier','flight','date','origin','dest','dep','arr','price','seats'];
@@ -18,7 +18,7 @@ const uniqueAlert=id=>{
 const sameReview=(a,b)=>reviewable(a)&&reviewable(b)&&a.id===b.id&&a.scoredAt===b.scoredAt&&
   a.rulesCheck.scheduleBinding===b.rulesCheck.scheduleBinding;
 function clearReview(){
-  reviewEpoch++;current=null;reviewed=null;context=null;selectedSegments=[];$('check').hidden=true;$('ticket').value='';$('options').value='';$('client').value='';
+  reviewEpoch++;boardEpoch++;$('fill-board').disabled=false;current=null;reviewed=null;context=null;selectedSegments=[];$('check').hidden=true;$('ticket').value='';$('options').value='';$('client').value='';
   for(const k of OPT_FIELDS)$('opt-'+k).value='';$('option-message').textContent='';
   for(const k of TICKET_FIELDS)$('ticket-'+k).value=['type','merchant'].includes(k)?'unknown':'';
   $('ticket-message').textContent='';$('ticket-segments').innerHTML='';$('scope-message').textContent='';
@@ -85,17 +85,18 @@ function optionMarkup(o){
  return `<div class="opt"><b>${esc(o.optionId)}</b>${from}<ul>${segments.map(s=>`<li>${esc(s.carrier)}${esc(s.flightNumber)} · ${esc(s.origin)}–${esc(s.dest)} · ${esc(s.date)} · ${esc(s.departureLocal)}–${esc(s.arrivalLocal)} local</li>`).join('')}</ul><p class="muted">${esc(quote+seats)}. Neither fare nor seats verified.</p><p>${esc(o.headline)}</p><ul>${(Array.isArray(o.checks)?o.checks:[]).slice(0,8).map(c=>`<li>${esc(c)}</li>`).join('')}</ul></div>`;
 }
 async function fillFromBoard(){
- if(!reviewable(current))return;
- const selected=current,epoch=reviewEpoch;
+ if(!reviewable(current)||$('fill-board').disabled)return;
+ const selected=current,request=++boardEpoch;
  let opts;try{opts=JSON.parse($('options').value)}catch{$('option-message').textContent='Repair alternatives JSON first.';return;}
  if(!Array.isArray(opts)){$('option-message').textContent='Repair alternatives JSON first.';return;}
  $('fill-board').disabled=true;$('option-message').textContent='Reading the saved departures board…';
  try{
   const q=new URLSearchParams({alertId:selected.id,scoredAt:String(selected.scoredAt),scheduleBinding:selected.rulesCheck.scheduleBinding});
   const r=await fetch('/api/board-alternatives?'+q,{headers:{'X-Travnr-Local':'1'}});
-  if(epoch!==reviewEpoch||!sameReview(selected,current))return;
+  if(request!==boardEpoch||!sameReview(selected,current))return;
   if(r.status===409||r.status===404){clearReview();renderAlerts();$('review-notice').textContent='Alert changed or expired. Reopen the current flight.';return;}
   const j=await r.json();
+  if(request!==boardEpoch||!sameReview(selected,current))return;
   if(!r.ok||j.inventoryVerified!==false||j.bookingActionAuthorized!==false||!Array.isArray(j.options)||!Array.isArray(j.details))throw Error('bad board response');
   // The advisor can edit alternatives while the saved-board request is
   // pending. Merge into the CURRENT draft, never the pre-request snapshot.
@@ -113,8 +114,8 @@ async function fillFromBoard(){
   $('option-message').textContent=added.length
    ?`Added ${added.length} later nonstop${added.length>1?'s':''} from the departures board (latest saved read ${read}). Schedule only: no fares or seats. Confirm each in Travelport or Sabre, then run the check.${notes.length?' '+notes.join('; ')+'.':''}${ages.length?' Per-option source times: '+ages.join('; ')+'.':''}`
    :j.reason==='NO_SAVED_ORIGIN_BOARD'?`No departures board is saved for ${selected.origin} yet. Search the GDS, including connections.`:`No later nonstop on the saved departures board (read ${read}). Search the GDS, including connections.`;
- }catch{if(epoch===reviewEpoch)$('option-message').textContent='Departures board unavailable. Enter alternatives from the GDS.';}
- finally{if(epoch===reviewEpoch)$('fill-board').disabled=false;}
+ }catch{if(request===boardEpoch&&sameReview(selected,current))$('option-message').textContent='Departures board unavailable. Enter alternatives from the GDS.';}
+ finally{if(request===boardEpoch)$('fill-board').disabled=false;}
 }
 async function load(){
   const epoch=++loadEpoch;

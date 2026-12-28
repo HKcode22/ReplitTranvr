@@ -11,8 +11,8 @@
     {
       "id": "A1",
       "priority": "P0",
-      "status": "E04_IMPLEMENTED_CI_PENDING",
-      "next": "Both E04 workflows running. E05 new full-year FAA-only robustness and source-compatible specialists implemented independently; no additional METAR retrieval. Evaluate native receipts when concluded."
+      "status": "E04_E05_NATIVE_SUCCESS_DIAGNOSTIC_ONLY",
+      "next": "22 fits verified; full-source historical benefits and specialist fallback evidence recorded; E08 coherent modeling started, E09 paired detailed artifact diagnosis remains."
     },
     {
       "id": "A2",
@@ -30,7 +30,7 @@
       "id": "A4",
       "priority": "P0",
       "status": "E07_NATIVE_SUCCESS_DIAGNOSTIC_ONLY",
-      "next": "Weight 3 did not improve overall Brier; next matched source-rich ablation and paired error diagnosis."
+      "next": "E04/E05 source-conditioned comparisons verified; E08 direct, conditional, joint and fixed mean calibration implementation pending CI."
     },
     {
       "id": "A5",
@@ -48,7 +48,7 @@
       "id": "A7",
       "priority": "P0",
       "status": "PARTNER_COMMISSIONING_HOLD",
-      "next": "E12 previous board conflict refusal verified; new concurrent draft preservation and per-option source clock display implemented, successor CI pending. Partner commissioning HOLD."
+      "next": "Prior advisor draft merge verified; delayed response body and input-event/button lifetime hardening implemented, pending new CI. Partner commissioning HOLD."
     },
     {
       "id": "A8",
@@ -128,9 +128,9 @@
   "primaryExecutionDocument": "COMBINED_PRODUCT/EXECUTION_PLAN.md",
   "currentModelInventory": "../checkpoints-progress/CURRENT_MODEL_INVENTORY.md",
   "nextIndependentExperiment": {
-    "id": "E04",
-    "workflow": "pilot-e04-full-year-rich.yml",
-    "status": "FAA_METAR_RUNNING_TAF_CENSUS_SUCCESS",
+    "id": "E08",
+    "workflow": "pilot-e08-full-year-coherent.yml",
+    "status": "IMPLEMENTED_CI_PENDING",
     "trainingMonths": "2025-01..2025-12",
     "calibrationMonth": "2026-01",
     "exposedDevelopmentMonths": [
@@ -139,33 +139,22 @@
     ],
     "plannedNativeFits": 8,
     "actualVerifiedFits": 0,
-    "variants": [
-      "STATIC",
-      "FAA",
-      "METAR",
-      "JOINT"
+    "algorithms": [
+      "LightGBM",
+      "CatBoost"
     ],
-    "metarStationMonthRequests": 90,
-    "independentTafQualificationAttempts": 45,
-    "tafIncludedInFit": false,
-    "faaPlansIncludedInFit": false,
+    "heads": [
+      "cancellation",
+      "material_60",
+      "operated_60_conditional",
+      "joint_state"
+    ],
+    "fixedEnsembleWeights": [
+      0.5,
+      0.5
+    ],
     "noProtectedLabels": true,
-    "promotionAllowed": false,
-    "runId": 52305517831,
-    "jobId": 161762758037,
-    "tafQualification": {
-      "jobId": 161762758384,
-      "artifactId": 18054796486,
-      "artifactSha256": "6dcbf40816e27df725d6a6c1f95d647d2616e0390978a260264dc86c2bc9d94a",
-      "artifactBytes": 4834,
-      "artifactBytesIndependentlyDownloaded": false,
-      "attempts": 45,
-      "parsedOrExplicitlyQuarantined": 44,
-      "failed": 1,
-      "failedMonth": "2025-12",
-      "failedAirport": "STL",
-      "actualFits": 0
-    }
+    "promotionAllowed": false
   },
   "completedIndependentExperiments": [
     {
@@ -202,68 +191,140 @@
       "artifactBytesIndependentlyDownloaded": false,
       "originalSourceRowsScanned": 8672761,
       "conclusion": "Weight 3 worsened Brier both targets; raw and Jan-selected printed diagnostics identical; no promotion."
+    },
+    {
+      "id": "E04",
+      "workflow": "pilot-e04-full-year-rich.yml",
+      "status": "SUCCESS_NATIVE_FITS_EXPOSED_RESEARCH_ONLY",
+      "trainingMonths": "2025-01..2025-12",
+      "calibrationMonth": "2026-01",
+      "exposedDevelopmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "plannedNativeFits": 8,
+      "actualVerifiedFits": 8,
+      "variants": [
+        "STATIC",
+        "FAA",
+        "METAR",
+        "JOINT"
+      ],
+      "metarStationMonthRequests": 90,
+      "independentTafQualificationAttempts": 45,
+      "tafIncludedInFit": false,
+      "faaPlansIncludedInFit": false,
+      "noProtectedLabels": true,
+      "promotionAllowed": false,
+      "runId": 52305517831,
+      "jobId": 161762758037,
+      "tafQualification": {
+        "jobId": 161762758384,
+        "artifactId": 18054796486,
+        "artifactSha256": "6dcbf40816e27df725d6a6c1f95d647d2616e0390978a260264dc86c2bc9d94a",
+        "artifactBytes": 4834,
+        "artifactBytesIndependentlyDownloaded": false,
+        "attempts": 45,
+        "parsedOrExplicitlyQuarantined": 44,
+        "failed": 1,
+        "failedMonth": "2025-12",
+        "failedAirport": "STL",
+        "actualFits": 0
+      },
+      "artifactId": 18057627527,
+      "artifactSha256": "eeb001db536d2bc4fd8f19b5f2ef0befc24f3b5eaf3bfd4ad679e2f0516da05f",
+      "artifactBytes": 5314729,
+      "artifactBytesIndependentlyDownloaded": false,
+      "trainingSchedules": 314050,
+      "calibrationSchedules": 26126,
+      "developmentSchedules": 51878,
+      "conclusion": "Combined FAA/METAR improves both proper loss and ranking versus static; no independent selection."
+    },
+    {
+      "id": "E04-TAF",
+      "workflow": "pilot-e04-full-year-taf.yml",
+      "status": "SUCCESS_NATIVE_FITS_EXPOSED_RESEARCH_ONLY",
+      "plannedNativeFits": 4,
+      "actualVerifiedFits": 4,
+      "airports": [
+        "STL",
+        "ORD",
+        "ATL"
+      ],
+      "trainingMonths": "2025-01..2025-12",
+      "calibrationMonth": "2026-01",
+      "exposedDevelopmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "stationMonthAttempts": 45,
+      "minimumForecastRowsPerRole": 100,
+      "minimumForecastFractionPerRole": 0.05,
+      "variants": [
+        "STATIC",
+        "TAF"
+      ],
+      "noProtectedLabels": true,
+      "promotionAllowed": false,
+      "runId": 52308811014,
+      "jobId": 161773887628,
+      "artifactId": 18056962641,
+      "artifactSha256": "e129d3c6af87d37c9cc05b44370d2d50c8734cd00f14152505558a73044ae38f",
+      "artifactBytes": 2206628,
+      "artifactBytesIndependentlyDownloaded": false,
+      "trainingSchedules": 144697,
+      "calibrationSchedules": 12018,
+      "developmentSchedules": 24777,
+      "boundedForecastRows": [
+        33624,
+        3086,
+        7792
+      ],
+      "conclusion": "TAF improves Brier/AP modestly, worsens ECE; limited bounded forecast coverage."
+    },
+    {
+      "id": "E05",
+      "workflow": "pilot-e05-full-year-faa.yml",
+      "status": "SUCCESS_NATIVE_FITS_EXPOSED_RESEARCH_ONLY",
+      "trainingMonths": "2025-01..2025-12",
+      "calibrationMonth": "2026-01",
+      "exposedDevelopmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "plannedNativeFits": 10,
+      "actualVerifiedFits": 10,
+      "candidates": [
+        "CLEAN_FULL",
+        "DROPOUT_FULL",
+        "ORIGIN_SPECIALIST",
+        "PEER_SPECIALIST",
+        "STATIC"
+      ],
+      "scenarios": [
+        "NOMINAL",
+        "ORIGIN_UNAVAILABLE",
+        "PEER_UNAVAILABLE",
+        "ALL_FAA_UNAVAILABLE"
+      ],
+      "minimumSourceRowsPerRoleAndFamily": 100,
+      "calibration": [
+        "global January intercept",
+        "condition-specific January intercept"
+      ],
+      "simulatedOutages": true,
+      "noProtectedLabels": true,
+      "promotionAllowed": false,
+      "runId": 52311462902,
+      "jobId": 161782862138,
+      "artifactId": 18058531708,
+      "artifactSha256": "3f903b0562b0e004e249f8db61fd277c4a067ee8d1127d7c0d77fb14713ab777",
+      "artifactBytes": 6504346,
+      "artifactBytesIndependentlyDownloaded": false,
+      "trainingSchedules": 314050,
+      "calibrationSchedules": 26126,
+      "developmentSchedules": 51878,
+      "conclusion": "Fixed compatible specialists improve Brier over clean masked model in all three simulated outages for both targets. Dropout/condition calibration not uniformly superior."
     }
-  ],
-  "parallelIndependentExperiment": {
-    "id": "E04-TAF",
-    "workflow": "pilot-e04-full-year-taf.yml",
-    "status": "RUNNING_SOURCE_AND_TRAINING_WORKFLOW",
-    "plannedNativeFits": 4,
-    "actualVerifiedFits": 0,
-    "airports": [
-      "STL",
-      "ORD",
-      "ATL"
-    ],
-    "trainingMonths": "2025-01..2025-12",
-    "calibrationMonth": "2026-01",
-    "exposedDevelopmentMonths": [
-      "2026-02",
-      "2026-03"
-    ],
-    "stationMonthAttempts": 45,
-    "minimumForecastRowsPerRole": 100,
-    "minimumForecastFractionPerRole": 0.05,
-    "variants": [
-      "STATIC",
-      "TAF"
-    ],
-    "noProtectedLabels": true,
-    "promotionAllowed": false,
-    "runId": 52308811014
-  },
-  "additionalParallelExperiment": {
-    "id": "E05",
-    "workflow": "pilot-e05-full-year-faa.yml",
-    "status": "IMPLEMENTED_CI_PENDING",
-    "trainingMonths": "2025-01..2025-12",
-    "calibrationMonth": "2026-01",
-    "exposedDevelopmentMonths": [
-      "2026-02",
-      "2026-03"
-    ],
-    "plannedNativeFits": 10,
-    "actualVerifiedFits": 0,
-    "candidates": [
-      "CLEAN_FULL",
-      "DROPOUT_FULL",
-      "ORIGIN_SPECIALIST",
-      "PEER_SPECIALIST",
-      "STATIC"
-    ],
-    "scenarios": [
-      "NOMINAL",
-      "ORIGIN_UNAVAILABLE",
-      "PEER_UNAVAILABLE",
-      "ALL_FAA_UNAVAILABLE"
-    ],
-    "minimumSourceRowsPerRoleAndFamily": 100,
-    "calibration": [
-      "global January intercept",
-      "condition-specific January intercept"
-    ],
-    "simulatedOutages": true,
-    "noProtectedLabels": true,
-    "promotionAllowed": false
-  }
+  ]
 }

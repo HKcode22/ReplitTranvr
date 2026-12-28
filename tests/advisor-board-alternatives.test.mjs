@@ -69,12 +69,12 @@ test('only options still on the board are labelled as board options in the revie
 function browser(responses={}){
  const card={id:'a',scoredAt:100,level:'act',flight:'WN1234',origin:'STL',dest:'DEN',schedDep:1000,headline:'Research only',
   reasons:[],actions:[],frozenHorizons:[],rulesCheck:{scheduleBinding:'a'.repeat(64),causeNote:'Unknown'}};
- const elements=new Map(),calls=[];
+ const elements=new Map(),calls=[],listeners=new Map();
  const get=id=>{if(!elements.has(id))elements.set(id,{value:'',textContent:'',innerHTML:'',hidden:true,disabled:false,
-  addEventListener(){},querySelectorAll(){return []},scrollIntoView(){}});return elements.get(id)};
+  addEventListener(name,fn){listeners.set(id+':'+name,fn)},querySelectorAll(){return []},scrollIntoView(){}});return elements.get(id)};
  const fetch=async(url,opts)=>{
   calls.push({url,opts});
-  if(url==='/api/alerts')return {ok:true,json:async()=>({alerts:[card]})};
+  if(url==='/api/alerts')return {ok:true,json:async()=>({alerts:responses.alerts??[card]})};
   if(url==='/api/status')return {ok:true,json:async()=>({chain:{ok:true,count:0}})};
   if(url.startsWith('/api/board-alternatives'))return responses.board;
   throw Error('unexpected '+url);
@@ -82,7 +82,7 @@ function browser(responses={}){
  const source=readFileSync(new URL('../server/live/advisor.js',import.meta.url),'utf8');
  const api=runInNewContext(source.replace('refresh();setInterval(refresh,60000);','')+
   '\n;({load,openCheck,addOption,fillFromBoard})',{document:{getElementById:get},fetch,URLSearchParams});
- return {api,get,calls};
+ return {api,get,calls,input:id=>listeners.get(id+':input')?.()};
 }
 
 test('Add alternative accepts a valid typed flight (regression: escaped digit patterns rejected every flight)',async()=>{
@@ -203,4 +203,22 @@ test('board fill refuses invalid JSON edited during request rather than overwrit
  const pending=b.api.fillFromBoard();b.get('options').value='not yet finished';
  resolve({ok:true,status:200,json:async()=>({options:[],details:[],inventoryVerified:false,bookingActionAuthorized:false})});await pending;
  assert.equal(b.get('options').value,'not yet finished');assert.match(b.get('option-message').textContent,/Repair the JSON/);
+});
+
+
+test('real input invalidation during board read preserves current draft and releases board button',async()=>{
+ let resolve;const response=new Promise(r=>{resolve=r});const b=browser({board:response});await b.api.load();b.api.openCheck('a');
+ const option={id:'BOARD-1',segments:[{carrier:'WN',flightNumber:'1006',date:'2026-12-22',origin:'STL',dest:'DEN',departureLocal:'13:10',arrivalLocal:'14:35'}]};
+ const pending=b.api.fillFromBoard();b.get('options').value=JSON.stringify([{...option,id:'OPTION-EDIT',segments:[{...option.segments[0],flightNumber:'2000'}]}]);b.input('options');
+ resolve({ok:true,status:200,json:async()=>({options:[option],details:[],inventoryVerified:false,bookingActionAuthorized:false})});await pending;
+ assert.deepEqual(JSON.parse(b.get('options').value).map(o=>o.id),['OPTION-EDIT','BOARD-1']);assert.equal(b.get('fill-board').disabled,false);
+});
+test('board response body arriving after booking switch cannot modify new booking draft',async()=>{
+ let finish,started;const reached=new Promise(r=>{started=r});const json=new Promise(r=>{finish=r});
+ const second={id:'b',scoredAt:200,level:'act',flight:'AA200',origin:'ORD',dest:'ATL',schedDep:2000,headline:'Research only',reasons:[],actions:[],frozenHorizons:[],rulesCheck:{scheduleBinding:'b'.repeat(64),causeNote:'Unknown'}};
+ const options={board:{ok:true,status:200,json:()=>{started();return json;}}};const b=browser(options);await b.api.load();b.api.openCheck('a');
+ const pending=b.api.fillFromBoard();await reached;
+ options.alerts=[second];await b.api.load();b.api.openCheck('b');b.get('options').value='[]';
+ finish({options:[{id:'BOARD-1',segments:[{carrier:'WN',flightNumber:'1006',date:'2026-12-22'}]}],details:[],inventoryVerified:false,bookingActionAuthorized:false});await pending;
+ assert.equal(b.get('options').value,'[]');assert.equal(b.get('fill-board').disabled,false);
 });
