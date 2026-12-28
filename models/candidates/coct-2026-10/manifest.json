@@ -1,0 +1,102 @@
+{
+ "version": "travnr-combined-coct-2026-10",
+ "created": "2026-12-28",
+ "candidate": true,
+ "liveTrainedThrough": "2026-10-31",
+ "label": {
+  "dot": "arrived 15+ min late, cancelled or diverted",
+  "cancel": "cancelled",
+  "material": "cancelled or departed 60+ min late"
+ },
+ "trainedOn": "v3 recipe one month later: BTS Nov 2025 to Sep 2026; isotonic calibration on Oct 2026; 24 h is v2 (copied from v3)",
+ "inputs": "same as v3; plane facts from the FAA registry file of 2026-12-25 with the live 80-model list",
+ "horizons": [
+  {
+   "hours": 2,
+   "heads": {
+    "dot": [
+     {
+      "kind": "lgbm",
+      "model": "h2_dot_coct.model.json",
+      "meta": "h2_dot_coct.meta.json",
+      "trainingRun": "coct"
+     }
+    ],
+    "cancel": [
+     {
+      "kind": "lgbm",
+      "model": "h2_cancel_coct.model.json",
+      "meta": "h2_cancel_coct.meta.json",
+      "trainingRun": "coct"
+     }
+    ],
+    "material": [
+     {
+      "kind": "lgbm",
+      "model": "h2_material_coct.model.json",
+      "meta": "h2_material_coct.meta.json",
+      "trainingRun": "coct"
+     }
+    ]
+   }
+  },
+  {
+   "hours": 6,
+   "heads": {
+    "dot": [
+     {
+      "kind": "lgbm",
+      "model": "h6_dot_coct.model.json",
+      "meta": "h6_dot_coct.meta.json",
+      "trainingRun": "coct"
+     }
+    ],
+    "cancel": [
+     {
+      "kind": "lgbm",
+      "model": "h6_cancel_coct.model.json",
+      "meta": "h6_cancel_coct.meta.json",
+      "trainingRun": "coct"
+     }
+    ],
+    "material": [
+     {
+      "kind": "lgbm",
+      "model": "h6_material_coct.model.json",
+      "meta": "h6_material_coct.meta.json",
+      "trainingRun": "coct"
+     }
+    ]
+   }
+  },
+  {
+   "hours": 24,
+   "heads": {
+    "dot": [
+     {
+      "kind": "lgbm",
+      "model": "h24_dot_c24v2.model.json",
+      "meta": "h24_dot_c24v2.meta.json",
+      "trainingRun": "c24v2"
+     }
+    ],
+    "cancel": [
+     {
+      "kind": "lgbm",
+      "model": "h24_cancel_c24v2.model.json",
+      "meta": "h24_cancel_c24v2.meta.json",
+      "trainingRun": "c24v2"
+     }
+    ],
+    "material": [
+     {
+      "kind": "lgbm",
+      "model": "h24_material_c24v2.model.json",
+      "meta": "h24_material_c24v2.meta.json",
+      "trainingRun": "c24v2"
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -6,7 +6,7 @@
 //
 // Fair test: a flight counts only if it departed after the candidate's training cut-off
 // (--trained-through, or manifest.liveTrainedThrough), so the candidate never saw its outcome.
-//   node scripts/live-compare.mjs --prefix travnr-live-experiment-11/ --candidate models/combined/candidates/c1 --trained-through 2026-12-29
+//   node scripts/live-compare.mjs --prefix travnr-live-experiment-11/ --candidate models/candidates/c1 --trained-through 2026-12-29
 //   node scripts/live-compare.mjs --dir <live data folder> --candidate <model dir>
 // Writes <out>/compare.json and <out>/compare.md, and appends one line to <out>/history.jsonl.
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from 'node:fs';
