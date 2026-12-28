@@ -14,7 +14,7 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-90 items, 40 done, 50 open. Items 52 to 90 were added on Dec 28 on your direction
+90 items, 42 done, 48 open. Items 52 to 90 were added on Dec 28 on your direction
 (section 9). Otherwise an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
@@ -303,8 +303,10 @@ table at the end of this section.
 
 ### Team work
 
-- [ ] 81. Pilot engineering reviewed for reuse: national feed, live feed, inputs, retention, FAA registry, per-day indexes, PRs 1124 to 1127. **Cycle 2**
-- [ ] 82. The pilot's 163 saved columns checked for which are truly knowable before the cutoff. **Cycle 2**
+- [x] 81. Pilot engineering reviewed for reuse: national feed, live feed, inputs, retention, FAA registry, per-day indexes, PRs 1124 to 1127. **Cycle 2**
+      Dec 28: [UV022_PILOT_REUSE_REVIEW.md](UV022_PILOT_REUSE_REVIEW.md).
+- [x] 82. The pilot's 163 saved columns checked for which are truly knowable before the cutoff. **Cycle 2**
+      Dec 28: by group, from the pilot's own qualification: none is taken as proven before a cutoff (review, "The 163 saved columns").
 - [ ] 83. Agreement with Mahid and Almurtada on shared units and records, so the same boards are not bought twice. A top-30 US feed is a sample, not the whole country. **Your step**
 
 ### Outcomes, proof and release
