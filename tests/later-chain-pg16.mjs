@@ -634,6 +634,9 @@ try{
   assert.deepEqual(rows[0].conditional.rows.map(r=>[r.value,r.censoring]),[[1,"observed"]]);
   for(const value of ["WSSS","OMAA","SIA","SQ 123","SQ123"])assert.ok(!JSON.stringify(rows).includes(value),"a source value is in the bundle");
   step("LABELLED_BUNDLE_STORED");
+  // The daily report sees the outcome requests and the bundle.
+  const {readLabelCounts}=await import("../scripts/uv022-collection-yield.mjs");
+  assert.deepEqual(await readLabelCounts(admin,stable.manifestSha256),{outcomeUnitsReserved:4,labelBundlesStored:1});
  }
 }finally{
  await Promise.allSettled([...pools,admin].map(p=>p.end()));
