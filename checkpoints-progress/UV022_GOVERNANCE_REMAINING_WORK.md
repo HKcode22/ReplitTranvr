@@ -47,8 +47,10 @@ exist and nothing drives them.
 - [ ] 11. Recover outcomes when the source copy has expired. *written*
 - [ ] 12. Practice run on a test database: PRE record, outcome request, label, Packet B bundle, no
       source value kept. *missing*
-- [ ] 13. Field check: each planned feature and label is in Packet B or marked missing with the
-      reason, before anything expires (Packet A/B boundary; f.8 section 12). *missing*
+- [ ] 13. Field check before anything expires: each planned feature and label is in Packet B or
+      marked missing with the reason, and Packet B is compared with the full source view
+      (coverage, label counts, missingness, by airport, carrier and route) (Packet B; f.8
+      section 12). *missing*
 
 - [ ] 35. Attest each kept record before its cutoff (about 3 minutes after the write). Without
       this no outcome can ever be linked to it. The job now loops through the window and builds
@@ -122,7 +124,8 @@ captured before its cutoff cannot be added later.
 ## 6. Rules fixed before any result is seen
 
 - [ ] 27. Minimum coverage and sample targets per cycle and split (Phase 6B section 3).
-- [ ] 28. Train, validation and test split for Cycle 2 recorded (20/5/6).
+- [ ] 28. Train, validation and test split for Cycle 2 (20/5/6 days) fixed before collection and
+      carried on each kept row (Packet B).
 - [ ] 29. No flight or group crosses splits, horizons or cycles (Phase 7B section 3).
 - [ ] 30. Provider rights and retention for training on derived records written down (Packet B).
 
@@ -141,6 +144,11 @@ captured before its cutoff cannot be added later.
 
 - [ ] 46. After the source copies are deleted, the kept records and labels still read back
       complete (Packet B). *missing; follows item 12*
+
+- [ ] 49. Kept records are deleted at their research end date. The deletion code exists; no
+      workflow runs it (Packet B; Packet A profile). *code exists; no job*
+- [ ] 50. A check that data actually landed, separate from a successful wake
+      (`server/collection/freshness.mjs`). *code exists; no job*
 
 ## 8. Before Cycle 3 (not before Jan 2)
 
@@ -166,4 +174,5 @@ feature review and field parity audit, canonical Amendment E, the failure-family
 Phase 6B, Phase 7B, precedence rules, most of Phase 5B, tier summaries, parts of Packet A,
 Packet B and C+D. The long recovery, repair, causal and simplification registers (history of
 past fixes), the source library and the implementation log were not read line by line, so this
-list can still be missing something.
+list can still be missing something. The `server` and `scripts` files were swept for code that no
+workflow can reach; that found items 49 and 50.
