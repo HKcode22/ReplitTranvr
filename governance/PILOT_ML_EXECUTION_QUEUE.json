@@ -12,49 +12,49 @@
       "id": "A1",
       "priority": "P0",
       "status": "ACTIVE",
-      "next": "feature provenance and actual frozen source coverage"
+      "next": "S1 reusable 2023–25 BTS source build and S2 historical FAA/weather coverage"
     },
     {
       "id": "A2",
       "priority": "P0",
       "status": "HOLD_EXTERNAL_MATRIX",
-      "next": "authorized original horizon matrices, original trainer successor"
+      "next": "Original authorized horizon matrices and successor trainer"
     },
     {
       "id": "A3",
       "priority": "P0",
-      "status": "READY",
-      "next": "same-roster CatBoost vs LightGBM full-weather/fallback"
+      "status": "READY_SCALE_STUDY",
+      "next": "S1 size and time-window learning curves; use completed family comparison"
     },
     {
       "id": "A4",
       "priority": "P0",
       "status": "READY",
-      "next": "paired date and subgroup errors, source regime calibration"
+      "next": "Read completed family artifacts; calibration and grouped error diagnosis"
     },
     {
       "id": "A5",
       "priority": "P1",
-      "status": "READY_AFTER_A3",
-      "next": "bounded inner-time regularization/target alternatives only if justified"
+      "status": "READY_WHEN_DATA_AVAILABLE",
+      "next": "Bounded inner-temporal tuning and class-weight/calibration comparison after relevant data ready"
     },
     {
       "id": "A6",
       "priority": "P0",
       "status": "OWNER_RUNTIME",
-      "next": "read-only mature verified shadow evidence"
+      "next": "Audit new teammate runtime/source config and read-only evidence"
     },
     {
       "id": "A7",
       "priority": "P0",
       "status": "PARTNER_COMMISSIONING_HOLD",
-      "next": "authorized itinerary, ticket and advisor workflow"
+      "next": "Real authorized partner workflow and same-ticket review"
     },
     {
       "id": "A8",
       "priority": "P0",
       "status": "ACTIVE",
-      "next": "release provenance, required check and operational acceptance"
+      "next": "Independent release acceptance, exact CI, security and rollback"
     }
   ],
   "research": [
@@ -75,5 +75,18 @@
     }
   ],
   "noPaidAeroDataBox": true,
-  "noAutomaticPromotion": true
+  "noAutomaticPromotion": true,
+  "executionMode": "CONTINUOUS_READY_WORK_NO_DAILY_ALLOCATION",
+  "planningDocuments": [
+    "PILOT_EIGHT_DAY_ML_EXECUTION_CHARTER.md",
+    "PILOT_ML_METHODS_PLAYBOOK.md"
+  ],
+  "researchBaselineNote": "Original 24-fit baseline preserved for historical regression; subsequent receipts separate.",
+  "additionalVerifiedResearch": [
+    {
+      "runId": 52115394913,
+      "actualFits": 8,
+      "status": "SUCCESS"
+    }
+  ]
 }
