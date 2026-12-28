@@ -14,7 +14,7 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-50 items, 18 done, 32 open. From here an item is added only when a test or a live run
+51 items, 21 done, 30 open. From here an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
 
@@ -56,11 +56,10 @@ exist and nothing drives them.
 - [x] 8. The outcome jobs build each day's requests from the published windows, sign and publish
       them. Proven on the test database up to publication and the matching rules (run
       52227966792). Sends nothing until item 9.
-- [ ] 9. Outcome requests: 8 a day, 16 units. The signed budget covers all 31 days and the
-      reserving login has the permission. A composed request was reserved, sent and captured on
-      the test database (run 52236339996). Switched on Dec 27; the first wake found no day due
-      and made no request (run 52242766268). Tick when the first real one is read back (Jan 2).
-      *switched on*
+- [ ] 9. Outcome requests: 12 a day on most days (24 units), up to 20 (40 units), inside the
+      signed 640 a day. A composed request was reserved, sent and captured on the test database
+      (run 52236339996). Switched on Dec 27; no real request yet. Tick when the first real one is
+      read back (Jan 2). *switched on*
 - [ ] 10. Outcome request, matching and Packet B write run on their own from the wake.
       *wired; tick on the first real label*
 - [ ] 11. Recover outcomes when the source copy has expired. *written*
@@ -86,11 +85,19 @@ exist and nothing drives them.
       this no outcome can ever be linked to it. The job now loops through the window and builds
       its own settings; it also could not have matched a flight without a leg ID (fixed).
       After your approval of item 5, set `UV022_PRE_ATTESTATION_INTENT_ENABLED=1`. *tested: practice run 52201603804 attested a kept record before its cutoff; switched on by you Dec 27; no real record yet*
-- [ ] 36. No release while a record is waiting for its outcome: signatures are bound to the
-      released code, so a release voids up to 24 hours of them. Carry them across a release,
-      or release only in a gap. *missing*
+- [x] 36. No release while a record is waiting for its outcome: signatures are bound to the
+      released code. Built Dec 28: `node scripts/uv022-release-gap.mjs` says whether now is safe
+      (exit 3 with the time to wait for if not); every planned day leaves a gap. It is run before
+      every release.
 - [x] 37. Recorded Dec 28: only 6-hour records are labelled; 90-minute and 24-hour records are
       features only.
+
+- [ ] 51. **Found Dec 28: no label could have been made.** An answer counts only within two
+      hours of departure, but requests went out three hours after each window, expired a minute
+      after sending, only answers under ten minutes old could be matched, and one run matched 8
+      flights. Fixed: windows are asked about in parts of up to 80 minutes as each ends, answers
+      stay usable six hours, one run matches 32. Tick when the practice run that moves the clock
+      past departure reaches a labelled bundle. *written*
 
 ## 3. The 24-hour horizon
 
@@ -107,8 +114,8 @@ login secret and a reviewer key do not exist.
 - [ ] 15. A 24-hour failure never blocks 6-hour or 90-minute records. *check with item 16*
 - [ ] 16. Practice run for the 24-hour path. *missing*
 
-- [ ] 38. Practice run for a 90-minute record. Only the 6-hour path has been run end to end.
-      *missing*
+- [x] 38. Practice run for a 90-minute record. Passed Dec 28 beside the 6-hour one
+      (runs 52276451918 and after).
 
 ## 4. The rest of the 16 frozen features
 
@@ -172,8 +179,10 @@ captured before its cutoff cannot be added later.
 - [x] 27. Targets and minimum usable samples per split, fixed Dec 28 before any outcome
       (`config/phase6b/reviews/scientific-criteria.md`).
 - [x] 28. Splits by run day (20/5/6), carried on every kept row; boundaries tested.
-- [ ] 29. A flight or group stays in one split and one cycle. It may appear at more than one
-      horizon, inside the same split (Phase 7B section 3).
+- [x] 29. A flight or group stays in one split and one cycle. It may appear at more than one
+      horizon, inside the same split (Phase 7B section 3). Proven Dec 28: the split comes from the
+      run day, and no two planned days in any cycle cover the same departure time
+      (`tests/uv022-one-flight-one-split.test.mjs`).
 - [x] 30. Recorded Dec 28 (`config/phase6b/reviews/provider-terms-position.md`): your decision
       that Packet B, deriving coarse values before the source data expires, is the basis for keeping
       and training on them. The terms do not mention model training. No further email is sent.

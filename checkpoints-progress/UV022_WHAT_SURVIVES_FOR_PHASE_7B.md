@@ -25,6 +25,12 @@ So Cycle 2 rows carry **3 of the 16 features**. A value not captured before its 
 added later. A model trained on these rows alone would be narrow: no airport, airline, route, time
 of day, weather or history.
 
+## Recorded as LONG_TERM_RIGHTS_REQUIRED (Packet B)
+Packet B says a model input that is not approved for long-term keeping is recorded as needing
+rights, never dropped silently. As model inputs, these are in that state for Cycle 2:
+`origin_icao`, `destination_icao`, `operating_carrier`, and every value derived from them. They are
+used only to link a record to its outcome and are not in the kept row.
+
 ## The wider original design (V3.9 sections 6 and 12)
 Historical feature store, warm-up period, airborne positions and arrival estimate, aircraft
 rotation and network features: none of these run at launch. They stay on the remaining-work list
