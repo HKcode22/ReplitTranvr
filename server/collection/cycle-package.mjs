@@ -94,7 +94,14 @@ export function preservationPolicyShape(storedPolicyBase64){
  const flight=Object.keys(PRE_FEATURE_SOURCES).filter(f=>PRE_FEATURE_SOURCES[f]==="AERODATABOX_FIDS");
  const named=(disposition,fields)=>fields.filter(f=>stored.dispositions.some(d=>d.field===f&&d.disposition===disposition));
  const longTerm=stored.dispositions.filter(d=>d.disposition==="LONG_TERM_RIGHTS_REQUIRED").length;
+ // All sixteen frozen features, not only the flight ones: a feature the stored
+ // rules do not allow cannot be kept, whatever collects it.
+ const all=Object.keys(PRE_FEATURE_SOURCES);
+ const ruled=f=>stored.dispositions.find(d=>d.field===f)?.disposition;
  return Object.freeze({
+  featuresRulesAllow:all.filter(f=>ruled(f)!==undefined&&ruled(f)!=="LONG_TERM_RIGHTS_REQUIRED"),
+  featuresNeedingRights:all.filter(f=>ruled(f)==="LONG_TERM_RIGHTS_REQUIRED"),
+  featuresWithNoRule:all.filter(f=>ruled(f)===undefined),
   flightFieldsDerived:named("REVIEWED_DERIVED_BUCKET",flight),
   flightFieldsLinkedOnly:named("PURPOSE_BOUND_REFERENCE_LANE",flight),
   flightFieldsExactLane:named("INDEPENDENT_SOURCE_EXACT_LANE",flight),
