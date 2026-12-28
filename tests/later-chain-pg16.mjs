@@ -495,6 +495,8 @@ try{
   await q("GRANT CREATE ON SCHEMA clean TO neondb_owner");
   await q("ALTER FUNCTION "+predecessor+" OWNER TO neondb_owner");
   await q("GRANT SELECT ON clean.phase5_other_rest_reviewed_call_v39,clean.phase5_other_rest_physical_reservation_v39 TO neondb_owner");
+  // In production the same owner holds every one of these tables.
+  await q("GRANT SELECT ON clean.phase5_http_non200_receipt_v39 TO neondb_owner");
   const installer=new pg.Client({...config,user:"neondb_owner",password});await installer.connect();
   try{
    const {scientificReaderInstallSql}=await import("../scripts/uv022-owner-scientific-readers.mjs");
