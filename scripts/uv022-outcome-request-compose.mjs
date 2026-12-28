@@ -20,9 +20,9 @@ export const outcomeReviewSha256=(root=process.cwd())=>hash(readFileSync(join(ro
 export function outcomeSettings(root=process.cwd()){
  const s=JSON.parse(readFileSync(join(root,OUTCOME_SETTINGS_PATH),"utf8"));
  const int=(k,low,high)=>Number.isSafeInteger(s[k])&&s[k]>=low&&s[k]<=high;
- need(s.schema==="travnr.uv022.outcome-requests.v1"&&s.horizon==="T-6h"&&int("minutesAfterWindowEnd",30,720)&&
+ need(s.schema==="travnr.uv022.outcome-requests.v1"&&s.horizon==="T-6h"&&int("minutesAfterWindowEnd",0,60)&&int("queryMinutes",30,120)&&
   int("dispatchWindowMinutes",5,30)&&int("reviewLeadHours",1,23)&&int("utcMidnightClearMinutes",0,120)&&
-  int("timeoutMs",1000,60000)&&int("maxBodyBytes",1024,4194304)&&int("maxRows",1,10000)&&int("maxRangeMinutes",1,360)&&int("settleHours",1,48),"SETTINGS");
+  int("timeoutMs",1000,60000)&&int("maxBodyBytes",1024,4194304)&&int("maxRows",1,10000)&&int("maxRangeMinutes",1,360)&&int("settleHours",3,6),"SETTINGS");
  return s;
 }
 
@@ -79,6 +79,16 @@ export function dispatchWindow(windowEndMs,s){
  return {start,end:start+length};
 }
 
+// An outcome counts only if the answer arrives no more than two hours after the
+// flight was due to leave, and no request can be sent before the flights it asks
+// about. So each published window is asked about in parts of at most two hours,
+// each sent as its part ends.
+export function outcomeQueryParts(fromMs,toMs,s){
+ const length=s.queryMinutes*60000,parts=[];
+ for(let from=fromMs;from<toMs;from+=length)parts.push({from,to:Math.min(from+length,toMs)});
+ return parts;
+}
+
 export function composeOutcomeDraft({env,rows,runDayIndex,code,trust,postReviewerTrust,publisherLogin,rightsNotAfterUtc,categoryBudgetSha256,observedAtUtc,root=process.cwd()}){
  const review=outcomeReviewSha256(root),s=outcomeSettings(root);
  need(env[OUTCOME_REVIEW_APPROVAL]===review,"REVIEW_NOT_APPROVED_BY_OWNER");
@@ -95,9 +105,12 @@ export function composeOutcomeDraft({env,rows,runDayIndex,code,trust,postReviewe
  const now=Date.parse(observedAtUtc),rights=Date.parse(rightsNotAfterUtc);
  need(Number.isFinite(now)&&Number.isFinite(rights),"CLOCK");
  const entries=[],skipped={notYetDue:0,beyondRights:0};
- for(const row of rows){
+ const parts=rows.flatMap(row=>{
   const from=new Date(row.service_window_start_utc).getTime(),to=new Date(row.service_window_end_utc).getTime();
   need(/^[A-Z]{4}$/.test(row.airport_icao??"")&&sha(row.provider_contract_sha256)&&from<to&&to-from<=s.maxRangeMinutes*60000,"ROW");
+  return outcomeQueryParts(from,to,s).map(part=>({row,...part}));
+ });
+ for(const {row,from,to} of parts){
   const {start,end}=dispatchWindow(to,s),reviewed=start-s.reviewLeadHours*3600000;
   const rightsEnd=end+s.timeoutMs+60000+86400000+60000;
   // Only the start of the day's review may depend on the clock. A request whose
@@ -114,15 +127,16 @@ export function composeOutcomeDraft({env,rows,runDayIndex,code,trust,postReviewe
    airportIcao:route.airportIcao,plannedSourceFromUtc:route.plannedSourceFromUtc,plannedSourceToUtc:route.plannedSourceToUtc,
    fromLocal:route.fromLocal,toLocal:route.toLocal,airportIanaTimezone:zone,dispatchStartUtc:route.postDispatchEarliestUtc,dispatchEndUtc:route.postDispatchHardLatestUtc});
   const sourceAccessNotAfterUtc=iso(start+60000);
+  const usableUntil=end+s.settleHours*3600000+60000;
   const r={schema:"v39.phase6.detached-physical-post-review.v1",manifestSha256:trust.manifestSha256,reviewedCodeSha:code,
    requestSha256:route.requestSha256,conditionalPolicySha256:env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256,reviewedSourceRightsSha256:trust.rightsSha256,
    reviewedProviderPriceSha256:review,reviewedCategoryBudgetSha256:categoryBudgetSha256,detachedGeometryRightsReviewSha256:review,independentEligibilityReviewSha256:review,
-   reviewerFingerprintSha256:reviewer,reviewedAtUtc:iso(reviewed),sourceAccessNotAfterUtc,validUntilUtc:iso(end+60000),routeRetentionNotAfterUtc:iso(end+120000)};
+   reviewerFingerprintSha256:reviewer,reviewedAtUtc:iso(reviewed),sourceAccessNotAfterUtc,validUntilUtc:iso(usableUntil),routeRetentionNotAfterUtc:iso(usableUntil+60000)};
   const routeTrust={pins:{independentDetachedGeometryReviewApproved:true,expectedManifestSha256:r.manifestSha256,expectedReviewedCodeSha:code,
     expectedConditionalPolicySha256:r.conditionalPolicySha256,expectedSourceRightsSha256:r.reviewedSourceRightsSha256,expectedProviderPriceSha256:review,
     expectedCategoryBudgetSha256:categoryBudgetSha256,expectedDetachedGeometryRightsReviewSha256:review,expectedIndependentEligibilityReviewSha256:review,
     expectedReviewerFingerprintSha256:reviewer,expectedSourceAccessNotAfterUtc:sourceAccessNotAfterUtc,policyValidFromUtc:iso(reviewed-60000),
-    policyValidUntilUtc:iso(end+180000),maximumRouteRetentionNotAfterUtc:iso(reviewed+604800000)},
+    policyValidUntilUtc:iso(usableUntil+120000),maximumRouteRetentionNotAfterUtc:iso(reviewed+604800000)},
    limits:{timeoutMs:s.timeoutMs,maxBodyBytes:s.maxBodyBytes,maxRows:s.maxRows,maxRangeMinutes:s.maxRangeMinutes,rightsNotAfterUtc:iso(rightsEnd)},
    providerContractSha256:row.provider_contract_sha256,reviewerPublicKeyPem:postReviewerTrust.postReviewerPublicKeyPem};
   entries.push({schema:"v39.uv022.detached-post-current-run-review.v1",reviewedCodeSha:code,manifestSha256:r.manifestSha256,
@@ -132,6 +146,6 @@ export function composeOutcomeDraft({env,rows,runDayIndex,code,trust,postReviewe
  if(skipped.notYetDue)entries.length=0;
  need(entries.length<=12,"TOO_MANY_FOR_ONE_INVENTORY");
  const draftBytes=entries.length?Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-draft-inventory.v1",entries})):null;
- need(!draftBytes||draftBytes.length<=36000,"SIZE");
+ need(!draftBytes||draftBytes.length<=64000,"SIZE");
  return Object.freeze({count:entries.length,skipped:Object.freeze(skipped),draftSha256:draftBytes?hash(draftBytes):null,draftBytes,providerCalls:0,signaturesIssued:0});
 }

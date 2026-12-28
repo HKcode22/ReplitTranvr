@@ -7,6 +7,11 @@
 import {createHash,createPublicKey,sign,verify} from "node:crypto";
 import {researchDigest,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,requireDetachedAssociationEvidence} from "./packet.mjs";
 import {requireActualDetachedPreEvidence} from "./pre-attestation.mjs";
+// An answer is matched once its flight is two hours past departure. It can have
+// arrived up to two hours before that, and the matching job may run later, so it
+// stays usable for six hours (never past its own deletion time). The signed match
+// itself is still good for ten minutes only.
+export const POST_ANSWER_USABLE_MS=21600000;
 const need=(v,s)=>{if(!v)throw Error("UV022_DETACHED_ASSOCIATION_"+s)};
 const exact=(x,k)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===k.length&&k.every(y=>Object.hasOwn(x,y));
 const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -89,10 +94,10 @@ export function createDetachedSettlementAuthority({packetPolicy,policyBytes,expe
   need(item&&item.fragment.packet.rows.length===1,"RETAINED_EVIDENCE");
   const row=item.fragment.packet.rows[0],m=item.member,o=item.postOriginal,delta=item.draft.privateDeltaMs,now=clock(o.observedAtUtc),available=clock(o.availableAtUtc),postExpiry=clock(o.sourceExpiresAtUtc),watermark=m.firstScheduledDepartureMs+7200000;
   const verifiedPre=checkPre(item,preWire,now),pre=verifiedPre.receipt;
-  need(evidence.observedAtUtc===o.observedAtUtc&&row.horizon==="T-6h"&&row.releaseRowId===ref.rowId&&item.fragment.groupId===ref.groupId&&item.fragment.packetSha256===ref.packetSha256&&pre.runDayIndex===row.cohortBucket+1&&o.manifestSha256===p.manifestSha256&&o.rightsSha256===p.rightsSha256&&o.reviewedCodeSha===p.reviewedCodeSha&&o.conditionalPolicySha256===p.conditionalPolicySha256&&o.frameSha256===m.postFrameSha256&&o.originalSha256!==m.preOriginalSha256&&[o.originalSha256,o.responseSha256,o.requestSha256,o.reservationSha256].every(sha)&&uuid(o.originalId)&&available<=watermark&&watermark<=now&&now-available<600000&&now<postExpiry&&Number.isSafeInteger(delta)&&item.draft.outcomeDraft.value===(Math.abs(delta)>=900000?1:0)&&item.draft.physicalGateOutVerified===false,"ACTUAL_POST_EVIDENCE");
+  need(evidence.observedAtUtc===o.observedAtUtc&&row.horizon==="T-6h"&&row.releaseRowId===ref.rowId&&item.fragment.groupId===ref.groupId&&item.fragment.packetSha256===ref.packetSha256&&pre.runDayIndex===row.cohortBucket+1&&o.manifestSha256===p.manifestSha256&&o.rightsSha256===p.rightsSha256&&o.reviewedCodeSha===p.reviewedCodeSha&&o.conditionalPolicySha256===p.conditionalPolicySha256&&o.frameSha256===m.postFrameSha256&&o.originalSha256!==m.preOriginalSha256&&[o.originalSha256,o.responseSha256,o.requestSha256,o.reservationSha256].every(sha)&&uuid(o.originalId)&&available<=watermark&&watermark<=now&&now-available<=POST_ANSWER_USABLE_MS&&now<postExpiry&&Number.isSafeInteger(delta)&&item.draft.outcomeDraft.value===(Math.abs(delta)>=900000?1:0)&&item.draft.physicalGateOutVerified===false,"ACTUAL_POST_EVIDENCE");
   // Same signed access ceiling for approval and one-shot attempt marker.
   // A restart cannot refresh this validity or recover expired source data.
-  const valid=Math.min(verifiedPre.until,expiry,researchEnd,postExpiry,available+600000);
+  const valid=Math.min(verifiedPre.until,expiry,researchEnd,postExpiry,available+POST_ANSWER_USABLE_MS,now+600000);
   need(now<valid,"POST_AUTHORITY_EXPIRED");
   const postDigest=researchDigest({original:o,draft:item.draft,reference:ref}),preDigest=hash(Buffer.concat([verifiedPre.bytes,Buffer.from("\n"),verifiedPre.signature]));
   const association={policySha256:p.conditionalPolicySha256,reviewEvidenceSha256:researchDigest({detachedPolicySha256:expectedPolicySha256,preAssociationSha256:preDigest,postEvidenceSha256:postDigest}),preReceiptSha256:pre.preReceiptSha256,postReceiptSha256:postDigest,preCommitReceiptSha256:pre.preCommitReceiptSha256,committedPostScopeSha256:researchDigest(o),sourceFreezeReviewSha256:pre.sourceFreezeReviewSha256,missingT24ReviewSha256:pre.missingT24ReviewSha256,originalPacketSha256:ref.packetSha256,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",value:item.draft.outcomeDraft.value};

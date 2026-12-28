@@ -35,7 +35,7 @@ export function previewApprovedPostDraft({assembledReviews,sourceTrust,reviewedC
    runDayIndex,route,wire:{review},routeTrust:trust,expectedPublisherSessionLogin});
  }
  const bytes=Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-draft-inventory.v1",entries}));
- need(bytes.length>=128&&bytes.length<=36000,"SIZE");
+ need(bytes.length>=128&&bytes.length<=64000,"SIZE");
  return Object.freeze(Object.defineProperty({status:"POST_DRAFT_PREVIEW_NOT_APPROVED_NO_GO",
   count:entries.length,draftSha256:hash(bytes),providerCalls:0,databaseWrites:0,
   signaturesIssued:0,paidGo:false,commissioned:false},"privateDraftBytes",

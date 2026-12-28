@@ -103,9 +103,9 @@ export function inspectReviewedPostRouteInventory(e,code,sourceTrust,observedAtU
  need(e&&sha40(code)&&e.GITHUB_SHA===code&&runId(e.GITHUB_RUN_ID)&&e.GITHUB_REF==="refs/heads/phase6b/uv022-clean-restart"&&
   e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1","HOST");
  const enc=e.UV022_POST_REVIEWED_ROUTE_BASE64,pin=e.UV022_POST_REVIEWED_ROUTE_SHA256;
- need(typeof enc==="string"&&enc.length>=32&&enc.length<=48000&&/^[A-Za-z0-9+/]+={0,2}$/.test(enc)&&sha64(pin),"INVENTORY_PIN");
+ need(typeof enc==="string"&&enc.length>=32&&enc.length<=96000&&/^[A-Za-z0-9+/]+={0,2}$/.test(enc)&&sha64(pin),"INVENTORY_PIN");
  const b=Buffer.from(enc,"base64");
- need(b.length<=36000&&b.toString("base64")===enc&&hash(b)===pin,"INVENTORY_DIGEST");
+ need(b.length<=64000&&b.toString("base64")===enc&&hash(b)===pin,"INVENTORY_DIGEST");
  const obj=JSON.parse(b.toString("utf8"));
  const entries=obj?.schema==="v39.uv022.detached-post-route-inventory.v1"?
   (need(exact(obj,["schema","entries"])&&Array.isArray(obj.entries)&&obj.entries.length>=1&&obj.entries.length<=12,"INVENTORY_SCOPE"),obj.entries):[obj];

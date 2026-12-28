@@ -22,7 +22,7 @@ function parseConfig(text,names){
   if(!raw.trim()||raw.startsWith("#"))continue;
   const i=raw.indexOf("="),k=raw.slice(0,i),v=raw.slice(i+1);
   need(i>0&&names.includes(k)&&!Object.hasOwn(out,k),"UNEXPECTED_OR_DUPLICATE_NAME");
-  need(v.length>0&&v.length<=48000&&/^[A-Za-z0-9+/=]+$/.test(v),"VALUE_FORMAT");
+  need(v.length>0&&v.length<=96000&&/^[A-Za-z0-9+/=]+$/.test(v),"VALUE_FORMAT");
   out[k]=v;
  }
  need(names.every(k=>Object.hasOwn(out,k)),"REQUIRED_NAMES_MISSING");
@@ -39,7 +39,7 @@ export function validatePostConfig(text,expectedCode){
  const e=parsePostConfig(text);
  need(sha(expectedCode,40)&&e.V39_P5_POST_APPROVED_CODE_SHA===expectedCode,"CODE_PIN");
  for(const k of postConfigNames.filter(k=>k.endsWith("SHA256")))need(sha(e[k],64),"DIGEST_FORMAT");
- const route=bytes(e.UV022_POST_REVIEWED_ROUTE_BASE64,36000),scope=bytes(e.UV022_POST_SETTLEMENT_SCOPE_BASE64,36000);
+ const route=bytes(e.UV022_POST_REVIEWED_ROUTE_BASE64,64000),scope=bytes(e.UV022_POST_SETTLEMENT_SCOPE_BASE64,64000);
  need(hash(route)===e.UV022_POST_REVIEWED_ROUTE_SHA256&&hash(scope)===e.UV022_POST_SETTLEMENT_SCOPE_SHA256,"PACKAGE_DIGEST");
  const r=json(route),s=json(scope);
  const inventory=r?.schema==="v39.uv022.detached-post-route-inventory.v1";
@@ -65,7 +65,7 @@ export function validatePostConfig(text,expectedCode){
   const e=parseConfig(text,settlementConfigNames);
   need(sha(expectedCode,40)&&e.V39_P5_POST_APPROVED_CODE_SHA===expectedCode,"CODE_PIN");
   for(const k of settlementConfigNames.filter(k=>k.endsWith("SHA256")))need(sha(e[k],64),"DIGEST_FORMAT");
-  const scopeBytes=bytes(e.UV022_POST_SETTLEMENT_SCOPE_BASE64,36000);
+  const scopeBytes=bytes(e.UV022_POST_SETTLEMENT_SCOPE_BASE64,64000);
   need(hash(scopeBytes)===e.UV022_POST_SETTLEMENT_SCOPE_SHA256,"PACKAGE_DIGEST");
   const s=json(scopeBytes);
   need(s&&Object.getPrototypeOf(s)===Object.prototype&&Object.keys(s).sort().join("|")==="associationPolicyBase64|expectedPublisherSessionLogin|forbiddenSignerFingerprints|manifestSha256|packetPolicyInput|postReviewerPublicKeyPem|preReviewerPublicKeyPem|reviewedCodeSha|rightsSha256|schema"&&

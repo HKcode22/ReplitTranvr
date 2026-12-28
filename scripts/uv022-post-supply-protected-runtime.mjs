@@ -39,7 +39,7 @@ function reviewer(e,t){
 function privateKey(e,z){const b=bytes(e[signer],8192);try{const k=createPrivateKey(b);need(k.asymmetricKeyType==="ed25519"&&fp(createPublicKey(k))===z.postReviewerFingerprintSha256,"PRIVATE_KEY_MATCH");return k}finally{b.fill(0)}}
 function file(e){need(typeof e.RUNNER_TEMP==="string"&&isAbsolute(e.RUNNER_TEMP),"TEMP");return join(e.RUNNER_TEMP,"uv022-post-supply-"+e.GITHUB_RUN_ID+".json")}
 function save(e,raw){const fd=openSync(file(e),constants.O_CREAT|constants.O_EXCL|constants.O_WRONLY|constants.O_NOFOLLOW,0o600);try{writeFileSync(fd,raw)}finally{closeSync(fd)}}
-function load(e){const fd=openSync(file(e),constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);try{const s=fstatSync(fd);need(s.isFile()&&s.uid===process.getuid()&&s.nlink===1&&(s.mode&0o777)===0o600&&s.size>=64&&s.size<=36000,"HANDOFF");return readFileSync(fd)}finally{closeSync(fd)}}
+function load(e){const fd=openSync(file(e),constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);try{const s=fstatSync(fd);need(s.isFile()&&s.uid===process.getuid()&&s.nlink===1&&(s.mode&0o777)===0o600&&s.size>=64&&s.size<=64000,"HANDOFF");return readFileSync(fd)}finally{closeSync(fd)}}
 async function run(){
  const e=process.env,mode=process.argv[2],code=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",timeout:5000,stdio:["ignore","pipe","ignore"]}).trim();
  need(process.argv.length===3&&protectedPostSupplyHost(e,code,mode),"HOST");
@@ -48,7 +48,7 @@ async function run(){
   privateKey(e,z);
   console.log(JSON.stringify({status:"POST_REVIEWER_KEY_MATCH_READ_ONLY_NO_GO",reviewerMatch:true,exactCodePinMatch:e.V39_P5_POST_APPROVED_CODE_SHA===code,providerCalls:0,databaseWrites:0,signaturesIssued:0,paidGo:false}));return;
  }
- const t=projectPostArchiveTrust(source,e,code),draftBytes=bytes(e.UV022_POST_REVIEWED_ROUTE_BASE64,36000),pin=e.UV022_POST_REVIEWED_ROUTE_SHA256;
+ const t=projectPostArchiveTrust(source,e,code),draftBytes=bytes(e.UV022_POST_REVIEWED_ROUTE_BASE64,64000),pin=e.UV022_POST_REVIEWED_ROUTE_SHA256;
  need(sha(pin,64)&&hash(draftBytes)===pin,"DRAFT_PIN");
  const common={draftBytes,expectedDraftSha256:pin,postReviewerTrust:z,githubRunId:e.GITHUB_RUN_ID};
  const automatic=e.UV022_POST_SUPPLY_CONFIRM===auto;

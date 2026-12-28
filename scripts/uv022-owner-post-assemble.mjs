@@ -9,7 +9,7 @@ import {validatePostConfig,validateSettlementOnlyConfig} from './uv022-owner-pos
 const need=(v,tag)=>{if(!v)throw Error('UV022_POST_ASSEMBLY_'+tag)};
 const hash=b=>createHash('sha256').update(b).digest('hex');
 function parse(b){
- need(Buffer.isBuffer(b)&&b.length>=24&&b.length<=36000,'INPUT_SIZE');
+ need(Buffer.isBuffer(b)&&b.length>=24&&b.length<=64000,'INPUT_SIZE');
  try{return JSON.parse(b.toString('utf8'))}catch{throw Error('UV022_POST_ASSEMBLY_JSON')}
 }
 const envText=e=>Object.entries(e).map(([k,v])=>k+'='+v).join('\n')+'\n';
@@ -49,7 +49,7 @@ function readPrivate(path){
  try{
   fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
   const st=fstatSync(fd);
-  need(st.isFile()&&st.nlink===1&&st.uid===process.getuid()&&(st.mode&0o777)===0o600&&st.size<=36000,'INPUT_PERMISSIONS');
+  need(st.isFile()&&st.nlink===1&&st.uid===process.getuid()&&(st.mode&0o777)===0o600&&st.size<=64000,'INPUT_PERMISSIONS');
   return readFileSync(fd);
  }finally{if(fd!==undefined)closeSync(fd)}
 }

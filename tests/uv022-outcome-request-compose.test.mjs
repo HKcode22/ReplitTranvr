@@ -34,10 +34,10 @@ test("a published day becomes one request per airport and window, accepted by th
  assert.deepEqual([signed.status,signed.issued],["APPROVED_DRAFT_SIGNED_INVENTORY_VERIFIED_NO_GO",8]);
 });
 test("the draft does not change once send times arrive, and the signer skips the passed ones",()=>{
- const first=composeOutcomeDraft(base()),late=composeOutcomeDraft(base({observedAtUtc:iso(day+6*hour)}));
+ const first=composeOutcomeDraft(base()),late=composeOutcomeDraft(base({observedAtUtc:iso(day+3*hour)}));
  assert.equal(late.draftSha256,first.draftSha256);
  const signed=issueApprovedDetachedPostInventory({draftBytes:late.draftBytes,expectedDraftSha256:late.draftSha256,sourceTrust:trust,
-  postReviewerTrust:reviewerTrust,postReviewerKey:keys.privateKey,reviewedCodeSha:code,githubRunId:"123456789",observedAtUtc:iso(day+6*hour),skipElapsed:true});
+  postReviewerTrust:reviewerTrust,postReviewerKey:keys.privateKey,reviewedCodeSha:code,githubRunId:"123456789",observedAtUtc:iso(day+3*hour),skipElapsed:true});
  assert.deepEqual([signed.issued,signed.elapsed],[4,4]);
 });
 test("a day is drafted whole or not at all, and never beyond the provider rights",()=>{
@@ -63,7 +63,8 @@ test("a job picks the same day while asking, sending and settling, then moves on
   service_window_end_utc:new Date(r.service_window_end_utc.getTime()+(d-1)*24*hour)})));
  const at=h=>selectOutcomeDay(all,day+h*hour,s)?.runDayIndex??null;
  assert.equal(at(-24),null);
- assert.deepEqual([at(0),at(5),at(8),at(13)],[1,1,1,1]);
+ assert.deepEqual([at(0),at(5),at(8),at(11)],[1,1,1,1]);
+ assert.equal(at(13),null);
  assert.equal(at(20),2);
  assert.equal(at(96),null);
  assert.equal(selectOutcomeDay(all,day+8*hour,s).rows.length,8);
@@ -95,4 +96,25 @@ test("a request carries the budget its cycle was staged with, as the database re
   assert.equal(stagedBudgetSha256(process.cwd(),settings.signedManifestSha256),settings.signedCostSha256);
   assert.equal(built(settingsPath),settings.signedCostSha256,cycle+" names a budget it does not build");
  }
+});
+
+// The longest days: a four-hour window and a two-hour one at each airport.
+const longDay=["OMAA","OMSJ","SPJC","KDEC"].flatMap((airport,i)=>[[0,4],[5,7]].map(([a,b])=>({...rows[i*2],airport_icao:airport,
+ service_window_start_utc:new Date(day+a*hour),service_window_end_utc:new Date(day+b*hour)})));
+
+test("every part is asked for while its flights can still be labelled, and the answer stays usable",()=>{
+ const out=composeOutcomeDraft(base({rows:longDay}));
+ assert.equal(out.count,12);
+ assert.ok(out.draftBytes.length<=64000,String(out.draftBytes.length));
+ for(const {route,wire} of JSON.parse(out.draftBytes).entries){
+  const from=Date.parse(route.plannedSourceFromUtc),to=Date.parse(route.plannedSourceToUtc),sent=Date.parse(route.postDispatchEarliestUtc);
+  assert.ok(to-from<=2*hour);
+  // Never before a flight it asks about, never more than two hours after one.
+  assert.ok(sent>=to&&sent<=from+2*hour,route.plannedSourceFromUtc);
+  // Matching happens when the last flight of the part is two hours gone.
+  assert.ok(Date.parse(wire.review.validUntilUtc)>=to+2*hour+hour,"the request expires before its answer can be matched");
+ }
+ const signed=issueApprovedDetachedPostInventory({draftBytes:out.draftBytes,expectedDraftSha256:out.draftSha256,sourceTrust:trust,
+  postReviewerTrust:reviewerTrust,postReviewerKey:keys.privateKey,reviewedCodeSha:code,githubRunId:"123456789",observedAtUtc:iso(day)});
+ assert.equal(signed.issued,12);
 });
