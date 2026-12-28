@@ -308,6 +308,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   const receiptsPath = d => `logindex/${d}/receipts.json`;
   /** Record (rec) or forget (null) a board's pulledAt and coverage receipt in the cache. */
   async function stampBoard(date, path, rec) {
+    metaMemo.delete(date);
     const s = await readJson(store, stampsPath(date), {}), c = await readJson(store, receiptsPath(date), {});
     if (rec) { s[path] = rec.pulledAt; c[path] = receiptEntry(path, rec); } else { delete s[path]; delete c[path]; }
     await writeJson(store, stampsPath(date), s);
@@ -416,6 +417,20 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   // when the day's last flights have landed and their outcomes are on the board.
   const finalAfter = (date, tz) => zonedToUtc(addDays(date, 1), 4 * 60, tz);
   async function boardRecord(iata, date, half) { return readJson(store, boardPath(date, iata, half)); }
+  // Dec 28: whether a board exists and when it was pulled, from the per-day stamps (logindex/<D>/stamps.json)
+  // instead of parsing the whole board. The backfill and summary checks asked this for every airport, half
+  // and kept day each cycle: about 3,600 board parses (near 2 GB of JSON) per cycle on a 0.5 vCPU machine.
+  // A board with no stamp (written before stamps existed, or mid-write) is read once, as before.
+  const metaMemo = new Map();
+  async function boardMeta(iata, date, half) {
+    let m = metaMemo.get(date);
+    if (!m) { m = { s: await readJson(store, stampsPath(date), {}), files: new Set(await store.list(`boards/${date}/`)) }; metaMemo.set(date, m); }
+    const p = boardPath(date, iata, half);
+    if (!m.files.has(p)) return null;
+    if (Number.isFinite(m.s[p])) return { pulledAt: m.s[p] };
+    const r = await readJson(store, p);
+    return r ? { pulledAt: r.pulledAt } : null;
+  }
   /** Backfill days that retention keeps (see cfg.retentionDays). */
   const keptBackfillDays = () => Number.isSafeInteger(cfg.retentionDays) && cfg.retentionDays > 0
     ? Math.max(0, Math.min(cfg.nationalBackfillDays, cfg.retentionDays - 3)) : cfg.nationalBackfillDays;
@@ -439,10 +454,10 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       const tz = known[a].tz, today = localDate(T, tz);
       const yesterday = addDays(today, -1), tomorrow = addDays(today, 1);
       if (T >= finalAfter(yesterday, tz)) for (const half of [0, 1]) {
-        const r = await boardRecord(a, yesterday, half);
+        const r = await boardMeta(a, yesterday, half);
         if (!(r?.pulledAt >= finalAfter(yesterday, tz))) await pull(a, yesterday, half, true);
       }
-      for (const half of [0, 1]) if (!(await boardRecord(a, tomorrow, half))) await pull(a, tomorrow, half, false);
+      for (const half of [0, 1]) if (!(await boardMeta(a, tomorrow, half))) await pull(a, tomorrow, half, false);
     }
     // backfill, newest first, bounded per cycle
     const backfillDays = keptBackfillDays();
@@ -452,7 +467,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         const tz = known[a].tz, date = addDays(localDate(T, tz), -d);
         for (const half of [0, 1]) {
           if (calls >= cfg.nationalBackfillCalls) break;
-          const r = await boardRecord(a, date, half);
+          const r = await boardMeta(a, date, half);
           if (!(r?.pulledAt >= finalAfter(date, tz))) await pull(a, date, half, true);
         }
       }
@@ -536,8 +551,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       const outcomeCovered = new Set(), scheduleCovered = new Set();
       for (const a of airports) {
         const tz = known[a].tz;
-        const recs = await Promise.all([0, 1].map(h => boardRecord(a, D, h)));
-        const prev = await Promise.all([0, 1].map(h => boardRecord(a, addDays(D, -1), h)));
+        const recs = await Promise.all([0, 1].map(h => boardMeta(a, D, h)));
+        const prev = await Promise.all([0, 1].map(h => boardMeta(a, addDays(D, -1), h)));
         if (recs.every(r => Number.isFinite(r?.pulledAt) && r.pulledAt <= B)) scheduleCovered.add(a);
         if ([...recs.map(r => [r, D]), ...prev.map(r => [r, addDays(D, -1)])].every(([r, d]) => r?.pulledAt >= finalAfter(d, tz) && r.pulledAt <= B))
           outcomeCovered.add(a);
@@ -558,6 +573,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
 
   async function runCycle() {
     const T = now();
+    metaMemo.clear();
     // Model bytes are loaded and validated before airport/board/provider calls,
     // even if this becomes an idle cycle.
     const bundle=loadModel(),modelIdentity=loadedModelIdentity(bundle),binding=officialShadowBinding(bundle);

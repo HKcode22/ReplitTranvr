@@ -271,3 +271,28 @@ test('retention deletes the log cache no later than the boards it was read from'
     for (const d of ['2026-10-01', '2026-10-02', '2026-10-03']) assert.ok(plan.includes(join('logindex', d)));
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('pull-time checks read the day stamps, not the boards, and buy the same boards', async () => {
+  // Dec 28: the backfill and summary checks parsed every kept board each cycle just to read pulledAt.
+  const env = { LIVE_NATIONAL_FEED: 'on', LIVE_NATIONAL_BACKFILL_DAYS: '8', LIVE_NATIONAL_BACKFILL_CALLS: '2000' };
+  const base = memoryStore();
+  let boardReads = 0;
+  const store = { ...base, read: async k => { if (/^boards\//.test(k)) boardReads++; return base.read(k); } };
+  const { adb, calls } = fakeAdb();
+  const feed = createFeed({ adb, store, fetch: fakeFetch(), now: () => FAKE_NOW, readTrips: () => FAKE_WATCHLIST.trips, env });
+  await feed.runCycle();
+  const bought = calls.filter(c => c[0] === 'board').length;
+  assert.ok(bought > 0);
+  // a second cycle at the same time buys nothing new and parses far fewer boards than it keeps
+  boardReads = 0;
+  await feed.runCycle();
+  assert.equal(calls.filter(c => c[0] === 'board').length, bought);
+  const kept = (await base.list('boards/')).length;
+  assert.ok(boardReads < kept, `${boardReads} board reads for ${kept} kept boards`);
+  // a board without a stamp (written before stamps existed) still counts as pulled
+  const stampKeys = (await base.list('logindex/')).filter(k => k.endsWith('/stamps.json'));
+  for (const k of stampKeys) await base.write(k, '{}');
+  const feed2 = createFeed({ adb, store, fetch: fakeFetch(), now: () => FAKE_NOW, readTrips: () => FAKE_WATCHLIST.trips, env });
+  await feed2.runCycle();
+  assert.equal(calls.filter(c => c[0] === 'board').length, bought);
+});
