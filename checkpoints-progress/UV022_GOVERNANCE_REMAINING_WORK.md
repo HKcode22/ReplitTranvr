@@ -109,8 +109,9 @@ captured before its cutoff cannot be added later.
       Amendment E). Capture, storage and reader are written and tested
       (`scripts/uv022-weather.mjs`) but not wired: a record only takes a value named by its signed
       proof, so the proof step must read the saved report first. A practice run with the reader
-      alone put weather in 0 of 2 records (run 52260333564). To check first: whether the stored
-      rules keep weather in the long-term record at all. *part written; no job*
+      alone put weather in 0 of 2 records (run 52260333564). Checked Dec 28 (run 52268856926):
+      your rules keep visibility and wind in long-term records; the two forecast categories only in
+      the temporary snapshot. *part written; no job*
 - [ ] 18. ADSB.lol, 2 optional features (previous aircraft position), plus the airborne arrival
       estimate and the estimated take-off time as a second-grade label (Amendment E section C).
       *code exists; no job*
