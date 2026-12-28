@@ -6,6 +6,8 @@
 //   node scripts/live-experiment.mjs --report   accuracy so far: hit rate, recall, false warnings, calibration
 // The feed's own locks still apply to every paid call (PILOT_LIVE_PAID_AUTHORIZED, PILOT_ADB_ORIGINAL_RETENTION_AUTHORIZED).
 import { spawn, execFileSync } from 'node:child_process';
+import { totalmem } from 'node:os';
+import { getHeapStatistics } from 'node:v8';
 import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -219,9 +221,20 @@ async function sampleFlights() {
   } finally { release(); }
 }
 
+// Dec 28: the feed cycle ran out of JavaScript heap on Dec 27 at Node's default limit. Give the cycle
+// up to 75% of the machine's memory (the container limit where Node can read it), and never less
+// than the default. LIVE_FEED_HEAP_MB sets it by hand.
+function feedHeapArgs() {
+  const mb = 1024 * 1024;
+  const def = Math.floor(getHeapStatistics().heap_size_limit / mb);
+  const limit = Math.min(totalmem(), typeof process.constrainedMemory === 'function' && process.constrainedMemory() > 0 ? process.constrainedMemory() : Infinity);
+  const want = env.LIVE_FEED_HEAP_MB ? Math.floor(Number(env.LIVE_FEED_HEAP_MB)) : Math.floor(limit / mb * 0.75);
+  return Number.isSafeInteger(want) && want > def ? [`--max-old-space-size=${want}`] : [];
+}
+
 function runFeedCycle() {
   return new Promise(res => {
-    const child = spawn(process.execPath, [join(ROOT, 'scripts', 'live-feed.mjs')], {
+    const child = spawn(process.execPath, [...feedHeapArgs(), join(ROOT, 'scripts', 'live-feed.mjs')], {
       cwd: ROOT, env: { ...env, LIVE_WATCHLIST: watchPath, LIVE_DATA_DIR: cfg.dataDir, LIVE_EXPERIMENT_START_DAY:state.startDay, AERODATABOX_EXPERIMENT_UNIT_CAP:String(cfg.experimentUnitCap),LIVE_EXPERIMENT_MODEL_POLICY:modelBinding.policy,LIVE_EXPERIMENT_MODEL_SHA256:modelBinding.artifactSetSha256 }, stdio: ['ignore', 'inherit', 'pipe'] });
     let stderr = '';
     child.stderr.on('data', d => { stderr += d; process.stderr.write(d); });
@@ -230,6 +243,7 @@ function runFeedCycle() {
   });
 }
 
+say('feed memory:', JSON.stringify({ machineMB: Math.floor(totalmem() / 1048576), containerMB: typeof process.constrainedMemory === 'function' ? Math.floor(process.constrainedMemory() / 1048576) : null, defaultHeapMB: Math.floor(getHeapStatistics().heap_size_limit / 1048576), feedArgs: feedHeapArgs() }));
 let pauseUntil = 0;
 while (!stopping) {
   const now = Date.now();

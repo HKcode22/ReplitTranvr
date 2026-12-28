@@ -3,7 +3,7 @@
 // Spends AeroDataBox units only for airports and planes tied to a watched flight in the next 26 hours.
 import { inputProvenance, relevantGaps, horizonFeatures } from './provenance.mjs';
 import { TOP30, buildNationalDay } from './national.mjs';
-import { readZip, buildVerifiedList, registryFacts, modelString, FAA_REGISTRY_URL, modelListPath } from './faa-registry.mjs';
+import { readZip, buildVerifiedList, registryFacts, modelString, FAA_REGISTRY_URL, modelListPath, compactRegistry, expandRegistry } from './faa-registry.mjs';
 import { readFileSync as readFileSyncFs, existsSync as existsSyncFs } from 'node:fs';
 import {readBoundedAuditFile,parseAuditJson} from '../../scripts/read-bounded-audit-file.mjs';
 import { readOrFetchAirport } from './airport-record.mjs';
@@ -26,6 +26,10 @@ import { verifyBoardScheduleWitness } from './board-schedule-witness.mjs';
 import {recoverGradeReceipts} from './grade-receipt-recovery.mjs';
 
 const HALVES = [['00:00', '11:59', 0], ['12:00', '23:59', 720]];
+// Dec 28: the fields of a merged log leg that logFeatures (inputs.mjs) and its helpers read.
+const LOG_LEG_FIELDS = ['key', 'flight', 'carrier', 'origin', 'dest', 'originTz', 'destTz', 'schedDep', 'schedArr', 'actDep', 'actArr',
+  'taxiOutMin', 'status', 'cancelled', 'cancelUncertain', 'diverted', 'identityConflict', 'sourceStateConflict', 'seenAt'];
+export const slimLogLeg = l => { const o = {}; for (const k of LOG_LEG_FIELDS) if (l[k] !== undefined) o[k] = l[k]; return o; };
 const LOOKAHEAD_H = 26, KEEP_AFTER_H = 12;
 
 /** The 29 days before a flight's date (date-29 .. date-1), split into requests of at most
@@ -349,12 +353,33 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   // every time it loads (faa-registry.mjs). Plane facts need the registry join to reproduce all 40
   // rows; the model code needs the list to as well, and to equal the committed list when there is one.
   let faaMemo = null;
+  // Dec 28: the checked registry is kept as a compact file (faa/registry-checked.json) and reused by
+  // every cycle; the FAA file is fetched and checked again only when that copy is missing or stale.
+  const FAA_CACHE = 'faa/registry-checked.json';
+  const committedList = () => existsSyncFs(modelListPath) ? JSON.parse(readFileSyncFs(modelListPath, 'utf8')).list : null;
+  function faaMemoFrom(c) {
+    const registry = expandRegistry(c.registry);
+    const list = c.list;
+    return { fileDate: c.fileDate, fetchedAt: c.fetchedAt, from: c.from, list, listSource: c.listSource, registryName: c.registryName,
+      facts: (reg, year) => registryFacts(reg, registry, year, list),
+      modelOf: reg => { const f = registry.get(reg); return f && f.mfr !== null ? modelString(reg, registry) : null; } };
+  }
   async function faaRegistry(T, report) {
     if (!cfg.faaRegistryZip && !cfg.faaRegistryDownload) return null;
     const fresh = m => m && T - Date.parse(m.fileDate + 'Z') <= cfg.faaRegistryMaxAgeDays * DAY;
-    if (faaMemo && (faaMemo.failedAt ? T - faaMemo.failedAt < 6 * HOUR : (fresh(faaMemo) && (!cfg.faaRegistryDownload || T - faaMemo.fetchedAt < 7 * DAY))))
-      return faaMemo.failedAt ? null : faaMemo;
+    const current = m => fresh(m) && (!cfg.faaRegistryDownload || T - m.fetchedAt < 7 * DAY);
+    if (faaMemo?.failedAt && T - faaMemo.failedAt < 6 * HOUR) return null;
+    if (faaMemo && !faaMemo.failedAt && current(faaMemo)) return faaMemo;
     try {
+      // the checked copy, when it is current, was made from the same source and the same committed list
+      const cached = await readJson(store, FAA_CACHE);
+      const listNow = committedList();
+      if (cached?.schema === 'travnr-faa-registry-checked-v1' && current(cached) &&
+          (cached.from === (cfg.faaRegistryZip ?? FAA_REGISTRY_URL)) &&
+          (listNow === null ? true : (cached.list ?? []).join('\n') === listNow.join('\n'))) {
+        faaMemo = faaMemoFrom(cached);
+        return faaMemo;
+      }
       let buf, fetchedAt, from;
       if (cfg.faaRegistryZip) { buf = readFileSyncFs(cfg.faaRegistryZip); fetchedAt = T; from = cfg.faaRegistryZip; }
       else {
@@ -363,21 +388,21 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         buf = Buffer.from(await r.arrayBuffer()); fetchedAt = T; from = FAA_REGISTRY_URL;
       }
       const files = readZip(buf, ['MASTER.TXT', 'ACFTREF.TXT', 'DEREG.TXT']);
+      buf = null;
       if (!files['MASTER.TXT'] || !files['ACFTREF.TXT']) throw new Error('FAA registry zip lacks MASTER or ACFTREF');
       const fileDate = files['MASTER.TXT'].modified;
+      if (!fresh({ fileDate })) throw new Error(`FAA registry file dated ${fileDate} is older than ${cfg.faaRegistryMaxAgeDays} days`);
       const v = buildVerifiedList({ MASTER: files['MASTER.TXT'].text, ACFTREF: files['ACFTREF.TXT'].text, DEREG: files['DEREG.TXT']?.text });
       if (!v.registry) throw new Error('FAA registry does not reproduce the saved training plane facts');
       let list = v.list, listSource = list ? `rebuilt and checked against 40 training rows (${v.passing.map(c => `${c.registry}; ${c.window}`).join(' / ')})` : null;
-      if (existsSyncFs(modelListPath)) {
-        const committed = JSON.parse(readFileSyncFs(modelListPath, 'utf8'));
-        if (!list || committed.list.join('\n') !== list.join('\n')) { list = null; listSource = null; log('FAA registry: rebuilt aircraft-model list differs from models/combined/aircraft-model/model-list.json; z_model left unknown'); }
-        else listSource = `models/combined/aircraft-model/model-list.json, matched by this registry file`;
+      if (listNow) {
+        if (!list || listNow.join('\n') !== list.join('\n')) { list = null; listSource = null; log('FAA registry: rebuilt aircraft-model list differs from models/combined/aircraft-model/model-list.json; z_model left unknown'); }
+        else listSource = 'models/combined/aircraft-model/model-list.json, matched by this registry file';
       }
-      if (!fresh({ fileDate })) throw new Error(`FAA registry file dated ${fileDate} is older than ${cfg.faaRegistryMaxAgeDays} days`);
-      const registry = v.registry;
-      faaMemo = { fileDate, fetchedAt, from, list, listSource, registryName: v.registryName,
-        facts: (reg, year) => registryFacts(reg, registry, year, list),
-        modelOf: reg => { const f = registry.get(reg); return f && f.mfr !== null ? modelString(reg, registry) : null; } };
+      const checked = { schema: 'travnr-faa-registry-checked-v1', fileDate, fetchedAt, from, list, listSource, registryName: v.registryName,
+        registry: compactRegistry(v.registry) };
+      await store.write(FAA_CACHE, JSON.stringify(checked));
+      faaMemo = faaMemoFrom(checked);
       log(`FAA registry: file ${fileDate} from ${from}; plane facts checked; aircraft-model list ${list ? 'checked' : 'NOT available'}`);
       return faaMemo;
     } catch (e) {
@@ -656,16 +681,25 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         // Dec 27: with the national feed the log holds 60+ days of 30 airports' boards. Read and
         // merge it once per cycle, index it by airport, and pass each flight only the legs at its
         // two airports (all that the log inputs use).
-        const logKey = logDates.join(',');
-        if (!logIndex.has(logKey)) {
+        // Dec 28: one index per cycle covering every watched flight's dates (one copy per flight date
+        // ran the feed out of memory once the national log held 60 days). The log inputs filter by
+        // their own day windows, so extra days in the index change no value.
+        if (!logIndex.has('all')) {
+          const all = new Set(logDates);
+          for (const b of active) {
+            const d0 = b.f.date;
+            for (const d of [addDays(d0, -2), addDays(d0, -1), d0, addDays(d0, 1)]) all.add(d);
+            for (let k = 0; k < 62; k++) all.add(addDays(d0, -k));
+          }
           const byApt = new Map();
-          for (const l of await readLog(logDates)) for (const apt of new Set([l.origin, l.dest])) {
+          // keep only the fields the log inputs read (logFeatures in inputs.mjs), about a third of a leg
+          for (const l of (await readLog([...all].sort())).map(slimLogLeg)) for (const apt of new Set([l.origin, l.dest])) {
             if (!byApt.has(apt)) byApt.set(apt, []);
             byApt.get(apt).push(l);
           }
-          logIndex.set(logKey, byApt);
+          logIndex.set('all', byApt);
         }
-        const byApt = logIndex.get(logKey);
+        const byApt = logIndex.get('all');
         const outcomeLog = [...new Set([...(byApt.get(leg.origin) ?? []), ...(byApt.get(leg.dest) ?? [])])];
         const capturedAt = now();
         const leadAtCapture = (leg.schedDep - capturedAt) / HOUR;
