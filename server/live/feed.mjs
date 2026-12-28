@@ -14,7 +14,7 @@ import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationDays
 import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
 import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
-import { fetchPoint } from './nws.mjs';
+import { fetchPoint, mergeNwsPoint, nwsPointComplete } from './nws.mjs';
 import { inboundState, buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt, normalizedRegistration, aircraftResponseMatchesRegistration, historyReceiptRows, scheduleBoardCovered } from './inputs.mjs';
 import { loadModel, score, dueHorizon, missedHorizons, freeze, reconcileFrozenChainHead, restoreFrozenHorizonManifest, frozenBookingBinding, loadedModelIdentity, officialShadowBinding, assertShadowBinding } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
@@ -692,9 +692,15 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       if (Object.hasOwn(nws, iata)) return nws[iata];
       const p = `cache/nws/${iata}.json`;
       let pt = await readJson(store, p);
-      if (!pt || T - pt.fetchedAt > HOUR) {
+      // Dec 28: refetch while any family is missing, and keep each family's last good copy (mergeNwsPoint).
+      if (!pt || !nwsPointComplete(pt) || T - pt.fetchedAt > HOUR) {
         const loc = known[iata]?.loc;
-        if (loc) { const f = await fetchPoint(loc, T, { fetch, receivedAt: now }); if (f) { pt = f; await writeJson(store, p, pt); } }
+        if (loc) {
+          const f = await fetchPoint(loc, T, { fetch, receivedAt: now });
+          const merged = mergeNwsPoint(pt, f, now());
+          pt = merged;
+          if (merged) await writeJson(store, p, pt);
+        }
       }
       nws[iata] = pt;
       return pt;

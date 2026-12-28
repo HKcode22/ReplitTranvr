@@ -99,7 +99,7 @@ export function tafAt(tafs, T, X) {
     .map(t=>({it:Date.parse(t.issueTime),t}))
     .filter(x=>Number.isFinite(x.it)&&x.it<=T&&T-x.it<=12*3_600_000);
   if(!eligible.length)return unseen;
-  const mostRecent=Math.max(...eligible.map(x=>x.it));
+  const mostRecent=eligible.reduce((m,x)=>(x.it>m?x.it:m),-Infinity);
   const newest=eligible.filter(x=>x.it===mostRecent);
   // Same issued minute with differing TAF bodies cannot be adjudicated by
   // arbitrary provider response order.
