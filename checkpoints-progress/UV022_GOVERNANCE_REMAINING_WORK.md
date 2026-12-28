@@ -89,6 +89,9 @@ exist and nothing drives them.
       rights decision and new signed rules, before the cycle that should carry them. Full table:
       [UV022_WHAT_SURVIVES_FOR_PHASE_7B.md](UV022_WHAT_SURVIVES_FOR_PHASE_7B.md). The coverage
       comparison against the source view is *missing*
+      Dec 28: the comparison is now `scripts/uv022-coverage.mjs` (seen, enrolled and kept by
+      airport, carrier and route), passing on the practice chain. Labels cannot be split that way.
+      Tick after it has run on real data.
 
 - [ ] 35. Attest each kept record before its cutoff (about 3 minutes after the write). Without
       this no outcome can ever be linked to it. The job now loops through the window and builds

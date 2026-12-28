@@ -78,6 +78,13 @@ test labels stay sealed):
 UV022_OWNER_DATABASE_URL="$DATABASE_URL" node scripts/uv022-phase7b-dataset.mjs phase7b-records.jsonl
 ```
 
+How much of what the boards showed became a kept record, by airport, carrier and route (counts
+only; run it during the cycle, because the source rows it compares against expire within a week):
+
+```bash
+UV022_OWNER_DATABASE_URL="$DATABASE_URL" node scripts/uv022-coverage.mjs
+```
+
 ## Recovery
 
 - A bad release: pin the previous released commit and its role plan again (both in the register).
