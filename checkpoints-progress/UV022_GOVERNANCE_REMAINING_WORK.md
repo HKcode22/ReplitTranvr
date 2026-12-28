@@ -55,8 +55,9 @@ exist and nothing drives them.
       52227966792). Sends nothing until item 9.
 - [ ] 9. Outcome requests: 8 a day, 16 units. The signed budget covers all 31 days and the
       reserving login has the permission. A composed request was reserved, sent and captured on
-      the test database (run 52236339996). Tick when the first real one is read back (Jan 2).
-      *tested*
+      the test database (run 52236339996). Switched on Dec 27; the first wake found no day due
+      and made no request (run 52242766268). Tick when the first real one is read back (Jan 2).
+      *switched on*
 - [ ] 10. Outcome request, matching and Packet B write run on their own from the wake.
       *wired; tick on the first real label*
 - [ ] 11. Recover outcomes when the source copy has expired. *written*
