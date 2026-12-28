@@ -14,7 +14,7 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-90 items, 42 done, 48 open. Items 52 to 90 were added on Dec 28 on your direction
+90 items, 43 done, 47 open. Items 52 to 90 were added on Dec 28 on your direction
 (section 9). Otherwise an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
@@ -255,7 +255,8 @@ table at the end of this section.
 
 - [x] 52. Count report: fields the provider offers, fields collected, fields stored, the 16 planned inputs, the 10 allowed long term, those actually filled, model columns, labels and record details, and every missing one with its reason. Taken from the database rules, the code and the protected readback; no record details or copies counted as information. **Release** Done Dec 28: [UV022_FEATURE_INVENTORY.md](UV022_FEATURE_INVENTORY.md).
 - [x] 53. Inventory of provider endpoints and response fields from its published API specification. **Cycle 2** Done Dec 28: board record properties and unused ones are in the inventory.
-- [ ] 54. Feature dictionary: definition, source, when it is knowable, rights and state for every built and proposed input, including the 50 provider-based candidates in your file. **Cycle 2**
+- [x] 54. Feature dictionary: definition, source, when it is knowable, rights and state for every built and proposed input, including the 50 provider-based candidates in your file. **Cycle 2**
+      Dec 28: [UV022_FEATURE_DICTIONARY.md](UV022_FEATURE_DICTIONARY.md): the 16, the label and the 50.
 - [x] 55. Comparison with the original design on main (database guide and atlas, historical feature store, as-of selection, audit script, Phase 7B, f.8) and CURRENT_GOVERNANCE: what was adopted, deferred or lost in the restart. **Release** Done Dec 28: inventory, "Compared with main"; the narrow record predates the restart, and nothing on main fed the history table.
 
 ### Inputs not in the signed 10 (new signed rules needed, so Cycle 3 records at the earliest)
@@ -286,6 +287,8 @@ table at the end of this section.
 ### Code that limits what can be added
 
 - [ ] 72. A versioned feature dictionary in place of the 16 names fixed in `pre.mjs`, the bands in `packet.mjs`, `preservation-row.mjs` and `research-baseline.mjs`. A new input should not mean rewriting the checks. Each cycle keeps its frozen version. **Cycle 3** *missing*
+      Dec 28: versioned dictionary written and held to the code by a test. The code still uses its
+      own fixed names and bands, because your signed rules bind them; changing those needs new rules.
 - [ ] 73. Review of duplicated approvals and checks; remove those that rights, safety and data integrity do not need. **Cycle 3**
 - [x] 74. A missing or failing optional source never blocks the record (unit tests `F026/F048`, `uv022-derived-features`). **Held**
 - [x] 75. A missing value stays missing; nothing is filled with a typical value (unit test `F026 S005 S029`). **Held**
