@@ -12,9 +12,10 @@ import {UV022_MANUAL_WORKFLOW_REF} from "./uv022-branch-workflow-identity.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
 import {parseReviewedNativePrePolicy,reviewedNativePreProofArchive,nativeStandaloneLaterProtocol,nativePreModeApproved} from "./uv022-branch-pre-runtime.mjs";
 import {loadOriginalSignedDayPlans} from "./uv022-branch-prepare-runtime.mjs";
-import {loadUv022EnrollmentCalendar,originalReviewedLaterScope} from "./uv022-prepare-runtime.mjs";
+import {loadUv022EnrollmentCalendar,originalReviewedLaterScope,selectBranchConditionalPreScope} from "./uv022-prepare-runtime.mjs";
 import {projectPostArchiveTrust} from "./uv022-post-archive-scope.mjs";
 import {readValidatedPostSettlementScope} from "./uv022-branch-post-settlement-runtime.mjs";
+import {composeSettlementValues} from "./uv022-detached-settlement-compose.mjs";
 import {scientificReaderPlanMatches} from "./uv022-scientific-reader-contracts.mjs";
 import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
 import {loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
@@ -70,27 +71,42 @@ export function parsePreAttestationHandoff(bytes,e,code,trust){
  need(exact(x,["schema","runId","code","manifestSha256","rightsSha256","associationSha256","batch"])&&x.schema==="v39.uv022.pre-attestation-handoff.v1"&&x.runId===e.GITHUB_RUN_ID&&x.code===code&&x.manifestSha256===trust.manifestSha256&&x.rightsSha256===trust.rightsSha256&&x.associationSha256===e.UV022_POST_ASSOCIATION_POLICY_SHA256&&batchExact(x.batch),"HANDOFF_SCOPE");
  const {items,...r}=x.batch;Object.defineProperty(r,"privateWires",{value:items,enumerable:false});snapshotBatch(r);return r;
 }
-async function run(mode){
- const e=process.env,code=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
- need(preAttestExecutionHost(e,code,mode),"HOST");
- const names=Object.keys(e),values=names.map(k=>e[k]),stable=()=>preAttestExecutionHost(e,code,mode)&&Object.keys(e).length===names.length&&names.every((k,i)=>e[k]===values[i]);
- const trust=readBranchPinnedSignedSourceTrust(e,code),archiveTrust=projectPostArchiveTrust(trust,e,code),review=readValidatedPostSettlementScope(e,code,archiveTrust);
+/** Trust, field rules and matching policy for one attestation step. Composes the
+ * settlement settings from the cycle's own values when none are stored. */
+export function preAttestContext(e,code,{publisherLogin,read}={}){
+ const trust=readBranchPinnedSignedSourceTrust(e,code),archiveTrust=projectPostArchiveTrust(trust,e,code);
+ if(!e.UV022_POST_SETTLEMENT_SCOPE_BASE64)Object.assign(e,composeSettlementValues({env:e,code,trust:archiveTrust,
+  packetPolicy:parseReviewedNativePrePolicy(e,trust),publisherLogin,...(read?{read}:{}),
+  preReviewerPublicKeyPem:decode(e.UV022_DETACHED_PRE_ATTESTATION_PUBLIC_KEY_BASE64,4096).toString("utf8")}));
+ const review=readValidatedPostSettlementScope(e,code,archiveTrust);
  const policy=loadPacketBPolicy(review.packetPolicyInput,e.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256);
  const associationTrust={policyBytes:decode(review.associationPolicyBase64,16000),expectedPolicySha256:e.UV022_POST_ASSOCIATION_POLICY_SHA256,preReviewerPublicKeyPem:review.preReviewerPublicKeyPem,postReviewerPublicKeyPem:review.postReviewerPublicKeyPem,forbiddenSignerFingerprints:review.forbiddenSignerFingerprints};
  const authority=createDetachedSettlementAuthority({...associationTrust,packetPolicy:policy});
+ return {trust,archiveTrust,review,policy,associationTrust,authority};
+}
+/** Everything the sweep needs besides database pools. The signing key is read
+ * here and nowhere else. The record scope is built as the record writer builds it. */
+export function preAttestIssueInput(e,ctx,{calendar,sourceLimits}){
+ const {trust,archiveTrust,policy,associationTrust,authority}=ctx;
+ const field=parseReviewedNativePrePolicy(e,trust),archive=reviewedNativePreProofArchive(e,trust,calendar,field);
+ need(archive&&field.policySha256===policy.reviewSha256&&sourceLimits?.manifestSha256===trust.manifestSha256&&sourceLimits?.rightsSha256===trust.rightsSha256&&Date.parse(sourceLimits.rightsNotAfterUtc)>Date.now()&&sha(e.V39_P5_PROVIDER_CONTRACT_SHA256),"ORIGINAL_PRE_POLICY");
+ let key;const raw=decode(e[keyName],4500);try{key=createPrivateKey(raw)}finally{raw.fill(0)}
+ need(preAttestSignerSeparated({association:authority.scope,forbidden:associationTrust.forbiddenSignerFingerprints,proofFingerprint:field.reviewerFingerprintSha256,laneFingerprint:archive.authorityFingerprintSha256,postFingerprint:e.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256,key}),"INDEPENDENT_ATTESTATION_SIGNER");
+ const conditionalPreScope=selectBranchConditionalPreScope(e,calendar,trust);
+ const sourceReadTrust={manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,releaseSha256:trust.releaseSha256,providerContractSha256:e.V39_P5_PROVIDER_CONTRACT_SHA256,...(sha(e.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256)?{conditionalProtocolSha256:e.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256}:{}),limits:{...sourceLimits}};
+ return {trust,archiveTrust,scope:originalReviewedLaterScope(trust,{independentlyApprovedStandaloneProtocolSha256:nativeStandaloneLaterProtocol(e),conditionalPreScope}),calendar,archive:{...archive,policy:field.policy,policySha256:field.policySha256,proofReviewerPublicKeyPem:field.reviewerPublicKeyPem,proofReviewerFingerprintSha256:field.reviewerFingerprintSha256},sourceReadTrust,packetPolicy:policy,associationTrust,preSigningKey:key};
+}
+async function run(mode){
+ const e=process.env,code=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
+ need(preAttestExecutionHost(e,code,mode),"HOST");
  const planBytes=decode(e.UV022_PROTECTED_ROLE_PLAN_BASE64,262144);
  need(sha(e.UV022_PROTECTED_ROLE_PLAN_SHA256)&&hash(planBytes)===e.UV022_PROTECTED_ROLE_PLAN_SHA256,"PLAN_PIN");
  const plan=loadProtectedRolePlan(planBytes,e.UV022_PROTECTED_ROLE_PLAN_SHA256),roles=roleMaps[mode];
+ const ctx=preAttestContext(e,code,{publisherLogin:plan.roles.REVIEW_PUBLISHER?.expectedLogin});
+ const {trust,archiveTrust,review,policy,associationTrust}=ctx;
+ const names=Object.keys(e),values=names.map(k=>e[k]),stable=()=>preAttestExecutionHost(e,code,mode)&&Object.keys(e).length===names.length&&names.every((k,i)=>e[k]===values[i]);
  need(plan.reviewedCodeSha===code&&Object.entries(roles).every(([k,v])=>plan.roles[k]?.databaseUrlEnv===v)&&plan.roles.DAY_READER.expectedLogin===trust.expectedReaderSessionLogin&&(mode!=="ISSUE"||scientificReaderPlanMatches(plan,"POST_SCOPED"))&&(mode!=="PUBLISH"||plan.roles.REVIEW_PUBLISHER.expectedLogin===review.expectedPublisherSessionLogin),"ROLE_SCOPE");
- let issueInput,key;
- if(mode==="ISSUE"){
-  const field=parseReviewedNativePrePolicy(e,trust),calendar=loadUv022EnrollmentCalendar(e,loadOriginalSignedDayPlans(e)),archive=reviewedNativePreProofArchive(e,trust,calendar,field);
-  need(archive&&field.policySha256===policy.reviewSha256&&plan.sourceLimits?.manifestSha256===trust.manifestSha256&&plan.sourceLimits?.rightsSha256===trust.rightsSha256&&Date.parse(plan.sourceLimits.rightsNotAfterUtc)>Date.now()&&sha(e.V39_P5_PROVIDER_CONTRACT_SHA256),"ORIGINAL_PRE_POLICY");
-  const raw=decode(e[keyName],4500);try{key=createPrivateKey(raw)}finally{raw.fill(0)}
-  need(preAttestSignerSeparated({association:authority.scope,forbidden:associationTrust.forbiddenSignerFingerprints,proofFingerprint:field.reviewerFingerprintSha256,laneFingerprint:archive.authorityFingerprintSha256,postFingerprint:e.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256,key}),"INDEPENDENT_ATTESTATION_SIGNER");
-  const sourceReadTrust={manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,releaseSha256:trust.releaseSha256,providerContractSha256:e.V39_P5_PROVIDER_CONTRACT_SHA256,...(sha(e.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256)?{conditionalProtocolSha256:e.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256}:{}),limits:{...plan.sourceLimits}};
-  issueInput={trust,archiveTrust,scope:originalReviewedLaterScope(trust,{independentlyApprovedStandaloneProtocolSha256:nativeStandaloneLaterProtocol(e)}),calendar,archive:{...archive,policy:field.policy,policySha256:field.policySha256,proofReviewerPublicKeyPem:field.reviewerPublicKeyPem,proofReviewerFingerprintSha256:field.reviewerFingerprintSha256},sourceReadTrust,packetPolicy:policy,associationTrust,preSigningKey:key};
- }
+ const issueInput=mode==="ISSUE"?preAttestIssueInput(e,ctx,{calendar:loadUv022EnrollmentCalendar(e,loadOriginalSignedDayPlans(e)),sourceLimits:plan.sourceLimits}):null;
  const ports=createProtectedRuntimePorts({plan,actualCodeSha:code,env:Object.fromEntries(Object.values(roles).map(k=>[k,e[k]]))});
  const ctrl=new AbortController(),abort=()=>ctrl.abort(),timer=setTimeout(abort,180000),softDeadlineMs=Date.now()+DETACHED_PRE_WALK.softBudgetMs;
  process.once("SIGINT",abort);process.once("SIGTERM",abort);

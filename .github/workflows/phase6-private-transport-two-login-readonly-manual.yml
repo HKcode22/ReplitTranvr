@@ -1432,7 +1432,7 @@ jobs:
           inputs.confirm == 'UV022_RUN_SIGNED_DETACHED_PRE_ATTESTATION_NO_PROVIDER' }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       UV022_PRE_ATTEST_CONFIRM: ${{ inputs.confirm }}
       ADB_AUTO_COLLECT: '0'
@@ -1461,7 +1461,9 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund >/dev/null
           node scripts/uv022-cycle-plan-audit.mjs
           node --test tests/uv022-branch-pre-attest-runtime.test.mjs
-      - name: Issue detached PRE attestations from actual scoped committed evidence
+      # One loop: a record can be attested only in the minutes between its write
+      # and its cutoff. Each pass signs and publishes in separate processes.
+      - name: Sign and publish detached PRE attestations while the window is open
         shell: bash
         env:
           V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
@@ -1503,35 +1505,10 @@ jobs:
           UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256: ${{ (secrets.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256 || vars.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256) }}
           UV022_POST_ASSOCIATION_POLICY_SHA256: ${{ (secrets.UV022_POST_ASSOCIATION_POLICY_SHA256 || vars.UV022_POST_ASSOCIATION_POLICY_SHA256) }}
           P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256: ${{ vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 }}
-        run: node scripts/uv022-pre-attest-execution.mjs --issue
-      - name: Publish exact signed PRE attestations under independent publisher
-        shell: bash
-        env:
-          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
-          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
-          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
-          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
-          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
-          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
-          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
-          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
-          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
-          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
-          UV022_POST_SETTLEMENT_SCOPE_BASE64: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_BASE64 }}
-          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
-          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
-          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
-          P5_CD_GH_PRE_ARMED: ${{ secrets.P5_CD_GH_PRE_ARMED }}
-          P5_CD_GH_PRE_STOP: ${{ secrets.P5_CD_GH_PRE_STOP }}
-          P6_NONPAID_DAILY_POLICY_SHA256: ${{ secrets.P6_NONPAID_DAILY_POLICY_SHA256 }}
-          P6_INDEPENDENT_NONPAID_PRE_APPROVAL: ${{ secrets.P6_INDEPENDENT_NONPAID_PRE_APPROVAL }}
           P6_PRIVATE_PUBLISHER_DATABASE_URL: ${{ secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL }}
-          P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_PRE_CODE_SHA }}
-          P5_CD_GH_PRE_MODE: ${{ vars.P5_CD_GH_PRE_MODE }}
-          UV022_POST_SETTLEMENT_SCOPE_SHA256: ${{ (secrets.UV022_POST_SETTLEMENT_SCOPE_SHA256 || vars.UV022_POST_SETTLEMENT_SCOPE_SHA256) }}
-          UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256: ${{ (secrets.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256 || vars.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256) }}
-          UV022_POST_ASSOCIATION_POLICY_SHA256: ${{ (secrets.UV022_POST_ASSOCIATION_POLICY_SHA256 || vars.UV022_POST_ASSOCIATION_POLICY_SHA256) }}
-        run: node scripts/uv022-pre-attest-execution.mjs --publish
+          P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64 }}
+          UV022_ASSOCIATION_REVIEW_APPROVED_SHA256: ${{ vars.UV022_ASSOCIATION_REVIEW_APPROVED_SHA256 }}
+        run: node scripts/uv022-session-loop.mjs -- scripts/uv022-pre-attest-once.mjs
       - name: Erase private current-run PRE attestation handoff
         if: always()
         shell: bash

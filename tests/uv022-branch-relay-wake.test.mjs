@@ -299,10 +299,11 @@ test("G14: registered branch job has nonpaid PRE-attestation intent, protected i
  assert.doesNotMatch(root,/secrets\.|environment: phase6-protected-runtime/);
  const child=text.split("\n  protected-branch-detached-pre-attestation:")[1].split("\n  protected-branch-existing-actors-readonly:")[0];
  assert.match(child,/cancel-in-progress: false/);assert.match(child,/environment: phase6-protected-runtime/);
- assert.match(child,/node scripts\/uv022-pre-attest-execution\.mjs --issue/);
- assert.match(child,/node scripts\/uv022-pre-attest-execution\.mjs --publish/);
- const publisher=child.split("Publish exact signed PRE attestations")[1];
- assert.doesNotMatch(publisher,/P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64/);
+ // One looped pass; the wrapper starts sign and publish as separate processes
+ // with each other's secrets removed (tested with the settlement composer).
+ assert.match(child,/node scripts\/uv022-session-loop\.mjs -- scripts\/uv022-pre-attest-once\.mjs/);
+ const wrapper=readFileSync("scripts/uv022-pre-attest-once.mjs","utf8");
+ assert.match(wrapper,/"--publish":Object\.freeze\(\[SIGNING_KEY,/);
 });
 test("intent-only root asks for the day draw unless it is switched off",()=>{
  const x={...env(),UV022_BRANCH_WAKE_INTENT_ONLY:"1"};

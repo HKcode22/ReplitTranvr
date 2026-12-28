@@ -89,13 +89,17 @@ test("S191 private same-run receipt scope and partial accounting",()=>{
  assert.throws(()=>parsePreAttestationHandoff(b,{...e,UV022_POST_ASSOCIATION_POLICY_SHA256:"8".repeat(64)},code,t),/HANDOFF_SCOPE/);
  assert.throws(()=>makePreAttestationHandoff(e,code,t,{...r,selected:0}),/ISSUER_RECEIPT/);
 });
-test("S191 branch workflow has actual separate issuer and publisher, diagnostic is not success",t=>{
+test("S191 branch workflow has actual separate issuer and publisher, diagnostic is not success",async t=>{
  if(import.meta.url.includes("/.uv022-main/"))return t.skip("complete-main overlay: branch workflow not present");
  const wf=readFileSync("./.github/workflows/phase6-private-transport-two-login-readonly-manual.yml","utf8");
- const j=wf.split("\n  "+PRE_ATTEST_JOB+":\n")[1].split("\n  protected-branch-existing-actors-readonly:")[0],parts=j.split("      - name: Publish exact signed PRE attestations");
- assert.equal(parts.length,2);assert.match(parts[0],/node scripts\/uv022-pre-attest-execution\.mjs --issue/);assert.match(parts[1],/node scripts\/uv022-pre-attest-execution\.mjs --publish/);
- assert.match(parts[0],/secrets\.P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64/);assert.doesNotMatch(parts[0],/secrets\.P6_PRIVATE_PUBLISHER_DATABASE_URL/);
- assert.doesNotMatch(parts[1],/secrets\.(?:V39_P5_SOURCE_DATABASE_URL|P6_PHASE7_POST_SCOPED_DATABASE_URL|\w+PRIVATE_KEY\w*)/);
+ const j=wf.split("\n  "+PRE_ATTEST_JOB+":\n")[1].split("\n  protected-branch-existing-actors-readonly:")[0];
+ assert.match(j,/node scripts\/uv022-session-loop\.mjs -- scripts\/uv022-pre-attest-once\.mjs/);
  assert.doesNotMatch(j,/secrets\.UV022_POST_REVIEWED_ROUTE_BASE64|secrets\.P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64|schedule:|continue-on-error:/);
  assert.match(j,/if: always\(\)/);
+ // The two halves are separate processes; neither gets the other's secrets.
+ const {stageEnvironment,WITHHELD}=await import("../scripts/uv022-pre-attest-once.mjs");
+ assert.deepEqual([...WITHHELD["--issue"]],["P6_PRIVATE_PUBLISHER_DATABASE_URL"]);
+ const publish=stageEnvironment({V39_P5_SOURCE_DATABASE_URL:"s",P6_PHASE7_POST_SCOPED_DATABASE_URL:"c"},"--publish");
+ assert.deepEqual(publish,{});
+ assert.ok(WITHHELD["--publish"].includes("P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64"));
 });

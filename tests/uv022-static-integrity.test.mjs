@@ -162,6 +162,7 @@ const DDL_EMITTERS = Object.freeze([
  "scripts/uv022-cycle-authority-rollover-grant.mjs",
 ]);
 const REVIEWED_DESTRUCTIVE = new Map([
+  ["scripts/uv022-pre-attest-once.mjs", "removes only its own runner-temporary signed handoff after each pass"],
  ["scripts/uv022-cycle-turnover.mjs", "moves a finished cycle's day-numbered rows to history before removing them; refusals and exact restore proved on PostgreSQL"],
  ["server/collection/closed-epoch-retirement.mjs", "fenced, exact closed-day retirement with inventory and count checks"],
  ["server/lib/disruption/phase6PrivateSourcePostReadOnce_v39.mjs", "ported from main: unlinks only the private 0600 packet file it just created with flag wx"],

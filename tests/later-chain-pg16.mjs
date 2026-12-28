@@ -17,6 +17,10 @@ import {loadLaterInputs,runLaterStage,stageEnvironment} from "../scripts/uv022-b
 import {runEnrollmentPasses,originalReviewedLaterScope} from "../scripts/uv022-prepare-runtime.mjs";
 import {runPrePasses,reviewedNativePreProofArchive} from "../scripts/uv022-branch-pre-runtime.mjs";
 import {contract,profile,setup,h} from "./packet-fixture.mjs";
+import {preAttestContext,preAttestIssueInput} from "../scripts/uv022-pre-attest-execution.mjs";
+import {associationReviewSha256,ASSOCIATION_REVIEW_APPROVAL} from "../scripts/uv022-detached-settlement-compose.mjs";
+import {PUBLIC_KEY as ATTEST_PUBLIC_KEY,SIGNING_KEY as ATTEST_KEY} from "../scripts/uv022-pre-attest-once.mjs";
+import {createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher} from "../server/collection/signed-day.mjs";
 
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
 const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
@@ -84,6 +88,24 @@ async function installPrivateStore(){
  return {reader:scopedPool(group,login),readerLogin:login,publisher:scopedPool(publisherGroup,publisherLogin),publisherLogin};
 }
 
+// The read the attestation job uses in production, installed as its owner did.
+async function installAttestationRead(){
+ await q(migration("V0115"));
+ await q("GRANT USAGE,CREATE ON SCHEMA phase7_private TO neondb_owner");
+ await q("GRANT SELECT ON phase7_private.pre_fragment_v39,phase7_private.pre_source_link_v39,phase7_private.pre_preservation_policy_v39,clean.flight_snapshots,clean.phase5_cd_pre_task_v39,clean.phase5_fids_original_binding_v39,clean.phase5_fids_allowed_query_v39,clean.fids_query_response,clean.flight_population TO neondb_owner");
+ await q("ALTER FUNCTION phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text) OWNER TO neondb_owner");
+ const role="phase7_post_scoped_prod20261120",pool=await makeRole(role);
+ await q("GRANT USAGE ON SCHEMA phase7_private TO "+role);
+ const installer=new pg.Client({...config,user:"neondb_owner",password});await installer.connect();
+ try{
+  await installer.query(migration("V0122"));
+  await q("GRANT EXECUTE ON FUNCTION phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text,text) TO "+role);
+  const {scientificReaderInstallSql}=await import("../scripts/uv022-owner-scientific-readers.mjs");
+  await installer.query(scientificReaderInstallSql("pre"));
+ }finally{await installer.end()}
+ return pool;
+}
+
 try{
  assert.equal(Math.floor(Number((await row("SELECT current_setting('server_version_num') v")).v)/10000),16);
  const sourcePool=await makeRole("phase5_fids_source_prod_20261107","phase5_p5_source_login_20261108");
@@ -133,7 +155,7 @@ try{
  step("CYCLE_ROWS_READY");
 
  // The signed day: the source query packet, its registry and index revision 1.
- const keys=Object.fromEntries(["day","query","later","lane","proof","post"].map(k=>[k,generateKeyPairSync("ed25519")]));
+ const keys=Object.fromEntries(["day","query","later","lane","proof","post","attest"].map(k=>[k,generateKeyPairSync("ed25519")]));
  const fp=k=>hash(keys[k].publicKey.export({type:"spki",format:"der"})),pem=k=>keys[k].publicKey.export({type:"spki",format:"pem"}).toString();
  const secretKey=k=>Buffer.from(keys[k].privateKey.export({type:"pkcs8",format:"pem"})).toString("base64");
  const stable={independentStudyTrustPinsApproved:true,expectedReaderSessionLogin:store.readerLogin,reviewedCodeSha:code,manifestSha256:manifest,calendarSha256:cal,releaseSha256:release,rightsSha256:rights,dayReviewerFingerprintSha256:fp("day"),dayReviewerPublicKeyPem:pem("day"),queryReviewerFingerprintSha256:fp("query"),queryReviewerPublicKeyPem:pem("query")};
@@ -258,6 +280,7 @@ try{
  await q("GRANT USAGE ON SCHEMA phase7_private TO "+p7Role);
  await q("GRANT SELECT ON phase7_private.pre_fragment_v39 TO "+p7Role);
  const prePool=scopedPool(preRole,preLogin),fragmentReader=scopedPool(p7Role,p7Login);
+ const scopedPoolForLinks=await installAttestationRead();
  const job=loadLaterInputs(stageEnvironment(env,"proofs"),code,{builtAt:iso(now-86400000),stage:"proofs"});
  const fieldProofTrust={policy:{...rules,reviewSha256},policySha256:reviewSha256,reviewerPublicKeyPem:pem("proof"),reviewerFingerprintSha256:fp("proof")};
  const fieldProofArchive=reviewedNativePreProofArchive(env,stable,{policyBytes:dailyPolicy},fieldProofTrust);
@@ -270,6 +293,27 @@ try{
   for(const r of passes)console.log(JSON.stringify({status:r.status,claimed:r.claimed,verified:r.verified,outcomes:r.outcomes}));
   return passes.reduce((sum,r)=>sum+(r.verified??0),0);
  };
+ // The attestation step, as the protected job calls it, while the cutoff of the
+ // first kept record is still ahead.
+ const attest=async()=>{
+  const e={...env,V39_P5_POST_APPROVED_CODE_SHA:code,P6_PRIVATE_POST_STORED_REVIEW_APPROVED:"1",P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED:"1",
+   V39_P5_PROVIDER_CONTRACT_SHA256:provider,[ASSOCIATION_REVIEW_APPROVAL]:associationReviewSha256(),
+   P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64:b64(pem("post")),[ATTEST_KEY]:secretKey("attest"),[ATTEST_PUBLIC_KEY]:b64(pem("attest"))};
+  const ctx=preAttestContext(e,code,{publisherLogin:store.publisherLogin});
+  const input=preAttestIssueInput(e,ctx,{calendar,sourceLimits:{...limits,manifestSha256:manifest,rightsSha256:rights,pacingHeadroomSeconds:5}});
+  const sweep=createStoredProductionDetachedPreAttestationSweep({...input,readerPool:store.reader,sourcePool,scopedPool:scopedPoolForLinks,
+   assertCommissioned:async()=>true,signal,limit:96,softDeadlineMs:Date.now()+60000});
+  const batch=await sweep();
+  console.log(JSON.stringify({status:batch.status,selected:batch.selected,issued:batch.issued,unverified:batch.unverified,unverifiedStages:batch.unverifiedStages,coverageComplete:batch.coverageComplete}));
+  assert.equal(batch.issued,1,"the kept record was not attested before its cutoff");
+  const publish=createProductionDetachedPreAttestationPublisher({trust:{...ctx.archiveTrust,expectedPublisherSessionLogin:store.publisherLogin},
+   packetPolicy:ctx.policy,associationTrust:ctx.associationTrust,readerPool:store.reader,writerPool:store.publisher,assertCommissioned:async()=>true,signal});
+  const first=await publish(batch.privateWires[0]);
+  console.log(JSON.stringify({status:first.status}));
+  assert.equal((await publish(batch.privateWires[0])).status,"DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED");
+  for(const value of ["WSSS","OMAA","SIA","SQ 123","SQ123"])assert.ok(!JSON.stringify([ctx.review.associationPolicyBase64,first]).includes(value));
+  step("ATTESTED_FIRST_FLIGHT_BEFORE_CUTOFF");
+ };
  assert.equal(await preOnce(),0,"nothing is due yet");
  for(const [name,cutoff,total] of [["FIRST_FLIGHT",cutoffFirst,1],["SECOND_FLIGHT",cutoffSecond,2]]){
   const wait=cutoff-170000-await dbNow();
@@ -277,6 +321,7 @@ try{
   assert.equal(await preOnce(),1,name+" was not preserved before its cutoff");
   assert.equal(await n("SELECT count(*) FROM phase7_private.pre_fragment_v39"),total);
   step("PRESERVED_"+name);
+  if(name==="FIRST_FLIGHT")await attest();
  }
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots WHERE prediction_state='PRE_DEPARTURE' AND created_at<prediction_cutoff_utc"),2);
  const kept=(await q("SELECT convert_from(packet_bytes,'UTF8') AS body FROM phase7_private.pre_fragment_v39")).rows.map(r=>r.body).join("\n");
