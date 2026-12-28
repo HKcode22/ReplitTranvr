@@ -2,6 +2,7 @@
 // credential, queue claim, or scientific authority is created here.
 import {createHash,createPublicKey,sign,verify} from "node:crypto";
 import {FEATURE_NAMES,PRE_FEATURE_SOURCES,selectedPreFeatureDigest,createPreFieldProofVerifier} from "./pre.mjs";
+import {suppliedHere} from "./derived-features.mjs";
 import {bindReviewedPreSupplementalConnection} from "./adsb-pre.mjs";
 import {captureReviewedPreSupplementalRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {loadPacketBPolicy,researchDigest,buildCanonicalPreFragment} from "./packet.mjs";
@@ -138,7 +139,8 @@ export function createProductionPreReviewer({sourcePool,sourceReadTrust,signal,a
  // Existing owner commissioning and configured independent reader are
  // required. No new signing authority, source request or policy override.
  const allowPreparedSupplemental=typeof supplementalReader==="function";
- const issue=createPreReviewIssuer({...config,conditionalProtocolSha256:trust.conditionalProtocolSha256,allowPreparedSupplemental});
+ // Inputs worked out from the original itself need no separate reader.
+ const issue=createPreReviewIssuer({...config,conditionalProtocolSha256:trust.conditionalProtocolSha256,allowPreparedSupplemental:true});
  const authorityKey=createPublicKey(config.authorityPublicKeyPem);
  return async (permit,reviewNotAfterMs=null)=>{
   need(reviewNotAfterMs===null||Number.isSafeInteger(reviewNotAfterMs)&&reviewNotAfterMs>0,"PRODUCTION_ROSTER_FENCE");
@@ -150,7 +152,7 @@ export function createProductionPreReviewer({sourcePool,sourceReadTrust,signal,a
   // Authenticate exact authority bytes BEFORE optional source access.
   // The actual DB clock is checked again by the issuer after original read.
   const wanted=selectReviewedSupplementalReadFields({permit:p,policySha256:config.policySha256,
-   authorityWire,authorityKey,allowPreparedSupplemental});
+   authorityWire,authorityKey,allowPreparedSupplemental:true}).filter(f=>supplementalReader||!suppliedHere(f));
   const {readProductionPreReviewMaterial}=await import("./production.mjs");
   let supplemental=[];
   if(wanted.length){

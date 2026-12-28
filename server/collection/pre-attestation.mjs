@@ -5,6 +5,7 @@ import {createHash} from "node:crypto";
 import {productionActors} from "./roles.mjs";
 import {readProductionEnrollmentPacket,readProductionPreReviewMaterial} from "./production.mjs";
 import {createPreFieldProofVerifier,readPreProofBatchWithinWindow,readOptionalPreSupplementalWithinWindow} from "./pre.mjs";
+import {isDerivedField,suppliedHere} from "./derived-features.mjs";
 import {bindReviewedPreSupplementalConnection} from "./adsb-pre.mjs";
 import {captureReviewedPreSupplementalRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {buildCanonicalPreFragment,validateCanonicalPreFragment,researchDigest} from "./packet.mjs";
@@ -35,9 +36,15 @@ async function scopedClock(c){
 // This is a read-only byte check, not an issuance or label authority.
 export function reconstructDetachedPreFragment({proof,packetPolicy,material}){
  const at=material.observedAtUtc,m=material.buildAt(at);
- const fields=proof.bindCompleteFeatures(m.features,at,m.scope.sourceExpiresAtUtc),prepared=fields.preparedFragment;
+ // As in the writer, a value worked out here that the proof never signed (the
+ // weather was not there when it was made) is left out. Anything signed, and
+ // anything from an outside reader, is still compared exactly.
+ const signed=new Set(proof.reviewedSupplementalFields??[]);
+ const features=m.features.map(f=>isDerivedField(f.featureName)&&f.value!==null&&!signed.has(f.featureName)
+  ?{featureName:f.featureName,value:null,source:null,sourceVersion:null,informationAvailableAt:null}:f);
+ const fields=proof.bindCompleteFeatures(features,at,m.scope.sourceExpiresAtUtc),prepared=fields.preparedFragment;
  need(prepared,"PREPARED_PACKET_REQUIRED");
- const draft=buildCanonicalPreFragment(packetPolicy,{...m.scope,transformedAtUtc:at},m.features,{packetId:prepared.packetId,rowId:prepared.rowId,separatelyVerifiedFields:fields.separatelyVerifiedFields});
+ const draft=buildCanonicalPreFragment(packetPolicy,{...m.scope,transformedAtUtc:at},features,{packetId:prepared.packetId,rowId:prepared.rowId,separatelyVerifiedFields:fields.separatelyVerifiedFields});
  need(draft.fullParityCandidate&&draft.packetSha256===prepared.packetSha256,"PREPARED_PACKET_DRIFT");
  return {material:m,prepared,draft};
 }
@@ -102,12 +109,13 @@ export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool
   // receipt and archive absence were checked first. No after-cutoff query,
   // new observation, fabricated missing field or retry of a write.
   let supplemental=[];
-  if(proof.reviewedSupplementalFields.length){
+  const external=proof.reviewedSupplementalFields.filter(f=>supplementalReader||!suppliedHere(f));
+  if(external.length){
    if(!supplementalReader)return notIssued("SUPPLEMENTAL_READER_UNAVAILABLE");
    const claim=Object.freeze({flightInstanceId:p.flightInstanceId,selectedNativeTUtc:p.selectedTNativeUtc,
     manifestSha256:p.manifestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,horizon:p.horizon,
     cutoffUtc:iso(checked.cutoff)});
-   const wanted=[...proof.reviewedSupplementalFields];
+   const wanted=external;
    try{
     const got=await readOptionalPreSupplementalWithinWindow(supplementalReader,
      {claim,permit:structuredClone(p),fieldNames:wanted,signal},Math.min(deadline,proof.validUntilMs));

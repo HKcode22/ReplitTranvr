@@ -128,6 +128,28 @@ function readFidsDepartures(body,frame,receipt,members){
  if(frame.direction==="Arrival")throw Error("DEPARTURE_COMPILER_SCOPE_REQUIRED");
  return readFidsEntity(body,frame).departures;
 }
+// Departures scheduled on this verified board in the UTC clock hour of one
+// flight. Cancelled, cargo, private, general-aviation, charter and marked
+// codeshare rows are not counted; an unmarked row sharing a minute and a
+// destination with another is the same aircraft. Null unless the requested
+// window covers that whole hour, so a partial hour is never a count.
+export function departuresInScheduledHour(body,frame,receipt,scheduledMs,{fromMs,toMs}){
+ const rows=readFidsDepartures(body,frame,receipt,[]);
+ const from=Math.floor(scheduledMs/3600000)*3600000,to=from+3600000;
+ if(!clock(scheduledMs)||!clock(fromMs)||!clock(toMs)||from<fromMs||to>toMs)return null;
+ const operated=new Map(),unmarked=new Set();
+ for(const row of rows){
+  if(!object(row)||knownOutOfScope(row)||cancelledStatus(row.status)||row.codeshareStatus==="IsCodeshared"||row.codeshareStatus===2)continue;
+  const at=explicitUtc(row.departure?.scheduledTime?.utc);
+  if(at===null||at<from||at>=to)continue;
+  const key=JSON.stringify([at,row.arrival?.airport?.icao??null]);
+  if(positiveOperator(row))operated.set(key,(operated.get(key)??0)+1);else unmarked.add(key);
+ }
+ let count=0;
+ for(const n of operated.values())count+=n;
+ for(const key of unmarked)if(!operated.has(key))count++;
+ return count;
+}
 const serviceKey=m=>JSON.stringify([m?.flightNumber,m?.originIcao,m?.destinationIcao]);
 function positiveServices(rows,origin){
  const index=new Map();

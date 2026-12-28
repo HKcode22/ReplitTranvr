@@ -11,6 +11,7 @@
 import {createHash,randomUUID,sign} from "node:crypto";
 import {productionActors} from "./roles.mjs";
 import {PRE_FEATURE_SOURCES,selectedPreFeatureDigest} from "./pre.mjs";
+import {isDerivedField} from "./derived-features.mjs";
 import {researchDigest} from "./packet.mjs";
 import {conditionalReviewFloorMs} from "./policy.mjs";
 import {createPreReviewIssuer} from "./review.mjs";
@@ -200,7 +201,19 @@ export function buildLaneReceipt({permit,material,policy,policySha256,linkPolicy
  const dispositions=new Map(policy.dispositions.map(d=>[d.field,d]));
  const permitSha256=researchDigest(permit),fields=[];
  for(const f of selected.features){
-  if(PRE_FEATURE_SOURCES[f.featureName]!=="AERODATABOX_FIDS"||f.value===null||f.value===undefined)continue;
+  if(f.value===null||f.value===undefined)continue;
+  if(isDerivedField(f.featureName)){
+   // Worked out from the stored original or the dated NOAA snapshot; the
+   // proof keeps it only under the field rules' own decision for it.
+   const d=dispositions.get(f.featureName);
+   if(d?.disposition==="REVIEWED_DERIVED_BUCKET")fields.push({field:d.field,disposition:d.disposition,purpose:"independent_research",
+    fieldReviewSha256:d.reviewSha256,selectedFeatureSha256:selectedPreFeatureDigest(f),
+    durableEvidenceSha256:researchDigest({schema:"travnr.uv022.derived-observation.v1",permitSha256,
+     sourceOriginalSha256:permit.expectedSourceResponseSha256,field:d.field,sourceRecordId:f.sourceVersion}),
+    durableReadAtUtc:at});
+   continue;
+  }
+  if(PRE_FEATURE_SOURCES[f.featureName]!=="AERODATABOX_FIDS")continue;
   const d=dispositions.get(f.featureName);
   need(d,"FIELD_WITHOUT_A_DECISION");
   if(d.disposition==="REVIEWED_DERIVED_BUCKET")continue;
@@ -480,7 +493,7 @@ export async function publishFieldProofs(config){
  const receipts=createProductionPreLaneBatchReader(archiveConfig(config));
  const issue=createPreReviewIssuer({policy,policySha256,timingPolicyBytes,timingPolicySha256:hash(timingPolicyBytes),
   authorityPublicKeyPem:archive.authorityPublicKeyPem,authorityFingerprintSha256:archive.authorityFingerprintSha256,
-  proofSigningKey:proofKey,proofReviewerFingerprintSha256:archive.proofReviewerFingerprintSha256,
+  allowPreparedSupplemental:true,proofSigningKey:proofKey,proofReviewerFingerprintSha256:archive.proofReviewerFingerprintSha256,
   forbiddenSignerFingerprints:archive.forbiddenSignerFingerprints,conditionalProtocolSha256:sourceReadTrust.conditionalProtocolSha256});
  const made=[];
  for(let i=0;i<permits.length&&!signal.aborted;i+=PAGE){

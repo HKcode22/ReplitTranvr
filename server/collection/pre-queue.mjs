@@ -9,6 +9,7 @@ import {productionActors,restrictedSessionDatabaseMatches} from "./roles.mjs";
 import {snapshotWorkerReceipt,captureReviewedPreSupplementalRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {readProductionEnrollmentPacket,prepareProductionPreMaterial,discardedTransaction} from "./production.mjs";
 import {createPreFieldProofVerifier,PRE_SOURCE_SLOT_COUNTS,readPreProofBatchWithinWindow,readPreWitnessAdmissionWithinWindow,readOptionalPreSupplementalWithinWindow} from "./pre.mjs";
+import {suppliedHere} from "./derived-features.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,prospectiveExecutionProfileArgs} from "./policy.mjs";
 import {loadPacketBPolicy,buildCanonicalPreFragment,validateSelectedPreVector,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,researchDigest} from "./packet.mjs";
 const PRE=productionActors.PRE.group,LOGIN=productionActors.PRE.login,P7=productionActors.FRAGMENT_READER.login,QOWNER="phase5_cd_queue_function_owner_v39";
@@ -323,14 +324,16 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    // before irreversible WRITE_STARTED. The independent field proof pins
    // every non-FIDS value permitted into the retained Packet B fragment.
    let supplemental=[];
-   state.optionalSupplementalReaderUnavailable=proof.reviewedSupplementalFields.length&&!readReviewedSupplemental?1:0;
+   // With no outside reader, inputs worked out here are not waited for.
+   const external=proof.reviewedSupplementalFields.filter(f=>readReviewedSupplemental||!suppliedHere(f));
+   state.optionalSupplementalReaderUnavailable=external.length&&!readReviewedSupplemental?1:0;
    state.optionalSupplementalSourceFailures=state.optionalSupplementalReaderUnavailable;
-   if(readReviewedSupplemental&&proof.reviewedSupplementalFields.length){
+   if(readReviewedSupplemental&&external.length){
     try{
      const deadline=Math.min(reviewUntil,utc(claim.cutoffUtc),utc(claim.sourceExpiresAtUtc),utc(claim.leaseUntilUtc));
      const got=await readOptionalPreSupplementalWithinWindow(readReviewedSupplemental,
-      {claim,permit:structuredClone(state.permit),fieldNames:[...proof.reviewedSupplementalFields],signal},deadline);
-     const projected=captureReviewedPreSupplementalRows(got,proof.reviewedSupplementalFields);
+      {claim,permit:structuredClone(state.permit),fieldNames:[...external],signal},deadline);
+     const projected=captureReviewedPreSupplementalRows(got,external);
      supplemental=projected.receipts;
      state.optionalSupplementalReaderUnavailable=projected.unavailable;
      state.optionalSupplementalSourceFailures=projected.unavailableSources;

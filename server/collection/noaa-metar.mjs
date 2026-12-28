@@ -16,7 +16,12 @@ const vis=x=>{
 };
 const wind=x=>Number.isSafeInteger(x)&&x>=0&&x<=250?x:null;
 const fields=Object.freeze(["origin_metar_visibility_m","origin_metar_wind_kt"]);
-export function compileReviewedDurableNoaaMetar(raw){
+// A clear-weather report gives only "at least": "10+" statute miles from US
+// stations, "6+" where the report itself says 10 km or more. Callers that want
+// those kept ask for the reporting ceiling; the value is then that ceiling.
+const ceilingVisibility=r=>r.visib==="10+"?16093:
+ r.visib==="6+"&&typeof r.rawOb==="string"&&/(^| )(CAVOK|9999)( |$)/.test(r.rawOb)?10000:null;
+export function compileReviewedDurableNoaaMetar(raw,{reportingCeiling=false}={}){
  const receipt=snapshotReviewedSupplementalReceipt(raw);
  need(receipt,"REVIEWED_SOURCE_SCOPE");
  const {memberKey,originIcao,selectedNativeTUtc,predictionIssueUtc,
@@ -44,7 +49,7 @@ export function compileReviewedDurableNoaaMetar(raw){
   const newest=Math.max(...valid.map(r=>r.obsTime)),matches=valid.filter(r=>r.obsTime===newest);
   if(matches.length!==1){for(const f of fields)missingReasons[f]="AMBIGUOUS_LATEST_METAR"}
   else{
-   const r=matches[0],values=[vis(r.visib),wind(r.wspd)];
+   const r=matches[0],values=[vis(r.visib)??(reportingCeiling?ceilingVisibility(r):null),wind(r.wspd)];
    for(let i=0;i<fields.length;i++){
     const field=fields[i],value=values[i];
     if(value===null){missingReasons[field]="NO_EXACT_VALID_METAR_VALUE";continue}

@@ -7,8 +7,9 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {isDeepStrictEqual} from "node:util";
 import {collectOriginalOnce} from "./source.mjs";
 import {classifySource} from "./policy.mjs";
-import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers,compileFidsPost,draftConditionalPostMembers} from "./fids.mjs";
+import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers,compileFidsPost,draftConditionalPostMembers,departuresInScheduledHour} from "./fids.mjs";
 import {selectBoundPreFeatures} from "./pre.mjs";
+import {boardCongestionRows,recordWeather} from "./derived-features.mjs";
 import {loadPausedHorizons,HORIZONS} from "./paused-horizons.mjs";
 import {snapshotReviewedPostRouteRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {authorizeRestrictedRoleClientReuse,isDirectRestrictedRoleClient,productionActors,restrictedSessionDatabaseMatches} from "./roles.mjs";
@@ -730,6 +731,7 @@ function selectPermitReviewCandidates(p,{limit,afterFlightInstanceId},a,rows,at)
   return readPreMaterial({pool,permit,sourceReadTrust,supplemental},true);
  }
  function readPreMaterial({pool,permit,claim,sourceReadTrust,supplemental=[]},reviewOnly){
+  recordWeather()?.refresh();
   if(!permit||typeof pool?.connect!=="function"||!Array.isArray(supplemental)||supplemental.length>48)fail("PRE_MATERIAL_SCOPE");
   supplemental=structuredClone(supplemental);
   const v=structuredClone(permit),trust=structuredClone(sourceReadTrust),lim=trust?.limits;
@@ -808,12 +810,19 @@ function selectPermitReviewCandidates(p,{limit,afterFlightInstanceId},a,rows,at)
   const m=members[0];
   if(m.dep_airport_icao!==p.airportIcao||m.dep_scheduled_utc!==k.selectedNativeTUtc||
    (conditional?(m.scope_classification!=="unknown"||m.codeshare_resolution_status!=="g5a_conditional_operator_composite_no_native_id"||m.flight_number!==v.expectedOperatorFlightNumber||m.arr_airport_icao!==v.expectedDestinationIcao):(m.scope_classification!=="confirmed_core"||m.codeshare_resolution_status!=="confirmed_operating_leg")))fail("PRE_MEMBER_IDENTITY");
-  const [draft]=draftFidsMembers(body,p.frame,{requestSha256:p.frame.sha256,bodySha256:a.decoded_original_body_sha256,opportunityId:p.frame.opportunityId,manifestSha256:p.manifestSha256,availableMs:available,expiryMs:expiry,observedMs:at},[{memberKey:k.flightInstanceId,identityReviewed:true,rightsReviewed:true,conditionalScopeReviewed:conditional,cutoffMs:cutoff,originIcao:m.dep_airport_icao,destinationIcao:m.arr_airport_icao,flightNumber:m.flight_number,providerRecordKey:conditional?null:m.provider_record_key,originalSelectedDepartureMs:utc(k.selectedNativeTUtc)}]);
+  const receipt={requestSha256:p.frame.sha256,bodySha256:a.decoded_original_body_sha256,opportunityId:p.frame.opportunityId,manifestSha256:p.manifestSha256,availableMs:available,expiryMs:expiry,observedMs:at};
+  const [draft]=draftFidsMembers(body,p.frame,receipt,[{memberKey:k.flightInstanceId,identityReviewed:true,rightsReviewed:true,conditionalScopeReviewed:conditional,cutoffMs:cutoff,originIcao:m.dep_airport_icao,destinationIcao:m.arr_airport_icao,flightNumber:m.flight_number,providerRecordKey:conditional?null:m.provider_record_key,originalSelectedDepartureMs:utc(k.selectedNativeTUtc)}]);
   if(draft.status!==(conditional?"MATCHED_CONDITIONAL_TEMPORARY_FIELD_DRAFT":"MATCHED_TEMPORARY_FIELD_DRAFT"))fail("PRE_MEMBER_DRAFT");
   const scope={manifestSha256:k.manifestSha256,rightsSha256:k.rightsSha256,queryDigestSha256:k.queryDigestSha256,sourceResponseSha256:k.sourceResponseSha256,populationQueryId:k.populationQueryId,flightInstanceId:k.flightInstanceId,frameSha256:v.reviewedFrameSha256,configSha256:v.reviewedConfigSha256,selectedTVersion:v.selectedTConfig.milestone+":"+v.selectedTConfig.version+":"+v.selectedTConfig.artifactHash,runDayIndex:v.runDayIndex,horizon:k.horizon,selectedNativeTUtc:k.selectedNativeTUtc,cutoffUtc:k.cutoffUtc,sourceExpiresAtUtc:k.sourceExpiresAtUtc};
   // Only temporary selected fields survive the read transaction; no raw
   // response bytes, additional identifier ledger or optional provider call.
-  return preparedBaseMaterial(scope,draft,at,pre.lease,p.frame.dispatchStartMs,{bodySha256:a.decoded_original_body_sha256,availableAtUtc:new Date(available).toISOString()},pre.supplemental??[]);
+  // Inputs worked out here fill only the names nothing was handed in for.
+  const availableAtUtc=new Date(available).toISOString(),own={memberKey:k.flightInstanceId,originIcao:m.dep_airport_icao};
+  const given=pre.supplemental??[];
+  const worked=[...boardCongestionRows({...own,count:departuresInScheduledHour(body,p.frame,receipt,utc(k.selectedNativeTUtc),{fromMs:p.from,toMs:p.to}),bodySha256:a.decoded_original_body_sha256,availableAtUtc}),
+   ...(recordWeather()?.rows({...own,selectedNativeTUtc:k.selectedNativeTUtc,anchorUtc:availableAtUtc})??[])];
+  const supplemental=[...given,...worked.filter(w=>!given.some(x=>x?.field===w.field))];
+  return preparedBaseMaterial(scope,draft,at,pre.lease,p.frame.dispatchStartMs,{bodySha256:a.decoded_original_body_sha256,availableAtUtc},supplemental);
  }
  function preparedBaseMaterial(scope,draft,observed,lease,plannedRequestMs,sourceEvidence,supplemental=[]){
   const cutoff=utc(scope.cutoffUtc),expiry=utc(scope.sourceExpiresAtUtc);

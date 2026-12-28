@@ -56,6 +56,10 @@ concurrency:
   # or overlap another same-input run. No lane cancellation or replay.
   group: uv022-clean-branch-readonly-probe-${{ github.ref }}-${{ inputs.confirm }}
   cancel-in-progress: false
+# Every job that builds or checks a record must see the same inputs, so the
+# saved weather is switched on here for all of them at once. '0' turns it off.
+env:
+  UV022_RECORD_WEATHER: '1'
 jobs:
   protected-branch-post-supply:
     # Separate nonpaid prospective issuance and temporary supply publication.
