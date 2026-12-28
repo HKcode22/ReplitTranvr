@@ -556,6 +556,22 @@ try{
  console.log("UV022_LATER_CHAIN_LABELS",JSON.stringify(labels));
  if(!LIVE)assert.equal(labels.outcomeUnitsReserved,HORIZON==="T-6h"?2:0);
  step("YIELD_REPORT_COUNTS_MATCH");
+ // The report's own read-only login, granted as the owner's script grants it,
+ // gets the same answers.
+ const {reportReaderGrants,REPORT_ROLE}=await import("../scripts/uv022-owner-report-reader.mjs");
+ await q("CREATE ROLE "+REPORT_ROLE+" LOGIN NOINHERIT PASSWORD '"+password+"'");
+ for(const grant of reportReaderGrants())await q(grant);
+ const reader=new pg.Client({...config,user:REPORT_ROLE,password});await reader.connect();
+ try{
+  const {readDayCounts:asReader,readLabelCounts:labelsAsReader,readOverdue:overdueAsReader}=await import("../scripts/uv022-collection-yield.mjs");
+  const today=new Date().toISOString().slice(0,10);
+  assert.deepEqual(await asReader(reader,stable.manifestSha256,today),await readDayCounts(admin,stable.manifestSha256,today));
+  assert.deepEqual(await labelsAsReader(reader,stable.manifestSha256),labels);
+  assert.equal(await overdueAsReader(reader,stable.manifestSha256,Date.now()+3600000),0);
+  assert.equal((await reader.query("SELECT 1 FROM clean.adb_phase6_authorization")).rows.length,1);
+  await assert.rejects(()=>reader.query("SELECT * FROM clean.fids_query_response"),/permission denied/);
+ }finally{await reader.end()}
+ step("REPORT_READER_SEES_THE_SAME_COUNTS");
  if(CLOCK)await finishLabels();
  // Destroy every source copy, then read the kept records again. CASCADE would
  // take them too if they still depended on a source row.

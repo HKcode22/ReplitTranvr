@@ -2032,7 +2032,8 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Report each finished day
         env:
-          UV022_OWNER_DATABASE_URL: ${{ secrets.V39_PRODUCTION_DATABASE_OWNER_URL }}
+          # The report's own read-only login once it exists (scripts/uv022-owner-report-reader.mjs).
+          UV022_OWNER_DATABASE_URL: ${{ secrets.UV022_REPORT_DATABASE_URL || secrets.V39_PRODUCTION_DATABASE_OWNER_URL }}
           UV022_PRE_ATTESTATION_INTENT_ENABLED: ${{ vars.UV022_PRE_ATTESTATION_INTENT_ENABLED }}
         run: |
           set -Eeuo pipefail
