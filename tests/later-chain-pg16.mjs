@@ -13,6 +13,7 @@ import {join} from "node:path";
 import pg from "pg";
 import {readProductionSignedSourceChild,createProductionLaterPreLanes} from "../server/collection/signed-day.mjs";
 import {runProtectedStoredSourceChild} from "../server/collection/protected-runtime.mjs";
+import {createProductionDetachedPostLane} from "../server/collection/production.mjs";
 import {researchDigest,loadPacketBPolicy} from "../server/collection/packet.mjs";
 import {createDetachedSettlementAuthority} from "../server/collection/association.mjs";
 import {preservationRow,installPreservationRow} from "../server/collection/preservation-row.mjs";
@@ -380,6 +381,47 @@ try{
   const funded=(await q("SELECT reviewed_category_budget_sha256 AS s FROM clean.phase5_fids_seven_rest_release_v39 WHERE manifest_sha256=$1",[manifest])).rows[0].s;
   for(const x of signed)assert.equal(x.wire.review.reviewedCategoryBudgetSha256,funded,"the database would refuse to reserve this request");
   step("OUTCOME_ROUTE_MATCHES_SETTLEMENT_RULES");
+  // Send it: the composed request against the real reservation, budget and
+  // custody functions, with a fake provider. The window is moved into the past
+  // so the request is due now; everything else is composed as in production.
+  const rolePost="phase5_other_rest_reserve_prod_20261108",roleReview="phase5_other_rest_review_prod_20261108";
+  const reservePool=await makeRole(rolePost,"phase5_p5_other_rest_reserve_login_20261110");
+  const reviewPool=await makeRole(roleReview,"phase5_p5_other_rest_review_login_20261110");
+  await q("GRANT INSERT ON clean.phase5_other_rest_reviewed_call_v39 TO "+roleReview);
+  await q("GRANT EXECUTE ON FUNCTION clean.record_phase5_http_non200_v39(text,text,text,integer) TO "+rolePost);
+  await q("GRANT EXECUTE ON FUNCTION clean.reserve_phase5_detached_post_once_v39(text,text,text,text,text,text,text,text,timestamptz,timestamptz) TO "+rolePost);
+  const predecessor="clean.read_phase5_detached_reservation_proof_v39(text,text,text,text,text,text,text,text,timestamptz,timestamptz)";
+  await q("GRANT CREATE ON SCHEMA clean TO neondb_owner");
+  await q("ALTER FUNCTION "+predecessor+" OWNER TO neondb_owner");
+  await q("GRANT SELECT ON clean.phase5_other_rest_reviewed_call_v39,clean.phase5_other_rest_physical_reservation_v39 TO neondb_owner");
+  const installer=new pg.Client({...config,user:"neondb_owner",password});await installer.connect();
+  try{
+   const {scientificReaderInstallSql}=await import("../scripts/uv022-owner-scientific-readers.mjs");
+   await installer.query(scientificReaderInstallSql("post"));
+  }finally{await installer.end()}
+  await q("REVOKE CREATE ON SCHEMA clean FROM neondb_owner");
+  const sendNow=await dbNow(),windowEnd=sendNow-(outcomeSettings().minutesAfterWindowEnd*60000)-20000;
+  const due=await composeInputs({env:oe,code,nowMs:sendNow,readTrust:()=>ctx.archiveTrust,root,
+   readDays:async(m,horizon)=>(await q(OUTCOME_DAYS_SQL,[m,horizon])).rows.slice(0,1).map(r=>({...r,
+    service_window_start_utc:new Date(windowEnd-3600000),service_window_end_utc:new Date(windowEnd)}))});
+  assert.equal(due.status,"COMPOSED");
+  const dueBytes=Buffer.from(due.values.UV022_POST_REVIEWED_ROUTE_BASE64,"base64");
+  const dueSigned=JSON.parse(issueApprovedDetachedPostInventory({draftBytes:dueBytes,expectedDraftSha256:hash(dueBytes),sourceTrust:ctx.archiveTrust,
+   postReviewerTrust,postReviewerKey:createPrivateKey(Buffer.from(secretKey("route"),"base64")),reviewedCodeSha:code,githubRunId:"123456789",
+   observedAtUtc:iso(await dbNow()),skipElapsed:true}).privateInventoryBytes.toString("utf8")).entries;
+  assert.equal(dueSigned.length,1);
+  const request=dueSigned[0].route;
+  const body=Buffer.from(JSON.stringify({departures:[{number:"SQ999",codeshareStatus:"IsOperator",isCargo:false,isPrivate:false,isCharter:false,
+   departure:{airport:{icao:request.airportIcao},scheduledTime:{utc:iso(windowEnd-1800000)}},arrival:{airport:{icao:"OMAA"}}}]}));
+  let calls=0;
+  const lane=createProductionDetachedPostLane({sourcePool,reviewPool,reservePool,credential:"fixture-only",assertCommissioned:async()=>true,
+   liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("unexpected non-200")},signal,githubRunId:"123456789",intervalMs:100,limit:8,parallelism:1,
+   readReviewedRoutes:async()=>dueSigned.map(x=>({input:{route:x.route,wire:x.wire,githubRunId:"123456789"},trust:x.routeTrust})),
+   requestImpl:(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{calls++;const response=Readable.from([body]);response.statusCode=200;response.headers={};callback(response)};return req}});
+  const sent=await lane.tick();
+  assert.equal(sent.captured,1,JSON.stringify(sent));assert.equal(calls,1);
+  assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39 WHERE category='OUTCOME_REST_UNIT_BUDGET'"),2);
+  step("OUTCOME_REQUEST_RESERVED_SENT_AND_CAPTURED");
  };
  assert.equal(await preOnce(),0,"nothing is due yet");
  for(const [name,cutoff,total] of [["FIRST_FLIGHT",cutoffFirst,1],["SECOND_FLIGHT",cutoffSecond,2]]){
