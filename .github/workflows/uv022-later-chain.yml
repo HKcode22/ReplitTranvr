@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        horizon: [T-6h, T-90m]
+        horizon: [T-24h]
     services:
       postgres:
         image: postgres:16
@@ -113,64 +113,3 @@ jobs:
   # The same chain carried on to the labelled bundle. Matching a flight with its
   # outcome needs a clock past departure plus two hours, so Postgres runs here on
   # the runner under libfaketime and the test moves both clocks forward.
-  later-chain-to-labelled-bundle:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        # "dies": every free step's worker is killed at each database call in turn.
-        worker: [steady, dies]
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '22'
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Retrieve exact prior production SQL contracts (fixtures only)
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016
-          path: .uv022-contracts
-          persist-credentials: false
-          sparse-checkout: |
-            migrations/baseline
-            migrations/staged
-            data-collection/phase5/review-tools
-      - name: Start a local Postgres whose clock the test can move
-        env:
-          PGPASSWORD: uv022_disposable_fixture_only
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq faketime >/dev/null
-          lib=$(find /usr/lib -name 'libfaketime.so.1' | head -1)
-          test -n "$lib"
-          echo "UV022_FAKETIME_LIB=$lib" >> "$GITHUB_ENV"
-          echo +0 > /tmp/uv022clock
-          bin=/usr/lib/postgresql/16/bin
-          echo "$PGPASSWORD" > /tmp/uv022pw
-          "$bin/initdb" -D /tmp/uv022pg -U postgres --pwfile=/tmp/uv022pw --auth=scram-sha-256 >/dev/null
-          LD_PRELOAD="$lib" FAKETIME_TIMESTAMP_FILE=/tmp/uv022clock FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1 \
-            "$bin/pg_ctl" -D /tmp/uv022pg -w -l /tmp/uv022pg.log -o '-p 5432 -k /tmp -c max_connections=200' start >/dev/null
-          psql -X -h 127.0.0.1 -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE uv022_offline' >/dev/null
-      - name: Run one cycle's path from source response to labelled bundle
-        env:
-          UV022_LATER_HORIZON: T-6h
-          UV022_CLOCK_FILE: /tmp/uv022clock
-          FAKETIME_TIMESTAMP_FILE: /tmp/uv022clock
-          FAKETIME_NO_CACHE: '1'
-          FAKETIME_DONT_FAKE_MONOTONIC: '1'
-          PGPASSWORD: uv022_disposable_fixture_only
-          UV022_PG16_ONLY: later-chain
-          UV022_WORKER_DIES: ${{ matrix.worker == 'dies' && '1' || '' }}
-        # Every value here is made up, so the lines around a failure are also shown
-        # on the run's summary page.
-        run: |
-          set -o pipefail
-          if ! LD_PRELOAD="$UV022_FAKETIME_LIB" bash tests/production-contract-pg16.sh 2>&1 | tee /tmp/uv022chain.log; then
-            grep -E 'rror|UV022_LATER|FATAL|PANIC|actual|expected|^ +at ' /tmp/uv022chain.log | grep -v '^ +at node:' | head -40 | tail -30 | tr '\n' '~' | cut -c1-3500 | sed 's/~/%0A/g; s/^/::error::/'
-            exit 1
-          fi

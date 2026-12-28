@@ -49,7 +49,7 @@ const step=name=>console.log("UV022_LATER_CHAIN",name);
 // The same chain for either later horizon. Only 6-hour records are verified
 // and labelled, so a 90-minute run ends at the kept record.
 const HORIZON=process.env.UV022_LATER_HORIZON||"T-6h";
-const OFFSET={"T-6h":21600000,"T-90m":5400000}[HORIZON];
+const OFFSET={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000}[HORIZON];
 assert.ok(OFFSET,"unknown horizon");
 // With a provider key, the same chain runs on real flights (the live rehearsal).
 // The database is still disposable, and nothing from a flight may reach this
