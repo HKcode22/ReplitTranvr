@@ -94,6 +94,19 @@ export function outcomeQueryParts(fromMs,toMs,minutes){
  return parts;
 }
 
+// A request due near UTC midnight is pushed past it. Where that would reach a
+// part's earliest flight more than two hours after it was due to leave, the part
+// is cut so its earlier flights are asked about before midnight.
+export function outcomeRequestParts(fromMs,toMs,minutes,s){
+ const day=86400000,after=s.minutesAfterWindowEnd*60000,early=(s.utcMidnightClearMinutes+s.dispatchWindowMinutes)*60000+after;
+ return outcomeQueryParts(fromMs,toMs,minutes).flatMap(part=>{
+  const {start}=dispatchWindow(part.to,s);
+  if(start<=part.to+after||start-7200000<=part.from)return [part];
+  const cut=Math.floor(start/day)*day-early;
+  return [{from:part.from,to:cut},{from:cut,to:part.to}];
+ });
+}
+
 export function composeOutcomeDraft({env,rows,runDayIndex,code,trust,postReviewerTrust,publisherLogin,rightsNotAfterUtc,categoryBudgetSha256,observedAtUtc,root=process.cwd()}){
  const review=outcomeReviewSha256(root),s=outcomeSettings(root);
  need(env[OUTCOME_REVIEW_APPROVAL]===review,"REVIEW_NOT_APPROVED_BY_OWNER");
@@ -114,7 +127,7 @@ export function composeOutcomeDraft({env,rows,runDayIndex,code,trust,postReviewe
  const split=minutes=>rows.flatMap(row=>{
   const from=new Date(row.service_window_start_utc).getTime(),to=new Date(row.service_window_end_utc).getTime();
   need(/^[A-Z]{4}$/.test(row.airport_icao??"")&&sha(row.provider_contract_sha256)&&from<to&&to-from<=s.maxRangeMinutes*60000,"ROW");
-  return outcomeQueryParts(from,to,minutes).map(part=>({row,...part}));
+  return outcomeRequestParts(from,to,minutes,s).map(part=>({row,...part}));
  });
  const fine=split(s.queryMinutes),parts=fine.length<=MAXIMUM_REQUESTS_A_DAY?fine:split(120);
  for(const {row,from,to} of parts){

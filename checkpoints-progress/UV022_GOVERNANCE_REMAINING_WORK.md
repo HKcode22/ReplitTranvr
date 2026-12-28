@@ -63,6 +63,9 @@ exist and nothing drives them.
       signed 640 a day. A composed request was reserved, sent and captured on the test database
       (run 52236339996). Switched on Dec 27; no real request yet. Tick when the first real one is
       read back (Jan 2). *switched on*
+      Dec 28: fixed a loss found by the practice run. A request due near UTC midnight is pushed
+      to 00:15; a flight in that batch leaving before 22:15 was asked about too late to be
+      labelled. Cycle 2's board windows sit on four-hour marks and were not affected.
 - [ ] 10. Outcome request, matching and Packet B write run on their own from the wake.
       *wired; tick on the first real label*
 - [x] 11. Recover outcomes when the source copy has expired. *written*
