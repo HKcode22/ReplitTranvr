@@ -71,6 +71,13 @@ clone of the released branch after `npm ci --ignore-scripts`):
 UV022_OWNER_DATABASE_URL="$DATABASE_URL" node scripts/uv022-owner-report-reader.mjs --apply
 ```
 
+The records and labels as one file for Phase 7B, any time after the first records (read-only;
+test labels stay sealed):
+
+```bash
+UV022_OWNER_DATABASE_URL="$DATABASE_URL" node scripts/uv022-phase7b-dataset.mjs phase7b-records.jsonl
+```
+
 ## Recovery
 
 - A bad release: pin the previous released commit and its role plan again (both in the register).
@@ -93,4 +100,5 @@ needs your yes, because it changes the production schema).
 
 Cycle 3 items are marked **Cycle 3** in
 [the remaining-work list](UV022_GOVERNANCE_REMAINING_WORK.md): history, revisions, weather detail,
-aircraft, inbound, FAA restrictions, provider profiles and an extended-caching plan.
+aircraft, inbound, FAA restrictions, and an extended-caching plan. The API.Market gateway is
+written and not selected by anything that pays.

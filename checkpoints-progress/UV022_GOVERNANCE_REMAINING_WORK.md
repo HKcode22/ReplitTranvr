@@ -330,8 +330,8 @@ table at the end of this section.
 - [ ] 86. Phase 7B reads the labelled bundles into a dataset, with present and missing counts per input, airport and horizon. **Cycle 2** *missing*
       Dec 28: `scripts/uv022-phase7b-dataset.mjs` writes one row per record with its label and
       counts present and missing inputs by horizon and split; test labels stay sealed. Records hold
-      no airport, so there are no airport counts. Tick after it passes on the practice chain and
-      has read real records.
+      no airport, so there are no airport counts. Passed on the practice chain (run 52324103139);
+      tick when it has read real records.
 - [x] 87. The daily report counts which inputs records hold and raises the alarm if one stops arriving. **Release** *written*
       Dec 28: report and alarm in this release.
 - [x] 88. `npm audit`: the 3 findings (1 low, 2 moderate) read and recorded. No forced upgrade. **Release** Done Dec 28: all three are in test tooling (vitest, its mocker) or a Windows-only development server (esbuild); none runs in collection.
