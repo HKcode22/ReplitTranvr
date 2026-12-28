@@ -357,6 +357,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       parsed.set(d, rows);
       return rows;
     };
+    const started = Date.now();
+    if (stale.length) log(`log cache: rebuilding ${stale.length} of ${sorted.length} days`);
     for (const D of stale) {
       for (const k of [...parsed.keys()]) if (k < addDays(D, -1)) parsed.delete(k);
       const rows = [];
@@ -373,6 +375,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       out.set(D, new Set(airports));
     }
     for (const [d, st] of stampMemo) if (st.dirty) await writeJson(store, stampsPath(d), st.s);
+    if (stale.length) log(`log cache: ${stale.length} days rebuilt in ${Math.round((Date.now() - started) / 1000)} s`);
     return out;
   }
 
@@ -446,8 +449,13 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   async function nationalPulls(T, known, report) {
     const airports = await nationalAirports(known, report);
     let calls = 0;
+    const pullStarted = Date.now();
     const pull = async (a, date, half, force) => {
-      try { await pullBoard(a, date, half, known, force); calls++; report.nationalBoardCalls = (report.nationalBoardCalls ?? 0) + 1; }
+      try {
+        await pullBoard(a, date, half, known, force); calls++; report.nationalBoardCalls = (report.nationalBoardCalls ?? 0) + 1;
+        // Dec 28: a long history pull is otherwise silent until the cycle ends
+        if (calls % 300 === 0) log(`national pull: ${calls} board calls so far, ${Math.round((Date.now() - pullStarted) / 1000)} s`);
+      }
       catch (e) { (report.nationalErrors ??= []).push(`${a} ${date}/${half}: ${e.message}`); if (/cap/i.test(e.message)) throw e; }
     };
     for (const a of airports) {
@@ -472,6 +480,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         }
       }
     }
+    if (calls) log(`national pull: ${calls} board calls in ${Math.round((Date.now() - pullStarted) / 1000)} s`);
     return airports;
   }
   /** Build or refresh the daily national summaries the pulls made possible. */
