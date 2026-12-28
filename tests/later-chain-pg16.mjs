@@ -13,7 +13,7 @@ import {join} from "node:path";
 import pg from "pg";
 import {readProductionSignedSourceChild,createProductionLaterPreLanes} from "../server/collection/signed-day.mjs";
 import {runProtectedStoredSourceChild} from "../server/collection/protected-runtime.mjs";
-import {createProductionDetachedPostLane} from "../server/collection/production.mjs";
+import {createProductionDetachedPostLane,existingPostRequestSha} from "../server/collection/production.mjs";
 import {researchDigest,loadPacketBPolicy} from "../server/collection/packet.mjs";
 import {createDetachedSettlementAuthority} from "../server/collection/association.mjs";
 import {preservationRow,installPreservationRow} from "../server/collection/preservation-row.mjs";
@@ -43,6 +43,17 @@ const n=async(sql,args=[])=>Number(Object.values(await row(sql,args))[0]);
 const dbNow=async()=>(await row("SELECT clock_timestamp() t")).t.getTime();
 const password="uv022_contract_fixture_only";
 const step=name=>console.log("UV022_LATER_CHAIN",name);
+// With a provider key, the same chain runs on real flights (the live rehearsal).
+// The database is still disposable, and nothing from a flight may reach this
+// public log: only counts, codes and positions in the code.
+const LIVE=process.env.UV022_LIVE_PROVIDER_KEY??"";
+const report=(name,value)=>console.log("UV022_LIVE",name,JSON.stringify(value));
+if(LIVE)for(const event of ["uncaughtException","unhandledRejection"])process.on(event,e=>{
+ const safe=/^[A-Z0-9_]+$/.test(e?.message??"")?e.message:"(withheld)";
+ console.log("UV022_LIVE FAILED",e?.name,e?.code??"",safe,Number.isFinite(e?.actual)?"actual="+e.actual+" expected="+e.expected:"");
+ console.log(String(e?.stack??"").split("\n").filter(l=>/^\s+at /.test(l)).slice(0,8).join("\n"));
+ process.exit(1);
+});
 async function makeRole(role,login=role){
  if(login!==role)await q("CREATE ROLE "+role+" NOLOGIN NOINHERIT");
  await q("CREATE ROLE "+login+" LOGIN PASSWORD '"+password+"' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE");
@@ -55,7 +66,7 @@ function scopedPool(role,login){
  // The jobs deliberately hide database errors. Here every value is synthetic,
  // so print them: a refusal is otherwise a status code with no cause.
  return {connect:async()=>{const c=await pool.connect();try{if(login!==role)await c.query("SET ROLE "+role)}catch(e){c.release(true);throw e}
-  return {release:x=>c.release(x),query:async(...args)=>{try{return await c.query(...args)}catch(e){console.log("UV022_LATER_CHAIN_SQL",role,e.code,e.message);throw e}}}}};
+  return {release:x=>c.release(x),query:async(...args)=>{try{return await c.query(...args)}catch(e){console.log("UV022_LATER_CHAIN_SQL",role,e.code,LIVE?(/^[A-Z0-9_]+$/.test(e.message)?e.message:"(withheld)"):e.message);throw e}}}}};
 }
 const staged=".uv022-contracts/migrations/staged";
 const migration=v=>{const files=readdirSync(staged).filter(x=>x.startsWith(v+"__"));assert.equal(files.length,1);return readFileSync(staged+"/"+files[0],"utf8")};
@@ -142,7 +153,7 @@ try{
  // minutes from now: a flight without a leg ID must be reviewed 15 minutes
  // before its cutoff.
  const start=Math.floor(now/1000)*1000-1000,end=start+60000;
- const service=Math.ceil((now+21600000+19*60000)/60000)*60000,cutoffFirst=service-21600000,cutoffSecond=cutoffFirst+4*60000;
+ const service=Math.ceil((now+21600000+(LIVE?24:19)*60000)/60000)*60000,cutoffFirst=service-21600000,cutoffSecond=cutoffFirst+4*60000;
  const manifest=h("manifest"),rights=h("rights"),cal=H("b"),cfg=hash("fixture config"),frame=hash("fixture frame"),draw=H("e"),provider=H("1"),release=H("2"),category=H("3"),price=H("4"),grid=H("5"),range=H("6"),run="12345678910",query=hash("fixture query"),code="9".repeat(40);
  const local=ms=>iso(ms+8*3600000).slice(0,16);
  await q("INSERT INTO clean.adb_phase6_authorization(authorization_id,manifest_sha256,calendar_hash,config_hash,code_sha,schema_version,phase6_start_date,alert_cap_per_parent_day,unsettled_burst_margin_credits,protected_alert_floor,enabled,predecessor_evidence_ids) VALUES('UV022-CHAIN',$1,$2,$3,$4,'v39',$5,1900,10,1000,true,'[\"synthetic-uv022\"]'::jsonb)",[manifest,cal,cfg,code,day(now)]);
@@ -171,7 +182,7 @@ try{
  const stable={independentStudyTrustPinsApproved:true,expectedReaderSessionLogin:store.readerLogin,reviewedCodeSha:code,manifestSha256:manifest,calendarSha256:cal,releaseSha256:release,rightsSha256:rights,dayReviewerFingerprintSha256:fp("day"),dayReviewerPublicKeyPem:pem("day"),queryReviewerFingerprintSha256:fp("query"),queryReviewerPublicKeyPem:pem("query")};
  const wire=(review,k)=>Buffer.from(JSON.stringify({review,signatureBase64:sign(null,Buffer.from(review.audience+":v1\n"+JSON.stringify(review)),keys[k].privateKey).toString("base64")}));
  const registryPath="data-collection/phase5/frozen/source_day01_registry_chain.json",packetPath="data-collection/phase5/frozen/sourceq_day01_chain.json";
- const limits={timeoutMs:5000,maxBodyBytes:100000,maxRows:100,sourceAccessSeconds:82800,rightsNotAfterUtc:iso(now+48*3600000)};
+ const limits={timeoutMs:LIVE?30000:5000,maxBodyBytes:LIVE?4194304:100000,maxRows:LIVE?1000:100,sourceAccessSeconds:82800,rightsNotAfterUtc:iso(now+48*3600000)};
  const packet={schema:"v39.phase5.github-source-one-query-template.v2",manifestSha256:manifest,queryDigestSha256:query,plan:{acquisition:{runDayIndex:1,slot:"HUB",horizon:"T-6h",icao:"WSSS",queryKey:"UV022-CHAIN-T6",apiUnitsPerAttempt:2,maxAttempts:1,providerQueryDirection:"Departure",serviceWindowStartUtc:iso(service),serviceWindowEndUtc:iso(service+14400000),scheduledRequestUtc:iso(start),earliestPlannedCutoffUtc:iso(cutoffFirst),plannedAirportSelectionUtc:iso(now-25*3600000),physicalChargeDayUtc:day(now),maxResponseAndPersistSeconds:120},day:{runDayIndex:1,scheduledStartUtc:iso(service)},sourcePartition:{schema:"v39.phase5.amendment-c.source-segment-partition.v1",reviewedProviderRangeEvidenceSha256:range,verifiedProviderMaxRangeMinutes:240,windowShape:"4h",segmentIndex:1,partitionIndex:1},expectedEarlyDrawSha256:draw,reviewedReleaseSha256:release,reviewedProviderRightsSha256:rights,openapiSha256:provider,independentlyApprovedSourceAndRetention:true,githubOnlyOwnerApproved:true,localFrom:local(service),localTo:local(service+14400000),ianaTimezone:"Asia/Singapore",providerApiVersion:"1.15.4",fidsProtocolVersion:"v39",conditionalService:{protocolSha256:h("fixture conditional protocol"),cohortStartUtc:iso(service),effectiveUtc:iso(now-86400000),reviewedConditionalServiceScope:true}}};
  const packetBytes=Buffer.from(JSON.stringify(packet)),registryBytes=Buffer.from(JSON.stringify({schema:"v39.phase5.signed-per-day-source-batch-readonly.v1",manifestSha256:manifest,runDayIndex:1,entries:[{filePath:packetPath,expectedPacketSha256:hash(packetBytes),expectedQueryDigestSha256:query}]}));
  const expiry=iso(now+6*3600000),valid=iso(now+3*3600000),registryEvidence=H("a"),queryEvidence=H("d");
@@ -198,8 +209,13 @@ try{
  const requestImpl=(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{requests++;const response=Readable.from([body]);response.statusCode=200;response.headers={};callback(response)};return req};
  assert.equal((await readProductionSignedSourceChild(signedInput)).status,"SIGNED_SOURCE_CHILD_BOUND_NO_GO");
  const ports={get:name=>({SOURCE_WRITE:sourcePool,HTTP_RECEIPT_READER:{connect:sourcePool.connect},DAY_READER:store.reader})[name],expectedLogin:name=>name==="DAY_READER"?store.readerLogin:"phase5_p5_source_login_20261108",commission:async()=>true};
- const collected=await runProtectedStoredSourceChild({ports,reader:signedInput,credential:"fixture-only",pacingHeadroomSeconds:5,signal:new AbortController().signal,requestImpl});
- assert.equal(collected.status,"ORIGINAL_BOUND_ENROLLMENT_PENDING");assert.equal(collected.memberCount,2);assert.equal(requests,1);
+ const collected=await runProtectedStoredSourceChild({ports,reader:signedInput,credential:LIVE||"fixture-only",pacingHeadroomSeconds:5,signal:new AbortController().signal,...(LIVE?{}:{requestImpl})});
+ assert.equal(collected.status,"ORIGINAL_BOUND_ENROLLMENT_PENDING");
+ if(!LIVE){assert.equal(collected.memberCount,2);assert.equal(requests,1);}
+ else{
+  report("RESPONSE",{members:collected.memberCount});
+  report("MEMBERS_BY_KIND",(await q("SELECT codeshare_resolution_status status,scope_classification scope,count(*)::int n,count(*) FILTER (WHERE arr_airport_icao IS NULL)::int no_destination,count(*) FILTER (WHERE arr_scheduled_utc IS NULL)::int no_arrival_time FROM clean.flight_population GROUP BY 1,2 ORDER BY 3 DESC")).rows);
+ }
  step("SOURCE_RESPONSE_STORED");
 
  // The cycle's field rules: flight identifiers are link-only, the rest of the
@@ -255,15 +271,19 @@ try{
   inputs:{...loadLaterInputs(stageEnvironment(env,stage),code,{builtAt:iso(now-86400000),stage}),publisherLogin:store.publisherLogin}});
  const records=await stageRun("records");
  console.log(JSON.stringify(records));
- assert.equal(records.ok,true);assert.equal(records.packets.published,2);assert.equal(records.receipts.stored,2);
+ assert.equal(records.ok,true);
+ const published=records.packets.published;
+ if(!LIVE){assert.equal(published,2);assert.equal(records.receipts.stored,2);}
+ else{report("RECORDS",records);assert.ok(published>=1,"no flight became a packet");}
  step("PACKETS_AND_RECEIPTS_PUBLISHED");
  const proofs=await stageRun("proofs");
  console.log(JSON.stringify(proofs));
- assert.equal(proofs.ok,true);assert.equal(proofs.proofs.stored,2);
+ assert.equal(proofs.ok,true);
+ if(!LIVE)assert.equal(proofs.proofs.stored,2);else{report("PROOFS",proofs);assert.ok(proofs.proofs.stored>=1);}
  step("PROOFS_PUBLISHED");
  const again=await stageRun("records"),proofsAgain=await stageRun("proofs");
  assert.equal(again.packets.published,0);assert.equal(again.receipts.due,0);assert.equal(proofsAgain.proofs.due,0);
- for(const report of [records,proofs,again])for(const value of ["WSSS","OMAA","SIA","SQ 123","SQ 789"])assert.ok(!JSON.stringify(report).includes(value),"a source value reached the log");
+ for(const each of LIVE?[]:[records,proofs,again])for(const value of ["WSSS","OMAA","SIA","SQ 123","SQ 789"])assert.ok(!JSON.stringify(each).includes(value),"a source value reached the log");
  step("SECOND_RUN_ADDS_NOTHING");
 
  // Enrollment, as the protected PREPARE job calls it.
@@ -274,7 +294,9 @@ try{
  const {PREPARE}=createProductionLaterPreLanes({readerPool:store.reader,preparePool:prepare,trust:stable,scope,calendar,assertEnrollmentCommissioned:async()=>true,signal,prepareIntervalMs:1000},["PREPARE"]);
  const enrolled=await runEnrollmentPasses(()=>PREPARE.tick(),signal);
  console.log(JSON.stringify({status:enrolled.status,newlyRegistered:enrolled.newlyRegistered,rejected:enrolled.rejected}));
- assert.equal(enrolled.status,"ENROLLMENT_TICK_COMPLETE");assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39"),2);
+ assert.equal(enrolled.status,"ENROLLMENT_TICK_COMPLETE");
+ const tasks=await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39");
+ if(!LIVE)assert.equal(tasks,2);else{report("ENROLLED",{tasks,published});assert.ok(tasks>=1);}
  step("BOTH_FLIGHTS_ENROLLED");
 
  // The PRE writer, as the protected PRE job calls it, with its two roles.
@@ -297,7 +319,7 @@ try{
  assert.equal(fieldProofArchive.authorityFingerprintSha256,job.archive.authorityFingerprintSha256);
  const preOnce=async()=>{
   const {PRE}=createProductionLaterPreLanes({readerPool:store.reader,prePool,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,trust:stable,scope,calendar,
-   fieldProofTrust,fieldProofArchive,sourceReadTrust,signal,assertPreCommissioned:async()=>true,livePreAdmission:async()=>true,preIntervalMs:1000,owner:"uv022-chain",claimLimit:2,leaseSeconds:120},["PRE"]);
+   fieldProofTrust,fieldProofArchive,sourceReadTrust,signal,assertPreCommissioned:async()=>true,livePreAdmission:async()=>true,preIntervalMs:1000,owner:"uv022-chain",claimLimit:LIVE?16:2,leaseSeconds:120},["PRE"]);
   const passes=[];
   await runPrePasses(()=>PRE.tick(),signal,r=>passes.push(r));
   for(const r of passes)console.log(JSON.stringify({status:r.status,claimed:r.claimed,verified:r.verified,outcomes:r.outcomes}));
@@ -316,17 +338,19 @@ try{
    assertCommissioned:async()=>true,signal,limit:96,softDeadlineMs:Date.now()+60000});
   const batch=await sweep();
   console.log(JSON.stringify({status:batch.status,selected:batch.selected,issued:batch.issued,unverified:batch.unverified,unverifiedStages:batch.unverifiedStages,coverageComplete:batch.coverageComplete}));
-  assert.equal(batch.issued,1,"the kept record was not attested before its cutoff");
+  if(!LIVE)assert.equal(batch.issued,1,"the kept record was not attested before its cutoff");
+  else assert.ok(batch.issued>=1,"no kept record was attested before its cutoff");
   const publish=createProductionDetachedPreAttestationPublisher({trust:{...ctx.archiveTrust,expectedPublisherSessionLogin:store.publisherLogin},
    packetPolicy:ctx.policy,associationTrust:ctx.associationTrust,readerPool:store.reader,writerPool:store.publisher,assertCommissioned:async()=>true,signal});
   const first=await publish(batch.privateWires[0]);
   console.log(JSON.stringify({status:first.status}));
   assert.equal((await publish(batch.privateWires[0])).status,"DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED");
-  for(const value of ["WSSS","OMAA","SIA","SQ 123","SQ123"])assert.ok(!JSON.stringify([ctx.review.associationPolicyBase64,first]).includes(value));
+  for(const wire of batch.privateWires.slice(1))await publish(wire);
+  for(const value of LIVE?[]:["WSSS","OMAA","SIA","SQ 123","SQ123"])assert.ok(!JSON.stringify([ctx.review.associationPolicyBase64,first]).includes(value));
   // The daily report's own queries, on the real tables.
   const {readDayCounts}=await import("../scripts/uv022-collection-yield.mjs");
   const today=new Date().toISOString().slice(0,10),counted=await readDayCounts({query:(sql,args)=>q(sql,args)},manifest,today);
-  assert.equal(counted.attested,1,"the report does not see the stored attestation");
+  if(!LIVE)assert.equal(counted.attested,1,"the report does not see the stored attestation");else report("ATTESTED",{issued:batch.issued,counted:counted.attested});
   step("ATTESTED_FIRST_FLIGHT_BEFORE_CUTOFF");
   // The outcome request composer's own query, on the real published rows.
   const {OUTCOME_WINDOWS_SQL}=await import("../scripts/uv022-outcome-request-compose.mjs");
@@ -405,7 +429,17 @@ try{
    readDays:async(m,horizon)=>(await q(OUTCOME_DAYS_SQL,[m,horizon])).rows.slice(0,1).map(r=>({...r,
     service_window_start_utc:new Date(windowEnd-3600000),service_window_end_utc:new Date(windowEnd)}))});
   assert.equal(due.status,"COMPOSED");
-  const dueBytes=Buffer.from(due.values.UV022_POST_REVIEWED_ROUTE_BASE64,"base64");
+  const dueDraft=JSON.parse(Buffer.from(due.values.UV022_POST_REVIEWED_ROUTE_BASE64,"base64").toString("utf8"));
+  // Live only: ask about the window the flights are really in.
+  if(LIVE)for(const entry of dueDraft.entries){
+   const r=entry.route;
+   Object.assign(r,{plannedSourceFromUtc:iso(service),plannedSourceToUtc:iso(service+14400000),fromLocal:local(service),toLocal:local(service+14400000)});
+   r.requestSha256=existingPostRequestSha({manifestSha256:r.manifestSha256,providerContractSha256:r.reviewedProviderContractSha256,airportIcao:r.airportIcao,
+    plannedSourceFromUtc:r.plannedSourceFromUtc,plannedSourceToUtc:r.plannedSourceToUtc,fromLocal:r.fromLocal,toLocal:r.toLocal,airportIanaTimezone:r.airportIanaTimezone,
+    dispatchStartUtc:r.postDispatchEarliestUtc,dispatchEndUtc:r.postDispatchHardLatestUtc});
+   entry.wire.review.requestSha256=r.requestSha256;
+  }
+  const dueBytes=Buffer.from(JSON.stringify(dueDraft));
   const dueSigned=JSON.parse(issueApprovedDetachedPostInventory({draftBytes:dueBytes,expectedDraftSha256:hash(dueBytes),sourceTrust:ctx.archiveTrust,
    postReviewerTrust,postReviewerKey:createPrivateKey(Buffer.from(secretKey("route"),"base64")),reviewedCodeSha:code,githubRunId:"123456789",
    observedAtUtc:iso(await dbNow()),skipElapsed:true}).privateInventoryBytes.toString("utf8")).entries;
@@ -415,16 +449,18 @@ try{
   const body=Buffer.from(JSON.stringify({departures:[{number:"SQ999",codeshareStatus:"IsOperator",isCargo:false,isPrivate:false,isCharter:false,
    departure:{airport:{icao:request.airportIcao},scheduledTime:{utc:iso(windowEnd-1800000)}},arrival:{airport:{icao:"OMAA"}}}]}));
   let calls=0;
-  const lane=createProductionDetachedPostLane({sourcePool,reviewPool,reservePool,credential:"fixture-only",assertCommissioned:async()=>true,
+  const lane=createProductionDetachedPostLane({sourcePool,reviewPool,reservePool,credential:LIVE||"fixture-only",assertCommissioned:async()=>true,
    liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("unexpected non-200")},signal,githubRunId:"123456789",intervalMs:100,limit:8,parallelism:1,
    readReviewedRoutes:async()=>dueSigned.map(x=>({input:{route:x.route,wire:x.wire,githubRunId:"123456789"},trust:x.routeTrust})),
-   requestImpl:(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{calls++;const response=Readable.from([body]);response.statusCode=200;response.headers={};callback(response)};return req}});
+   ...(LIVE?{}:{requestImpl:(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{calls++;const response=Readable.from([body]);response.statusCode=200;response.headers={};callback(response)};return req}})});
   const sent=await lane.tick();
-  assert.equal(sent.captured,1,JSON.stringify(sent));assert.equal(calls,1);
+  if(LIVE)report("OUTCOME_SENT",{captured:sent.captured,processed:sent.processed,outcomes:sent.outcomes,non200:sent.non200HttpStatusCounts});
+  assert.equal(sent.captured,1,JSON.stringify(sent));if(!LIVE)assert.equal(calls,1);
   assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39 WHERE category='OUTCOME_REST_UNIT_BUDGET'"),2);
   step("OUTCOME_REQUEST_RESERVED_SENT_AND_CAPTURED");
  };
  assert.equal(await preOnce(),0,"nothing is due yet");
+ if(!LIVE){
  for(const [name,cutoff,total] of [["FIRST_FLIGHT",cutoffFirst,1],["SECOND_FLIGHT",cutoffSecond,2]]){
   const wait=cutoff-170000-await dbNow();
   if(wait>0)await sleep(wait);
@@ -434,8 +470,26 @@ try{
   if(name==="FIRST_FLIGHT")await attest();
  }
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots WHERE prediction_state='PRE_DEPARTURE' AND created_at<prediction_cutoff_utc"),2);
+ }else{
+  // Follow the flights as their cutoffs arrive, for the next quarter hour.
+  const cutoffs=(await q("SELECT DISTINCT prediction_cutoff_utc c FROM clean.phase5_cd_pre_task_v39 ORDER BY 1")).rows.map(r=>new Date(r.c).getTime());
+  const chosen=cutoffs.filter(c=>c<=cutoffs[0]+15*60000);
+  report("CUTOFFS",{distinct:cutoffs.length,followed:chosen.length,firstInSeconds:Math.round((cutoffs[0]-await dbNow())/1000)});
+  let preserved=0,attested=false;
+  for(const cutoff of chosen){
+   const wait=cutoff-170000-await dbNow();
+   if(wait>0)await sleep(wait);
+   preserved+=await preOnce();
+   if(!attested&&preserved){await attest();attested=true;}
+  }
+  report("KEPT",{preserved,fragments:await n("SELECT count(*) FROM phase7_private.pre_fragment_v39"),
+   states:(await q("SELECT horizon,state,count(*)::int n FROM clean.phase5_cd_pre_task_v39 GROUP BY 1,2 ORDER BY 1,2")).rows});
+  assert.ok(preserved>=1,"no real flight was preserved before its cutoff");
+ }
  const kept=(await q("SELECT convert_from(packet_bytes,'UTF8') AS body FROM phase7_private.pre_fragment_v39")).rows.map(r=>r.body).join("\n");
- for(const value of ["WSSS","OMAA","SIA","SQ 123","SQ 789","SQ123",iso(service).slice(0,16)])assert.ok(!kept.includes(value),"a source value was kept: "+value);
+ const sources=LIVE?(await q("SELECT DISTINCT flight_number v FROM clean.flight_population WHERE length(flight_number)>=5 UNION SELECT DISTINCT call_sign FROM clean.flight_population WHERE length(call_sign)>=5")).rows.map(r=>r.v):["WSSS","OMAA","SIA","SQ 123","SQ 789","SQ123",iso(service).slice(0,16)];
+ assert.equal(sources.filter(value=>kept.includes(value)).length,0,"a source value was kept");
+ if(LIVE)report("NO_SOURCE_VALUE_KEPT",{valuesChecked:sources.length,recordBytes:kept.length});
  step("PASS_NO_SOURCE_VALUE_IN_THE_KEPT_RECORDS");
  // The daily yield queries, against the real tables this chain just filled.
  const {readDayCounts}=await import("../scripts/uv022-collection-yield.mjs");
@@ -445,7 +499,7 @@ try{
   for(const key of Object.keys(totals))totals[key]+=counts[key];
  }
  console.log(JSON.stringify(totals));
- assert.equal(totals.enrolled,2);assert.equal(totals.preserved,2);
+ if(!LIVE){assert.equal(totals.enrolled,2);assert.equal(totals.preserved,2);}
  assert.ok(totals.published>0&&totals.requested>0&&totals.stored>0,"the yield report does not see the source steps");
  const {readOverdue}=await import("../scripts/uv022-collection-yield.mjs");
  assert.equal(await readOverdue(admin,stable.manifestSha256,Date.now()+3600000),0,"a requested query was reported overdue");
