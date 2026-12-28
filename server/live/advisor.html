@@ -56,10 +56,11 @@
         <label>Seats shown (optional)<input id="opt-seats" type="number" min="0" step="1"></label>
       </div>
       <button id="add-option" type="button" class="quiet">Add alternative</button>
+      <button id="fill-board" type="button" class="quiet">Fill later nonstops from the departures board</button>
       <p id="option-message" role="status"></p>
     </fieldset>
     <label>Alternatives (editable JSON for connections, up to 10)<textarea id="options" rows="8" spellcheck="false"></textarea></label>
-    <p class="muted">An empty list checks the original itinerary only. Added alternatives are manually entered, not queried or confirmed by Travnr.</p>
+    <p class="muted">An empty list checks the original itinerary only. Options marked BOARD come from the airport departures board Travnr already saved (schedule only, no fares or seats); all others are typed by the advisor. Travnr confirms none of them.</p>
     <button id="run" type="button">Run the check</button>
     <button id="close" type="button" class="quiet">Close</button>
     <div id="result"></div>

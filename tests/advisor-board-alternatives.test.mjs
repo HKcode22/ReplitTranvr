@@ -1,0 +1,166 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {spawn} from 'node:child_process';
+import {runInNewContext} from 'node:vm';
+import {boardAlternatives,boardPathsFor,matchingBoardOptionIds,BOARD_SOURCE} from '../server/live/board-alternatives.mjs';
+import {advisorRebookingOptions} from '../server/booking/advisor-options.mjs';
+import {advisorScheduleBinding} from '../server/booking/advisor-schedule-binding.mjs';
+import {localDate,localMinutes} from '../server/live/util.mjs';
+
+// Entirely fictional schedules. No provider, GDS or airline is called.
+const H=3_600_000,M=60_000,T0=Date.parse('2026-12-22T16:10:00Z');
+const leg=(digits,depMs,{marketing='WN',dest='DEN',origin='STL',mins=145,...rest}={})=>({
+ key:`${marketing}${digits}|${origin}|2026-12-22`,carrier:marketing,marketing,digits,flight:`${marketing}${digits}`,origin,dest,
+ originTz:'America/Chicago',destTz:'America/Denver',schedDep:depMs,schedArr:depMs+mins*M,status:'Expected',
+ cancelled:false,cancelUncertain:false,diverted:false,actDep:null,estDep:null,seenAt:T0-5*M,...rest});
+const alert={id:'trip:0:WN1234|STL|2026-12-22',flight:'WN1234',marketing:null,origin:'STL',dest:'DEN',schedDep:T0+110*M};
+
+test('saved origin board gives later same-route nonstops, same airline first, in local time',()=>{
+ const legs=[
+  leg('1234',alert.schedDep),                                   // the alerted flight itself
+  leg('1001',T0+20*M),                                          // too soon to rebook (45 min lead)
+  leg('1002',T0+60*M,{status:'EnRoute',actDep:T0+58*M}),        // already left
+  leg('1003',T0+70*M,{cancelled:true,status:'Canceled'}),
+  leg('1004',T0+80*M,{dest:'ATL'}),                             // another route
+  leg('1005',T0+90*M,{schedArr:null}),                          // no arrival time
+  leg('200',T0+100*M,{marketing:'UA'}),                         // other airline
+  leg('1006',T0+3*H,{estDep:T0+3*H+40*M}),
+  leg('1007',T0+5*H),
+  leg('1008',T0+30*H),                                          // past the 24 h window
+ ];
+ const out=boardAlternatives(alert,[{pulledAt:T0-5*M,legs}],{now:T0});
+ assert.equal(out.source,BOARD_SOURCE);
+ assert.equal(out.inventoryVerified,false);assert.equal(out.priceVerified,false);assert.equal(out.bookingActionAuthorized,false);
+ assert.deepEqual(out.options.map(o=>o.segments[0].carrier+o.segments[0].flightNumber),['WN1006','WN1007','UA200']);
+ assert.deepEqual(out.options.map(o=>o.id),['BOARD-1','BOARD-2','BOARD-3']);
+ const s=out.options[0].segments[0],src=legs[7];
+ assert.equal(s.date,localDate(src.schedDep,'America/Chicago'));
+ assert.equal(s.departureLocal,'13:10');assert.equal(s.arrivalLocal,'14:35');
+ assert.equal(out.options[0].priceUsd,null);assert.equal(out.options[0].seatsAvailable,null);
+ assert.equal(out.details[0].estimatedDepartureLocal,'13:50');assert.equal(out.details[2].sameAirline,false);
+ assert.equal(out.boardReadAt,T0-5*M);
+ assert.equal(boardAlternatives(alert,[{pulledAt:T0-5*M,legs}],{now:T0,limit:1}).options.length,1);
+});
+
+test('no saved board, a future-dated board or no candidates are reported plainly',()=>{
+ assert.equal(boardAlternatives(alert,[],{now:T0}).reason,'NO_SAVED_ORIGIN_BOARD');
+ assert.equal(boardAlternatives(alert,[{pulledAt:T0+M,legs:[leg('1006',T0+3*H)]}],{now:T0}).reason,'NO_SAVED_ORIGIN_BOARD');
+ assert.equal(boardAlternatives(alert,[{pulledAt:T0,legs:[leg('1004',T0+2*H,{dest:'ATL'})]}],{now:T0}).reason,'NO_LATER_NONSTOP_ON_SAVED_BOARD');
+ assert.equal(boardAlternatives(null,[],{now:T0}).reason,'ALERT_INVALID');
+ assert.deepEqual(boardPathsFor(alert),['2026-12-21','2026-12-22','2026-12-23'].flatMap(d=>[`boards/${d}/STL-0.json`,`boards/${d}/STL-1.json`]));
+ assert.deepEqual(boardPathsFor({...alert,origin:'../x'}),[]);
+});
+
+test('only options still on the board are labelled as board options in the reviewed result',()=>{
+ const board=boardAlternatives(alert,[{pulledAt:T0,legs:[leg('1006',T0+3*H)]}],{now:T0});
+ const typed={id:'OPTION-1',segments:[{carrier:'AA',flightNumber:'100',date:'2026-12-22',origin:'STL',dest:'DEN',departureLocal:'15:00',arrivalLocal:'16:20'}]};
+ const relabelled={...typed,id:'BOARD-9'};
+ const ids=matchingBoardOptionIds([board.options[0],typed,relabelled],board);
+ assert.deepEqual([...ids],['BOARD-1']);
+ const res={options:['BOARD-1','OPTION-1','BOARD-9'].map(optionId=>({optionId,headline:'Verify',policyFlags:[],agentChecks:[]}))};
+ const shown=advisorRebookingOptions(res,[board.options[0],typed,relabelled],{boardOptionIds:ids});
+ assert.deepEqual(shown.map(o=>o.source),['DEPARTURES_BOARD_SCHEDULE_NOT_VERIFIED','ADVISOR_ENTERED_GDS_NOT_VERIFIED','ADVISOR_ENTERED_GDS_NOT_VERIFIED']);
+ assert.ok(shown.every(o=>o.bookable===false&&o.inventoryVerified===false));
+});
+
+function browser(responses={}){
+ const card={id:'a',scoredAt:100,level:'act',flight:'WN1234',origin:'STL',dest:'DEN',schedDep:1000,headline:'Research only',
+  reasons:[],actions:[],frozenHorizons:[],rulesCheck:{scheduleBinding:'a'.repeat(64),causeNote:'Unknown'}};
+ const elements=new Map(),calls=[];
+ const get=id=>{if(!elements.has(id))elements.set(id,{value:'',textContent:'',innerHTML:'',hidden:true,disabled:false,
+  addEventListener(){},querySelectorAll(){return []},scrollIntoView(){}});return elements.get(id)};
+ const fetch=async(url,opts)=>{
+  calls.push({url,opts});
+  if(url==='/api/alerts')return {ok:true,json:async()=>({alerts:[card]})};
+  if(url==='/api/status')return {ok:true,json:async()=>({chain:{ok:true,count:0}})};
+  if(url.startsWith('/api/board-alternatives'))return responses.board;
+  throw Error('unexpected '+url);
+ };
+ const source=readFileSync(new URL('../server/live/advisor.js',import.meta.url),'utf8');
+ const api=runInNewContext(source.replace('refresh();setInterval(refresh,60000);','')+
+  '\n;({load,openCheck,addOption,fillFromBoard})',{document:{getElementById:get},fetch,URLSearchParams});
+ return {api,get,calls};
+}
+
+test('Add alternative accepts a valid typed flight (regression: escaped digit patterns rejected every flight)',async()=>{
+ const b=browser();await b.api.load();b.api.openCheck('a');
+ for(const [k,v] of Object.entries({carrier:'aa',flight:'100',date:'2026-12-28',origin:'stl',dest:'ord',dep:'07:00',arr:'08:15',price:'155',seats:'2'}))b.get('opt-'+k).value=v;
+ b.api.addOption();
+ assert.match(b.get('option-message').textContent,/Alternative added/);
+ const opts=JSON.parse(b.get('options').value);
+ assert.equal(opts.length,1);
+ assert.deepEqual(JSON.parse(JSON.stringify(opts[0].segments[0])),{carrier:'AA',flightNumber:'100',date:'2026-12-28',origin:'STL',dest:'ORD',departureLocal:'07:00',arrivalLocal:'08:15'});
+ b.get('opt-flight').value='12a';b.get('opt-carrier').value='AA';b.get('opt-date').value='2026-12-28';b.get('opt-origin').value='STL';b.get('opt-dest').value='ORD';b.get('opt-dep').value='07:00';b.get('opt-arr').value='08:15';
+ b.api.addOption();assert.match(b.get('option-message').textContent,/Enter a valid/);
+});
+
+test('Fill from departures board adds schedule-only options with the alert snapshot and keeps typed ones',async()=>{
+ const option={id:'BOARD-1',priceUsd:null,seatsAvailable:null,segments:[{carrier:'WN',flightNumber:'1006',date:'2026-12-22',origin:'STL',dest:'DEN',departureLocal:'13:10',arrivalLocal:'14:35'}]};
+ const b=browser({board:{ok:true,status:200,json:async()=>({options:[option],details:[{id:'BOARD-1',flight:'WN1006',boardStatus:'Expected',estimatedDepartureLocal:'13:50'}],
+  boardReadAt:1000,inventoryVerified:false,bookingActionAuthorized:false})}});
+ await b.api.load();b.api.openCheck('a');
+ b.get('options').value=JSON.stringify([{id:'OPTION-1',segments:[{carrier:'AA',flightNumber:'100',date:'2026-12-22',origin:'STL',dest:'DEN',departureLocal:'15:00',arrivalLocal:'16:20'}]}]);
+ await b.api.fillFromBoard();
+ const call=b.calls.find(c=>c.url.startsWith('/api/board-alternatives'));
+ assert.match(call.url,/alertId=a&scoredAt=100&scheduleBinding=a{64}/);assert.equal(call.opts.headers['X-Travnr-Local'],'1');
+ assert.deepEqual(JSON.parse(b.get('options').value).map(o=>o.id),['OPTION-1','BOARD-1']);
+ assert.match(b.get('option-message').textContent,/Added 1 later nonstop .*Schedule only: no fares or seats.*WN1006: board shows Expected, estimated 13:50/);
+ await b.api.fillFromBoard();
+ assert.deepEqual(JSON.parse(b.get('options').value).map(o=>o.id),['OPTION-1','BOARD-1'],'a second fill replaces, not duplicates');
+});
+
+test('advisor server serves board options read-only and labels them in the rules check',async(t)=>{
+ const root=mkdtempSync(join(tmpdir(),'advisor-board-'));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const now=Date.now(),dep=now+3*H,tz='America/Chicago',date=localDate(dep,tz),hm=ms=>{const m=localMinutes(ms,tz);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+ const flight={carrier:'WN',flightNumber:'1234',date,origin:'STL',dest:'DEN',departureLocal:hm(dep),arrivalLocal:hm(dep+145*M),
+  arrivalDateKnown:false,scheduleVersion:'EMAIL_AT_IMPORT_NOT_ORIGINAL_T_MINUS',status:'UNVERIFIED',source:'operator-file'};
+ const trip={id:'a'.repeat(24),flightCount:1,format:'TRAVNR_CANONICAL_EMAIL_V1',status:'UNVERIFIED_SCHEDULE_ONLY',parseSource:'operator-file',flights:[flight]};
+ const index=join(root,'booking-index.json');
+ writeFileSync(index,JSON.stringify({schema:'travnr-private-trip-index-v1',trips:[trip]}),{mode:0o600});
+ const live=join(root,'live');mkdirSync(join(live,'alerts'),{recursive:true});
+ const binding=advisorScheduleBinding(trip,0),id=`${trip.id}:0:WN1234|STL|${date}`;
+ const card={id,tripId:trip.id,flightIndex:0,flight:'WN1234',marketing:null,origin:'STL',dest:'DEN',schedDep:dep,level:'act',lowData:false,
+  headline:'Historical research model scores only—not validated live flight probabilities: test.',horizonHours:2,scoredAt:now-10*M,frozenHorizons:[],
+  reasons:[],missingInputs:[],rulesCheck:{tripId:trip.id,scheduleBinding:binding,check:{affectedFlight:0,disruption:{kind:'predicted_disruption',status:'predicted',cause:'unknown'}}}};
+ writeFileSync(join(live,'alerts/current.json'),JSON.stringify({[id]:card}));
+ const legs=[leg('1234',dep,{key:`WN1234|STL|${date}`}),leg('1006',dep+2*H,{key:`WN1006|STL|${date}`,seenAt:now-5*M})];
+ for(const d of new Set([new Date(dep).toISOString().slice(0,10)])){mkdirSync(join(live,'boards',d),{recursive:true});
+  writeFileSync(join(live,'boards',d,'STL-0.json'),JSON.stringify({airport:'STL',date:d,half:0,pulledAt:now-5*M,legs}));}
+ const port=20000+Math.floor(Math.random()*20000),token='t'.repeat(30);
+ const child=spawn(process.execPath,[new URL('../server/advisor-server.mjs',import.meta.url).pathname],
+  {env:{...process.env,ADVISOR_TOKEN:token,ADVISOR_PORT:String(port),LIVE_DATA_DIR:live,PILOT_BOOKING_INDEX:index,LIVE_STORE:''},stdio:['ignore','pipe','pipe']});
+ t.after(()=>child.kill());
+ await new Promise((ok,bad)=>{child.stdout.on('data',ok);child.on('exit',c=>bad(Error('server exited '+c)));});
+ const auth={authorization:'Basic '+Buffer.from('advisor:'+token).toString('base64')};
+ const base=`http://127.0.0.1:${port}`,q=new URLSearchParams({alertId:id,scoredAt:String(card.scoredAt),scheduleBinding:binding});
+ assert.equal((await fetch(`${base}/api/board-alternatives?${q}`,{headers:auth})).status,403);
+ const stale=new URLSearchParams({alertId:id,scoredAt:String(card.scoredAt-1),scheduleBinding:binding});
+ assert.equal((await fetch(`${base}/api/board-alternatives?${stale}`,{headers:{...auth,'x-travnr-local':'1'}})).status,409);
+ const r=await fetch(`${base}/api/board-alternatives?${q}`,{headers:{...auth,'x-travnr-local':'1'}});
+ assert.equal(r.status,200);const j=await r.json();
+ assert.deepEqual(j.options.map(o=>o.segments[0].flightNumber),['1006']);assert.equal(j.inventoryVerified,false);
+ const typed={id:'OPTION-1',priceUsd:300,segments:[{carrier:'AA',flightNumber:'100',date,origin:'STL',dest:'DEN',departureLocal:hm(dep+H),arrivalLocal:hm(dep+H+150*M)}]};
+ const check=await fetch(`${base}/api/rules-check`,{method:'POST',headers:{...auth,'x-travnr-local':'1','content-type':'application/json'},body:JSON.stringify({
+  alertId:id,expectedScheduleBinding:binding,expectedScoredAt:card.scoredAt,client:null,
+  ticket:{validatingCarrier:'WN',ticketStock:'526',issueDate:'2026-12-01',fareBrand:'Wanna Get Away',cabin:'economy',ticketType:'published',totalPaidUsd:220,merchantOfRecord:'airline'},
+  options:[j.options[0],typed]})});
+ const body=await check.json();
+ assert.equal(check.status,200,JSON.stringify(body));
+ assert.deepEqual(body.rebookingOptions.map(o=>[o.optionId,o.source]),[['BOARD-1','DEPARTURES_BOARD_SCHEDULE_NOT_VERIFIED'],['OPTION-1','ADVISOR_ENTERED_GDS_NOT_VERIFIED']]);
+ assert.equal(body.bookingActionAuthorized,false);
+});
+
+test('a refused rules check tells the advisor which field to fix without echoing typed keys',async()=>{
+ const {advisorCheckHints}=await import('../server/booking/advisor-check-errors.mjs');
+ const hints=advisorCheckHints(['ticket.Jo Smith XYZ123 is not accepted (no names, PNRs, ticket numbers or other extra fields)',
+  'ticket.validatingCarrier must be a 2-character airline code','ticket.fareBrand is not a fare field',
+  'options[0].segments[0].departureLocal must be HH:MM','Unexpected Jo Smith',42]);
+ assert.deepEqual(hints,['A field that is not on the form was refused. Remove names, record locators, ticket numbers and any other extra fields.',
+  'ticket.validatingCarrier must be a 2-character airline code','ticket.fareBrand is not a fare field','options[0].segments[0].departureLocal must be HH:MM']);
+ assert.ok(!hints.join(' ').includes('Jo Smith'));
+ assert.deepEqual(advisorCheckHints(null),[]);
+});

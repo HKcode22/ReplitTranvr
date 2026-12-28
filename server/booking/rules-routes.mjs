@@ -7,6 +7,7 @@ import {readFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {rulesCheck,ENGINE_VERSION} from './rules-engine.mjs';
+import {advisorCheckHints} from './advisor-check-errors.mjs';
 
 const root=dirname(fileURLToPath(import.meta.url));
 const files={
@@ -60,7 +61,7 @@ export async function handleRulesRequest(req,res,{reply,port,readTrips}){
   const trip=matches[0];
   if(!trip){reply(res,404,'application/json',JSON.stringify({error:'Trip not found'}));return true;}
   const out=rulesCheck(trip,body.check);
-  if(!out.ok){reply(res,422,'application/json',JSON.stringify({error:'Check refused',details:['Verify permitted ticket, option and client fields. Do not enter traveler identifiers.']}));return true;}
+  if(!out.ok){reply(res,422,'application/json',JSON.stringify({error:'Check refused',details:[...advisorCheckHints(out.errors),'Verify permitted ticket, option and client fields. Do not enter traveler identifiers.']}));return true;}
   reply(res,200,'application/json; charset=utf-8',JSON.stringify({status:out.status,engineVersion:ENGINE_VERSION,result:publicResult(out.result)}));
  }catch{reply(res,422,'application/json',JSON.stringify({error:'Invalid or unavailable private rules-check request; verify the permitted inputs'}));}
  return true;
