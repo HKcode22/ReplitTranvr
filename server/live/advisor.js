@@ -81,7 +81,35 @@ function optionMarkup(o){
  const segments=Array.isArray(o.segments)?o.segments:[];
  const quote=Number.isFinite(o.enteredPriceUsd)?'Advisor-entered quote: $'+o.enteredPriceUsd.toFixed(2):'Quote not entered';
  const seats=Number.isSafeInteger(o.enteredSeatCount)?'; advisor-entered seats: '+o.enteredSeatCount:'';
- return `<div class="opt"><b>${esc(o.optionId)}</b><ul>${segments.map(s=>`<li>${esc(s.carrier)}${esc(s.flightNumber)} · ${esc(s.origin)}–${esc(s.dest)} · ${esc(s.date)} · ${esc(s.departureLocal)}–${esc(s.arrivalLocal)} local</li>`).join('')}</ul><p class="muted">${esc(quote+seats)}. Neither fare nor seats verified.</p><p>${esc(o.headline)}</p><ul>${(Array.isArray(o.checks)?o.checks:[]).slice(0,8).map(c=>`<li>${esc(c)}</li>`).join('')}</ul></div>`;
+ const from=o.source==='DEPARTURES_BOARD_SCHEDULE_NOT_VERIFIED'?' <span class="muted">from the departures board, schedule only</span>':'';
+ return `<div class="opt"><b>${esc(o.optionId)}</b>${from}<ul>${segments.map(s=>`<li>${esc(s.carrier)}${esc(s.flightNumber)} · ${esc(s.origin)}–${esc(s.dest)} · ${esc(s.date)} · ${esc(s.departureLocal)}–${esc(s.arrivalLocal)} local</li>`).join('')}</ul><p class="muted">${esc(quote+seats)}. Neither fare nor seats verified.</p><p>${esc(o.headline)}</p><ul>${(Array.isArray(o.checks)?o.checks:[]).slice(0,8).map(c=>`<li>${esc(c)}</li>`).join('')}</ul></div>`;
+}
+async function fillFromBoard(){
+ if(!reviewable(current))return;
+ const selected=current,epoch=reviewEpoch;
+ let opts;try{opts=JSON.parse($('options').value)}catch{$('option-message').textContent='Repair alternatives JSON first.';return;}
+ if(!Array.isArray(opts)){$('option-message').textContent='Repair alternatives JSON first.';return;}
+ $('fill-board').disabled=true;$('option-message').textContent='Reading the saved departures board…';
+ try{
+  const q=new URLSearchParams({alertId:selected.id,scoredAt:String(selected.scoredAt),scheduleBinding:selected.rulesCheck.scheduleBinding});
+  const r=await fetch('/api/board-alternatives?'+q,{headers:{'X-Travnr-Local':'1'}});
+  if(epoch!==reviewEpoch||!sameReview(selected,current))return;
+  if(r.status===409||r.status===404){clearReview();renderAlerts();$('review-notice').textContent='Alert changed or expired. Reopen the current flight.';return;}
+  const j=await r.json();
+  if(!r.ok||j.inventoryVerified!==false||j.bookingActionAuthorized!==false||!Array.isArray(j.options)||!Array.isArray(j.details))throw Error('bad board response');
+  const sig=o=>JSON.stringify((o?.segments??[]).map(x=>[x.carrier,x.flightNumber,x.date]));
+  opts=opts.filter(o=>!String(o?.id??'').startsWith('BOARD-'));
+  const have=new Set(opts.map(sig)),detail=new Map(j.details.map(d=>[d.id,d]));
+  const added=[];
+  for(const o of j.options){if(opts.length>=10)break;if(have.has(sig(o)))continue;opts.push(o);added.push(o);}
+  $('options').value=JSON.stringify(opts,null,1);invalidateReview();
+  const read=j.boardReadAt?when(j.boardReadAt):'never';
+  const notes=added.map(o=>{const d=detail.get(o.id);return d&&(d.estimatedDepartureLocal||d.boardStatus!=='Expected'&&d.boardStatus!=='Scheduled')?`${d.flight}: board shows ${d.boardStatus}${d.estimatedDepartureLocal?', estimated '+d.estimatedDepartureLocal:''}`:null;}).filter(Boolean);
+  $('option-message').textContent=added.length
+   ?`Added ${added.length} later nonstop${added.length>1?'s':''} from the departures board read ${read}. Schedule only: no fares or seats. Confirm each in Travelport or Sabre, then run the check.${notes.length?' '+notes.join('; ')+'.':''}`
+   :j.reason==='NO_SAVED_ORIGIN_BOARD'?`No departures board is saved for ${selected.origin} yet. Search the GDS, including connections.`:`No later nonstop on the saved departures board (read ${read}). Search the GDS, including connections.`;
+ }catch{if(epoch===reviewEpoch)$('option-message').textContent='Departures board unavailable. Enter alternatives from the GDS.';}
+ finally{if(epoch===reviewEpoch)$('fill-board').disabled=false;}
 }
 async function load(){
   const epoch=++loadEpoch;
@@ -153,6 +181,7 @@ async function run(){
 $('run').addEventListener('click',run);$('close').addEventListener('click',()=>{clearReview();renderAlerts();});
 $('add-option').addEventListener('click',addOption);
 $('apply-ticket').addEventListener('click',applyTicket);$('load-context').addEventListener('click',loadContext);
+$('fill-board').addEventListener('click',fillFromBoard);
 for(const k of ['ticket','options','client'])$(k).addEventListener('input',invalidateReview);
 const refresh=()=>load().catch(()=>{clearReview();renderAlerts();$('review-notice').textContent='Unable to refresh alerts; verify current airline status before review.';});
 refresh();setInterval(refresh,60000);

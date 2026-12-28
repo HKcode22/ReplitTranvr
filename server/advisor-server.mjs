@@ -18,6 +18,8 @@ import {matchesAdvisorSchedule,matchesAdvisorReview,uniqueAdvisorAlert,parseAdvi
 import { rulesCheck, ENGINE_VERSION } from './booking/rules-engine.mjs';
 import { publicResult } from './booking/rules-routes.mjs';
 import { advisorRebookingOptions } from './booking/advisor-options.mjs';
+import { advisorCheckHints } from './booking/advisor-check-errors.mjs';
+import { boardAlternatives, boardPathsFor, matchingBoardOptionIds } from './live/board-alternatives.mjs';
 
 const token = process.env.ADVISOR_TOKEN || '';
 if (token.length < 24) throw Error('ADVISOR_TOKEN must be at least 24 characters (add it in Replit Secrets)');
@@ -54,6 +56,13 @@ export async function alertList() {
     .sort((a, b) => LEVELS[b.level] - LEVELS[a.level] || a.schedDep - b.schedDep);
 }
 
+/** Same-route nonstops from the saved origin boards. Reads files only; no provider call. */
+async function savedBoardAlternatives(alert) {
+  const boards = [];
+  for (const p of boardPathsFor(alert)) { const r = await readJson(store, p, null); if (r) boards.push(r); }
+  return boardAlternatives(alert, boards, { now: Date.now() });
+}
+
 const server = createServer(async (req, res) => {
   if (!authorized(req)) { res.writeHead(401, { ...common, 'www-authenticate': 'Basic realm="Travnr advisor alerts", charset="UTF-8"' }); res.end(); return; }
   const url = String(req.url || '').split('?')[0];
@@ -65,6 +74,17 @@ const server = createServer(async (req, res) => {
       const day = new Date().toISOString().slice(0, 10);
       json(res, 200, { lastCycle: last, unitsToday: (await readJson(store, `ledger/units-${day}.json`, { units: 0 })).units,
         grades: await readJson(store, 'grades/summary.json', null), chain: await verifyChain(store), rulesEngine: ENGINE_VERSION });
+      return;
+    }
+    if (req.method === 'GET' && url === '/api/board-alternatives') {
+      // Read-only: same-route nonstops from the departures boards the feed already saved. No provider call.
+      if (req.headers['x-travnr-local'] !== '1') { json(res, 403, { error: 'Same-page request required' }); return; }
+      const q = new URL(String(req.url), 'http://advisor.local').searchParams;
+      const alert = uniqueAdvisorAlert(await alertList(), q.get('alertId'));
+      if (!alert?.rulesCheck) { json(res, 404, { error: 'No rules check for this alert' }); return; }
+      if (!matchesAdvisorReview(alert, { alertId: q.get('alertId'), expectedScheduleBinding: q.get('scheduleBinding'), expectedScoredAt: Number(q.get('scoredAt')) })) {
+        json(res, 409, { error: 'Alert changed; refresh and reopen the rules check' }); return; }
+      json(res, 200, { alertId: alert.id, scoredAt: alert.scoredAt, scheduleBinding: alert.rulesCheck.scheduleBinding, ...(await savedBoardAlternatives(alert)) });
       return;
     }
     if (req.method === 'POST' && ['/api/rules-check','/api/review-context'].includes(url)) {
@@ -98,11 +118,11 @@ const server = createServer(async (req, res) => {
       const checkedAlert = researchOnlyAdvisorCard(alert);
       const check = { ...checkedAlert.rulesCheck.check, sameTicketFlights, ticket: body.ticket, client: body.client || null, agency: body.agency || 'travelplex', options: body.options };
       const out = rulesCheck(trip, check);
-      if (!out.ok) { json(res, 422, { error: 'Check refused', details: ['Verify the permitted ticket, option and client fields. Do not enter traveler identifiers.'] }); return; }
+      if (!out.ok) { json(res, 422, { error: 'Check refused', details: [...advisorCheckHints(out.errors), 'Verify the permitted ticket, option and client fields. Do not enter traveler identifiers.'] }); return; }
       const safeResult=publicResult(out.result);
       json(res,200,{status:out.status,engineVersion:ENGINE_VERSION,result:safeResult,
         reviewSnapshot:{alertId:alert.id,scoredAt:alert.scoredAt,scheduleBinding:alert.rulesCheck.scheduleBinding},
-        rebookingOptions:advisorRebookingOptions(safeResult,check.options),
+        rebookingOptions:advisorRebookingOptions(safeResult,check.options,{boardOptionIds:matchingBoardOptionIds(check.options,await savedBoardAlternatives(alert))}),
         sameTicketFlights,ticketMembershipVerified:false,inventoryVerified:false,bookingActionAuthorized:false});
       return;
     }
