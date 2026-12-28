@@ -14,7 +14,7 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-90 items, 33 done, 57 open. Items 52 to 90 were added on Dec 28 on your direction
+90 items, 39 done, 51 open. Items 52 to 90 were added on Dec 28 on your direction
 (section 9). Otherwise an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
@@ -256,10 +256,10 @@ table at the end of this section.
 
 ### What is collected: counts and dictionary
 
-- [ ] 52. Count report: fields the provider offers, fields collected, fields stored, the 16 planned inputs, the 10 allowed long term, those actually filled, model columns, labels and record details, and every missing one with its reason. Taken from the database rules, the code and the protected readback; no record details or copies counted as information. **Release**
-- [ ] 53. Inventory of provider endpoints and response fields from its published API specification. **Cycle 2**
+- [x] 52. Count report: fields the provider offers, fields collected, fields stored, the 16 planned inputs, the 10 allowed long term, those actually filled, model columns, labels and record details, and every missing one with its reason. Taken from the database rules, the code and the protected readback; no record details or copies counted as information. **Release** Done Dec 28: [UV022_FEATURE_INVENTORY.md](UV022_FEATURE_INVENTORY.md).
+- [x] 53. Inventory of provider endpoints and response fields from its published API specification. **Cycle 2** Done Dec 28: board record properties and unused ones are in the inventory.
 - [ ] 54. Feature dictionary: definition, source, when it is knowable, rights and state for every built and proposed input, including the 50 provider-based candidates in your file. **Cycle 2**
-- [ ] 55. Comparison with the original design on main (database guide and atlas, historical feature store, as-of selection, audit script, Phase 7B, f.8) and CURRENT_GOVERNANCE: what was adopted, deferred or lost in the restart. **Release**
+- [x] 55. Comparison with the original design on main (database guide and atlas, historical feature store, as-of selection, audit script, Phase 7B, f.8) and CURRENT_GOVERNANCE: what was adopted, deferred or lost in the restart. **Release** Done Dec 28: inventory, "Compared with main"; the narrow record predates the restart, and nothing on main fed the history table.
 
 ### Inputs not in the signed 10 (new signed rules needed, so Cycle 3 records at the earliest)
 
@@ -313,9 +313,9 @@ table at the end of this section.
 - [ ] 85. Every added input proven end to end: there before the cutoff, signed, right meaning, readable after the source is deleted, joined to its label, no leakage or duplicates, with a coverage report. **Release for the six inputs, then each addition**
 - [ ] 86. Phase 7B reads the labelled bundles into a dataset, with present and missing counts per input, airport and horizon. **Cycle 2** *missing*
 - [ ] 87. The daily report counts which inputs records hold and raises the alarm if one stops arriving. **Release** *written*
-- [ ] 88. `npm audit`: the 3 findings (1 low, 2 moderate) read and recorded. No forced upgrade. **Release**
-- [ ] 89. A plain list of what Cycle 2 does without, for your decision. **Release**
-- [ ] 90. `UV022_WHAT_SURVIVES_FOR_PHASE_7B.md` updated to match this release. **Release**
+- [x] 88. `npm audit`: the 3 findings (1 low, 2 moderate) read and recorded. No forced upgrade. **Release** Done Dec 28: all three are in test tooling (vitest, its mocker) or a Windows-only development server (esbuild); none runs in collection.
+- [x] 89. A plain list of what Cycle 2 does without, for your decision. **Release** Done Dec 28: inventory, "What Cycle 2 does without".
+- [x] 90. `UV022_WHAT_SURVIVES_FOR_PHASE_7B.md` updated to match this release. **Release** Done Dec 28: updated with the inventory.
 
 ### Points that already had an item
 

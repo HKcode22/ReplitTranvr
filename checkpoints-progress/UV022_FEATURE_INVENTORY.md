@@ -7,7 +7,7 @@
 
 | Level | Count | Note |
 |---|---|---|
-| Fields the provider offers | not yet counted | checklist item 53 |
+| Properties of one board flight record in the provider's specification | 11 | nested: 11 per departure or arrival, 3 airline, 4 aircraft, 9 location (below) |
 | Provider response stored | the whole departure board, temporarily | deleted within 23 to 168 hours |
 | Planned pre-departure inputs (frozen) | 16 | |
 | Allowed into long-term records | 10 | one band each |
@@ -31,6 +31,34 @@ Not counted as information: missing marks, copies and encodings of the same valu
 | Busyness | departures scheduled in the 60 minutes around the flight, inside the requested window; cancelled, cargo, private, charter and codeshare rows left out; banded | same board | at the response | window under an hour |
 | Visibility | origin report, metres, banded; "10+ miles" and "9999/CAVOK" count as the reporting ceiling | NOAA report saved at least 2 minutes before the response, observed within 6 hours | at the response | no saved report, or none stating it |
 | Wind | origin report, knots, banded | same | at the response | no saved report, variable without a speed |
+
+## What the departure board offers
+
+From the provider's specification 1.15.4.0 (`doc.aerodatabox.com/docs/openapi-rapidapi-v1.json`),
+read through a page-reading tool; the property lists came from its summary of that part, so check
+a name before coding against it. Availability varies by airport and flight.
+
+| Part | Properties | Used today |
+|---|---|---|
+| Flight record | movement, departure, arrival, number, callSign, status, codeshareStatus, isCargo, aircraft, airline, location | number and codeshare to identify; status; departure; arrival |
+| Departure and arrival | airport, scheduledTime, revisedTime, **predictedTime**, runwayTime, **terminal, checkInDesk, gate**, baggageBelt, runway, quality | airport, scheduledTime, revisedTime |
+| Aircraft | reg, modeS, **model**, image | none as inputs |
+| Airline | name, iata, icao | code, to link |
+| Location | altitude, pressure altitude, pressure, ground speed, track, vertical speed, time, lat, lon | not requested |
+
+The bold ones arrive in responses already paid for and are not used (item 66). Each needs a new
+signed rule before a record can hold it. The specification also lists delay-statistics and
+route-statistics endpoints, which cost further units and could fill "airport delay" and "route
+delay" without history of our own.
+
+## Independent sources' terms
+
+| Source | What its page says | Before use |
+|---|---|---|
+| NOAA Aviation Weather | 100 requests a minute; 30 days of history; no licence statement in the page text | in use; read its disclaimer page |
+| ADSB.lol | ODbL 1.0 (share-alike on a published derived database); 500 requests a day without a key | keep its values separable; decide on share-alike |
+| BTS on-time data | **not read** (the site refused the tool) | read its terms by hand |
+| FAA airport status | **no terms visible** (the page needs a browser) | read its terms by hand |
 
 ## Compared with main before the restart
 
