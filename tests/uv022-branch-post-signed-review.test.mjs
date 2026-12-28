@@ -60,7 +60,7 @@ test("S081 original POST issuer role and separate publisher cannot inherit paid 
  assert.equal(postReviewRoleHost({...issue(),P6_PRIVATE_PUBLISHER_DATABASE_URL:"publisher"},sha,"ISSUE"),false);
  assert.equal(postReviewRoleHost({...publish(),P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:"signer"},sha,"PUBLISH"),false);
  assert.equal(postReviewRoleHost({...publish(),V39_P5_SOURCE_DATABASE_URL:"source"},sha,"PUBLISH"),false);
- assert.equal(postReviewRoleHost({...publish(),P7_FRAGMENT_READER_DATABASE_URL:"fragment"},sha,"PUBLISH"),false);
+ assert.equal(postReviewRoleHost({...publish(),P6_PHASE7_PRE_READBACK_DATABASE_URL:"fragment"},sha,"PUBLISH"),false);
 });
 test("S081 native previous-run signed POST references are read-only and strictly pinned to original physical digest, no ad hoc replay",()=>{
  const e=attachRefs(issue());

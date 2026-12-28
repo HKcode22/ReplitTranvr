@@ -176,7 +176,7 @@ test("S098 configured PRE catalog audit projects the ORIGINAL restricted PRE fra
  const audit=wf.split("      - name: Optional independent exact-code restricted SQL function/table catalog audit, NO PAID")[1]?.split("      - name: Observe protected SOURCE and PRE SQL role plan candidate")[0];
  assert.ok(audit);
  assert.ok(audit.includes("P6_PHASE7_PRE_READBACK_DATABASE_URL: ${{ secrets.P6_PHASE7_PRE_READBACK_DATABASE_URL }}"));
- assert.ok(audit.includes("P7_FRAGMENT_READER_DATABASE_URL: ${{ secrets.P7_FRAGMENT_READER_DATABASE_URL }}"));
+ assert.ok(audit.includes("P6_PHASE7_PRE_READBACK_DATABASE_URL: ${{ secrets.P6_PHASE7_PRE_READBACK_DATABASE_URL }}"));
 });
 
 

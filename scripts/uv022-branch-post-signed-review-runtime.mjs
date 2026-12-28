@@ -31,7 +31,7 @@ const sha40=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const need=(v,s)=>{if(!v)throw Error("UV022_BRANCH_POST_REVIEW_"+s)};
 const exact=(x,ks)=>!!x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).sort().join("|")===ks.slice().sort().join("|");
-const issueRoles=Object.freeze({DAY_READER:"P6_PRIVATE_READER_DATABASE_URL",SOURCE_READ:"V39_P5_SOURCE_DATABASE_URL",FRAGMENT_READER:"P7_FRAGMENT_READER_DATABASE_URL"});
+const issueRoles=Object.freeze({DAY_READER:"P6_PRIVATE_READER_DATABASE_URL",SOURCE_READ:"V39_P5_SOURCE_DATABASE_URL",FRAGMENT_READER:"P6_PHASE7_PRE_READBACK_DATABASE_URL"});
 const publishRoles=Object.freeze({DAY_READER:"P6_PRIVATE_READER_DATABASE_URL",REVIEW_PUBLISHER:"P6_PRIVATE_PUBLISHER_DATABASE_URL"});
 const forbiddenCommon=["DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_API_KEY",
  "AERODATABOX_WEBHOOK_SECRET","RAPIDAPI_KEY","GH_TOKEN","GITHUB_TOKEN",
@@ -57,7 +57,7 @@ export function postReviewRoleHost(e,code,mode){
  typeof e.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64==="string"&&
  !!e.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:
  !e.V39_P5_SOURCE_DATABASE_URL&&!e.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64&&
- !e.P7_FRAGMENT_READER_DATABASE_URL;
+ !e.P6_PHASE7_PRE_READBACK_DATABASE_URL;
 }
 const b64=(x,max)=>{
  need(typeof x==="string"&&x.length>=32&&x.length<Math.ceil(max*4/3)+8&&
