@@ -7,8 +7,8 @@
  "reviewLeadHours": 12,
  "utcMidnightClearMinutes": 15,
  "timeoutMs": 30000,
- "maxBodyBytes": 1048576,
- "maxRows": 500,
- "maxRangeMinutes": 180,
+ "maxBodyBytes": 4194304,
+ "maxRows": 1000,
+ "maxRangeMinutes": 360,
  "settleHours": 6
 }

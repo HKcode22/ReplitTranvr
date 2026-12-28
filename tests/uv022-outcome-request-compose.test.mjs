@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
+import {readdirSync,readFileSync} from "node:fs";
 import {composeOutcomeDraft,dispatchWindow,outcomeReviewSha256,outcomeSettings,selectOutcomeDay,OUTCOME_REVIEW_APPROVAL} from "../scripts/uv022-outcome-request-compose.mjs";
 import {issueApprovedDetachedPostInventory} from "../scripts/uv022-post-draft-issuer.mjs";
 
@@ -64,4 +65,18 @@ test("a job picks the same day while asking, sending and settling, then moves on
  assert.equal(at(20),2);
  assert.equal(at(96),null);
  assert.equal(selectOutcomeDay(all,day+8*hour,s).rows.length,8);
+});
+
+test("every collection window of every configured cycle can be asked for",()=>{
+ const limit=outcomeSettings().maxRangeMinutes,lengths=[];
+ const walk=x=>{
+  if(!x||typeof x!=="object")return;
+  if(x.startUtc&&x.endUtc)lengths.push((Date.parse(x.endUtc)-Date.parse(x.startUtc))/60000);
+  for(const v of Object.values(x))walk(v);
+ };
+ for(const cycle of readdirSync("config/phase6b").filter(n=>n.startsWith("cycle-")))
+  for(const file of readdirSync("config/phase6b/"+cycle).filter(n=>n.startsWith("phase6-source-day-")))
+   walk(JSON.parse(readFileSync("config/phase6b/"+cycle+"/"+file,"utf8")));
+ assert.ok(lengths.length>0,"no window was found to check");
+ assert.ok(Math.max(...lengths)<=limit,"a window of "+Math.max(...lengths)+" minutes is longer than "+limit);
 });
