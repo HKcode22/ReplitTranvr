@@ -55,6 +55,9 @@ assert.ok(OFFSET,"unknown horizon");
 // The database is still disposable, and nothing from a flight may reach this
 // public log: only counts, codes and positions in the code.
 const LIVE=process.env.UV022_LIVE_PROVIDER_KEY??"";
+// Load run: this many flights sharing one cutoff, written as production writes
+// them, then stop. FLIGHTS is what the ordinary run uses.
+const LOAD=LIVE?0:Number(process.env.UV022_LOAD_FLIGHTS??0),FLIGHTS=LOAD||2;
 // With a clock file (Postgres and this process both read it), the chain goes on
 // past departure plus two hours, to the kept bundle and its label.
 const CLOCK=!LIVE&&HORIZON==="T-6h"?process.env.UV022_CLOCK_FILE??"":"";
@@ -239,7 +242,7 @@ try{
  const stable={independentStudyTrustPinsApproved:true,expectedReaderSessionLogin:store.readerLogin,reviewedCodeSha:code,manifestSha256:manifest,calendarSha256:cal,releaseSha256:release,rightsSha256:rights,dayReviewerFingerprintSha256:fp("day"),dayReviewerPublicKeyPem:pem("day"),queryReviewerFingerprintSha256:fp("query"),queryReviewerPublicKeyPem:pem("query")};
  const wire=(review,k)=>Buffer.from(JSON.stringify({review,signatureBase64:sign(null,Buffer.from(review.audience+":v1\n"+JSON.stringify(review)),keys[k].privateKey).toString("base64")}));
  const registryPath="data-collection/phase5/frozen/source_day01_registry_chain.json",packetPath="data-collection/phase5/frozen/sourceq_day01_chain.json";
- const limits={timeoutMs:LIVE?30000:5000,maxBodyBytes:LIVE?4194304:100000,maxRows:LIVE?1000:100,sourceAccessSeconds:82800,rightsNotAfterUtc:iso(now+48*3600000)};
+ const limits={timeoutMs:LIVE?30000:5000,maxBodyBytes:LIVE||LOAD?4194304:100000,maxRows:LIVE||LOAD?1000:100,sourceAccessSeconds:82800,rightsNotAfterUtc:iso(now+48*3600000)};
  const packet={schema:"v39.phase5.github-source-one-query-template.v2",manifestSha256:manifest,queryDigestSha256:query,plan:{acquisition:{runDayIndex:1,slot:"HUB",horizon:HORIZON,icao:"WSSS",queryKey:"UV022-CHAIN-T6",apiUnitsPerAttempt:2,maxAttempts:1,providerQueryDirection:"Departure",serviceWindowStartUtc:iso(service),serviceWindowEndUtc:iso(service+14400000),scheduledRequestUtc:iso(start),earliestPlannedCutoffUtc:iso(cutoffFirst),plannedAirportSelectionUtc:iso(now-25*3600000),physicalChargeDayUtc:day(now),maxResponseAndPersistSeconds:120},day:{runDayIndex:1,scheduledStartUtc:iso(service)},sourcePartition:{schema:"v39.phase5.amendment-c.source-segment-partition.v1",reviewedProviderRangeEvidenceSha256:range,verifiedProviderMaxRangeMinutes:240,windowShape:"4h",segmentIndex:1,partitionIndex:1},expectedEarlyDrawSha256:draw,reviewedReleaseSha256:release,reviewedProviderRightsSha256:rights,openapiSha256:provider,independentlyApprovedSourceAndRetention:true,githubOnlyOwnerApproved:true,localFrom:local(service),localTo:local(service+14400000),ianaTimezone:"Asia/Singapore",providerApiVersion:"1.15.4",fidsProtocolVersion:"v39",conditionalService:{protocolSha256:h("fixture conditional protocol"),cohortStartUtc:iso(service),effectiveUtc:iso(now-86400000),reviewedConditionalServiceScope:true}}};
  const packetBytes=Buffer.from(JSON.stringify(packet)),registryBytes=Buffer.from(JSON.stringify({schema:"v39.phase5.signed-per-day-source-batch-readonly.v1",manifestSha256:manifest,runDayIndex:1,entries:[{filePath:packetPath,expectedPacketSha256:hash(packetBytes),expectedQueryDigestSha256:query}]}));
  const expiry=iso(now+6*3600000),valid=iso(now+3*3600000),registryEvidence=H("a"),queryEvidence=H("d");
@@ -282,14 +285,14 @@ try{
  }
  const departure=(number,at)=>({number,status:"Expected",codeshareStatus:"IsOperator",isCargo:false,
   departure:{airport:{icao:"WSSS"},scheduledTime:{utc:iso(at)}},arrival:{airport:{icao:"OMAA"},scheduledTime:{utc:iso(at+7*3600000)}},airline:{icao:"SIA",iata:"SQ"}});
- const body=Buffer.from(JSON.stringify({departures:[departure("SQ 123",service),departure("SQ 789",service+4*60000)]}));
+ const body=Buffer.from(JSON.stringify({departures:LOAD?Array.from({length:LOAD},(_,i)=>departure("SQ "+(1000+i),service)):[departure("SQ 123",service),departure("SQ 789",service+4*60000)]}));
  let requests=0;
  const requestImpl=(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{requests++;const response=Readable.from([body]);response.statusCode=200;response.headers={};callback(response)};return req};
  assert.equal((await readProductionSignedSourceChild(signedInput)).status,"SIGNED_SOURCE_CHILD_BOUND_NO_GO");
  const ports={get:name=>({SOURCE_WRITE:sourcePool,HTTP_RECEIPT_READER:{connect:sourcePool.connect},DAY_READER:store.reader})[name],expectedLogin:name=>name==="DAY_READER"?store.readerLogin:"phase5_p5_source_login_20261108",commission:async()=>true};
  const collected=await runProtectedStoredSourceChild({ports,reader:signedInput,credential:LIVE||"fixture-only",pacingHeadroomSeconds:5,signal:new AbortController().signal,...(LIVE?{}:{requestImpl})});
  assert.equal(collected.status,"ORIGINAL_BOUND_ENROLLMENT_PENDING");
- if(!LIVE){assert.equal(collected.memberCount,2);assert.equal(requests,1);}
+ if(!LIVE){assert.equal(collected.memberCount,FLIGHTS);assert.equal(requests,1);}
  else{
   report("RESPONSE",{members:collected.memberCount});
   report("MEMBERS_BY_KIND",(await q("SELECT codeshare_resolution_status status,scope_classification scope,count(*)::int n,count(*) FILTER (WHERE arr_airport_icao IS NULL)::int no_destination,count(*) FILTER (WHERE arr_scheduled_utc IS NULL)::int no_arrival_time FROM clean.flight_population GROUP BY 1,2 ORDER BY 3 DESC")).rows);
@@ -354,13 +357,13 @@ try{
  console.log(JSON.stringify(records));
  assert.equal(records.ok,true);
  const published=records.packets.published;
- if(!LIVE&&!DIES){assert.equal(published,2);assert.equal(records.receipts.stored,2);}
+ if(!LIVE&&!DIES){assert.equal(published,FLIGHTS);assert.equal(records.receipts.stored,FLIGHTS);}
  else if(LIVE){report("RECORDS",records);assert.ok(published>=1,"no flight became a packet");}
  step("PACKETS_AND_RECEIPTS_PUBLISHED");
  const proofs=await survivesDeath("PROOFS",()=>stageRun("proofs"));
  console.log(JSON.stringify(proofs));
  assert.equal(proofs.ok,true);
- if(!LIVE){if(!DIES)assert.equal(proofs.proofs.stored,2);}else{report("PROOFS",proofs);assert.ok(proofs.proofs.stored>=1);}
+ if(!LIVE){if(!DIES)assert.equal(proofs.proofs.stored,FLIGHTS);}else{report("PROOFS",proofs);assert.ok(proofs.proofs.stored>=1);}
  step("PROOFS_PUBLISHED");
  const again=await stageRun("records"),proofsAgain=await stageRun("proofs");
  assert.equal(again.packets.published,0);assert.equal(again.receipts.due,0);assert.equal(proofsAgain.proofs.due,0);
@@ -377,7 +380,7 @@ try{
  console.log(JSON.stringify({status:enrolled.status,newlyRegistered:enrolled.newlyRegistered,rejected:enrolled.rejected}));
  assert.equal(enrolled.status,"ENROLLMENT_TICK_COMPLETE");
  const tasks=await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39");
- if(!LIVE)assert.equal(tasks,2);else{report("ENROLLED",{tasks,published});assert.ok(tasks>=1);}
+ if(!LIVE)assert.equal(tasks,FLIGHTS);else{report("ENROLLED",{tasks,published});assert.ok(tasks>=1);}
  step("BOTH_FLIGHTS_ENROLLED");
 
  // The PRE writer, as the protected PRE job calls it, with its two roles.
@@ -547,6 +550,22 @@ try{
   later={signed,scope,composed,ctx,reservePool,reviewPool};
  };
  assert.equal(await preOnce(),0,"nothing is due yet");
+ if(LOAD){
+  // The record session asks every 30 seconds; the window opens three minutes
+  // before the cutoff.
+  await waitUntil(cutoffFirst-180000);
+  let kept=0,rounds=0,lastAt=null;
+  while(await dbNow()<cutoffFirst&&kept<LOAD){
+   const started=Date.now(),got=await preOnce();rounds++;kept+=got;
+   if(got)lastAt=await dbNow();
+   if(kept<LOAD)await sleep(Math.max(0,Math.min(30000-(Date.now()-started),cutoffFirst-await dbNow())));
+  }
+  const onTime=await n("SELECT count(*) FROM clean.flight_snapshots WHERE prediction_state='PRE_DEPARTURE' AND created_at<prediction_cutoff_utc");
+  console.log("UV022_LATER_CHAIN_LOAD",JSON.stringify({flightsAtOneCutoff:LOAD,kept,onTime,rounds,lastWrittenSecondsBeforeCutoff:lastAt===null?null:Math.round((cutoffFirst-lastAt)/1000),
+   states:(await q("SELECT state,count(*)::int n FROM clean.phase5_cd_pre_task_v39 GROUP BY 1 ORDER BY 1")).rows}));
+  assert.equal(onTime,LOAD,"not every flight at one cutoff was written in time");
+  process.exit(0);
+ }
  if(!LIVE){
  for(const [name,cutoff,total] of [["FIRST_FLIGHT",cutoffFirst,1],["SECOND_FLIGHT",cutoffSecond,2]]){
   await waitUntil(cutoff-170000);
