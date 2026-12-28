@@ -12,7 +12,7 @@
       "id": "A1",
       "priority": "P0",
       "status": "ACTIVE",
-      "next": "S1 reusable 2023–25 BTS source build and S2 historical FAA/weather coverage"
+      "next": "E01 actual BTS source build and E04 FAA inventory; prepare METAR/TAF source coverage"
     },
     {
       "id": "A2",
@@ -24,7 +24,7 @@
       "id": "A3",
       "priority": "P0",
       "status": "READY_SCALE_STUDY",
-      "next": "S1 size and time-window learning curves; use completed family comparison"
+      "next": "E01 size/age learning curves; inspect actual fit receipts, then E02/E03"
     },
     {
       "id": "A4",
@@ -88,5 +88,15 @@
       "actualFits": 8,
       "status": "SUCCESS"
     }
-  ]
+  ],
+  "activeExperiment": {
+    "id": "E01",
+    "workflow": "pilot-bts-scale-learning-curve.yml",
+    "status": "IMPLEMENTED_CI_PENDING",
+    "expectedSourceMonths": 39,
+    "intendedFits": 12,
+    "actualVerifiedFits": 0,
+    "parallelIndependentJob": "faa-coverage",
+    "noProtectedLabels": true
+  }
 }
