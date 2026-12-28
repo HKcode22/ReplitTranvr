@@ -321,7 +321,9 @@ try{
  // otherwise. The record job's own reader turns them into fields.
  const {collectWeather,createStoredWeatherReader}=await import("../server/collection/weather-store.mjs");
  const {UPCOMING_AIRPORTS_SQL}=await import("../scripts/uv022-weather.mjs");
- const upcoming=(await store.reader.query(UPCOMING_AIRPORTS_SQL)).rows.map(r=>r.airport_icao);
+ const lister=await store.reader.connect();
+ const upcoming=(await lister.query(UPCOMING_AIRPORTS_SQL)).rows.map(r=>r.airport_icao);
+ lister.release();
  assert.ok(upcoming.includes("WSSS"),"the record job's reader cannot list the airports");
  const seconds=()=>Math.floor(Date.now()/1000);
  const made=url=>url.includes("/metar")?[{icaoId:"WSSS",metarType:"METAR",obsTime:seconds()-600,visib:6,wspd:9}]:
