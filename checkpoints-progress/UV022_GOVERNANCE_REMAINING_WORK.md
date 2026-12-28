@@ -14,7 +14,7 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-51 items, 29 done, 22 open. From here an item is added only when a test or a live run
+51 items, 30 done, 21 open. From here an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
 
@@ -160,7 +160,7 @@ captured before its cutoff cannot be added later.
 - [x] 23. Alerts for a finished day that kept nothing, an overdue request and an unpublished day.
       *written; GitHub's failed-run email*
       Dec 28: covered by `tests/uv022-collection-yield.test.mjs`.
-- [ ] 24. Recover a missed wake or dead worker without you (Amendment C+D). Today the next wake
+- [x] 24. Recover a missed wake or dead worker without you (Amendment C+D). Today the next wake
       retries what is still due; a request past its window is lost. Needs a test that kills each step.
       Dec 28: each free step's worker was killed at every database call. All recover except one:
       death between marking a label write and making it (no replay, by design; the run fails and
