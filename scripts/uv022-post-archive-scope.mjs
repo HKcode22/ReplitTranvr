@@ -23,10 +23,13 @@ export function assertPostLifecycleAssociation(review,scope,authority,observedAt
 // Keep the existing one-GET limit; this bound applies ONLY to nonpaid
 // independent review/settlement. The native per-group one-use marker remains.
 export const POST_SETTLEMENT_BATCH_LIMIT=8;
-export const POST_PRIVATE_HANDOFF_MAX_BYTES=200000;
+// Matches what one run can settle (four pages of eight). Reviewing only eight a
+// run would leave a day's flights unmatched when their answers expire.
+export const POST_REVIEW_BATCH_LIMIT=32;
+export const POST_PRIVATE_HANDOFF_MAX_BYTES=800000;
 export function completePostReviewBatch(x){
  return !!x&&x.status==="DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO"&&
- [x.selected,x.issued,x.alreadyVerified,x.notDue].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=POST_SETTLEMENT_BATCH_LIMIT)&&
+ [x.selected,x.issued,x.alreadyVerified,x.notDue].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=POST_REVIEW_BATCH_LIMIT)&&
  x.unverified===0&&x.issued+x.alreadyVerified+x.notDue===x.selected&&
  Array.isArray(x.privateWires)&&x.privateWires.length===x.issued&&
  Object.getOwnPropertyDescriptor(x,"privateWires")?.enumerable===false&&
@@ -39,7 +42,7 @@ export function completePostReviewBatch(x){
 export function preservablePostReviewBatch(x){
  if(completePostReviewBatch(x))return true;
  return !!x&&x.status==="DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO"&&
- [x.selected,x.issued,x.alreadyVerified,x.notDue,x.unverified].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=POST_SETTLEMENT_BATCH_LIMIT)&&
+ [x.selected,x.issued,x.alreadyVerified,x.notDue,x.unverified].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=POST_REVIEW_BATCH_LIMIT)&&
  x.unverified>0&&x.issued+x.alreadyVerified+x.notDue+x.unverified===x.selected&&
  x.unverifiedStages?.notEvaluated===0&&
  Array.isArray(x.privateWires)&&x.privateWires.length===x.issued&&

@@ -17,7 +17,7 @@ import {snapshotPublisherAck} from "../server/collection/review-wake.mjs";
 import {loadPacketBPolicy} from "../server/collection/packet.mjs";
 import {createStoredProductionDetachedSettlementSweep,createProductionDetachedSettlementPublisher} from "../server/collection/signed-day.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
-import {projectPostArchiveTrust,POST_SETTLEMENT_BATCH_LIMIT,POST_PRIVATE_HANDOFF_MAX_BYTES,completePostReviewBatch,preservablePostReviewBatch} from "./uv022-post-archive-scope.mjs";
+import {projectPostArchiveTrust,POST_REVIEW_BATCH_LIMIT,POST_PRIVATE_HANDOFF_MAX_BYTES,completePostReviewBatch,preservablePostReviewBatch} from "./uv022-post-archive-scope.mjs";
 import {readValidatedPostSettlementScope} from "./uv022-branch-post-settlement-runtime.mjs";
 import {readCurrentRunSignedPostRecoveryReference,discoverReviewedPostRecoveryReferences} from "./uv022-branch-post-current-run-review.mjs";
 import {readProductionDetachedPostCustodyCensus} from "../server/collection/production.mjs";
@@ -119,7 +119,7 @@ export function validatePrivateReviewHandoff(raw,e,code,trust){
  need(exact(x,["schema","reviewedCodeSha","githubRunId","manifestSha256","rightsSha256","items"])&&
  x.schema===H&&x.reviewedCodeSha===code&&x.githubRunId===e.GITHUB_RUN_ID&&
  x.manifestSha256===trust.manifestSha256&&x.rightsSha256===trust.rightsSha256&&
- Array.isArray(x.items)&&x.items.length<=POST_SETTLEMENT_BATCH_LIMIT,"HANDOFF_SCOPE");
+ Array.isArray(x.items)&&x.items.length<=POST_REVIEW_BATCH_LIMIT,"HANDOFF_SCOPE");
  for(const v of x.items)need(exact(v,["reference","wire"])&&exact(v.reference,["reference","runDayIndex"])&&
   exact(v.wire,["payloadBase64","signatureBase64"])&&
   typeof v.wire.payloadBase64==="string"&&typeof v.wire.signatureBase64==="string","HANDOFF_ENTRY");
@@ -158,7 +158,7 @@ function policyAndAssociation(e,code,trust){
 // No per-item retry: the native publisher independently authenticates and
 // reads back every exact signed path. A global admission failure still stops.
 export async function publishIndependentPostReviews({items,publish,admitted,signal}){
- need(Array.isArray(items)&&items.length<=POST_SETTLEMENT_BATCH_LIMIT&&typeof publish==="function"&&typeof admitted==="function"&&typeof signal?.aborted==="boolean","PUBLISH_BATCH_SCOPE");
+ need(Array.isArray(items)&&items.length<=POST_REVIEW_BATCH_LIMIT&&typeof publish==="function"&&typeof admitted==="function"&&typeof signal?.aborted==="boolean","PUBLISH_BATCH_SCOPE");
  let published=0,unverified=0;
  for(const item of items){
   need(!signal.aborted&&await admitted()===true&&!signal.aborted,"PUBLISH_STOP");
@@ -245,7 +245,7 @@ async function run(mode,e=process.env){
     readerPool:ports.get("DAY_READER"),sourcePool:ports.get("SOURCE_READ"),
     fragmentReader:ports.get("FRAGMENT_READER"),fragmentReaderLogin:ports.expectedLogin("FRAGMENT_READER"),
     trust,packetPolicy:policy,associationTrust,routeReferences:refs,postSigningKey:key,
-    assertCommissioned:admitted,signal,limit:POST_SETTLEMENT_BATCH_LIMIT}):null;
+    assertCommissioned:admitted,signal,limit:POST_REVIEW_BATCH_LIMIT}):null;
    const result=sweep?await sweep():emptyPostReviewBatch();
    need(await admitted()&&preservablePostReviewBatch(result),"ISSUER_INCOMPLETE");
    const raw=makePrivateReviewHandoff(e,code,trust,result);

@@ -141,7 +141,8 @@ test("S140 independently verified multiple PRE groups share one nonpaid same-run
  good.privateWires[1].reference.reference.groupId="32345678-1234-4234-9234-123456789abc";
  assert.equal(signedPostReviewExit(good),0);
  assert.equal(validatePrivateReviewHandoff(makePrivateReviewHandoff(e,sha,trust,good),e,sha,trust).length,2);
- assert.equal(signedPostReviewExit(sealedReceipt(9)),2);
+ assert.equal(signedPostReviewExit(sealedReceipt(32)),0);
+ assert.equal(signedPostReviewExit(sealedReceipt(33)),2);
  const partial=sealedReceipt(2);partial.unverified=1;
  assert.equal(signedPostReviewExit(partial),2);
 });
