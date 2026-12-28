@@ -7,7 +7,9 @@ import {createHash,createPrivateKey,generateKeyPairSync,sign} from "node:crypto"
 import {setTimeout as sleep} from "node:timers/promises";
 import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
-import {readFileSync,readdirSync} from "node:fs";
+import {readFileSync,readdirSync,writeFileSync,mkdtempSync,cpSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import pg from "pg";
 import {readProductionSignedSourceChild,createProductionLaterPreLanes} from "../server/collection/signed-day.mjs";
 import {runProtectedStoredSourceChild} from "../server/collection/protected-runtime.mjs";
@@ -23,7 +25,7 @@ import {associationReviewSha256,ASSOCIATION_REVIEW_APPROVAL} from "../scripts/uv
 import {PUBLIC_KEY as ATTEST_PUBLIC_KEY,SIGNING_KEY as ATTEST_KEY} from "../scripts/uv022-pre-attest-once.mjs";
 import {createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher} from "../server/collection/signed-day.mjs";
 import {composeInputs,COMPOSED_NAMES} from "../scripts/uv022-outcome-inputs.mjs";
-import {OUTCOME_DAYS_SQL,outcomeReviewSha256,OUTCOME_REVIEW_APPROVAL} from "../scripts/uv022-outcome-request-compose.mjs";
+import {OUTCOME_DAYS_SQL,outcomeReviewSha256,outcomeSettings,OUTCOME_REVIEW_APPROVAL,OUTCOME_SETTINGS_PATH} from "../scripts/uv022-outcome-request-compose.mjs";
 import {issueApprovedDetachedPostInventory} from "../scripts/uv022-post-draft-issuer.mjs";
 import {readValidatedPostSettlementScope} from "../scripts/uv022-branch-post-settlement-runtime.mjs";
 import {assertPostLifecycleAssociation} from "../scripts/uv022-post-archive-scope.mjs";
@@ -339,8 +341,15 @@ try{
   const plan=b64(JSON.stringify({reviewedCodeSha:code,sourceLimits:{manifestSha256:manifest,rightsNotAfterUtc:iso(now+40*86400000)},
    roles:{REVIEW_PUBLISHER:{expectedLogin:store.publisherLogin}}}));
   oe.UV022_PROTECTED_ROLE_PLAN_BASE64=plan;oe.UV022_PROTECTED_ROLE_PLAN_SHA256=hash(Buffer.from(plan,"base64"));
-  const outcome=await composeInputs({env:oe,code,nowMs:await dbNow(),readTrust:()=>ctx.archiveTrust,
-   readDays:async(m,horizon)=>(await q(OUTCOME_DAYS_SQL,[m,horizon])).rows});
+  const compose=async root=>composeInputs({env:oe,code,nowMs:await dbNow(),readTrust:()=>ctx.archiveTrust,
+   readDays:async(m,horizon)=>(await q(OUTCOME_DAYS_SQL,[m,horizon])).rows,...(root?{root}:{})});
+  // This window is hours ahead, so with the released settings nothing is due yet.
+  // The same code then runs with a longer review lead.
+  assert.equal((await compose()).status,"NO_OUTCOME_DAY_DUE");
+  const root=mkdtempSync(join(tmpdir(),"uv022-outcome-"));
+  cpSync("config",join(root,"config"),{recursive:true});
+  writeFileSync(join(root,OUTCOME_SETTINGS_PATH),JSON.stringify({...outcomeSettings(),reviewLeadHours:24}));
+  const outcome=await compose(root);
   console.log(JSON.stringify({status:outcome.status,runDayIndex:outcome.runDayIndex,requests:outcome.requests,skipped:outcome.skipped}));
   assert.equal(outcome.status,"COMPOSED");
   const draftBytes=Buffer.from(outcome.values.UV022_POST_REVIEWED_ROUTE_BASE64,"base64");
