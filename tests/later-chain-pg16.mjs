@@ -57,6 +57,15 @@ const LIVE=process.env.UV022_LIVE_PROVIDER_KEY??"";
 // With a clock file (Postgres and this process both read it), the chain goes on
 // past departure plus two hours, to the kept bundle and its label.
 const CLOCK=!LIVE&&HORIZON==="T-6h"?process.env.UV022_CLOCK_FILE??"":"";
+// With a movable clock the hours are skipped; without one they are waited for.
+let moved=0;
+async function waitUntil(target){
+ if(!CLOCK){const wait=target-await dbNow();if(wait>0)await sleep(wait);return}
+ const ahead=target-Date.now();
+ if(ahead>0){moved+=Math.ceil(ahead/1000)+1;writeFileSync(CLOCK,"+"+moved+"\n");}
+ assert.ok(Date.now()>=target,"this process's clock did not move");
+ assert.ok(await dbNow()>=target,"the database clock did not move");
+}
 const report=(name,value)=>console.log("UV022_LIVE",name,JSON.stringify(value));
 for(const event of ["uncaughtException","unhandledRejection"])process.on(event,e=>{
  if(!LIVE){console.error(e);process.exit(1)}
@@ -513,7 +522,7 @@ try{
    observedAtUtc:iso(await dbNow()),skipElapsed:true}).privateInventoryBytes.toString("utf8")).entries;
   assert.equal(dueSigned.length,1);
   const request=dueSigned[0].route;
-  await sleep(Math.max(0,Date.parse(request.postDispatchEarliestUtc)-await dbNow())+1000);
+  await waitUntil(Date.parse(request.postDispatchEarliestUtc)+1000);
   const body=Buffer.from(JSON.stringify({departures:[{number:"SQ999",codeshareStatus:"IsOperator",isCargo:false,isPrivate:false,isCharter:false,
    departure:{airport:{icao:request.airportIcao},scheduledTime:{utc:iso(windowEnd-1800000)}},arrival:{airport:{icao:"OMAA"}}}]}));
   let calls=0;
@@ -531,8 +540,7 @@ try{
  assert.equal(await preOnce(),0,"nothing is due yet");
  if(!LIVE){
  for(const [name,cutoff,total] of [["FIRST_FLIGHT",cutoffFirst,1],["SECOND_FLIGHT",cutoffSecond,2]]){
-  const wait=cutoff-170000-await dbNow();
-  if(wait>0)await sleep(wait);
+  await waitUntil(cutoff-170000);
   assert.equal(await preOnce(),1,name+" was not preserved before its cutoff");
   assert.equal(await n("SELECT count(*) FROM phase7_private.pre_fragment_v39"),total);
   step("PRESERVED_"+name);
@@ -632,16 +640,9 @@ try{
  // ---- From the outcome answer to the kept bundle, as the protected jobs do it.
  async function finishLabels(){
   const {signed,scope,composed,ctx,reservePool,reviewPool}=later;
-  let moved=0;
-  const jumpTo=async target=>{
-   const ahead=target-Date.now();
-   if(ahead>0){moved+=Math.ceil(ahead/1000)+1;writeFileSync(CLOCK,"+"+moved+"\n");}
-   assert.ok(Date.now()>=target,"this process's clock did not move");
-   assert.ok(await dbNow()>=target,"the database clock did not move");
-  };
   // The first part of the real published window, sent when it falls due.
   const entry=signed[0],route=entry.route;
-  await jumpTo(Date.parse(route.postDispatchEarliestUtc)+2000);
+  await waitUntil(Date.parse(route.postDispatchEarliestUtc)+2000);
   const answer=(number,at)=>({number,status:"Departed",codeshareStatus:"IsOperator",isCargo:false,
    departure:{airport:{icao:"WSSS"},scheduledTime:{utc:iso(at)}},arrival:{airport:{icao:"OMAA"}}});
   // SQ 123's scheduled departure moved 20 minutes (a positive); SQ 789's did not.
@@ -655,7 +656,7 @@ try{
   assert.equal(sent.captured,1,JSON.stringify(sent));assert.equal(calls,1);
   step("OUTCOME_ANSWER_STORED_ON_TIME");
   // Two hours after the later flight's departure, the answer is matched.
-  await jumpTo(service+4*60000+7200000+60000);
+  await waitUntil(service+4*60000+7200000+60000);
   // By now the reviewed source copy of the first request has expired, so the
   // match is made from the kept record and the outcome answer alone.
   assert.ok(Date.parse(expiry)<await dbNow(),"the source copy has not expired yet");
@@ -671,7 +672,8 @@ try{
    postSigningKey:createPrivateKey(Buffer.from(secretKey("post"),"base64")),assertCommissioned:async()=>true,signal,limit:32});
   const reviewed=await survivesDeath("MATCH_SWEEP",()=>sweep());
   console.log(JSON.stringify({status:reviewed.status,selected:reviewed.selected,issued:reviewed.issued,notDue:reviewed.notDue,unverified:reviewed.unverified,unverifiedStages:reviewed.unverifiedStages}));
-  assert.equal(reviewed.issued,1,"the attested flight was not matched with its outcome");
+  assert.equal(reviewed.issued,1,"the attested flight was not matched with its outcome "+JSON.stringify({...reviewed,privateWires:undefined,
+   sent:route.postDispatchEarliestUtc,flight:iso(service+4*60000),now:iso(Date.now())}));
   const publish=createProductionDetachedSettlementPublisher({...archive,writerPool:store.publisher,readerPool:store.reader});
   for(const item of reviewed.privateWires)assert.match((await survivesDeath("MATCH_PUBLISH",()=>publish(item))).status,/VERIFIED/);
   step("OUTCOME_MATCH_SIGNED_AND_PUBLISHED");
