@@ -553,7 +553,7 @@ try{
  const signedDue=await readProductionSignedSourceBatch({pool:privateReader.pool,trust:stable,runDayIndex:1,scope:signedInput.scope,candidates:due.privateCandidates});
  assert.equal(signedDue.selected,1);assert.equal(signedDue.revision,2);assert.equal(signedDue.privateEntries[0].binding.physicalRequestSha256,query);
  let noProviderCalls=0;
- const deniedConfig={readerPool:privateReader.pool,sourcePool,trust:stable,scope:signedInput.scope,signal:new AbortController().signal,intervalMs:100,limit:8,parallelism:2,prearmLeadSeconds:60,runtime:{credential:"synthetic-fixture-key",pacingHeadroomSeconds:15,assertCommissioned:async()=>false,prearmAdmission:async()=>false,liveAdmission:async()=>false,recordOutcomeOnce:async()=>{throw Error("forbidden")},requestImpl:()=>{noProviderCalls++;throw Error("forbidden")}}};
+ const deniedConfig={pausedHorizons:[],readerPool:privateReader.pool,sourcePool,trust:stable,scope:signedInput.scope,signal:new AbortController().signal,intervalMs:100,limit:8,parallelism:2,prearmLeadSeconds:60,runtime:{credential:"synthetic-fixture-key",pacingHeadroomSeconds:15,assertCommissioned:async()=>false,prearmAdmission:async()=>false,liveAdmission:async()=>false,recordOutcomeOnce:async()=>{throw Error("forbidden")},requestImpl:()=>{noProviderCalls++;throw Error("forbidden")}}};
  const deniedLane=createProductionSourceLane(deniedConfig);
  const denied=await deniedLane.tick();assert.equal(denied.dueCandidates,1);assert.equal(denied.authenticated,1);assert.equal(denied.outcomes.HOLD_SCOPE_OR_STOP,1);assert.equal(noProviderCalls,0);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_github_prearm_v39"),0);

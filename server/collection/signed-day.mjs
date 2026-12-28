@@ -1088,7 +1088,7 @@ export async function runBoundedProductionSourcePacingPages({pageTick,pagesPerWa
   ...(hints.length?{nextWakeMs:Math.min(...hints)}:{})});
 }
 
-export function createProductionSourceLane({readerPool,sourcePool,trust,scope,runtime,signal,intervalMs,limit,parallelism,prearmLeadSeconds,pagesPerWake=1}){
+export function createProductionSourceLane({readerPool,sourcePool,trust,scope,runtime,signal,intervalMs,limit,parallelism,prearmLeadSeconds,pagesPerWake=1,pausedHorizons}){
  need(typeof readerPool?.connect==="function"&&typeof sourcePool?.connect==="function"&&readerPool!==sourcePool&&typeof signal?.aborted==="boolean"&&int(intervalMs,1,2147483647)&&int(limit,1,96)&&int(parallelism,1,limit)&&int(prearmLeadSeconds,0,7200)&&int(pagesPerWake,1,3)&&scope&&sha(scope.providerContractSha256)&&typeof scope.githubRunId==="string"&&/^[0-9]{5,25}$/.test(scope.githubRunId)&&scope.githubRunId!=="00000"&&runtime&&typeof runtime.credential==="string"&&runtime.credential.length>0&&[5,15].includes(runtime.pacingHeadroomSeconds)&&["assertCommissioned","prearmAdmission","liveAdmission","recordOutcomeOnce"].every(k=>typeof runtime[k]==="function"),"SOURCE_LANE_SCOPE");
  const t=structuredClone(trust),s=structuredClone(scope),config=Object.freeze({...runtime,pool:sourcePool,signal});publicDayKey(t);
  let active=false,afterQueryDigest=null,unverifiedPageRetried=null;
@@ -1100,7 +1100,7 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
    if(signal.aborted)return {status:"COLLECTION_STOPPED",selected:0,processed:0,outcomes:{},dueCandidates:0};
    const port={
     async readDueOriginals(bound){
-     const due=await readProductionDueSourceCandidates({pool:sourcePool,manifestSha256:t.manifestSha256,rightsSha256:t.rightsSha256,releaseSha256:t.releaseSha256,providerContractSha256:s.providerContractSha256,githubRunId:s.githubRunId,prearmLeadSeconds,limit:bound,afterQueryDigest:scanningAfter});
+     const due=await readProductionDueSourceCandidates({pausedHorizons,pool:sourcePool,manifestSha256:t.manifestSha256,rightsSha256:t.rightsSha256,releaseSha256:t.releaseSha256,providerContractSha256:s.providerContractSha256,githubRunId:s.githubRunId,prearmLeadSeconds,limit:bound,afterQueryDigest:scanningAfter});
      dueCandidates=due.selected;
      // The read-only selection may finish after shutdown. Do not fan out
      // new archive transactions for work that can no longer dispatch.
