@@ -124,8 +124,9 @@ login secret and a reviewer key do not exist.
 - [ ] 16. Practice run for the 24-hour path. *missing*
       Dec 28: a probe run stops at the first step: the record producer leaves 24-hour flights out
       (run 52323815193). Building it needs a 24-hour packet with a signed witness review, the
-      witness login, and a record lane that claims 24-hour work. It can be added during Cycle 2 by
-      emptying the pause list in a release; days already passed stay without 24-hour records.
+      witness login, and a record lane that claims 24-hour work. Once built, switching it on is a
+      release that empties the pause list (not practised); days already passed stay without
+      24-hour records.
       24-hour records carry no label.
 
 - [x] 38. Practice run for a 90-minute record. Passed Dec 28 beside the 6-hour one
