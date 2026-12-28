@@ -348,7 +348,7 @@ try{
   assert.equal((await compose()).status,"NO_OUTCOME_DAY_DUE");
   const root=mkdtempSync(join(tmpdir(),"uv022-outcome-"));
   cpSync("config",join(root,"config"),{recursive:true});
-  writeFileSync(join(root,OUTCOME_SETTINGS_PATH),JSON.stringify({...outcomeSettings(),reviewLeadHours:24}));
+  writeFileSync(join(root,OUTCOME_SETTINGS_PATH),JSON.stringify({...outcomeSettings(),reviewLeadHours:23}));
   const outcome=await compose(root);
   console.log(JSON.stringify({status:outcome.status,runDayIndex:outcome.runDayIndex,requests:outcome.requests,skipped:outcome.skipped}));
   assert.equal(outcome.status,"COMPOSED");
