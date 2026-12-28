@@ -133,19 +133,11 @@ captured before its cutoff cannot be added later.
 
 - [ ] 17. Weather as known at the cutoff, 4 features (origin visibility and wind, origin and
       destination forecast category), stored with its time, never blocking PRE (f.8 section 10;
-      Amendment E). Capture, storage and reader are written and tested
-      (`scripts/uv022-weather.mjs`) but not wired: a record only takes a value named by its signed
-      proof, so the proof step must read the saved report first. A practice run with the reader
-      alone put weather in 0 of 2 records (run 52260333564). Checked Dec 28 (run 52268856926):
-      your rules keep visibility and wind in long-term records; the two forecast categories only in
-      the temporary snapshot. Not being wired before launch: the step that verifies a record must
-      re-read the exact same saved report, and if it cannot, that flight can never be labelled.
-      It needs a saved-report history every job reads by the same pin. *part written; no job*
-      Dec 28: a job now saves origin-airport reports beside every record wake, on branch
-      `uv022-weather`. Correction, same day: kept rows hold no airport and no time of day, so
-      those files **cannot be joined to them**. Weather only counts once the signed field proof
-      names it, which needs new signed rules; rows made before that release will not have it.
-      Dec 28: visibility and wind now reach kept records and labelled bundles (run 52321814598); the two forecast categories are temporary only under the signed rules.
+      Amendment E).
+      Dec 28: origin visibility and wind are collected, signed and kept, under your existing rules
+      (practice through to the labelled bundle, run 52321814598). The two forecast categories stay
+      open: your rules allow them in the temporary snapshot only, and no forecast job runs.
+
 - [ ] 18. ADSB.lol, 2 optional features (previous aircraft position), plus the airborne arrival
       estimate and the estimated take-off time as a second-grade label (Amendment E section C).
       *code exists; no job*
