@@ -336,13 +336,15 @@ async function publishShard({pools,trust,facts,dayKey,dayPublicKeyPem,head,items
 }
 
 async function allReferences({sourcePool,sourceReadTrust,assertCommissioned,signal}){
- const refs=[];let after=null;
+ // `truncated` marks a list that stopped at the page limit with more to read.
+ const refs=[];let after=null;refs.truncated=false;
  for(let page=0;page<32&&!signal.aborted;page++){
   const r=await readProductionPrePermitReferences({pool:sourcePool,sourceReadTrust,limit:PAGE,afterQueryDigest:after,assertCommissioned,signal});
   if(r.status==="NO_DUE_WORK")break;
   need(r.status==="PRE_CANDIDATE_REFERENCES_PRIVATE_NO_GO",r.status);
   refs.push(...r.privateReferences);
   if(r.selected<PAGE)break;
+  if(page===31)refs.truncated=true;
   after=r.privateReferences.at(-1).queryDigestSha256;
  }
  return refs;
@@ -350,10 +352,12 @@ async function allReferences({sourcePool,sourceReadTrust,assertCommissioned,sign
 
 /** Publishes every eligible flight that has no packet yet. */
 export async function publishLaterPackets({pools,trust,sourceReadTrust,facts,dayKey,codeSha,builderSha256,builderFrozenAtUtc,assertCommissioned,signal}){
- const report={sourceResponses:0,published:0,shards:0,unreadable:0,noLiveDay:0,noSourceRoute:0,failedShards:0,failures:{},
+ const report={sourceResponses:0,published:0,shards:0,unreadable:0,noLiveDay:0,noSourceRoute:0,failedShards:0,failures:{},truncated:0,
   skipped:{otherHorizon:0,alreadyPublished:0,tooLateForProof:0,outsideCycle:0,protocolMismatch:0,sourceTooOld:0}};
  const days=new Map(),groups=new Map();
- for(const ref of await allReferences({sourcePool:pools.source,sourceReadTrust,assertCommissioned,signal})){
+ const references=await allReferences({sourcePool:pools.source,sourceReadTrust,assertCommissioned,signal});
+ if(references.truncated)report.truncated++;
+ for(const ref of references){
   if(signal.aborted)break;
   report.sourceResponses++;
   let day=days.get(ref.runDayIndex);
@@ -379,6 +383,7 @@ export async function publishLaterPackets({pools,trust,sourceReadTrust,facts,day
      groups.set(key,group);
     }
     if(!got.hasMore)break;
+    if(page===63)report.truncated++;
     after=got.privateNextCursor;
    }
   }catch(e){report.unreadable++;count(report,e)}

@@ -85,8 +85,11 @@ export async function runLaterStage({stage,inputs,pools,sourceReadTrust,assertCo
  const config={...inputs,trust,pools,sourceReadTrust,assertCommissioned,signal};
  if(stage==="records"){
   const packets=await publishLaterPackets(config),receipts=await publishLaneReceipts(config);
+  // A stored response with no published day behind it gets no record. Say so
+  // without stopping the proofs of the other flights.
+  if(packets.noLiveDay||packets.noSourceRoute)console.log("::warning::UV022 responses without a published day: "+(packets.noLiveDay+packets.noSourceRoute));
   return {status:"UV022_LATER_RECORDS_DONE",packets,receipts,providerCalls:0,paidGo:false,
-   ok:!packets.failedShards&&!packets.unreadable&&!receipts.held&&!receipts.unstored};
+   ok:!packets.failedShards&&!packets.unreadable&&!packets.truncated&&!receipts.held&&!receipts.unstored};
  }
  const proofs=await publishFieldProofs(config);
  return {status:"UV022_LATER_PROOFS_DONE",proofs,providerCalls:0,paidGo:false,ok:!proofs.held&&!proofs.unstored};
