@@ -54,7 +54,7 @@
    "source": "AeroDataBox departure board",
    "rights": "R",
    "knowable": "at the board response, before the cutoff",
-   "definition": "minutes from departure to scheduled arrival, banded (arrival_lead_bin)"
+   "definition": "minutes from departure to scheduled arrival, banded"
   },
   {
    "id": "provider_revised_departure_utc",
@@ -64,7 +64,7 @@
    "source": "AeroDataBox departure board",
    "rights": "R",
    "knowable": "at the board response, before the cutoff",
-   "definition": "revised minus scheduled departure, banded (departure_shift_bin); empty without a revised time"
+   "definition": "revised minus scheduled departure, banded; empty without a revised time"
   },
   {
    "id": "reported_pre_departure_status",
@@ -74,7 +74,7 @@
    "source": "AeroDataBox departure board",
    "rights": "R",
    "knowable": "at the board response, before the cutoff",
-   "definition": "provider status group (state_bin)"
+   "definition": "provider status group"
   },
   {
    "id": "airport_congestion_1h",
@@ -84,7 +84,7 @@
    "source": "AeroDataBox departure board",
    "rights": "R",
    "knowable": "at the board response, before the cutoff",
-   "definition": "departures scheduled in the 60 minutes around the flight, inside the requested window; cancelled, cargo, private, charter and codeshare rows left out (congestion_bin)"
+   "definition": "departures scheduled in the 60 minutes around the flight, inside the requested window; cancelled, cargo, private, charter and codeshare rows left out"
   },
   {
    "id": "origin_metar_visibility_m",
@@ -94,7 +94,7 @@
    "source": "NOAA METAR",
    "rights": "I",
    "knowable": "report saved at least 2 minutes before the response, observed within 6 hours",
-   "definition": "metres, banded (visibility_bin)"
+   "definition": "metres, banded"
   },
   {
    "id": "origin_metar_wind_kt",
@@ -104,7 +104,7 @@
    "source": "NOAA METAR",
    "rights": "I",
    "knowable": "as visibility",
-   "definition": "knots, banded (wind_bin)"
+   "definition": "knots, banded"
   },
   {
    "id": "prior_airport_departure_delay_median_minutes",
@@ -114,7 +114,7 @@
    "source": "past departures",
    "rights": "D",
    "knowable": "only from departures already happened",
-   "definition": "median departure delay at the origin (hub_delay_bin)",
+   "definition": "median departure delay at the origin",
    "item": 59
   },
   {
@@ -125,7 +125,7 @@
    "source": "past departures",
    "rights": "D",
    "knowable": "only from departures already happened",
-   "definition": "median departure delay on the route (sector_delay_bin)",
+   "definition": "median departure delay on the route",
    "item": 59
   },
   {
@@ -136,7 +136,7 @@
    "source": "arrivals board and aircraft registration",
    "rights": "R",
    "knowable": "when the same aircraft's arrival was reported",
-   "definition": "planned minutes between arrival and next departure (turnaround_bin)",
+   "definition": "planned minutes between arrival and next departure",
    "item": 61
   },
   {
@@ -147,7 +147,7 @@
    "source": "ADSB.lol",
    "rights": "I",
    "knowable": "position received before the cutoff",
-   "definition": "seconds since the last position (recency_bin)",
+   "definition": "seconds since the last position",
    "item": 18
   },
   {
