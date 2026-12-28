@@ -442,6 +442,10 @@ async function publishWires(config,kind,made,report){
  }
 }
 
+// A stage succeeds only when nothing it was due to do was left undone or unknown.
+export const laterRecordsOk=(packets,receipts)=>!packets.failedShards&&!packets.unreadable&&!packets.truncated&&!receipts.held&&!receipts.unstored;
+export const laterProofsOk=proofs=>!proofs.held&&!proofs.unstored&&!proofs.unreadableProof&&!proofs.withoutReceipt;
+
 /** A lane receipt for every published packet that has none. */
 export async function publishLaneReceipts(config){
  const {pools,trust,sourceReadTrust,archive,policy,policySha256,linkPolicy,laneKey,assertCommissioned,signal}=config;

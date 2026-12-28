@@ -16,7 +16,7 @@ import {parseReviewedNativePrePolicy,reviewedNativePreProofArchive} from "./uv02
 import {nativeStandaloneLaterProtocol} from "./uv022-standalone-approval.mjs";
 import {reviewerKey,REVIEWER_KEY_NAMES} from "./uv022-cycle-package.mjs";
 import {laterCycleFacts,laterTimingPolicyBytes,bindReferenceLinkPolicy,publishLaterPackets,
- publishLaneReceipts,publishFieldProofs,safeCode} from "../server/collection/later-producer.mjs";
+ publishLaneReceipts,publishFieldProofs,safeCode,laterRecordsOk,laterProofsOk} from "../server/collection/later-producer.mjs";
 
 export const BRANCH_LATER_CONFIRM="UV022_PRODUCE_SIGNED_LATER_RECORDS_NO_PROVIDER";
 export const BRANCH_LATER_JOB="protected-branch-later-records";
@@ -89,10 +89,10 @@ export async function runLaterStage({stage,inputs,pools,sourceReadTrust,assertCo
   // without stopping the proofs of the other flights.
   if(packets.noLiveDay||packets.noSourceRoute)console.log("::warning::UV022 responses without a published day: "+(packets.noLiveDay+packets.noSourceRoute));
   return {status:"UV022_LATER_RECORDS_DONE",packets,receipts,providerCalls:0,paidGo:false,
-   ok:!packets.failedShards&&!packets.unreadable&&!packets.truncated&&!receipts.held&&!receipts.unstored};
+   ok:laterRecordsOk(packets,receipts)};
  }
  const proofs=await publishFieldProofs(config);
- return {status:"UV022_LATER_PROOFS_DONE",proofs,providerCalls:0,paidGo:false,ok:!proofs.held&&!proofs.unstored};
+ return {status:"UV022_LATER_PROOFS_DONE",proofs,providerCalls:0,paidGo:false,ok:laterProofsOk(proofs)};
 }
 
 async function runStage(stage,env){
