@@ -312,6 +312,10 @@ try{
   console.log(JSON.stringify({status:first.status}));
   assert.equal((await publish(batch.privateWires[0])).status,"DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED");
   for(const value of ["WSSS","OMAA","SIA","SQ 123","SQ123"])assert.ok(!JSON.stringify([ctx.review.associationPolicyBase64,first]).includes(value));
+  // The daily report's own queries, on the real tables.
+  const {readDayCounts}=await import("../scripts/uv022-collection-yield.mjs");
+  const today=new Date().toISOString().slice(0,10),counted=await readDayCounts({query:(sql,args)=>q(sql,args)},manifest,today);
+  assert.equal(counted.attested,1,"the report does not see the stored attestation");
   step("ATTESTED_FIRST_FLIGHT_BEFORE_CUTOFF");
  };
  assert.equal(await preOnce(),0,"nothing is due yet");

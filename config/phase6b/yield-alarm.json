@@ -1,0 +1,5 @@
+{
+ "schema": "travnr.uv022.yield-alarm.v1",
+ "about": "Smallest share of the previous step a finished day may keep before the daily report raises the alarm. Change here and release.",
+ "minimumShare": { "requested": 0.9, "stored": 0.9, "preserved": 0.5, "attested": 0.5 }
+}

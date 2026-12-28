@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {assessYield,collectionYield,plannedByDate,plannedTimes} from "../scripts/uv022-collection-yield.mjs";
+import {assessYield,assessPartialLoss,yieldAlarmSettings,collectionYield,plannedByDate,plannedTimes} from "../scripts/uv022-collection-yield.mjs";
 
 const root=process.cwd();
 const full={published:4,requested:4,stored:4,enrolled:9,preserved:7};
-const client=(on,counts)=>({query:async sql=>({rows:sql.includes("adb_phase6_authorization")?(on?[{manifest_sha256:"a".repeat(64)}]:[]):[counts]})});
+const rows=(sql,c)=>sql.includes("GROUP BY q.airport_icao")?[{airport:"WSSS",published:c.published,requested:c.requested,stored:c.stored}]
+ :sql.includes("GROUP BY horizon")?[{horizon:"T-6h",enrolled:c.enrolled,preserved:c.preserved,missed:0,quarantined:0}]:[c];
+const client=(on,counts)=>({query:async sql=>({rows:sql.includes("adb_phase6_authorization")?(on?[{manifest_sha256:"a".repeat(64)}]:[]):rows(sql,counts)})});
 const at=text=>Date.parse(text);
 
 test("a finished day that kept nothing is named with the first empty step",()=>{
@@ -35,4 +37,19 @@ test("an overdue request and an unpublished day are reported before the day is l
   ["SOMETHING_IS_WRONG_NOW",true,["REQUESTS_OVERDUE","DAY_NOT_PUBLISHED"]]);
  const fine=await collectionYield({client:client(true,{...full,overdue:0}),root,now});
  assert.equal(fine.alarm,false);
+});
+
+test("a day that kept only part of a step raises the alarm, against the same cohort",()=>{
+ const share=yieldAlarmSettings(root).minimumShare;
+ const day={day:"d1",planned:4,published:40,requested:40,stored:20,enrolled:100,preserved:80,attested:10,byHorizon:[{horizon:"T-6h",preserved:40}]};
+ assert.deepEqual(assessPartialLoss([day],share),[{day:"d1",step:"stored",kept:20,of:40}]);
+ assert.deepEqual(assessPartialLoss([day],share,{attestationOn:true}).map(x=>x.step),["stored","attested"]);
+ // A count that could not be read is not a zero.
+ assert.deepEqual(assessPartialLoss([{...day,stored:40,attested:null}],share,{attestationOn:true}),[]);
+});
+test("an unreadable attestation store does not stop the report",async()=>{
+ const planned=plannedByDate(root,2),first=[...planned.keys()].sort()[0],now=at(first+"T00:00:00Z")+2.5*86400000;
+ const inner=client(true,{...full,enrolled:4,preserved:4});
+ const r=await collectionYield({client:{query:async(sql,args)=>{if(sql.includes("frozen_native_packet"))throw new Error("denied");return inner.query(sql,args)}},root,now,attestationOn:true});
+ assert.deepEqual([r.status,r.days[0].attested,r.days[0].byAirport[0].airport],["YIELD_REPORTED",null,"WSSS"]);
 });

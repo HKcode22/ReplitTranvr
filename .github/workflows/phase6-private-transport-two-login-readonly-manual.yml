@@ -1889,6 +1889,7 @@ jobs:
       - name: Report each finished day
         env:
           UV022_OWNER_DATABASE_URL: ${{ secrets.V39_PRODUCTION_DATABASE_OWNER_URL }}
+          UV022_PRE_ATTESTATION_INTENT_ENABLED: ${{ vars.UV022_PRE_ATTESTATION_INTENT_ENABLED }}
         run: |
           set -Eeuo pipefail
           set +x

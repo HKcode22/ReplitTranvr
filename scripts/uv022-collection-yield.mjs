@@ -1,7 +1,7 @@
 // Daily yield: for each finished UTC day of the current cycle, how much was
-// planned and how much got through each step, plus what is going wrong now.
-// Exit 3 (so GitHub reports a failed run to the owner) when a finished day lost
-// everything at any step, a request is overdue, the day about to start is not
+// planned and how much got through each step, per airport and horizon, plus what
+// is going wrong now. Exit 3 (so GitHub reports a failed run to the owner) when a
+// finished day lost everything, or too much, at any step, a request is overdue, the day about to start is not
 // published, or the collection window is open with no cycle on. Read-only.
 //   node scripts/uv022-collection-yield.mjs
 import {readdirSync,readFileSync} from "node:fs";
@@ -38,26 +38,64 @@ export async function readOverdue(client,manifestSha256,now){
   [manifestSha256,new Date(now-DAY).toISOString(),new Date(now-OVERDUE_MS).toISOString()])).rows[0].overdue;
 }
 
+// One row per airport, all counted over the same requests: those planned for that
+// UTC day of this cycle. "stored" follows each request to its own response, so
+// another cycle's responses are never counted.
+const REQUESTS_BY_AIRPORT=
+ "SELECT q.airport_icao airport,count(*)::int published,"+
+ "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 a WHERE a.query_digest=q.query_digest))::int requested,"+
+ "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b JOIN clean.fids_query_response r "+
+ "ON r.population_query_id=b.population_query_id AND r.response_hash=b.response_hash WHERE b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256))::int stored "+
+ "FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 AND q.planned_dispatch_utc>=$2 AND q.planned_dispatch_utc<$3 GROUP BY q.airport_icao ORDER BY 1";
+// Records are counted by the UTC day of their cutoff.
+const RECORDS_BY_HORIZON=
+ "SELECT horizon,count(*)::int enrolled,count(*) FILTER (WHERE state='VERIFIED_ON_TIME')::int preserved,"+
+ "count(*) FILTER (WHERE state='MISSED')::int missed,count(*) FILTER (WHERE state='QUARANTINED')::int quarantined "+
+ "FROM clean.phase5_cd_pre_task_v39 WHERE manifest_sha256=$1 AND prediction_cutoff_utc>=$2 AND prediction_cutoff_utc<$3 GROUP BY horizon ORDER BY 1";
+// The stored wire is JSON holding the signed receipt as base64.
+const ATTESTED=
+ "SELECT count(*)::int attested FROM phase6_private.frozen_native_packet_v39 p WHERE p.manifest_sha256=$1 "+
+ "AND p.externally_reviewed_at_utc>=$2 AND p.externally_reviewed_at_utc<$3 AND p.kind='PHASE7_SIGNED_REVIEW' "+
+ "AND CASE WHEN convert_from(p.payload_bytes,'UTF8') LIKE '%\"attestation\"%' THEN "+
+ "convert_from(decode(convert_from(p.payload_bytes,'UTF8')::jsonb#>>'{attestation,payloadBase64}','base64'),'UTF8')::jsonb->>'schema' END"+
+ "='v39.phase6.detached-conditional-pre-association.v1'";
+
+const sum=(rows,key)=>rows.reduce((n,r)=>n+(r[key]??0),0);
 export async function readDayCounts(client,manifestSha256,day){
- const from=day+"T00:00:00.000Z",to=date(Date.parse(from)+DAY)+"T00:00:00.000Z";
- const row=(await client.query(
-  "WITH q AS (SELECT query_digest FROM clean.phase5_fids_allowed_query_v39 WHERE manifest_sha256=$1 AND planned_dispatch_utc>=$2 AND planned_dispatch_utc<$3),"+
-  "t AS (SELECT state FROM clean.phase5_cd_pre_task_v39 WHERE manifest_sha256=$1 AND prediction_cutoff_utc>=$2 AND prediction_cutoff_utc<$3) "+
-  "SELECT (SELECT count(*)::int FROM q) published,"+
-  "(SELECT count(*)::int FROM clean.phase5_fids_physical_attempt_v39 a JOIN q USING(query_digest)) requested,"+
-  "(SELECT count(*)::int FROM clean.fids_query_response WHERE fids_retrieval_utc>=$2 AND fids_retrieval_utc<$3 AND response_hash IS NOT NULL) stored,"+
-  "(SELECT count(*)::int FROM t) enrolled,"+
-  "(SELECT count(*)::int FROM t WHERE state='VERIFIED_ON_TIME') preserved,"+
-  "(SELECT count(*)::int FROM t WHERE state='MISSED') missed,"+
-  "(SELECT count(*)::int FROM t WHERE state='QUARANTINED') quarantined",[manifestSha256,from,to])).rows[0];
- return row;
+ const from=day+"T00:00:00.000Z",to=date(Date.parse(from)+DAY)+"T00:00:00.000Z",args=[manifestSha256,from,to];
+ const byAirport=(await client.query(REQUESTS_BY_AIRPORT,args)).rows;
+ const byHorizon=(await client.query(RECORDS_BY_HORIZON,args)).rows;
+ // null means "could not be read", which is reported and never counted as zero.
+ let attested=null;
+ try{attested=(await client.query(ATTESTED,args)).rows[0]?.attested??null}catch{}
+ return {...Object.fromEntries(["published","requested","stored"].map(k=>[k,sum(byAirport,k)])),
+  ...Object.fromEntries(["enrolled","preserved","missed","quarantined"].map(k=>[k,sum(byHorizon,k)])),
+  attested,byAirport,byHorizon};
 }
 
 export function assessYield(days){
  return days.filter(d=>d.planned>0).flatMap(d=>{const lost=STEPS.find(step=>!(d[step]>0));return lost?[{day:d.day,nothingAt:lost}]:[]});
 }
 
-export async function collectionYield({client,root,now}){
+export function yieldAlarmSettings(root){
+ const t=JSON.parse(readFileSync(join(root,"config/phase6b/yield-alarm.json"),"utf8"));
+ if(t.schema!=="travnr.uv022.yield-alarm.v1"||!["requested","stored","preserved","attested"].every(k=>t.minimumShare?.[k]>=0&&t.minimumShare[k]<=1))
+  throw new Error("UV022_YIELD_ALARM_SETTINGS");
+ return t;
+}
+
+// Severe partial loss: each step against the one before it, same cohort.
+export function assessPartialLoss(days,minimumShare,{attestationOn=false}={}){
+ const sixHour=d=>d.byHorizon?.find(h=>h.horizon==="T-6h")?.preserved??0;
+ const pairs=[["requested",d=>d.published],["stored",d=>d.requested],["preserved",d=>d.enrolled],
+  ...(attestationOn?[["attested",sixHour]]:[])];
+ return days.filter(d=>d.planned>0).flatMap(d=>pairs.flatMap(([step,of])=>{
+  const whole=of(d),part=d[step];
+  return whole>0&&Number.isInteger(part)&&part<whole*minimumShare[step]?[{day:d.day,step,kept:part,of:whole}]:[];
+ }));
+}
+
+export async function collectionYield({client,root,now,attestationOn=false}){
  const window=collectionWindow(readCycleWindows(root),now);
  const on=(await client.query("SELECT manifest_sha256 FROM clean.adb_phase6_authorization WHERE singleton_key=true AND enabled")).rows[0];
  if(!on)return window.open?{status:"WINDOW_OPEN_AND_NO_CYCLE_SWITCHED_ON",alarm:true,window}:{status:"NO_CYCLE_DUE",alarm:false,window};
@@ -70,15 +108,15 @@ export async function collectionYield({client,root,now}){
   const day=date(now-SETTLE_MS-back*DAY);
   if(planned.has(day))days.push({day,planned:planned.get(day),...await readDayCounts(client,on.manifest_sha256,day)});
  }
- const lost=assessYield(days),now_=[];
+ const lost=assessYield(days),partial=assessPartialLoss(days,yieldAlarmSettings(root).minimumShare,{attestationOn}),now_=[];
  const overdue=await readOverdue(client,on.manifest_sha256,now);
  if(overdue>0)now_.push({problem:"REQUESTS_OVERDUE",count:overdue});
  const soon=plannedTimes(root,window.cycle).filter(at=>at>=now&&at<now+PUBLISH_LEAD_MS).sort((a,b)=>a-b)[0];
  if(soon!==undefined&&!((await readDayCounts(client,on.manifest_sha256,date(soon))).published>0))
   now_.push({problem:"DAY_NOT_PUBLISHED",day:date(soon)});
- return {status:lost.length?"A_FINISHED_DAY_KEPT_NOTHING":now_.length?"SOMETHING_IS_WRONG_NOW":
+ return {status:lost.length?"A_FINISHED_DAY_KEPT_NOTHING":partial.length?"A_FINISHED_DAY_LOST_TOO_MUCH":now_.length?"SOMETHING_IS_WRONG_NOW":
    days.length?"YIELD_REPORTED":"NO_FINISHED_DAY_YET",
-  alarm:lost.length>0||now_.length>0,cycle:window.cycle,lost,now:now_,days};
+  alarm:lost.length>0||partial.length>0||now_.length>0,cycle:window.cycle,lost,partial,now:now_,days};
 }
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
@@ -89,7 +127,8 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   connectionTimeoutMillis:8000,query_timeout:40000,application_name:"uv022_collection_yield",options:"-c default_transaction_read_only=on"});
  try{
   await client.connect();
-  const report=await collectionYield({client,root:process.cwd(),now:Date.now()});
+  const report=await collectionYield({client,root:process.cwd(),now:Date.now(),
+   attestationOn:process.env.UV022_PRE_ATTESTATION_INTENT_ENABLED==="1"});
   console.log(JSON.stringify(report));
   if(report.alarm)process.exitCode=3;
  }catch(error){
