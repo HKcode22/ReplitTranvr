@@ -202,3 +202,43 @@ export function buildVerifiedList(files, { tailFlights = loadTailFlights(), pari
 }
 
 export const modelListPath = fileURLToPath(new URL('model-list.json', DIR));
+
+/**
+ * Dec 28: a compact copy of the checked registry, small enough to keep in each feed cycle. The full
+ * build (both registry files parsed, eight rankings) needs over a gigabyte at its peak; doing it in
+ * every 15-minute cycle, on top of 60 days of national boards, ran the feed out of memory on Dec 27.
+ * Packed value: (type index + 1) * 10000 + year built (0 = unknown); type index -1 = type code missing.
+ */
+export function compactRegistry(registry) {
+  const refs = [], refIdx = new Map(), tails = [], packed = [];
+  for (const [tail, r] of registry) {
+    let i = -1;
+    if (r.mfr !== null) {
+      const k = `${r.mfr}\u0000${r.model}\u0000${r.seats}\u0000${r.eng}`;
+      i = refIdx.get(k);
+      if (i === undefined) { i = refs.length; refIdx.set(k, i); refs.push([r.mfr, r.model, r.seats, r.eng]); }
+    }
+    tails.push(tail); packed.push((i + 1) * 10000 + (Number.isInteger(r.year) && r.year > 0 && r.year < 10000 ? r.year : 0));
+  }
+  return { refs, tails, packed };
+}
+
+/** A registry with the same get(tail) answers as buildRegistry, from compactRegistry's output. */
+export function expandRegistry({ refs, tails, packed }) {
+  if (!Array.isArray(refs) || !Array.isArray(tails) || !Array.isArray(packed) || tails.length !== packed.length)
+    throw new Error('compact FAA registry is malformed');
+  const m = new Map();
+  for (let k = 0; k < tails.length; k++) m.set(tails[k], packed[k]);
+  return {
+    size: m.size,
+    has: t => m.has(t),
+    get(t) {
+      const v = m.get(t); if (v === undefined) return undefined;
+      const i = Math.floor(v / 10000) - 1, y = v % 10000;
+      const year = y === 0 ? null : y;
+      if (i < 0) return { mfr: null, model: null, seats: null, eng: null, year };
+      const [mfr, model, seats, eng] = refs[i];
+      return { mfr, model, seats, eng, year };
+    },
+  };
+}

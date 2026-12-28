@@ -108,3 +108,51 @@ test('an FAA registry that does not reproduce the training rows is not used, and
   assert.equal(r.faaRegistry, undefined);
   assert.ok(lines.some(l => l.startsWith('FAA registry:')));
 });
+
+test('a current checked registry copy is reused without reading the FAA file again', async () => {
+  const { compactRegistry, buildRegistry } = await import('../server/live/faa-registry.mjs');
+  const store = memoryStore();
+  const T = FAKE_NOW - 3 * H;
+  const reg = buildRegistry({ master: 'N-NUMBER,MFR MDL CODE,YEAR MFR\n8815L,1,2021\n', acftref: 'CODE,MFR,MODEL,NO-ENG,NO-SEATS\n1,BOEING,737-8H4,02,189\n' });
+  await store.write('faa/registry-checked.json', JSON.stringify({ schema: 'travnr-faa-registry-checked-v1',
+    fileDate: new Date(T - 2 * 86400e3).toISOString().slice(0, 19), fetchedAt: T - 3600e3, from: '/nonexistent/ReleasableAircraft.zip',
+    list: ['BOEING|737-8H4'], listSource: 'test', registryName: 'MASTER', registry: compactRegistry(reg) }));
+  const { adb } = fakeAdb();
+  const feed = createFeed({ adb, store, fetch: fakeFetch(), now: () => T, readTrips: () => FAKE_WATCHLIST.trips,
+    env: { FAA_REGISTRY_ZIP: '/nonexistent/ReleasableAircraft.zip' } });
+  const r = await feed.runCycle();
+  assert.equal(r.registryErrors, undefined);
+  assert.equal(r.faaRegistry.aircraftModelList, true);
+  // a copy from another source, or a stale one, is not reused
+  const feed2 = createFeed({ adb, store, fetch: fakeFetch(), now: () => T, readTrips: () => FAKE_WATCHLIST.trips,
+    env: { FAA_REGISTRY_ZIP: '/nonexistent/other.zip' } });
+  assert.ok((await feed2.runCycle()).registryErrors?.[0].startsWith('FAA registry:'));
+});
+
+test('the slim log legs give the same log inputs as full legs', async () => {
+  const { slimLogLeg } = await import('../server/live/feed.mjs');
+  const { logFeatures } = await import('../server/live/inputs.mjs');
+  const D = 86400e3, T0 = Date.parse('2026-12-28T15:00:00Z');
+  const apts = ['ATL', 'DFW', 'ORD'], carriers = ['AA', 'DL', 'UA'];
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const legs = [];
+  for (let i = 0; i < 3000; i++) {
+    const o = apts[i % 3], d = apts[(i + 1) % 3], c = carriers[Math.floor(rnd() * 3)];
+    const schedDep = T0 - Math.floor(rnd() * 70) * D + Math.floor(rnd() * 20) * 3600e3, schedArr = schedDep + 2.5 * 3600e3;
+    const cancelled = rnd() < 0.03, late = rnd() * 90 * 60e3;
+    legs.push({ key: `${c}${i}|${o}|x${i}`, flight: `${c}${i}`, carrier: c, marketing: c, digits: String(i), origin: o, dest: d,
+      originTz: 'America/Chicago', destTz: 'America/Chicago', originCountry: 'US', destCountry: 'US', originLoc: { lat: 1, lon: 2 }, destLoc: { lat: 3, lon: 4 },
+      originIcao: 'K' + o, destIcao: 'K' + d, schedDep, schedArr, actDep: cancelled ? null : schedDep + late, estDep: null,
+      actArr: cancelled ? null : schedArr + late, estArr: null, taxiOutMin: cancelled ? null : 10 + rnd() * 20, status: cancelled ? 'Canceled' : 'Arrived',
+      cancelled, cancelUncertain: false, diverted: false, live: true, reg: 'N1', model: 'B738', distanceMiles: 700, seenAt: schedArr + 4 * 3600e3 });
+  }
+  const target = { carrier: 'AA', origin: 'ATL', dest: 'DFW', originTz: 'America/Chicago', destTz: 'America/Chicago',
+    schedDep: T0 + 6 * 3600e3, schedArr: T0 + 8.5 * 3600e3, flight: 'AA1' };
+  const covered = () => true;
+  for (const T of [T0, T0 + 4 * 3600e3]) {
+    const full = logFeatures(target, T, { log: legs, covered });
+    const slim = logFeatures(target, T, { log: legs.map(slimLogLeg), covered });
+    assert.deepEqual(slim, full);
+    assert.ok(Object.values(full.z).some(v => Number.isFinite(v)));
+  }
+});

@@ -145,3 +145,16 @@ test('provenance names the FAA registry when it supplied the plane facts', () =>
   assert.equal(p.aircraft.dataTime, '2026-12-26T00:00:00.000Z');
   assert.equal(p.aircraftModelCode.list, 'rebuilt');
 });
+
+test('the compact registry answers exactly as the full one', async () => {
+  const { compactRegistry, expandRegistry } = await import('../server/live/faa-registry.mjs');
+  const full = buildRegistry({ master: MASTER, acftref: ACFTREF, dereg: DEREG });
+  const c = JSON.parse(JSON.stringify(compactRegistry(full)));
+  const back = expandRegistry(c);
+  for (const t of [...full.keys(), 'N123XX']) assert.deepEqual(back.get(t), full.get(t), t);
+  const list = ['BOEING|737-8H4', '?|?', 'EMBRAER S A|ERJ 170-200 LR'];
+  for (const t of ['N8815L', 'N401YX', 'N700GS', 'N900ZZ', 'N777OLD', 'N123XX'])
+    assert.deepEqual(registryFacts(t, back, 2026, list), registryFacts(t, full, 2026, list), t);
+  assert.equal(c.refs.length, 3);
+  assert.throws(() => expandRegistry({ refs: [], tails: ['N1'], packed: [] }), /malformed/);
+});
