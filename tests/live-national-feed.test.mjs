@@ -156,3 +156,26 @@ test('the slim log legs give the same log inputs as full legs', async () => {
     assert.ok(Object.values(full.z).some(v => Number.isFinite(v)));
   }
 });
+
+test('trimming legs before the merge gives the same merged log as trimming after', async () => {
+  const { slimLogLeg, preMergeLeg } = await import('../server/live/feed.mjs');
+  const { mergeVisibleLegs } = await import('../server/live/normalize.mjs');
+  const base = Date.parse('2026-12-27T15:00:00Z');
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const rows = [];
+  for (let i = 0; i < 4000; i++) {
+    const k = Math.floor(rnd() * 1200), schedDep = base + k * 600e3, late = rnd() < 0.5 ? rnd() * 3600e3 : null;
+    rows.push({ key: `AA${k}|ATL|2026-12-27`, flight: `AA${k}`, carrier: 'AA', marketing: 'AA', digits: String(k), origin: 'ATL', dest: rnd() < 0.02 ? 'ORD' : 'DFW',
+      originTz: 'America/New_York', destTz: 'America/Chicago', originCountry: 'US', destCountry: 'US', originIcao: 'KATL', destIcao: 'KDFW',
+      originLoc: { lat: 33.6, lon: -84.4 }, destLoc: { lat: 32.9, lon: -97 }, schedDep, schedArr: schedDep + (rnd() < 0.02 ? 9e6 : 7.2e6),
+      actDep: late === null ? null : schedDep + late, estDep: null, actArr: late === null ? null : schedDep + 7.2e6 + late, estArr: null,
+      taxiOutMin: late === null ? null : 12, status: late === null ? (rnd() < 0.1 ? 'Canceled' : 'Expected') : 'Arrived', cancelled: false,
+      cancelUncertain: false, diverted: false, live: true, reg: rnd() < 0.05 ? 'N2' : 'N1', model: 'B738', distanceMiles: rnd() < 0.02 ? 800 : 731,
+      seenAt: schedDep + Math.floor(rnd() * 12) * 3600e3 });
+  }
+  const cutoff = base + 30 * 3600e3;
+  const after = mergeVisibleLegs(rows, cutoff).map(slimLogLeg);
+  const before = mergeVisibleLegs(rows.map(preMergeLeg), cutoff).map(slimLogLeg);
+  assert.deepEqual(before, after);
+  assert.ok(after.some(l => l.identityConflict));
+});

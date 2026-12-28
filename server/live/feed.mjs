@@ -30,6 +30,9 @@ const HALVES = [['00:00', '11:59', 0], ['12:00', '23:59', 720]];
 const LOG_LEG_FIELDS = ['key', 'flight', 'carrier', 'origin', 'dest', 'originTz', 'destTz', 'schedDep', 'schedArr', 'actDep', 'actArr',
   'taxiOutMin', 'status', 'cancelled', 'cancelUncertain', 'diverted', 'identityConflict', 'sourceStateConflict', 'seenAt'];
 export const slimLogLeg = l => { const o = {}; for (const k of LOG_LEG_FIELDS) if (l[k] !== undefined) o[k] = l[k]; return o; };
+// The fields mergeLegs (normalize.mjs) reads to merge copies and flag conflicts, kept until the merge is done.
+const MERGE_LEG_FIELDS = [...LOG_LEG_FIELDS, 'reg', 'model', 'originLoc', 'destLoc', 'distanceMiles'];
+export const preMergeLeg = l => { const o = {}; for (const k of MERGE_LEG_FIELDS) if (l[k] !== undefined) o[k] = l[k]; return o; };
 const LOOKAHEAD_H = 26, KEEP_AFTER_H = 12;
 
 /** The 29 days before a flight's date (date-29 .. date-1), split into requests of at most
@@ -293,6 +296,17 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const all = [];
     for (const f of files) { const r = await readJson(store, f); if (r) all.push(...r.legs); }
     return mergeVisibleLegs(all,cutoff);
+  }
+
+  // Dec 28: the outcome-log index for the log inputs, read file by file and trimmed before the merge,
+  // so 60 days of 30 airports fit the deployment's 2 GB machine. Same legs as readLog, fewer fields.
+  async function readLogSlim(dates, cutoff = now()) {
+    const all = [];
+    for (const d of dates) for (const f of await store.list(`boards/${d}/`)) {
+      const r = await readJson(store, f);
+      if (r) for (const l of r.legs) all.push(preMergeLeg(l));
+    }
+    return mergeVisibleLegs(all, cutoff).map(slimLogLeg);
   }
 
   async function pullsIndex(dates) {
@@ -693,7 +707,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           }
           const byApt = new Map();
           // keep only the fields the log inputs read (logFeatures in inputs.mjs), about a third of a leg
-          for (const l of (await readLog([...all].sort())).map(slimLogLeg)) for (const apt of new Set([l.origin, l.dest])) {
+          for (const l of await readLogSlim([...all].sort())) for (const apt of new Set([l.origin, l.dest])) {
             if (!byApt.has(apt)) byApt.set(apt, []);
             byApt.get(apt).push(l);
           }
