@@ -1,4 +1,4 @@
-// Run by the record job before its passes:
+// Not wired to any job yet (see the remaining-work list). Meant for before the record passes:
 //   collect <dir>   airports of the windows coming up, then their NOAA reports
 //   publish <dir>   commit them to the data branch (the only step with a token)
 // Weather is optional: any failure is reported and the records go on without it.

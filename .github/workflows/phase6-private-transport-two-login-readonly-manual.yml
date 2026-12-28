@@ -1460,10 +1460,6 @@ jobs:
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # contents: write is for the weather branch; only the publish step gets the token.
-    permissions:
-      contents: write
-      actions: read
     env:
       UV022_BRANCH_PRE_CONFIRM: ${{ inputs.confirm }}
       P6_PRIVATE_T24_EXECUTION_ENABLED: ${{ vars.P6_PRIVATE_T24_EXECUTION_ENABLED }}
@@ -1557,18 +1553,6 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund >/dev/null
           node scripts/uv022-verify-governance.mjs
           node --test tests/uv022-branch-pre-runtime.test.mjs
-      - name: Collect the weather reports for the windows coming up
-        shell: bash
-        continue-on-error: true
-        timeout-minutes: 3
-        run: node scripts/uv022-weather.mjs collect "$RUNNER_TEMP/uv022-weather"
-      - name: Save those reports before any record is issued
-        shell: bash
-        continue-on-error: true
-        timeout-minutes: 3
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/uv022-weather.mjs publish "$RUNNER_TEMP/uv022-weather"
       - name: Execute existing native signed PRE tick with optional reviewed T24 witness
         shell: bash
         env:

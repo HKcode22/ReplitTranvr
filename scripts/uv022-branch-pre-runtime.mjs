@@ -4,7 +4,6 @@ import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identit
 // SOURCE reservation, new PostgreSQL, signer, schedule, retrospective PRE,
 // or T24/weather/ADS-B/POST prerequisites.
 // Exact policy, proof, roles and live signed roster are indispensable.
-import {reviewedWeatherReader} from "./uv022-weather.mjs";
 import {createHash,createPublicKey} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
@@ -284,8 +283,6 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
    assertPreCommissioned:admitted,
    livePreAdmission:async()=>await admitted(),
    preIntervalMs:1000,owner:"uv022-gh-"+env.GITHUB_RUN_ID,
-   // Saved NOAA reports only; a record is issued without them if none were.
-   readReviewedSupplemental:reviewedWeatherReader(),
    claimLimit:2,leaseSeconds:120,...witnessOptions
   },["PRE"]).PRE;
   const rawResult=await runPrePasses(()=>lane.tick(),ctrl.signal,(r,pass)=>{

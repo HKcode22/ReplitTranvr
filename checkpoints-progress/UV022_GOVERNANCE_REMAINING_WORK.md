@@ -106,10 +106,11 @@ captured before its cutoff cannot be added later.
 
 - [ ] 17. Weather as known at the cutoff, 4 features (origin visibility and wind, origin and
       destination forecast category), stored with its time, never blocking PRE (f.8 section 10;
-      Amendment E). The record job now saves NOAA reports to the branch `uv022-weather` before
-      issuing and reads them back: origin visibility, wind and forecast category. **Not collected:
-      destination forecast.** To check: whether the stored rules keep weather in the long-term
-      record or only in the temporary snapshot. *written; not released*
+      Amendment E). Capture, storage and reader are written and tested
+      (`scripts/uv022-weather.mjs`) but not wired: a record only takes a value named by its signed
+      proof, so the proof step must read the saved report first. A practice run with the reader
+      alone put weather in 0 of 2 records (run 52260333564). To check first: whether the stored
+      rules keep weather in the long-term record at all. *part written; no job*
 - [ ] 18. ADSB.lol, 2 optional features (previous aircraft position), plus the airborne arrival
       estimate and the estimated take-off time as a second-grade label (Amendment E section C).
       *code exists; no job*

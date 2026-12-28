@@ -16,12 +16,13 @@ The first run (52249071712) stopped because the test asked for 16 records per pa
 
 ## Weather
 
-- The record job now collects NOAA METAR and TAF for the coming windows, saves them to the branch
-  `uv022-weather`, then issues records that may use them. Content-use note:
-  `config/phase6b/reviews/weather-content-use.md`.
+- NOAA METAR and TAF capture, storage and a reader are written and tested, **not wired**. Content-use
+  note: `config/phase6b/reviews/weather-content-use.md`.
+- A record only takes a value named by its signed proof, so the proof step must read the saved
+  report first. With the reader alone, weather reached 0 of 2 records (run 52260333564).
 - Destination forecast is not collected.
-- A practice run showed the record job's reader login cannot read the planned requests. The weather
-  step now uses the login the outcome job already uses, read only.
+- A practice run showed the record job's reader login cannot read the planned requests. The airport
+  list now uses the login the outcome job already uses, read only.
 - That practice run also hung until the 45-minute limit; a refusal now ends it.
 
 ## Open
