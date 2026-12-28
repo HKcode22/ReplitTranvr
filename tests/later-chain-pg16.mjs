@@ -31,6 +31,8 @@ import {issueApprovedDetachedPostInventory} from "../scripts/uv022-post-draft-is
 import {readValidatedPostSettlementScope} from "../scripts/uv022-branch-post-settlement-runtime.mjs";
 import {assertPostLifecycleAssociation} from "../scripts/uv022-post-archive-scope.mjs";
 import {createProductionDetachedPostSupplyPublisher,createProductionDetachedPostSupplyReader} from "../server/collection/signed-day.mjs";
+import {createStoredProductionDetachedSettlementSweep,createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector} from "../server/collection/signed-day.mjs";
+import {createProductionConditionalSettlementLane} from "../server/collection/packet.mjs";
 
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
 const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
@@ -52,6 +54,9 @@ assert.ok(OFFSET,"unknown horizon");
 // The database is still disposable, and nothing from a flight may reach this
 // public log: only counts, codes and positions in the code.
 const LIVE=process.env.UV022_LIVE_PROVIDER_KEY??"";
+// With a clock file (Postgres and this process both read it), the chain goes on
+// past departure plus two hours, to the kept bundle and its label.
+const CLOCK=!LIVE&&HORIZON==="T-6h"?process.env.UV022_CLOCK_FILE??"":"";
 const report=(name,value)=>console.log("UV022_LIVE",name,JSON.stringify(value));
 for(const event of ["uncaughtException","unhandledRejection"])process.on(event,e=>{
  if(!LIVE){console.error(e);process.exit(1)}
@@ -175,7 +180,8 @@ try{
   // Base units are exactly two per signed source query; this cycle has one.
   const units=cat==="FIDS_BASE_UNITS"?2:cat==="OUTCOME_REST_UNIT_BUDGET"?4:0;
   await q("INSERT INTO clean.phase5_fids_cycle_rest_category_cap_v39(manifest_sha256,category,ceiling_units) VALUES($1,$2,$3)",[manifest,cat,units]);
-  await q("INSERT INTO clean.phase5_fids_utc_rest_category_budget_v39(manifest_sha256,charge_day_utc,category,planned_units) VALUES($1,$2,$3,$4)",[manifest,day(now),cat,units]);
+  for(const charge of CLOCK?[day(now),day(now+86400000)]:[day(now)])
+   await q("INSERT INTO clean.phase5_fids_utc_rest_category_budget_v39(manifest_sha256,charge_day_utc,category,planned_units) VALUES($1,$2,$3,$4)",[manifest,charge,cat,units]);
  }
  await q("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc,state) VALUES($1,$2,1,'UV022-CHAIN-T6','HUB','"+HORIZON+"','WSSS',$3,$4,$5,$6,'00000',$7,$8,$9,$10,'Asia/Singapore','1.15.4','v39',$11,$12,$13,$14,'PREPARED')",[query,manifest,draw,release,rights,provider,iso(service),iso(service+14400000),local(service),local(service+14400000),iso(start),day(now),iso(end),iso(cutoffFirst)]);
  await q("INSERT INTO clean.phase5_fids_exact_query_partition_v39(query_digest,manifest_sha256,segment_index,partition_index,window_shape,rest_category,reviewed_provider_range_sha256) VALUES($1,$2,1,1,'4h','FIDS_BASE_UNITS',$3)",[query,manifest,range]);
@@ -351,6 +357,7 @@ try{
  };
  // The attestation step, as the protected job calls it, while the cutoff of the
  // first kept record is still ahead.
+ let later;
  const attest=async()=>{
   const e={...env,V39_P5_POST_APPROVED_CODE_SHA:code,P6_PRIVATE_POST_STORED_REVIEW_APPROVED:"1",P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED:"1",
    V39_P5_PROVIDER_CONTRACT_SHA256:provider,[ASSOCIATION_REVIEW_APPROVAL]:associationReviewSha256(),
@@ -482,6 +489,7 @@ try{
   assert.equal(sent.captured,1,JSON.stringify(sent));if(!LIVE)assert.equal(calls,1);
   assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39 WHERE category='OUTCOME_REST_UNIT_BUDGET'"),2);
   step("OUTCOME_REQUEST_RESERVED_SENT_AND_CAPTURED");
+  later={signed,scope,composed,ctx,reservePool,reviewPool};
  };
  assert.equal(await preOnce(),0,"nothing is due yet");
  if(!LIVE){
@@ -543,10 +551,13 @@ try{
  console.log("UV022_LATER_CHAIN_LABELS",JSON.stringify(labels));
  if(!LIVE)assert.equal(labels.outcomeUnitsReserved,HORIZON==="T-6h"?2:0);
  step("YIELD_REPORT_COUNTS_MATCH");
+ if(CLOCK)await finishLabels();
  // Destroy every source copy, then read the kept records again. CASCADE would
  // take them too if they still depended on a source row.
  const KEPT_SQL="SELECT row_id::text AS row_id,group_id::text AS group_id,horizon,split,contract_sha256,profile_sha256,packet_sha256,convert_from(packet_bytes,'UTF8') AS body FROM phase7_private.pre_fragment_v39 ORDER BY row_id";
- const SOURCES=["clean.fids_query_response","clean.flight_population","clean.flight_snapshots","clean.phase5_fids_original_binding_v39"];
+ const BUNDLE_SQL="SELECT packet_id::text AS id,bundle_sha256,payload_bytes FROM phase7_private.derived_release_bundle_v39 ORDER BY packet_id";
+ const bundles=CLOCK?(await q(BUNDLE_SQL)).rows:[];
+ const SOURCES=[...(CLOCK?["clean.phase5_other_rest_reviewed_call_v39"]:[]),"clean.fids_query_response","clean.flight_population","clean.flight_snapshots","clean.phase5_fids_original_binding_v39"];
  const before=(await q(KEPT_SQL)).rows;
  assert.ok(before.length>0,"no kept record to read back");
  await q("SET session_replication_role=replica; TRUNCATE "+SOURCES.join(",")+" CASCADE; SET session_replication_role=DEFAULT");
@@ -560,6 +571,70 @@ try{
   assert.deepEqual([row.horizon,row.split],[r.horizon,r.split]);
  }
  step("KEPT_RECORDS_READ_BACK_COMPLETE_AFTER_SOURCE_DELETION");
+ if(CLOCK){
+  assert.deepEqual((await q(BUNDLE_SQL)).rows,bundles,"a kept bundle changed when its source was deleted");
+  step("KEPT_BUNDLES_AND_LABELS_READ_BACK_AFTER_SOURCE_DELETION");
+ }
+
+ // ---- From the outcome answer to the kept bundle, as the protected jobs do it.
+ async function finishLabels(){
+  const {signed,scope,composed,ctx,reservePool,reviewPool}=later;
+  let moved=0;
+  const jumpTo=async target=>{
+   const ahead=target-Date.now();
+   if(ahead>0){moved+=Math.ceil(ahead/1000)+1;writeFileSync(CLOCK,"+"+moved+"\n");}
+   assert.ok(Date.now()>=target,"this process's clock did not move");
+   assert.ok(await dbNow()>=target,"the database clock did not move");
+  };
+  // The first part of the real published window, sent when it falls due.
+  const entry=signed[0],route=entry.route;
+  await jumpTo(Date.parse(route.postDispatchEarliestUtc)+2000);
+  const answer=(number,at)=>({number,status:"Departed",codeshareStatus:"IsOperator",isCargo:false,
+   departure:{airport:{icao:"WSSS"},scheduledTime:{utc:iso(at)}},arrival:{airport:{icao:"OMAA"}}});
+  // SQ 123's scheduled departure moved 20 minutes (a positive); SQ 789's did not.
+  const body=Buffer.from(JSON.stringify({departures:[answer("SQ 123",service+20*60000),answer("SQ 789",service+4*60000)]}));
+  let calls=0;
+  const lane=createProductionDetachedPostLane({sourcePool,reviewPool,reservePool,credential:"fixture-only",assertCommissioned:async()=>true,
+   liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("unexpected non-200")},signal,githubRunId:"123456790",intervalMs:100,limit:8,parallelism:1,
+   readReviewedRoutes:async()=>[{input:{route,wire:entry.wire,githubRunId:"123456790"},trust:entry.routeTrust}],
+   requestImpl:(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{calls++;const response=Readable.from([body]);response.statusCode=200;response.headers={};callback(response)};return req}});
+  const sent=await lane.tick();
+  assert.equal(sent.captured,1,JSON.stringify(sent));assert.equal(calls,1);
+  step("OUTCOME_ANSWER_STORED_ON_TIME");
+  // Two hours after the later flight's departure, the answer is matched.
+  await jumpTo(service+4*60000+7200000+60000);
+  const policy=loadPacketBPolicy(scope.packetPolicyInput,composed.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256);
+  const associationTrust={policyBytes:Buffer.from(scope.associationPolicyBase64,"base64"),expectedPolicySha256:composed.UV022_POST_ASSOCIATION_POLICY_SHA256,
+   preReviewerPublicKeyPem:scope.preReviewerPublicKeyPem,postReviewerPublicKeyPem:scope.postReviewerPublicKeyPem,
+   forbiddenSignerFingerprints:scope.forbiddenSignerFingerprints};
+  const archive={trust:{...ctx.archiveTrust,expectedPublisherSessionLogin:store.publisherLogin},packetPolicy:policy,associationTrust,
+   assertCommissioned:async()=>true,signal};
+  const sweep=createStoredProductionDetachedSettlementSweep({readerPool:store.reader,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,
+   trust:ctx.archiveTrust,packetPolicy:policy,associationTrust,
+   routeReferences:[{runDayIndex:entry.runDayIndex??1,requestSha256:route.requestSha256,githubRunId:"123456790",trust:entry.routeTrust}],
+   postSigningKey:createPrivateKey(Buffer.from(secretKey("post"),"base64")),assertCommissioned:async()=>true,signal,limit:32});
+  const reviewed=await sweep();
+  console.log(JSON.stringify({status:reviewed.status,selected:reviewed.selected,issued:reviewed.issued,notDue:reviewed.notDue,unverified:reviewed.unverified,unverifiedStages:reviewed.unverifiedStages}));
+  assert.equal(reviewed.issued,1,"the attested flight was not matched with its outcome");
+  const publish=createProductionDetachedSettlementPublisher({...archive,writerPool:store.publisher,readerPool:store.reader});
+  for(const item of reviewed.privateWires)assert.match((await publish(item)).status,/VERIFIED/);
+  step("OUTCOME_MATCH_SIGNED_AND_PUBLISHED");
+  const bundlePool=user=>{const pool=new pg.Pool({...config,user,password:"uv022_bundle_fixture_only",max:1});pools.push(pool);return pool};
+  const select=createProductionDetachedSettlementSelector({...archive,pool:store.reader,fragmentReader,fragmentReaderLogin:p7Login,
+   writerPool:store.publisher,mode:"SETTLE",authorizeAttempt:async()=>true});
+  const settle=createProductionConditionalSettlementLane({mode:"SETTLE",reader:bundlePool("phase7_bundle_reader_prod20261120"),
+   writer:bundlePool("phase7_bundle_writer_prod20261120"),policy,readReviewedBundles:select,claimSelectedBundle:select.claimOnce,
+   assertCommissioned:async()=>true,liveAdmission:async()=>true,signal,intervalMs:100,limit:8,batchDurableReadback:true});
+  for(let pass=0;pass<4&&!await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39");pass++){
+   const result=await settle.tick();
+   console.log(JSON.stringify({status:result.status,selected:result.selected,verified:result.verified,outcomes:result.outcomes}));
+  }
+  const rows=(await q("SELECT payload_bytes FROM phase7_private.derived_release_bundle_v39")).rows.map(r=>JSON.parse(r.payload_bytes.toString("utf8")));
+  assert.equal(rows.length,1,"no kept bundle");
+  assert.deepEqual(rows[0].conditional.rows.map(r=>[r.value,r.censoring]),[[1,"observed"]]);
+  for(const value of ["WSSS","OMAA","SIA","SQ 123","SQ123"])assert.ok(!JSON.stringify(rows).includes(value),"a source value is in the bundle");
+  step("LABELLED_BUNDLE_STORED");
+ }
 }finally{
  await Promise.allSettled([...pools,admin].map(p=>p.end()));
 }
