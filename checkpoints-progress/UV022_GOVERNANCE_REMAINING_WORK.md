@@ -14,7 +14,7 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-56 items, 30 done, 26 open. Items 52 to 56 were added on Dec 28 on your direction
+90 items, 33 done, 57 open. Items 52 to 90 were added on Dec 28 on your direction
 (section 9). Otherwise an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
@@ -249,61 +249,101 @@ captured before its cutoff cannot be added later.
 ## 9. Your direction of Dec 28 (uv022-3.txt), point by point
 
 The aim: keep as much useful information as the provider's terms allow, and release Cycle 2 on
-Dec 30 without waiting for the whole redesign. **Release** means in the Dec 30 release. **Cycle 2**
-means built while collecting; rows made before it lands do not get it. **Cycle 3** means before
-that cycle starts.
+Dec 30 without waiting for the whole redesign. **Release** is the Dec 30 release. **Cycle 2** means
+built while collecting; records made before it lands do not get it. **Cycle 3** means before that
+cycle starts. Every point of your file is either an item below or one of the earlier items in the
+table at the end of this section.
 
-New items:
+### What is collected: counts and dictionary
 
-- [ ] 52. Provider profiles for RapidAPI and API.Market: gateway, headers, quota reader, request
-      and receipt identity, retention rule, units for both branches, offline tests. The second key
-      is stored separately as `AERODATABOX_API_MARKET_KEY`; nothing switches accounts on its own.
-      **Cycle 3** *missing*
-- [ ] 53. A versioned feature dictionary, so a new feature does not mean rewriting the checks. The
-      16 names are fixed in code today. Each cycle keeps its own frozen version. **Cycle 3** *missing*
-- [ ] 54. Retention rule for an extended-caching plan: a licensed store that keeps airport,
-      carrier and route while subscribed, and independent data (NOAA, BTS, FAA, ADSB.lol) at full
-      precision instead of in bands. The current rule stays until the new one is approved and tested.
-      **Cycle 3** *missing*
-- [ ] 55. Phase 7B reads the labelled bundles into a dataset, with a count per feature of present
-      and missing, by airport and horizon. **Cycle 2** *missing*
-- [ ] 56. Features beyond the 10: a candidate dictionary with each definition, source and rule;
-      delay history built from this cycle's own outcomes into the empty `historical_feature_store`;
-      reuse of the pilot's 163-column work; BTS and FAA for US airports. **Cycle 2** design,
-      **Cycle 3** in records *missing*
+- [ ] 52. Count report: fields the provider offers, fields collected, fields stored, the 16 planned inputs, the 10 allowed long term, those actually filled, model columns, labels and record details, and every missing one with its reason. Taken from the database rules, the code and the protected readback; no record details or copies counted as information. **Release**
+- [ ] 53. Inventory of provider endpoints and response fields from its published API specification. **Cycle 2**
+- [ ] 54. Feature dictionary: definition, source, when it is knowable, rights and state for every built and proposed input, including the 50 provider-based candidates in your file. **Cycle 2**
+- [ ] 55. Comparison with the original design on main (database guide and atlas, historical feature store, as-of selection, audit script, Phase 7B, f.8) and CURRENT_GOVERNANCE: what was adopted, deferred or lost in the restart. **Release**
 
-Where every other point went:
+### Inputs not in the signed 10 (new signed rules needed, so Cycle 3 records at the earliest)
 
-| Point in your file | Item | When |
-|---|---|---|
-| Busyness and weather, not just 3 flight inputs | 17, 47 | Release (written) |
-| The other 4 allowed inputs: turnaround, airport delay, route delay, position age | 47, 18 | Cycle 2; no honest source before the first record |
-| Counts: provider fields, collected, stored, allowed, filled, labels, missing | 13 | Release |
-| Original design on main: what was adopted, deferred, lost | 13 | Release |
-| Trace each predictor from request to Phase 7B | 13, 55 | Release for Cycle 2's inputs |
-| Supplemental inputs passed as an empty list | 17 | Release (fixed) |
-| Weather practice rows 0 of 2 | 17 | Release |
-| Separate labels: cancelled, diverted, unknown, not due | 6 | Release if no new table is needed, else your approval |
-| Real gate-out, wheels-off, arrival, airborne ETA | 18 | Cycle 2; needs a source that reports them |
-| 24-hour horizon | 14, 15, 16 | Cycle 2; paused, not finished |
-| Writer capacity and failure recovery | 25 | Release |
-| Read-only report login; the failed command | 42 | Release |
-| Lease renewal without your key | 39 | Release |
-| Provider terms: plan pages now read | 54 | Release (position text) |
-| Higher plan, Mahid's key, shared units | 52 | Cycle 3; Cycle 2 keeps your RapidAPI key |
-| Automatic next cycle | 34 | Cycle 3 |
-| Final acceptance report (SHA, checks, budget, what is on and off, limits) | 33 | Release |
-| `npm audit` findings | 33 | Release: read and recorded; no forced upgrade |
-| No new gate system, no restart, no merge of pilot or into main | all | Kept |
+- [ ] 56. Calendar and schedule: hour, weekday, weekend, month, scheduled duration. **Cycle 3**
+- [ ] 57. Change history: size, count and trend of time revisions, time since the last, status, gate, terminal and aircraft changes. Needs repeated observations. **Cycle 3**
+- [ ] 58. Airport and route facts from independent reference data: size, position, distance, domestic or international. **Cycle 3**
+- [ ] 59. Delay and cancellation rates by carrier, airport and route over 1 to 60 days, delay spreading and network effects. **Cycle 2 build, Cycle 3 records**
+- [ ] 60. Fuller weather: gusts, direction, crosswind, ceiling, temperature, dew point, pressure, rain or snow, storms, report age, and both forecast categories kept long term. **Cycle 3**
+- [ ] 61. Aircraft: registry facts, tail history, use, previous-flight delay and turnaround. Needs arrival boards, which cost units. **Cycle 3**
+- [ ] 62. Inbound aircraft: position, speed, height, distance left, arrival slack. **Cycle 3**
+- [ ] 63. FAA ground stops and delay programs for US airports. **Cycle 3**
+
+### History and existing data
+
+- [ ] 64. BTS flight history for US airports. It is published late, so it is never treated as known at an earlier cutoff. **Cycle 2 build, Cycle 3 records**
+- [ ] 65. Fill the empty `historical_feature_store`: warm-up, as-of selection, minimum support and publication times (f.8 section 12.2.1); nothing backdated. **Cycle 2**
+- [ ] 66. Get more out of responses already paid for before buying more requests. **Cycle 2**
+
+### Keeping data and rights
+
+- [ ] 67. Retention rule for an extended-caching plan: a licensed store that keeps airport, carrier, route and times while subscribed, with a separate long-lived derived table. The seven kinds of data in your file are marked apart. **Cycle 3** *missing*
+- [ ] 68. Independent data (NOAA, BTS, FAA, ADSB.lol) kept as exact numbers, not bands, and not put on the provider's deletion clock. **Cycle 3** *missing*
+- [ ] 69. Each independent source's own terms checked before use, including the ADSB.lol database licence. **Cycle 2**
+- [ ] 70. Basis for commercial product use of kept data. Training rests on your Packet B decision; product use is not decided. **Your decision**
+- [x] 71. The current retention rule stays until a successor is approved and tested, and records already made are not extended (`config/phase6b/reviews/provider-terms-position.md`). No hashing or renaming is counted as making provider data ours. **Held**
+
+### Code that limits what can be added
+
+- [ ] 72. A versioned feature dictionary in place of the 16 names fixed in `pre.mjs`, the bands in `packet.mjs`, `preservation-row.mjs` and `research-baseline.mjs`. A new input should not mean rewriting the checks. Each cycle keeps its frozen version. **Cycle 3** *missing*
+- [ ] 73. Review of duplicated approvals and checks; remove those that rights, safety and data integrity do not need. **Cycle 3**
+- [x] 74. A missing or failing optional source never blocks the record (unit tests `F026/F048`, `uv022-derived-features`). **Held**
+- [x] 75. A missing value stays missing; nothing is filled with a typical value (unit test `F026 S005 S029`). **Held**
+
+### Provider, plans and budget
+
+- [ ] 76. Provider profiles for RapidAPI and API.Market: gateway, headers, quota reader (`aerodataboxLimiter_v3.ts`), request and receipt identity, both runtimes, retention rule. Offline tests and free checks first; no automatic account switching. **Cycle 3** *missing*
+- [ ] 77. Unit forecast covering both branches, so shared units cannot run out unseen. **Cycle 3** *missing*
+- [ ] 78. Second key stored apart as `AERODATABOX_API_MARKET_KEY`, for UV022 and for the pilot's environment. The existing key is not touched. **Your and Mahid's step**
+- [ ] 79. Your plan's price, name and auto-renewal read on the RapidAPI billing page. The January date is when units reset. **Your step**
+- [ ] 80. Cycle 3 plan chosen from rights, quota and both branches' use, including whether the direct Growth plan can be bought. **Your decision before Cycle 3**
+
+### Team work
+
+- [ ] 81. Pilot engineering reviewed for reuse: national feed, live feed, inputs, retention, FAA registry, per-day indexes, PRs 1124 to 1127. **Cycle 2**
+- [ ] 82. The pilot's 163 saved columns checked for which are truly knowable before the cutoff. **Cycle 2**
+- [ ] 83. Agreement with Mahid and Almurtada on shared units and records, so the same boards are not bought twice. A top-30 US feed is a sample, not the whole country. **Your step**
+
+### Outcomes, proof and release
+
+- [ ] 84. A lawful source of real departure and arrival outcomes (BTS for US, others to find), kept apart from the schedule-revision label. **Cycle 2**
+- [ ] 85. Every added input proven end to end: there before the cutoff, signed, right meaning, readable after the source is deleted, joined to its label, no leakage or duplicates, with a coverage report. **Release for the six inputs, then each addition**
+- [ ] 86. Phase 7B reads the labelled bundles into a dataset, with present and missing counts per input, airport and horizon. **Cycle 2** *missing*
+- [ ] 87. The daily report counts which inputs records hold and raises the alarm if one stops arriving. **Release** *written*
+- [ ] 88. `npm audit`: the 3 findings (1 low, 2 moderate) read and recorded. No forced upgrade. **Release**
+- [ ] 89. A plain list of what Cycle 2 does without, for your decision. **Release**
+- [ ] 90. `UV022_WHAT_SURVIVES_FOR_PHASE_7B.md` updated to match this release. **Release**
+
+### Points that already had an item
+
+| Point in your file | Item |
+|---|---|
+| Weather in records; the later step that passed no extra inputs | 17 |
+| Busyness, turnaround, airport and route delay | 47 |
+| Previous aircraft position, airborne arrival estimate | 18 |
+| Records hold no airport, carrier or route | 13 |
+| Cancelled, diverted, unknown, not yet due | 6 (needs a new table, so your approval) |
+| 24-hour horizon | 14, 15, 16 |
+| Writer capacity, failure recovery | 24, 25 |
+| Read-only report login and the command that failed | 42 |
+| Lease renewal without your key | 39 |
+| Next cycle starting on its own | 34 |
+| Daily preparation, requests, records, attestation running unaided | 2, 3, 9, 10, 26, 35 |
+| Final release report: SHA, checks, budget, what is on and off, limits, recovery, Cycle 3 backlog | 33 |
+
+No new gate system, no clean restart, no merge of the pilot branch or into main: kept.
 
 Where the pasted advice is wrong or overstated:
 
 - BTS and FAA cannot help Cycle 2 much: of the 20 airports it can draw, only KBUF, KDEC, KTEB and
   TJSJ are in the US.
 - Extended caching is not permanent ownership. It lasts while subscribed. Your RapidAPI plan has
-  7-day retention, so Cycle 2 rows cannot keep airport, carrier or route.
-- A January renewal date is when units reset, not when your subscription ends.
+  7-day retention, so Cycle 2 records cannot keep airport, carrier or route.
 - Mahid's estimate (about 149,400 of 150,000 units) leaves almost nothing for UV022.
+
 
 ## Done
 
