@@ -472,6 +472,14 @@ try{
   assert.equal(supplied.status,"POST_SUPPLY_READBACK_VERIFIED_NO_GO");
   assert.equal(supplied.verified,outcome.requests);
   step("OUTCOME_ROUTE_SIGNED_PUBLISHED_AND_READ_BACK");
+  // A later wake publishes the day again under its own run number. That run
+  // sends the request, and matching looks it up under the same number.
+  const laterWake={...supply,githubRunId:"123456790"};
+  const sending=JSON.parse(issueApprovedDetachedPostInventory({draftBytes,expectedDraftSha256:hash(draftBytes),sourceTrust:ctx.archiveTrust,postReviewerTrust,
+   postReviewerKey:createPrivateKey(Buffer.from(secretKey("route"),"base64")),reviewedCodeSha:code,githubRunId:"123456790",
+   observedAtUtc:iso(await dbNow()),skipElapsed:true}).privateInventoryBytes.toString("utf8")).entries;
+  const publishAgain=createProductionDetachedPostSupplyPublisher({...laterWake,readerPool:store.reader,writerPool:store.publisher,assertCommissioned:async()=>true});
+  assert.equal((await publishAgain(sending[0])).status,"POST_SUPPLY_COMMITTED_VERIFIED");
   const composed={...oe,...outcome.values};
   const scope=readValidatedPostSettlementScope(composed,code,ctx.archiveTrust);
   const authority=createDetachedSettlementAuthority({packetPolicy:loadPacketBPolicy(scope.packetPolicyInput,composed.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256),
@@ -535,7 +543,7 @@ try{
   assert.equal(sent.captured,1,JSON.stringify(sent));if(!LIVE)assert.equal(calls,1);
   assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39 WHERE category='OUTCOME_REST_UNIT_BUDGET'"),2);
   step("OUTCOME_REQUEST_RESERVED_SENT_AND_CAPTURED");
-  later={signed,scope,composed,ctx,reservePool,reviewPool};
+  later={signed:sending,scope,composed,ctx,reservePool,reviewPool};
  };
  assert.equal(await preOnce(),0,"nothing is due yet");
  if(!LIVE){
