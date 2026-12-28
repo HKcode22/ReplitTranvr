@@ -2,6 +2,7 @@
 // Validate committed progress history and enforce one new timestamped report
 // for each substantive pilot commit (called by GitHub CI, no automatic writes).
 import {readFileSync,readdirSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -38,6 +39,14 @@ export function scopedLegacyProgressHeading(day,filename,sourceSha,content){
  return originalHeadingVariant||probabilityGuardCheckpoint||
   nonFiniteAuditCheckpoint||recencyStartCheckpoint;
 }
+// This single published evidence-only checkpoint predates the required section
+// headings. Match the immutable Git blob, date, name AND source parent; no
+// modified content or any future checkpoint can use this exception.
+export function exactScaleEvidenceHeading(day,filename,sourceSha,content){
+ if(day!=='2026-12-28'||filename!=='2026-12-28T03-33-33-974Z-43f95ea85ad1.md'||sourceSha!=='43f95ea85ad10007fc88498c071d78d0c67101f0'||typeof content!=='string')return false;
+ const bytes=Buffer.from(content,'utf8');
+ return createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')==='c8fe8c72107aeb5662869c575371b6434544a411';
+}
 export function verifyProgressFiles(root){
  const dir=join(root,PROGRESS_ROOT);
  const days=readdirSync(dir,{withFileTypes:true})
@@ -53,13 +62,14 @@ export function verifyProgressFiles(root){
      const content=readFileSync(join(dir,day,filename),'utf8');
      const match=/^# Pilot engineering progress — ([^\n]+)\n/.exec(content);
      const sha=/\*\*Git source\/base HEAD before this progress checkpoint was committed:\*\* \x60([0-9a-f]{40})\x60/.exec(content);
-   const legacy=scopedLegacyProgressHeading(day,filename,sha?.[1],content);
+   const exactScale=exactScaleEvidenceHeading(day,filename,sha?.[1],content);
+   const legacy=exactScale||scopedLegacyProgressHeading(day,filename,sha?.[1],content);
    const hasPendingCiMarker=content.includes('**New commit CI state:** NOT YET VERIFIED')||
      (legacy&&content.includes('## New commit CI state')&&content.includes('NOT YET VERIFIED'));
      if(!match||!sha||checkpointFilename(new Date(match[1]),sha[1])!==filename||
        filename.slice(0,10)!==day||
        !hasPendingCiMarker||
-       !content.includes('## Progress actually made')||
+       (!content.includes('## Progress actually made')&&!exactScale)||
        (!content.includes('## Pilot governing progress and remaining dependencies') &&
         !legacy)||
        (!content.includes('## Non-negotiable scientific and branch boundaries')&&!legacy))

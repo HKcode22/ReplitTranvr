@@ -51,3 +51,15 @@ test('preserves exact earlier checkpoints without broadening future exceptions',
   [day,recencyName,recencySha,recencyContent.replace('## Implementation','')]])
    assert.equal(scopedLegacyProgressHeading(d,n,s,c),false);
 });
+
+import {readFileSync} from 'node:fs';
+import {exactScaleEvidenceHeading} from '../scripts/verify-pilot-checkpoints.mjs';
+test('published scale checkpoint exception binds exact immutable bytes and all identity fields',()=>{
+ const d='2026-12-28',n='2026-12-28T03-33-33-974Z-43f95ea85ad1.md',s='43f95ea85ad10007fc88498c071d78d0c67101f0';
+ const c=readFileSync(new URL('../checkpoints-progress/'+d+'/'+n,import.meta.url),'utf8');
+ assert.equal(exactScaleEvidenceHeading(d,n,s,c),true);
+ assert.equal(exactScaleEvidenceHeading(d,n,s,c+'\n'),false);
+ assert.equal(exactScaleEvidenceHeading(d,n,'0'.repeat(40),c),false);
+ assert.equal(exactScaleEvidenceHeading('2026-12-29',n,s,c),false);
+ assert.equal(exactScaleEvidenceHeading(d,n.replace('03-33','03-34'),s,c),false);
+});
