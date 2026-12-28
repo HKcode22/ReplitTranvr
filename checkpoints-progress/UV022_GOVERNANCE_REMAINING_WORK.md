@@ -50,7 +50,7 @@ exist and nothing drives them.
 - [ ] 7. Settlement settings (scope, matching rules) computed from the cycle's signed values, so
       nothing is typed per cycle. Used by the attestation; the outcome jobs still have to use it.
       *written*
--- [x] 8. The outcome jobs build each day's requests from the published windows, sign and publish
+- [x] 8. The outcome jobs build each day's requests from the published windows, sign and publish
       them. Proven on the test database up to publication and the matching rules (run
       52227966792). Sends nothing until item 9.
 - [ ] 9. Arm the outcome requests. Cost is small: 8 requests (16 units) a day, about 500 units a
@@ -161,7 +161,7 @@ captured before its cutoff cannot be added later.
 
 - [ ] 49. Kept records are deleted at their research end date. The deletion code exists; no
       workflow runs it (Packet B; Packet A profile). *code exists; no job*
--- [x] 50. A check that data actually landed, separate from a successful wake: the collection
+- [x] 50. A check that data actually landed, separate from a successful wake: the collection
       report counts requested and stored per day, flags overdue requests and emails on failure.
       The older unused `freshness.mjs` is left in place.
 
