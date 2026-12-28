@@ -1633,3 +1633,11 @@ Prior released SHA 5dcb898094dbcddff35c12897659837c03d5f632. Scope: the matching
 CI: offline regression [52298798646](https://github.com/HKcode22/ReplitTranvr/actions/runs/52298798646) success; disposable-database practice (6 h, 90 min, moved clock, killed worker) 4 of 4 success.
 Pins: relay approved branch SHA, post-approved code SHA, role plan df1b1bdd70ae59a64e548ed1a36263a2f7f2ffc89ba0bf6fe90bec0b55957d65. Non-paid actor audit [52299781431](https://github.com/HKcode22/ReplitTranvr/actions/runs/52299781431): 9 role matches, 6 restricted sessions.
 Observed after release: a scheduled wake at 13:08Z passed (52301557727, 52301604649). Provider units used: none. Production writes: none.
+
+### 2026-12-28 6B-UV022 release e8c59a93435adc5db24cf42ee0bd02dcbe62e18d
+Prior released SHA 3900c15b88bd7d0d9a86b639583c81ea200cc63f. Includes ac2bd2fe2 (same day): airport busyness, METAR visibility and wind written into records; report-reader fix. Then: contract test updated for the busyness value; Phase 7B dataset export (owner-run, read-only); API.Market request shape (not selected by any paying path); feature dictionary; pilot reuse review; checkpoints 308 and 309.
+CI: offline [52325288873](https://github.com/HKcode22/ReplitTranvr/actions/runs/52325288873) five of five. ac2bd2fe2 offline [52322702873](https://github.com/HKcode22/ReplitTranvr/actions/runs/52322702873) failed its SQL contract job (an expected value still said busyness was missing); fixed here.
+Disposable-database practice on the feature code (52321814598): 6 h, 90 min, labelled bundle with and without a dying worker, 32 and 96 flights on one cutoff, six of six.
+Pins: relay approved branch SHA, post-approved code SHA, role plan ce9538bc37424d6a180cff31d0b983500e10e3ada218d0f02485ce22e3c2aa35. Non-paid actor audit [52326158178](https://github.com/HKcode22/ReplitTranvr/actions/runs/52326158178): 9 role matches, 6 restricted sessions.
+Observed: between the ac2bd2fe2 pin move and this role plan, one wake's three post jobs stopped with ROLE_PLAN_SCOPE (52324938933). After it, the same jobs passed (52326211974). Provider units used: none. Production schema or data changes: none.
+Rollback: repin the prior SHA and its role plan. Not shown live: any real request, record or label.
