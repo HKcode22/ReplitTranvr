@@ -106,7 +106,7 @@ captured before its cutoff cannot be added later.
       airport, airport congestion. Needs a reviewed source of past observations.
       *reader code exists; no source, no job*
 - [x] 48. Confirm the signed Cycle 2 field rules allow these 10 to be kept. If not, new rules
-      must be reviewed and signed before the features can be stored. *unchecked*
+      must be reviewed and signed before the features can be stored. Checked Dec 27: all allowed.
 
 ## 5. Running without you
 
