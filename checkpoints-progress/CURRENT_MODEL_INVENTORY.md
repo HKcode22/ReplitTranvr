@@ -1,6 +1,6 @@
 # Travnr pilot — current model inventory and research evidence
 
-**Inspection:** Dec 28, 2026, Pacific. Exact source parent: `9eb2d82d70834e06842c2452c756a97f5fab4755`. This is a rolling evidence snapshot, not a fifth governing plan. [Execution plan](../governance/COMBINED_PRODUCT/EXECUTION_PLAN.md) · [Product direction](../governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md) · [ML methods](../governance/ML_SCIENCE/ML_METHODS.md) · [Data/evaluation](../governance/ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md).
+**Inspection:** Dec 28, 2026, Pacific. Exact source parent: `951511e1b5598dad772b6ba10afdd780158a0489`. This is a rolling evidence snapshot, not a fifth governing plan. [Execution plan](../governance/COMBINED_PRODUCT/EXECUTION_PLAN.md) · [Product direction](../governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md) · [ML methods](../governance/ML_SCIENCE/ML_METHODS.md) · [Data/evaluation](../governance/ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md).
 
 ## 1. How many models do we have?
 
@@ -12,10 +12,10 @@
 | 9 official V3.1 output heads | Three targets × three horizons; V3.1 is an inference policy, no additional trained weights |
 | 2 registered BTS historical static releases | Registry references to CI artifacts, not additional combined files |
 | 1 registered sparse logistic challenger | Research-only artifact reference, legacy Dep15 target |
-| 44 recent completed native research fits | Five independently recorded recent studies below; includes baseline refits, not 44 new architectures |
-| 260 cumulative reported research fits | Prior historical running tally 240 + later verified 8 + 12; **not independently deduplicated lifetime total**. Do not add 28 weights or calibrators to it. |
+| 48 recent completed native research fits | Six independently recorded recent studies below; includes baseline refits, not 44 new architectures |
+| 264 cumulative reported research fits | Prior historical running tally 240 + later verified 8 + 12 + 4; **not independently deduplicated lifetime total**. Do not add 28 weights or calibrators to it. |
 | 0 independently accepted commercial models | Official shadow remains research/operational feasibility only; no customer promotion |
-| 4 E07 intended new native fits | Implementation added now, 0 confirmed at authoring; separate from completed counts |
+| 8 E04 intended new native fits | New implementation; 0 verified, conditional on source support |
 
 [Combined V1](../models/combined/v1/manifest.json), [V2](../models/combined/v2/manifest.json), [V3](../models/combined/v3/manifest.json), [official shadow release](../governance/PILOT_OFFICIAL_SHADOW_RELEASE.json), [static registry](../models/REGISTRY.json), [candidate registry](../models/CANDIDATE_REGISTRY.json), [fixed Dec 27 baseline](../governance/PILOT_MODEL_EVIDENCE_BASELINE_2026_12_27.md).
 
@@ -52,7 +52,8 @@ All versions expose DOT, cancellation and Material60 separately at 24h/6h/2h. DO
 | [52109338120](https://github.com/HKcode22/ReplitTranvr/actions/runs/52109338120) | 8 | FAA/weather full vs weather-only |
 | [52115394913](https://github.com/HKcode22/ReplitTranvr/actions/runs/52115394913) | 8 | Matched LightGBM/CatBoost full/weather fallback |
 | [52217491438](https://github.com/HKcode22/ReplitTranvr/actions/runs/52217491438) | 12 | Native BTS static learning curves: six configurations × two targets |
-| **Total** | **44** | Actual recent fit receipts, not distinct architecture count |
+| [52261875964](https://github.com/HKcode22/ReplitTranvr/actions/runs/52261875964) | 4 | E07 clean 2025-only fixed class weights and calibration |
+| **Total** | **48** | Actual recent fit receipts, not distinct architecture count |
 
 Latest 12-fit study: 39 source months, 22,599,721 physical rows inspected; max 3,000,000 cancel and 2,999,993 M60 actual fit rows, 100k calibration schedules and 200k exposed dev schedules, nine static features. E01 included April 2024 despite earlier sealed declaration; affected fit family held for independent selection/promotion. Preserve results and reconcile exact role scope. No additional protected label access.
 
@@ -67,8 +68,19 @@ Latest 12-fit study: 39 source months, 22,599,721 physical rows inspected; max 3
 
 Daily 10% review, same exposed roster, not independent model selection. M60 ECE .002057 at 100k vs .021310 at 3M. Ranking improvement alone insufficient. Latest weather-only fallback caught 227/1023 vs FAA masked 176/847 at same 5215 slots (separate six-hub study); full weather aggregate Brier improvements did not universally improve captures. [Earlier complete baseline](../governance/PILOT_MODEL_EVIDENCE_BASELINE_2026_12_27.md) has exact matched scope and intervals. [Scale checkpoint](2026-12-28/2026-12-28T04-13-15-000Z-a0a475233350.md).
 
-## 5. Current next fit and model improvement
+## 5. Latest E07 verified results — Dec 28
 
-E07 newly implemented [trainer](../scripts/pilot_2025_calibration_study.py), [workflow](../.github/workflows/pilot-2025-calibration-study.yml). 12 allowed fit months 2025, Jan26 calibration, Feb–Mar26 exposed comparison. Four intended full LightGBM fits (weights 1,3 × cancel/M60), 1M scheduled training rows, compare five maps; early Jan fit/late Jan select by Brier/full Jan refit, dev diagnostic only. No protected month, paid data or promotion. Actual fit count remains 0 pending exact run.
+[Run 52261875964](https://github.com/HKcode22/ReplitTranvr/actions/runs/52261875964), job 161617510035, artifact 18036763141 (4,287,587 bytes, metadata SHA256 d92aa8172e3a972bb49910351d0a646e8573b512e1a74907faa8bd1a3bd3e4f3). Logs and metadata verified; ZIP not independently downloaded. 15 original allowed months, 8,672,761 raw rows, 1M scheduled training, 100k Jan calibration, 200k exposed Feb–Mar. Four actual fits and four preflight tests successful, native replay/nonpromotion assertions passed. Completed approximately 01:17 PST.
 
-Next E04 eligible full-2025 richer FAA/weather/source matrix, E05 fallback and E09 paired errors, E11 original combined qualification; E12 real advisor workflow and independent acceptance concurrently. Customer state LIVE_CUSTOMER_HOLD. Keep current inventory updated only from actual verified run/job/artifact and exact source commits. Full lifetime dedup remains a separate evidence task; no invented count. Last exact parent offline 1010/1010, 622 checkpoints, all five workflows green; successor CI pending.
+| Target | Weight | Actual rows | Fit sec | Brier | AUC | AP | ECE | Log loss |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Cancel | 1 | 1000000 | 18.2773 | .025377266 | .641994625 | .046789435 | .014019510 | .126977697 |
+| Cancel | 3 | 1000000 | 17.2269 | .026219507 | .637406516 | .045906794 | .008083106 | .123581052 |
+| M60 | 1 | 999998 | 18.7082 | .093218676 | .638256236 | .172955166 | .024246335 | .332400546 |
+| M60 | 3 | 999998 | 17.6801 | .104812569 | .637963740 | .173448132 | .092848149 | .362449347 |
+
+Raw and January-selected printed metrics identical; exact map identity not confirmed without ZIP. Train prevalence Brier .025464880 cancel/.095119364 M60. Weight 3 worsened Brier both; M60 ECE and log loss materially worsened. Cancel weight 3 lower ECE/log loss but worse Brier and ranking. No universal improvement or model selection on exposed diagnostic. Full artifact maps, paired intervals, capacity and error slices not independently read; no fabricated counts. No protected dates used by E07.
+
+## 6. Next implementation
+
+E04 [trainer](../scripts/pilot_e04_full_year_rich.py), [exporter](../scripts/export-pilot-e04-month.mjs), [workflow](../.github/workflows/pilot-e04-full-year-rich.yml): 12 eligible 2025 fit months, Jan26 calibration, Feb–Mar exposed diagnosis, six hubs, four source variants x two targets (8 intended LightGBM fits). Event-only FAA retained notice features, no plan fields or inferred clear conditions; origin/peer and supported destination METAR proxies. 90 station-month METAR requests, separate 45-attempt [TAF qualification](../scripts/pilot_e04_taf_qualification.py) with no TAF fit yet. Source support gate before training. E12 [advisor lookup](../server/booking/advisor-trip-lookup.mjs) duplicate trip refusal and [tests](../tests/advisor-mailbox-bridge.test.mjs). New CI not verified at authoring. E01 protected-date conflict remains held. Real partner intake, prospective outcome and acceptance remain HOLD; no paid ADB or promotion. Exact parent all five green, 1011/1011 offline, 623 reports.

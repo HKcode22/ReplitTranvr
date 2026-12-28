@@ -11,8 +11,8 @@
     {
       "id": "A1",
       "priority": "P0",
-      "status": "ACTIVE",
-      "next": "E04 all-2025 FAA event + METAR/TAF coverage and source-rich cohort; 2023–24 weather-only until older lawful original notices qualify"
+      "status": "E04_IMPLEMENTED_CI_PENDING",
+      "next": "Review actual 15-month six-hub source cohort, 90 METAR receipts, conditional eight fits, parallel 45 TAF attempts."
     },
     {
       "id": "A2",
@@ -29,8 +29,8 @@
     {
       "id": "A4",
       "priority": "P0",
-      "status": "READY",
-      "next": "E07 independent 2025-only 4-fit calibration/class-weight study implemented; inspect exact new CI and paired error diagnostics"
+      "status": "E07_NATIVE_SUCCESS_DIAGNOSTIC_ONLY",
+      "next": "Weight 3 did not improve overall Brier; next matched source-rich ablation and paired error diagnosis."
     },
     {
       "id": "A5",
@@ -48,7 +48,7 @@
       "id": "A7",
       "priority": "P0",
       "status": "PARTNER_COMMISSIONING_HOLD",
-      "next": "Real authorized partner workflow and same-ticket review"
+      "next": "E12 duplicate private itinerary identity fail-closed implemented; exact CI pending, partner commissioning HOLD."
     },
     {
       "id": "A8",
@@ -127,8 +127,8 @@
   "primaryExecutionDocument": "COMBINED_PRODUCT/EXECUTION_PLAN.md",
   "currentModelInventory": "../checkpoints-progress/CURRENT_MODEL_INVENTORY.md",
   "nextIndependentExperiment": {
-    "id": "E07",
-    "workflow": "pilot-2025-calibration-study.yml",
+    "id": "E04",
+    "workflow": "pilot-e04-full-year-rich.yml",
     "status": "IMPLEMENTED_CI_PENDING",
     "trainingMonths": "2025-01..2025-12",
     "calibrationMonth": "2026-01",
@@ -136,21 +136,56 @@
       "2026-02",
       "2026-03"
     ],
-    "plannedNativeFits": 4,
+    "plannedNativeFits": 8,
     "actualVerifiedFits": 0,
-    "positiveWeights": [
-      1,
-      3
+    "variants": [
+      "STATIC",
+      "FAA",
+      "METAR",
+      "JOINT"
     ],
-    "calibrationMethods": [
-      "raw",
-      "intercept",
-      "platt",
-      "beta",
-      "isotonic"
-    ],
-    "selection": "early January fit, late January Brier choice, full January refit",
+    "metarStationMonthRequests": 90,
+    "independentTafQualificationAttempts": 45,
+    "tafIncludedInFit": false,
+    "faaPlansIncludedInFit": false,
     "noProtectedLabels": true,
     "promotionAllowed": false
-  }
+  },
+  "completedIndependentExperiments": [
+    {
+      "id": "E07",
+      "workflow": "pilot-2025-calibration-study.yml",
+      "status": "SUCCESS_NATIVE_FITS_EXPOSED_RESEARCH_ONLY",
+      "trainingMonths": "2025-01..2025-12",
+      "calibrationMonth": "2026-01",
+      "exposedDevelopmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "plannedNativeFits": 4,
+      "actualVerifiedFits": 4,
+      "positiveWeights": [
+        1,
+        3
+      ],
+      "calibrationMethods": [
+        "raw",
+        "intercept",
+        "platt",
+        "beta",
+        "isotonic"
+      ],
+      "selection": "early January fit, late January Brier choice, full January refit",
+      "noProtectedLabels": true,
+      "promotionAllowed": false,
+      "runId": 52261875964,
+      "jobId": 161617510035,
+      "artifactId": 18036763141,
+      "artifactSha256": "d92aa8172e3a972bb49910351d0a646e8573b512e1a74907faa8bd1a3bd3e4f3",
+      "artifactBytes": 4287587,
+      "artifactBytesIndependentlyDownloaded": false,
+      "originalSourceRowsScanned": 8672761,
+      "conclusion": "Weight 3 worsened Brier both targets; raw and Jan-selected printed diagnostics identical; no promotion."
+    }
+  ]
 }

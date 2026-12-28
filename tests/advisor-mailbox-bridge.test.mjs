@@ -89,3 +89,14 @@ test('legacy private watchlist keeps only valid anonymous schedule fields, not a
   }
  }finally{rmSync(root,{recursive:true,force:true})}
 });
+
+test('advisor refuses conflicting or duplicate opaque trip identities before using any arbitrary itinerary',()=>{
+ const changed={...trip,flights:[{...trip.flights[0],departureLocal:'13:20'}]};
+ let reads=0;
+ const lookup=operatorTrips=>resolveAdvisorTrip(trip.id,{operatorTrips,mailboxPath:'/synthetic',readMailbox:()=>{reads++;return [trip];}});
+ for(const pair of [[trip,changed],[changed,trip],[trip,trip]])assert.throws(()=>lookup(pair),/Ambiguous private advisor trip identity/);
+ assert.equal(reads,0);
+ assert.throws(()=>resolveAdvisorTrip(trip.id,{operatorTrips:[],mailboxPath:'/synthetic',readMailbox:()=>[trip,changed]}),/Ambiguous private advisor trip identity/);
+ assert.equal(lookup([changed]),changed);assert.equal(reads,0);
+ assert.equal(lookup([]).flights[0].departureLocal,'12:20');assert.equal(reads,1);
+});
