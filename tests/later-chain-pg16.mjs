@@ -8,6 +8,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
 import {readFileSync,readdirSync,mkdirSync,writeFileSync,mkdtempSync,cpSync} from "node:fs";
+import {execFileSync} from "node:child_process";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import pg from "pg";
@@ -258,6 +259,27 @@ try{
  // fixture; one flight has a provider leg id and one does not.
  // Only the fields the provider's published AirportFlightContract has: no leg
  // ID, and no private, charter or general-aviation field.
+ // Weather saved before the source response, on a local copy of the data
+ // branch: NOAA itself when live, a made-up report otherwise. The record
+ // material reads it the way it does in production.
+ {
+  const {collectWeather}=await import("../server/collection/weather-store.mjs");
+  const {publishWeather}=await import("../scripts/uv022-weather.mjs");
+  const root=mkdtempSync(join(tmpdir(),"uv022-chain-weather-")),dir=join(root,"collected"),remote=join(root,"remote.git");
+  execFileSync("git",["init","--quiet","--bare",remote]);
+  const savedMs=LIVE?Date.now():now-600000;
+  const made=[{icaoId:"WSSS",metarType:"METAR",obsTime:Math.floor(savedMs/1000)-300,visib:6,wspd:9}];
+  const saved=await collectWeather(["WSSS"],{now:()=>savedMs,...(LIVE?{}:{requestImpl:async()=>({status:200,arrayBuffer:async()=>Buffer.from(JSON.stringify(made))})})});
+  mkdirSync(dir);
+  for(const [file,bytes] of saved.files)writeFileSync(join(dir,file),bytes);
+  writeFileSync(join(dir,"index.json"),JSON.stringify(saved.index));
+  process.env.GIT_COMMITTER_DATE=iso(savedMs).replace(/\.\d{3}Z$/,"Z");
+  publishWeather({dir,base:root,url:remote});
+  delete process.env.GIT_COMMITTER_DATE;
+  process.env.UV022_RECORD_WEATHER="1";process.env.UV022_WEATHER_REMOTE=remote;
+  // A snapshot counts only two minutes after it was saved.
+  if(LIVE)await sleep(130000);
+ }
  const departure=(number,at)=>({number,status:"Expected",codeshareStatus:"IsOperator",isCargo:false,
   departure:{airport:{icao:"WSSS"},scheduledTime:{utc:iso(at)}},arrival:{airport:{icao:"OMAA"},scheduledTime:{utc:iso(at+7*3600000)}},airline:{icao:"SIA",iata:"SQ"}});
  const body=Buffer.from(JSON.stringify({departures:[departure("SQ 123",service),departure("SQ 789",service+4*60000)]}));
@@ -277,8 +299,11 @@ try{
  // The cycle's field rules: flight identifiers are link-only, the rest of the
  // flight fields become coarse buckets.
  const arrival={name:"arrival_delta",bucketCount:4,fieldClass:"approved_derived",transformEvidenceSha256:h("arrival_delta"),nonReconstructable:true};
- const chainContract={...contract,features:[...contract.features,arrival]};
- const chainProfile={...profile,fields:[{sourceField:"scheduled_arrival_utc",outputField:"arrival_delta",role:"feature",kind:"frozen_native_t_delta_bucket",boundaries:[60,180,360],categories:null,bucketCount:4,transformEvidenceSha256:h("arrival_delta"),nonReconstructable:true},...profile.fields]};
+ // The two inputs this system works out itself, as the cycle's real rules keep them.
+ const worked=[["origin_metar_visibility_m","visibility_band",3,[1600,8000]],["airport_congestion_1h","congestion_band",4,[2,8,20]]];
+ const chainContract={...contract,features:[...contract.features,arrival,...worked.map(([,name,bucketCount])=>({name,bucketCount,fieldClass:"approved_derived",transformEvidenceSha256:h(name),nonReconstructable:true}))]};
+ const chainProfile={...profile,fields:[{sourceField:"scheduled_arrival_utc",outputField:"arrival_delta",role:"feature",kind:"frozen_native_t_delta_bucket",boundaries:[60,180,360],categories:null,bucketCount:4,transformEvidenceSha256:h("arrival_delta"),nonReconstructable:true},...profile.fields,
+  ...worked.map(([sourceField,outputField,bucketCount,boundaries])=>({sourceField,outputField,role:"feature",kind:"numeric_threshold_bucket",boundaries,categories:null,bucketCount,transformEvidenceSha256:h(outputField),nonReconstructable:true}))]};
  const linked=["origin_icao","destination_icao","operating_carrier"];
  const base=setup(chainContract,chainProfile);
  const dispositions=base.dispositions.map(d=>{
@@ -373,27 +398,9 @@ try{
  const fieldProofTrust={policy:{...rules,reviewSha256},policySha256:reviewSha256,reviewerPublicKeyPem:pem("proof"),reviewerFingerprintSha256:fp("proof")};
  const fieldProofArchive=reviewedNativePreProofArchive(env,stable,{policyBytes:dailyPolicy},fieldProofTrust);
  assert.equal(fieldProofArchive.authorityFingerprintSha256,job.archive.authorityFingerprintSha256);
- // Weather saved before the passes: NOAA itself when live, two made-up reports
- // otherwise. The record job's own reader turns them into fields.
- const {collectWeather,createStoredWeatherReader}=await import("../server/collection/weather-store.mjs");
- const {UPCOMING_AIRPORTS_SQL}=await import("../scripts/uv022-weather.mjs");
- // With the login the outcome job reads the same table with.
- const lister=await sourcePool.connect();
- const upcoming=(await lister.query(UPCOMING_AIRPORTS_SQL)).rows.map(r=>r.airport_icao);
- lister.release();
- assert.ok(upcoming.includes("WSSS"),"the airports cannot be listed");
- const seconds=()=>Math.floor(Date.now()/1000);
- const made=url=>url.includes("/metar")?[{icaoId:"WSSS",metarType:"METAR",obsTime:seconds()-600,visib:6,wspd:9}]:
-  [{icaoId:"WSSS",issueTime:new Date((seconds()-3600)*1000).toISOString(),validTimeFrom:seconds()-3600,validTimeTo:seconds()+86400,
-   fcsts:[{timeFrom:seconds()-3600,timeTo:seconds()+86400,fcstChange:null,visib:"6+",clouds:[{cover:"SCT",base:4000}]}]}];
- const saved=await collectWeather(upcoming,LIVE?{}:{requestImpl:async url=>({status:200,arrayBuffer:async()=>Buffer.from(JSON.stringify(made(url)))})});
- const savedAt=new Date().toISOString();
- if(LIVE)report("WEATHER",{airports:upcoming.length,batches:saved.files.size,failed:saved.failed});
- const weather=createStoredWeatherReader({reviewSha256:h("weather review"),
-  load:async()=>({index:saved.index,committedAtUtc:savedAt,readFile:async file=>saved.files.get(file)})});
  const preOnce=async()=>{
   const {PRE}=createProductionLaterPreLanes({readerPool:store.reader,prePool,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,trust:stable,scope,calendar,
-   fieldProofTrust,fieldProofArchive,sourceReadTrust,signal,assertPreCommissioned:async()=>true,livePreAdmission:async()=>true,preIntervalMs:1000,owner:"uv022-chain",claimLimit:2,readReviewedSupplemental:weather,leaseSeconds:120},["PRE"]);
+   fieldProofTrust,fieldProofArchive,sourceReadTrust,signal,assertPreCommissioned:async()=>true,livePreAdmission:async()=>true,preIntervalMs:1000,owner:"uv022-chain",claimLimit:2,leaseSeconds:120},["PRE"]);
   const passes=[];
   await runPrePasses(()=>PRE.tick(),signal,r=>passes.push(r));
   for(const r of passes)console.log(JSON.stringify({status:r.status,claimed:r.claimed,verified:r.verified,outcomes:r.outcomes}));
@@ -573,12 +580,14 @@ try{
  const sources=LIVE?(await q("SELECT DISTINCT flight_number v FROM clean.flight_population WHERE length(flight_number)>=5 UNION SELECT DISTINCT call_sign FROM clean.flight_population WHERE length(call_sign)>=5")).rows.map(r=>r.v):["WSSS","OMAA","SIA","SQ 123","SQ 789","SQ123",iso(service).slice(0,16)];
  assert.equal(sources.filter(value=>kept.includes(value)).length,0,"a source value was kept");
  if(LIVE)report("NO_SOURCE_VALUE_KEPT",{valuesChecked:sources.length,recordBytes:kept.length});
- // Which records carry a weather value: the temporary snapshot, and the kept one.
- const weatherValue='origin_(metar_visibility_m|metar_wind_kt|taf_flight_category)\\\\?": ?\\\\?"?([0-9]|VFR|IFR|MVFR|LIFR)';
- console.log("UV022_LATER_CHAIN_WEATHER",JSON.stringify({
-  snapshotsWithWeather:await n("SELECT count(*) FROM clean.flight_snapshots s WHERE to_jsonb(s)::text ~ '"+weatherValue+"'"),
-  snapshots:await n("SELECT count(*) FROM clean.flight_snapshots WHERE prediction_state='PRE_DEPARTURE'"),
-  keptRecordsNamingWeather:(kept.match(/origin_(metar|taf)/g)??[]).length}));
+ // Which of the six inputs each kept record holds. All six with made-up
+ // reports; with real ones a station may leave visibility or wind out.
+ const rowsKept=(await q("SELECT convert_from(packet_bytes,'UTF8') AS body FROM phase7_private.pre_fragment_v39")).rows.map(r=>JSON.parse(r.body));
+ const held={};
+ for(const record of rowsKept)for(const [name,value] of Object.entries(record.featureBuckets??record.packet?.featureBuckets??{}))held[name]=(held[name]??0)+(value===null?0:1);
+ console.log("UV022_LATER_CHAIN_FEATURES",JSON.stringify({records:rowsKept.length,held}));
+ for(const name of ["arrival_delta","dep_delta","state_band","congestion_band",...(LIVE?[]:["wind_band","visibility_band"])])
+  assert.equal(held[name],rowsKept.length,name+" is missing from a kept record");
  step("PASS_NO_SOURCE_VALUE_IN_THE_KEPT_RECORDS");
  // The daily yield queries, against the real tables this chain just filled.
  const {readDayCounts}=await import("../scripts/uv022-collection-yield.mjs");

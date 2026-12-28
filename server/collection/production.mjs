@@ -7,7 +7,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {isDeepStrictEqual} from "node:util";
 import {collectOriginalOnce} from "./source.mjs";
 import {classifySource} from "./policy.mjs";
-import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers,compileFidsPost,draftConditionalPostMembers,departuresInScheduledHour} from "./fids.mjs";
+import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers,compileFidsPost,draftConditionalPostMembers,departuresInHourAround} from "./fids.mjs";
 import {selectBoundPreFeatures} from "./pre.mjs";
 import {boardCongestionRows,recordWeather} from "./derived-features.mjs";
 import {loadPausedHorizons,HORIZONS} from "./paused-horizons.mjs";
@@ -819,7 +819,7 @@ function selectPermitReviewCandidates(p,{limit,afterFlightInstanceId},a,rows,at)
   // Inputs worked out here fill only the names nothing was handed in for.
   const availableAtUtc=new Date(available).toISOString(),own={memberKey:k.flightInstanceId,originIcao:m.dep_airport_icao};
   const given=pre.supplemental??[];
-  const worked=[...boardCongestionRows({...own,count:departuresInScheduledHour(body,p.frame,receipt,utc(k.selectedNativeTUtc),{fromMs:p.from,toMs:p.to}),bodySha256:a.decoded_original_body_sha256,availableAtUtc}),
+  const worked=[...boardCongestionRows({...own,count:departuresInHourAround(body,p.frame,receipt,utc(k.selectedNativeTUtc),{fromMs:p.from,toMs:p.to}),bodySha256:a.decoded_original_body_sha256,availableAtUtc}),
    ...(recordWeather()?.rows({...own,selectedNativeTUtc:k.selectedNativeTUtc,anchorUtc:availableAtUtc})??[])];
   const supplemental=[...given,...worked.filter(w=>!given.some(x=>x?.field===w.field))];
   return preparedBaseMaterial(scope,draft,at,pre.lease,p.frame.dispatchStartMs,{bodySha256:a.decoded_original_body_sha256,availableAtUtc},supplemental);

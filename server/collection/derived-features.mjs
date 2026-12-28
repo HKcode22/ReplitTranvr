@@ -9,7 +9,7 @@ import {compileReviewedDurableNoaaMetar} from "./noaa-metar.mjs";
 
 export const DERIVED_FIELDS=Object.freeze(["airport_congestion_1h","origin_metar_visibility_m","origin_metar_wind_kt"]);
 export const isDerivedField=f=>DERIVED_FIELDS.includes(f);
-export const BOARD_CONGESTION_DEFINITION="uv022.airport-congestion-1h.v1: departures scheduled in the flight's UTC clock hour on the departure board of its own source response";
+export const BOARD_CONGESTION_DEFINITION="uv022.airport-congestion-1h.v1: departures scheduled in the 60 minutes around the flight, inside the requested window, on the departure board of its own source response";
 const WEATHER_BRANCH="uv022-weather",WEATHER_REVIEW=new URL("../../config/phase6b/reviews/weather-content-use.md",import.meta.url);
 // A snapshot counts only when committed this long before the source response,
 // so one still being pushed can never be seen by one reader and not another.
@@ -76,5 +76,5 @@ export const suppliedHere=f=>f==="airport_congestion_1h"||DERIVED_FIELDS.include
 /** The weather source for this process, or null unless the job turns it on. */
 export function recordWeather(env=process.env){
  if(env.UV022_RECORD_WEATHER!=="1")return null;
- return shared??=createWeatherAsOf();
+ return shared??=createWeatherAsOf({remote:env.UV022_WEATHER_REMOTE||"origin"});
 }
