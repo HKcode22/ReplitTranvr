@@ -62,14 +62,16 @@ export function composeOutcomeDraft({env,rows,runDayIndex,code,trust,postReviewe
  need(Number.isInteger(runDayIndex)&&runDayIndex>=1&&runDayIndex<=31,"RUN_DAY");
  const now=Date.parse(observedAtUtc),rights=Date.parse(rightsNotAfterUtc);
  need(Number.isFinite(now)&&Number.isFinite(rights),"CLOCK");
- const entries=[],skipped={notYetDue:0,dispatchElapsed:0,beyondRights:0};
+ const entries=[],skipped={notYetDue:0,beyondRights:0};
  for(const row of rows){
   const from=new Date(row.service_window_start_utc).getTime(),to=new Date(row.service_window_end_utc).getTime();
   need(/^[A-Z]{4}$/.test(row.airport_icao??"")&&sha(row.provider_contract_sha256)&&from<to&&to-from<=s.maxRangeMinutes*60000,"ROW");
   const {start,end}=dispatchWindow(to,s),reviewed=start-s.reviewLeadHours*3600000;
   const rightsEnd=end+s.timeoutMs+60000+86400000+60000;
+  // Only the start of the day's review may depend on the clock. A request whose
+  // time has come stays in the draft, because the job that sends it rebuilds
+  // these exact bytes then; the signer skips what it can no longer sign.
   if(now<reviewed){skipped.notYetDue++;continue}
-  if(now>=start){skipped.dispatchElapsed++;continue}
   if(rightsEnd>rights){skipped.beyondRights++;continue}
   const zone=row.airport_iana_timezone;
   const route={schema:"v39.phase6.conditional-physical-post-route-projection.v1",manifestSha256:trust.manifestSha256,
@@ -94,6 +96,8 @@ export function composeOutcomeDraft({env,rows,runDayIndex,code,trust,postReviewe
   entries.push({schema:"v39.uv022.detached-post-current-run-review.v1",reviewedCodeSha:code,manifestSha256:r.manifestSha256,
    rightsSha256:r.reviewedSourceRightsSha256,runDayIndex,route,wire:{review:r},routeTrust,expectedPublisherSessionLogin:publisherLogin});
  }
+ // A part of a day would give different bytes once the rest came due.
+ if(skipped.notYetDue)entries.length=0;
  need(entries.length<=12,"TOO_MANY_FOR_ONE_INVENTORY");
  const draftBytes=entries.length?Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-draft-inventory.v1",entries})):null;
  need(!draftBytes||draftBytes.length<=36000,"SIZE");

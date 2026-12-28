@@ -30,9 +30,16 @@ test("a published day becomes one request per airport and window, accepted by th
   postReviewerTrust:reviewerTrust,postReviewerKey:keys.privateKey,reviewedCodeSha:code,githubRunId:"123456789",observedAtUtc:iso(day)});
  assert.deepEqual([signed.status,signed.issued],["APPROVED_DRAFT_SIGNED_INVENTORY_VERIFIED_NO_GO",8]);
 });
-test("requests whose time has passed, or is beyond the provider rights, are left out",()=>{
- const late=composeOutcomeDraft(base({observedAtUtc:iso(day+6*hour)}));
- assert.deepEqual([late.count,late.skipped.dispatchElapsed],[4,4]);
+test("the draft does not change once send times arrive, and the signer skips the passed ones",()=>{
+ const first=composeOutcomeDraft(base()),late=composeOutcomeDraft(base({observedAtUtc:iso(day+6*hour)}));
+ assert.equal(late.draftSha256,first.draftSha256);
+ const signed=issueApprovedDetachedPostInventory({draftBytes:late.draftBytes,expectedDraftSha256:late.draftSha256,sourceTrust:trust,
+  postReviewerTrust:reviewerTrust,postReviewerKey:keys.privateKey,reviewedCodeSha:code,githubRunId:"123456789",observedAtUtc:iso(day+6*hour),skipElapsed:true});
+ assert.deepEqual([signed.issued,signed.elapsed],[4,4]);
+});
+test("a day is drafted whole or not at all, and never beyond the provider rights",()=>{
+ const early=composeOutcomeDraft(base({observedAtUtc:iso(day-48*hour)}));
+ assert.deepEqual([early.count,early.draftBytes],[0,null]);
  const none=composeOutcomeDraft(base({rightsNotAfterUtc:iso(day)}));
  assert.deepEqual([none.count,none.draftBytes,none.skipped.beyondRights],[0,null,8]);
 });
