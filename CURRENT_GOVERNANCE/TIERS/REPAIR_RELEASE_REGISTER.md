@@ -1627,3 +1627,9 @@ Pins: relay approved branch SHA, post-approved code SHA, outcome review approval
 Release made with no record waiting on an outcome (next busy time 2027-01-01T17:45Z). Provider units used: none. Production schema or data changes: none.
 Observed: three no-provider jobs in run 52293438670 stopped with ROLE_PLAN_SCOPE because they started before the new role plan was set.
 Rollback: repin the prior SHA and its role plan. Not shown live: any real request, record or label.
+
+### 2026-12-28 6B-UV022 release 3900c15b88bd7d0d9a86b639583c81ea200cc63f
+Prior released SHA 5dcb898094dbcddff35c12897659837c03d5f632. Scope: the matching job logs how many records got a label or why not (counts only); documents.
+CI: offline regression [52298798646](https://github.com/HKcode22/ReplitTranvr/actions/runs/52298798646) success; disposable-database practice (6 h, 90 min, moved clock, killed worker) 4 of 4 success.
+Pins: relay approved branch SHA, post-approved code SHA, role plan df1b1bdd70ae59a64e548ed1a36263a2f7f2ffc89ba0bf6fe90bec0b55957d65. Non-paid actor audit [52299781431](https://github.com/HKcode22/ReplitTranvr/actions/runs/52299781431): 9 role matches, 6 restricted sessions.
+Observed after release: a scheduled wake at 13:08Z passed (52301557727, 52301604649). Provider units used: none. Production writes: none.
