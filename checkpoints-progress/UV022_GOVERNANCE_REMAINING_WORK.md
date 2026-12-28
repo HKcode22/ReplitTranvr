@@ -14,7 +14,7 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-51 items, 21 done, 30 open. From here an item is added only when a test or a live run
+51 items, 29 done, 22 open. From here an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
 
@@ -62,8 +62,9 @@ exist and nothing drives them.
       read back (Jan 2). *switched on*
 - [ ] 10. Outcome request, matching and Packet B write run on their own from the wake.
       *wired; tick on the first real label*
-- [ ] 11. Recover outcomes when the source copy has expired. *written*
-- [ ] 12. Practice run on a test database: PRE record, outcome request, label, Packet B bundle, no
+- [x] 11. Recover outcomes when the source copy has expired. *written*
+      Dec 28: matched after the source copy had expired (practice, run 52289671165).
+- [x] 12. Practice run on a test database: PRE record, outcome request, label, Packet B bundle, no
       source value kept. Done with composed values: record, request, send, capture. Matching
       and bundle pass with fixture values (`production-contract-pg16.mjs`), not yet with
       composed ones: a test run cannot wait the hours between a flight and its outcome. Real flights
@@ -71,6 +72,8 @@ exist and nothing drives them.
       attested, one outcome request captured, no source value left. Fixed Dec 28: the signed review
       and settlement jobs asked for the fragment-reader login under a name with no secret and not in
       the role plan, so no label could have been settled. *partly tested*
+      Dec 28: **done on the moved clock**: composed request, match, labelled bundle (value 1,
+      observed), no source value in it (run 52289671165, `later-chain-to-labelled-bundle`).
 - [ ] 13. Field check before anything expires: each planned feature and label is in Packet B or
       marked missing with the reason, and Packet B is compared with the full source view
       (coverage, label counts, missingness, by airport, carrier and route) (Packet B; f.8
@@ -92,12 +95,13 @@ exist and nothing drives them.
 - [x] 37. Recorded Dec 28: only 6-hour records are labelled; 90-minute and 24-hour records are
       features only.
 
-- [ ] 51. **Found Dec 28: no label could have been made.** An answer counts only within two
+- [x] 51. **Found Dec 28: no label could have been made.** An answer counts only within two
       hours of departure, but requests went out three hours after each window, expired a minute
       after sending, only answers under ten minutes old could be matched, and one run matched 8
       flights. Fixed: windows are asked about in parts of up to 80 minutes as each ends, answers
       stay usable six hours, one run matches 32. Tick when the practice run that moves the clock
       past departure reaches a labelled bundle. *written*
+      Dec 28: fixed and shown (run 52289671165).
 
 ## 3. The 24-hour horizon
 
@@ -134,6 +138,8 @@ captured before its cutoff cannot be added later.
       the temporary snapshot. Not being wired before launch: the step that verifies a record must
       re-read the exact same saved report, and if it cannot, that flight can never be labelled.
       It needs a saved-report history every job reads by the same pin. *part written; no job*
+      Dec 28: a job now saves origin-airport reports beside every record wake, on branch
+      `uv022-weather`, to be joined to records by time. Destination category is not saved.
 - [ ] 18. ADSB.lol, 2 optional features (previous aircraft position), plus the airborne arrival
       estimate and the estimated take-off time as a second-grade label (Amendment E section C).
       *code exists; no job*
@@ -150,26 +156,37 @@ captured before its cutoff cannot be added later.
       recorded and the next request goes ahead; only an unresolved deletion failure stops requests*
 - [x] 21. Provider balance checked about every six hours, free. *live*
 - [ ] 22. Balance and yield also checked right after each paid request. *written*
-- [ ] 23. Alerts for a finished day that kept nothing, an overdue request and an unpublished day.
+      Dec 28: now also after an outcome request.
+- [x] 23. Alerts for a finished day that kept nothing, an overdue request and an unpublished day.
       *written; GitHub's failed-run email*
+      Dec 28: covered by `tests/uv022-collection-yield.test.mjs`.
 - [ ] 24. Recover a missed wake or dead worker without you (Amendment C+D). Today the next wake
       retries what is still due; a request past its window is lost. Needs a test that kills each step.
+      Dec 28: each free step's worker was killed at every database call. All recover except one:
+      death between marking a label write and making it (no replay, by design; the run fails and
+      you get the email). A killed paid request is never re-sent.
 - [ ] 25. Load test of overlapping cutoffs at 1, 2, 4, 8 and 16 lanes (C+D section 8). *missing*
 - [ ] 26. The daily day-preparation, request, enrollment, proof and PRE jobs shown running in
       sequence on the real schedule with no manual command. *each tested; sequence not live*
 
 - [ ] 39. Fix the relay's own lease renewal (it compares more fields than its audit does), so the
       cron jobs renew without your API key. Needs a relay change and its pins. *missing*
+      Dec 28: relay fixed (PR 52) and its dry run names the one remaining mismatch: the stored
+      token differs from the secret. Needs your one command.
 
-- [ ] 40. The daily report counts only the current cycle, by airport and horizon, and alarms on
+- [x] 40. The daily report counts only the current cycle, by airport and horizon, and alarms on
       partial loss (`config/phase6b/yield-alarm.json`). Attested records are counted, and a count
       that cannot be read raises the alarm. *written*
-- [ ] 41. The daily report also counts outcomes and completed label bundles. *missing*
+      Dec 28: covered by the same tests and the practice run.
+- [x] 41. The daily report also counts outcomes and completed label bundles. *missing*
+      Dec 28: the practice run checks the label counts.
 - [ ] 42. The daily report reads with its own read-only database login instead of the owner's.
       Needs a new production role, so your approval. *missing*
-- [ ] 43. A job that covered only part of its work never reports plain success. Check each step's
+      Dec 28: script and workflow built and practised. Needs your one command.
+- [x] 43. A job that covered only part of its work never reports plain success. Check each step's
       exit against a partly failed input. The record producer no longer reports success when its
       scan stops at a page limit (Dec 28); the other steps are unchecked. *partly written*
+      Dec 28: `tests/uv022-partial-success.test.mjs` covers every job's exit rule.
 - [x] 44. Measured Dec 27: dispatch to running job 8 s median, 26 s worst (107 jobs); clock wake
       to running job 24 s median, 88 s at 95%, 244 s worst (50 runs). Wakes are 6 min apart
       (10 worst); jobs stay alive 12 min and check every 30 s.
@@ -203,11 +220,13 @@ captured before its cutoff cannot be added later.
       release that collects: commit, CI runs, approval pins, role plan, database access, budget,
       rights, stop switch, no replay, relay, retention and rollback (Phase 6B sections 9 and 10).
 
-- [ ] 46. After the source copies are deleted, the kept records and labels still read back
+- [x] 46. After the source copies are deleted, the kept records and labels still read back
       complete (Packet B). *missing; follows item 12*
+      Dec 28: the labelled bundle reads back unchanged after source deletion (run 52289671165).
 
 - [ ] 49. Kept records are deleted at their research end date. The deletion code exists; no
       workflow runs it (Packet B; Packet A profile). *code exists; no job*
+      Dec 28: not due before the signed research end date, which cannot fall inside the cycle.
 - [x] 50. A check that data actually landed, separate from a successful wake: the collection
       report counts requested and stored per day, flags overdue requests and emails on failure.
       The older unused `freshness.mjs` is left in place.

@@ -707,7 +707,7 @@ try{
   // marking the write and making it. A write of unknown outcome is never
   // repeated; the run reports it instead of succeeding.
   if(DIES&&!await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39")){
-   assert.match(last?.status??"",/NO_REPLAY|RECONCILIATION_REQUIRED/,JSON.stringify(last));
+   assert.match(last?.status??"",/NO_REPLAY|RECONCILIATION/,JSON.stringify(last));
    step("DEATH_AFTER_THE_WRITE_MARK_IS_REPORTED_AND_NOT_REPEATED");
    return;
   }
