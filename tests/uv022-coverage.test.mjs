@@ -10,6 +10,9 @@ test("seen, enrolled and kept add up by airport, carrier and route",()=>{
  assert.deepEqual(out.byCarrier.SIA,{seen:8,enrolled:7,kept:6});
  assert.deepEqual(Object.keys(out.byRoute),["OMAA-WSSS","WSSS-OMAA","WSSS-OMDB"]);
 });
+test("only rows from board requests count as seen",()=>{
+ assert.match(COVERAGE_SQL,/batch_id IS NULL AND population_role='requested_airport_primary'/);
+});
 test("the query only reads",()=>{
  assert.doesNotMatch(COVERAGE_SQL,/\b(insert|update|delete|truncate|alter|create|drop|grant)\b/i);
 });

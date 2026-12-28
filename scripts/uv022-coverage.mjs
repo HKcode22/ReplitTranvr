@@ -11,6 +11,8 @@ export const COVERAGE_SQL=
  "WITH seen AS (SELECT DISTINCT ON (canonical_flight_instance_id) canonical_flight_instance_id id,"+
  "source_airport_icao airport,coalesce(carrier_icao,'unknown') carrier,coalesce(arr_airport_icao,'unknown') destination "+
  "FROM clean.flight_population WHERE canonical_flight_instance_id IS NOT NULL AND provider_content_expired_at_utc IS NULL "+
+ // Board rows only: an outcome answer also adds rows, under its own batch.
+ "AND batch_id IS NULL AND population_role='requested_airport_primary' "+
  "ORDER BY canonical_flight_instance_id,id DESC),"+
  "task AS (SELECT flight_instance_id id,bool_or(state='VERIFIED_ON_TIME') kept FROM clean.phase5_cd_pre_task_v39 GROUP BY 1) "+
  "SELECT s.airport,s.carrier,s.destination,count(*)::int seen,count(t.id)::int enrolled,"+
