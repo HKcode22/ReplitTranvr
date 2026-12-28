@@ -39,12 +39,12 @@ export function validatePostConfig(text,expectedCode){
  const e=parsePostConfig(text);
  need(sha(expectedCode,40)&&e.V39_P5_POST_APPROVED_CODE_SHA===expectedCode,"CODE_PIN");
  for(const k of postConfigNames.filter(k=>k.endsWith("SHA256")))need(sha(e[k],64),"DIGEST_FORMAT");
- const route=bytes(e.UV022_POST_REVIEWED_ROUTE_BASE64,64000),scope=bytes(e.UV022_POST_SETTLEMENT_SCOPE_BASE64,64000);
+ const route=bytes(e.UV022_POST_REVIEWED_ROUTE_BASE64,80000),scope=bytes(e.UV022_POST_SETTLEMENT_SCOPE_BASE64,80000);
  need(hash(route)===e.UV022_POST_REVIEWED_ROUTE_SHA256&&hash(scope)===e.UV022_POST_SETTLEMENT_SCOPE_SHA256,"PACKAGE_DIGEST");
  const r=json(route),s=json(scope);
  const inventory=r?.schema==="v39.uv022.detached-post-route-inventory.v1";
  const entries=inventory?r.entries:[r];
- need(Array.isArray(entries)&&entries.length>=1&&entries.length<=12,"ROUTE_COUNT");
+ need(Array.isArray(entries)&&entries.length>=1&&entries.length<=20,"ROUTE_COUNT");
  need(s?.schema==="v39.uv022.detached-post-settlement-owner.v1"&&s.reviewedCodeSha===expectedCode&&sha(s.manifestSha256,64)&&sha(s.rightsSha256,64),"SETTLEMENT_SCOPE");
  const seen=new Set();
  for(const p of entries){
@@ -65,7 +65,7 @@ export function validatePostConfig(text,expectedCode){
   const e=parseConfig(text,settlementConfigNames);
   need(sha(expectedCode,40)&&e.V39_P5_POST_APPROVED_CODE_SHA===expectedCode,"CODE_PIN");
   for(const k of settlementConfigNames.filter(k=>k.endsWith("SHA256")))need(sha(e[k],64),"DIGEST_FORMAT");
-  const scopeBytes=bytes(e.UV022_POST_SETTLEMENT_SCOPE_BASE64,64000);
+  const scopeBytes=bytes(e.UV022_POST_SETTLEMENT_SCOPE_BASE64,80000);
   need(hash(scopeBytes)===e.UV022_POST_SETTLEMENT_SCOPE_SHA256,"PACKAGE_DIGEST");
   const s=json(scopeBytes);
   need(s&&Object.getPrototypeOf(s)===Object.prototype&&Object.keys(s).sort().join("|")==="associationPolicyBase64|expectedPublisherSessionLogin|forbiddenSignerFingerprints|manifestSha256|packetPolicyInput|postReviewerPublicKeyPem|preReviewerPublicKeyPem|reviewedCodeSha|rightsSha256|schema"&&

@@ -3,7 +3,7 @@
  "about": "When the later outcome of a 6-hour record is asked for. Nothing here names a cycle, date or airport. To change a value: edit, release.",
  "horizon": "T-6h",
  "minutesAfterWindowEnd": 0,
-  "queryMinutes": 120,
+  "queryMinutes": 80,
  "dispatchWindowMinutes": 30,
  "reviewLeadHours": 12,
  "utcMidnightClearMinutes": 15,

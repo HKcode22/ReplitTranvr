@@ -64,7 +64,7 @@ export function readPostAcquireReferences(e,code,trust){
  // Historical read-only locator contract retained for prior offline tests
  // and isolated explicitly approved callers. The real protected workflow
  // now requires S080 publication first and exposes NO legacy locator.
- const raw=bytes(e.UV022_POST_ACQUIRE_REFERENCES_BASE64,64000);
+ const raw=bytes(e.UV022_POST_ACQUIRE_REFERENCES_BASE64,80000);
  need(sha64(e.UV022_POST_ACQUIRE_REFERENCES_SHA256)&&hash(raw)===e.UV022_POST_ACQUIRE_REFERENCES_SHA256,"LOCATOR_PIN");
  let obj;try{obj=JSON.parse(raw.toString("utf8"))}catch{fail("LOCATOR_JSON")}
  need(obj&&typeof obj==="object"&&!Array.isArray(obj)&&

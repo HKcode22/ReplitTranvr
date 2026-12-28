@@ -13,7 +13,7 @@ function bytes(s,max){need(typeof s==="string"&&s.length>=32&&s.length<=Math.cei
 function input(e){
  const enc=e.UV022_POST_REVIEWED_ROUTE_BASE64,pin=e.UV022_POST_REVIEWED_ROUTE_SHA256;
  if(enc===undefined&&pin===undefined)return null;
- const raw=bytes(enc,64000);need(sha(pin)&&hash(raw)===pin,"PIN");
+ const raw=bytes(enc,80000);need(sha(pin)&&hash(raw)===pin,"PIN");
  return {raw,d:JSON.parse(raw.toString("utf8")),pin};
 }
 export function usesApprovedPostDraft(e){return input(e)?.d?.schema===draftSchema}
@@ -29,7 +29,7 @@ export async function resolveReviewedPostInventory({env,code,trust,pool,signal,a
  const cfg={trust:{...trust,expectedPublisherSessionLogin:login},draftBytes:parsed.raw,expectedDraftSha256:parsed.pin,postReviewerTrust,githubRunId:env.GITHUB_RUN_ID};
  const compiled=compileDetachedPostSupply(cfg),read=readSupply({...cfg,pool,signal}),receipt=await read();
  need(await admitted(),"READBACK_HOLD");
- need(receipt&&["POST_SUPPLY_READBACK_VERIFIED_NO_GO","POST_SUPPLY_READBACK_PARTIAL_HOLD"].includes(receipt.status)&&receipt.selected===compiled.entries.length&&Number.isInteger(receipt.verified)&&receipt.verified>=0&&receipt.verified<=receipt.selected&&receipt.unverified===receipt.selected-receipt.verified&&receipt.providerCalls===0&&receipt.databaseWrites===0&&receipt.paidGo===false&&Object.getOwnPropertyDescriptor(receipt,"privateInventoryBytes")?.enumerable===false&&Buffer.isBuffer(receipt.privateInventoryBytes)&&receipt.privateInventoryBytes.length<=64000,"READBACK");
+ need(receipt&&["POST_SUPPLY_READBACK_VERIFIED_NO_GO","POST_SUPPLY_READBACK_PARTIAL_HOLD"].includes(receipt.status)&&receipt.selected===compiled.entries.length&&Number.isInteger(receipt.verified)&&receipt.verified>=0&&receipt.verified<=receipt.selected&&receipt.unverified===receipt.selected-receipt.verified&&receipt.providerCalls===0&&receipt.databaseWrites===0&&receipt.paidGo===false&&Object.getOwnPropertyDescriptor(receipt,"privateInventoryBytes")?.enumerable===false&&Buffer.isBuffer(receipt.privateInventoryBytes)&&receipt.privateInventoryBytes.length<=80000,"READBACK");
  need((receipt.status==="POST_SUPPLY_READBACK_VERIFIED_NO_GO")===(receipt.unverified===0),"READBACK_STATUS");
  const d=JSON.parse(receipt.privateInventoryBytes.toString("utf8"));
  need(d?.schema===signedSchema&&Object.keys(d).length===2&&Array.isArray(d.entries)&&d.entries.length===receipt.verified,"READBACK_ENTRIES");
@@ -42,7 +42,7 @@ export async function resolveReviewedPostInventory({env,code,trust,pool,signal,a
   seen.set(id,w);
  }
  const entries=compiled.entries.map(p=>seen.get(p.requestSha256)??null);
- const raw=Buffer.from(JSON.stringify({schema:signedSchema,entries}));need(raw.length<=64000,"OUTPUT_SIZE");
+ const raw=Buffer.from(JSON.stringify({schema:signedSchema,entries}));need(raw.length<=80000,"OUTPUT_SIZE");
  // Derived byte commitment is NOT the independent draft approval digest.
  const resolved={...env,UV022_POST_REVIEWED_ROUTE_BASE64:raw.toString("base64"),UV022_POST_REVIEWED_ROUTE_SHA256:hash(raw)};
  const inspected=inspectReviewedPostRouteInventory(resolved,code,trust,observedAtUtc);

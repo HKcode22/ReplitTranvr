@@ -30,7 +30,7 @@ const compose=(e,now=day,read=async()=>rows)=>composeInputs({env:e,code,nowMs:no
 
 test("the day's route is composed and reaches only the child that runs the job",async()=>{
  const e=env({UV022_POST_REVIEWED_ROUTE_BASE64:"",UV022_POST_REVIEWED_ROUTE_SHA256:""}),result=await compose(e);
- assert.deepEqual([result.status,result.ready,result.runDayIndex,result.requests],["COMPOSED",true,1,2]);
+ assert.deepEqual([result.status,result.ready,result.runDayIndex,result.requests],["COMPOSED",true,1,4]);
  writeInputs(e,code,result);
  assert.equal(statSync(inputsPath(e)).mode&0o777,0o600);
  const child=childEnvironment(e,code);

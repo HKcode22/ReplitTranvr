@@ -90,7 +90,7 @@ export function readCurrentRunSignedPostRecoveryReference(e,code,trust,observedA
 // A finite package is not a complete continuous reviewer feed.
 // Reject every ambiguous physical identity, not unrelated signed peers.
 export function isolatePostInventoryMembers(entries){
- need(Array.isArray(entries)&&entries.length>=1&&entries.length<=12,"INVENTORY_SCOPE");
+ need(Array.isArray(entries)&&entries.length>=1&&entries.length<=20,"INVENTORY_SCOPE");
  const counts=new Map();
  for(const item of entries){
   const request=item?.route?.requestSha256;
@@ -103,12 +103,12 @@ export function inspectReviewedPostRouteInventory(e,code,sourceTrust,observedAtU
  need(e&&sha40(code)&&e.GITHUB_SHA===code&&runId(e.GITHUB_RUN_ID)&&e.GITHUB_REF==="refs/heads/phase6b/uv022-clean-restart"&&
   e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1","HOST");
  const enc=e.UV022_POST_REVIEWED_ROUTE_BASE64,pin=e.UV022_POST_REVIEWED_ROUTE_SHA256;
- need(typeof enc==="string"&&enc.length>=32&&enc.length<=96000&&/^[A-Za-z0-9+/]+={0,2}$/.test(enc)&&sha64(pin),"INVENTORY_PIN");
+ need(typeof enc==="string"&&enc.length>=32&&enc.length<=110000&&/^[A-Za-z0-9+/]+={0,2}$/.test(enc)&&sha64(pin),"INVENTORY_PIN");
  const b=Buffer.from(enc,"base64");
- need(b.length<=64000&&b.toString("base64")===enc&&hash(b)===pin,"INVENTORY_DIGEST");
+ need(b.length<=80000&&b.toString("base64")===enc&&hash(b)===pin,"INVENTORY_DIGEST");
  const obj=JSON.parse(b.toString("utf8"));
  const entries=obj?.schema==="v39.uv022.detached-post-route-inventory.v1"?
-  (need(exact(obj,["schema","entries"])&&Array.isArray(obj.entries)&&obj.entries.length>=1&&obj.entries.length<=12,"INVENTORY_SCOPE"),obj.entries):[obj];
+  (need(exact(obj,["schema","entries"])&&Array.isArray(obj.entries)&&obj.entries.length>=1&&obj.entries.length<=20,"INVENTORY_SCOPE"),obj.entries):[obj];
  const at=Date.parse(observedAtUtc);
  need(typeof observedAtUtc==="string"&&Number.isFinite(at)&&new Date(at).toISOString()===observedAtUtc&&Array.isArray(excludedPhysicalRequests)&&excludedPhysicalRequests.length<=384&&excludedPhysicalRequests.every(sha64)&&new Set(excludedPhysicalRequests).size===excludedPhysicalRequests.length,"INVENTORY_CLOCK_OR_EXCLUSIONS");
  const excluded=new Set(excludedPhysicalRequests),eligible=isolatePostInventoryMembers(entries),due=[],recoverable=[];

@@ -54,7 +54,7 @@ test("I451 T447 missing, forged, mismatched or duplicate signed locators fail cl
  for(const list of [[ref(),ref()],[{...ref(),runDayIndex:32}],
  [{...ref(),requestSha256:"not-sha"}],
  [{...ref(),trust:{pins:{...ref().trust.pins,independentDetachedGeometryReviewApproved:false}}}],
- [{...ref(),extra:"unsigned"}],Array.from({length:13},(_,i)=>({...ref(),requestSha256:SHA(String(i))}))]){
+ [{...ref(),extra:"unsigned"}],Array.from({length:21},(_,i)=>({...ref(),requestSha256:SHA(String(i))}))]){
   assert.throws(()=>readPostRecoveryRefs(attach(e(),list),code,trust));
  }
 });

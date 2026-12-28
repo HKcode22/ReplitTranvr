@@ -45,7 +45,7 @@ export const protectedPostRecoveryHost=(e,code)=>!!e&&sha40(code)&&
 // pass the existing native route reader. No locally minted "approval".
 export function readPostRecoveryRefs(e,code,trust){
  need(protectedPostRecoveryHost(e,code),"HOST");
- const b=bytes(e.UV022_POST_RECOVERY_REFERENCES_BASE64,64000);
+ const b=bytes(e.UV022_POST_RECOVERY_REFERENCES_BASE64,80000);
  need(sha64(e.UV022_POST_RECOVERY_REFERENCES_SHA256)&&
    hash(b)===e.UV022_POST_RECOVERY_REFERENCES_SHA256,"LOCATOR_PIN");
  let o;try{o=JSON.parse(b.toString("utf8"))}catch{need(false,"LOCATOR_JSON")}
@@ -54,7 +54,7 @@ export function readPostRecoveryRefs(e,code,trust){
   o.schema==="v39.uv022.detached-post-recovery-locators.v1"&&
   o.reviewedCodeSha===code&&o.manifestSha256===trust?.manifestSha256&&
   o.rightsSha256===trust?.rightsSha256&&Array.isArray(o.entries)&&
-  o.entries.length>0&&o.entries.length<=12,"LOCATOR_SCOPE");
+  o.entries.length>0&&o.entries.length<=20,"LOCATOR_SCOPE");
  const seen=new Set();
  for(const r of o.entries){
   need(r&&typeof r==="object"&&!Array.isArray(r)&&

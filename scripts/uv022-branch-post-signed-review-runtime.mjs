@@ -78,7 +78,7 @@ export function reviewedPostRouteRecoveryRefs(e,code,trust){
  d.schema==="v39.uv022.detached-post-recovery-locators.v1"&&
  d.reviewedCodeSha===code&&d.manifestSha256===trust.manifestSha256&&
  d.rightsSha256===trust.rightsSha256&&Array.isArray(d.entries)&&
- d.entries.length>=1&&d.entries.length<=12,"ROUTE_SCOPE");
+ d.entries.length>=1&&d.entries.length<=20,"ROUTE_SCOPE");
  const keys=new Set();
  for(const x of d.entries){
   need(exact(x,["runDayIndex","requestSha256","githubRunId","trust"])&&

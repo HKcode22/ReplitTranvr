@@ -13,7 +13,7 @@ const exact=(x,ks)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(
 const fp=k=>hash(k.export({type:"spki",format:"der"}));
 const utc=x=>typeof x==="string"&&Number.isFinite(Date.parse(x))&&new Date(Date.parse(x)).toISOString()===x;
 export function issueApprovedDetachedPostInventory({draftBytes,expectedDraftSha256,sourceTrust,postReviewerTrust,postReviewerKey,reviewedCodeSha,githubRunId,observedAtUtc,skipElapsed=false}){
- need(Buffer.isBuffer(draftBytes)&&draftBytes.length>=128&&draftBytes.length<=64000&&sha(expectedDraftSha256)&&hash(draftBytes)===expectedDraftSha256,"APPROVED_BYTES");
+ need(Buffer.isBuffer(draftBytes)&&draftBytes.length>=128&&draftBytes.length<=80000&&sha(expectedDraftSha256)&&hash(draftBytes)===expectedDraftSha256,"APPROVED_BYTES");
  need(typeof reviewedCodeSha==="string"&&/^[a-f0-9]{40}$/.test(reviewedCodeSha)&&typeof githubRunId==="string"&&/^[1-9][0-9]{4,24}$/.test(githubRunId)&&utc(observedAtUtc),"CLOCK_OR_CODE");
  need(sourceTrust?.independentStudyTrustPinsApproved===true&&sourceTrust.reviewedCodeSha===reviewedCodeSha&&["manifestSha256","rightsSha256","dayReviewerFingerprintSha256","queryReviewerFingerprintSha256"].every(k=>sha(sourceTrust[k]))&&sourceTrust.dayReviewerFingerprintSha256!==sourceTrust.queryReviewerFingerprintSha256,"SOURCE_TRUST");
  need(exact(postReviewerTrust,["independentPostReviewerPinsApproved","postReviewerFingerprintSha256","postReviewerPublicKeyPem"])&&postReviewerTrust.independentPostReviewerPinsApproved===true&&sha(postReviewerTrust.postReviewerFingerprintSha256)&&![sourceTrust.dayReviewerFingerprintSha256,sourceTrust.queryReviewerFingerprintSha256].includes(postReviewerTrust.postReviewerFingerprintSha256),"REVIEWER_TRUST");
@@ -21,7 +21,7 @@ export function issueApprovedDetachedPostInventory({draftBytes,expectedDraftSha2
  need(pub.asymmetricKeyType==="ed25519"&&fp(pub)===postReviewerTrust.postReviewerFingerprintSha256&&postReviewerKey?.type==="private"&&postReviewerKey.asymmetricKeyType==="ed25519"&&fp(createPublicKey(postReviewerKey))===fp(pub),"SIGNER_MATCH");
  let draft;
  try{draft=JSON.parse(draftBytes.toString("utf8"))}catch{need(false,"JSON")}
- need(exact(draft,["schema","entries"])&&draft.schema==="v39.uv022.detached-post-route-draft-inventory.v1"&&Array.isArray(draft.entries)&&draft.entries.length>=1&&draft.entries.length<=12,"INVENTORY");
+ need(exact(draft,["schema","entries"])&&draft.schema==="v39.uv022.detached-post-route-draft-inventory.v1"&&Array.isArray(draft.entries)&&draft.entries.length>=1&&draft.entries.length<=20,"INVENTORY");
  need(typeof skipElapsed==="boolean","SCHEDULE_MODE");
  const now=Date.parse(observedAtUtc),seen=new Set(),entries=[];let elapsed=0;
  for(const item of draft.entries){
@@ -41,7 +41,7 @@ export function issueApprovedDetachedPostInventory({draftBytes,expectedDraftSha2
   entries.push({...item,wire});
  }
  const raw=Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-inventory.v1",entries}));
- need(raw.length<=64000,"OUTPUT_SIZE");
+ need(raw.length<=80000,"OUTPUT_SIZE");
  const pin=hash(raw);
  // Existing consumer, not a parallel approval implementation. The real
  // runner ID is only verifier context and is never persisted in this wire.

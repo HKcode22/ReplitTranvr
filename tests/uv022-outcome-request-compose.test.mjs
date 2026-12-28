@@ -24,27 +24,27 @@ test("nothing is drafted without the owner's approval of the review file",()=>{
  assert.throws(()=>composeOutcomeDraft(base({env:{}})),/REVIEW_NOT_APPROVED_BY_OWNER/);
  assert.throws(()=>composeOutcomeDraft(base({categoryBudgetSha256:undefined})),/CATEGORY_BUDGET/);
 });
-test("a published day becomes one request per airport and window, accepted by the existing signer",()=>{
+test("a published day becomes one request per airport and window part, accepted by the existing signer",()=>{
  const a=composeOutcomeDraft(base()),b=composeOutcomeDraft(base({observedAtUtc:iso(day)}));
- assert.equal(a.count,8);
+ assert.equal(a.count,16);
  // The same bytes later, so every job can rebuild the draft it was approved as.
  assert.equal(a.draftSha256,b.draftSha256);
  const signed=issueApprovedDetachedPostInventory({draftBytes:a.draftBytes,expectedDraftSha256:a.draftSha256,sourceTrust:trust,
   postReviewerTrust:reviewerTrust,postReviewerKey:keys.privateKey,reviewedCodeSha:code,githubRunId:"123456789",observedAtUtc:iso(day)});
- assert.deepEqual([signed.status,signed.issued],["APPROVED_DRAFT_SIGNED_INVENTORY_VERIFIED_NO_GO",8]);
+ assert.deepEqual([signed.status,signed.issued],["APPROVED_DRAFT_SIGNED_INVENTORY_VERIFIED_NO_GO",16]);
 });
 test("the draft does not change once send times arrive, and the signer skips the passed ones",()=>{
  const first=composeOutcomeDraft(base()),late=composeOutcomeDraft(base({observedAtUtc:iso(day+3*hour)}));
  assert.equal(late.draftSha256,first.draftSha256);
  const signed=issueApprovedDetachedPostInventory({draftBytes:late.draftBytes,expectedDraftSha256:late.draftSha256,sourceTrust:trust,
   postReviewerTrust:reviewerTrust,postReviewerKey:keys.privateKey,reviewedCodeSha:code,githubRunId:"123456789",observedAtUtc:iso(day+3*hour),skipElapsed:true});
- assert.deepEqual([signed.issued,signed.elapsed],[4,4]);
+ assert.deepEqual([signed.issued,signed.elapsed],[8,8]);
 });
 test("a day is drafted whole or not at all, and never beyond the provider rights",()=>{
  const early=composeOutcomeDraft(base({observedAtUtc:iso(day-48*hour)}));
  assert.deepEqual([early.count,early.draftBytes],[0,null]);
  const none=composeOutcomeDraft(base({rightsNotAfterUtc:iso(day)}));
- assert.deepEqual([none.count,none.draftBytes,none.skipped.beyondRights],[0,null,8]);
+ assert.deepEqual([none.count,none.draftBytes,none.skipped.beyondRights],[0,null,16]);
 });
 test("a dispatch window never crosses UTC midnight or sits against it",()=>{
  const s=outcomeSettings();
@@ -104,11 +104,14 @@ const longDay=["OMAA","OMSJ","SPJC","KDEC"].flatMap((airport,i)=>[[0,4],[5,7]].m
 
 test("every part is asked for while its flights can still be labelled, and the answer stays usable",()=>{
  const out=composeOutcomeDraft(base({rows:longDay}));
- assert.equal(out.count,12);
- assert.ok(out.draftBytes.length<=64000,String(out.draftBytes.length));
+ assert.equal(out.count,20);
+ assert.ok(out.draftBytes.length<=80000,String(out.draftBytes.length));
+ assert.ok(out.draftBytes.toString("base64").length<=110000,"too big for one job variable");
  for(const {route,wire} of JSON.parse(out.draftBytes).entries){
   const from=Date.parse(route.plannedSourceFromUtc),to=Date.parse(route.plannedSourceToUtc),sent=Date.parse(route.postDispatchEarliestUtc);
-  assert.ok(to-from<=2*hour);
+  assert.ok(to-from<=80*60000);
+  // Still in time when it is sent 40 minutes late.
+  assert.ok(sent+40*60000<=from+2*hour,route.plannedSourceFromUtc);
   // Never before a flight it asks about, never more than two hours after one.
   assert.ok(sent>=to&&sent<=from+2*hour,route.plannedSourceFromUtc);
   // Matching happens when the last flight of the part is two hours gone.
@@ -116,5 +119,5 @@ test("every part is asked for while its flights can still be labelled, and the a
  }
  const signed=issueApprovedDetachedPostInventory({draftBytes:out.draftBytes,expectedDraftSha256:out.draftSha256,sourceTrust:trust,
   postReviewerTrust:reviewerTrust,postReviewerKey:keys.privateKey,reviewedCodeSha:code,githubRunId:"123456789",observedAtUtc:iso(day)});
- assert.equal(signed.issued,12);
+ assert.equal(signed.issued,20);
 });

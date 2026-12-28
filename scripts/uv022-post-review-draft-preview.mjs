@@ -11,7 +11,7 @@ const exact=(x,keys)=>x&&Object.getPrototypeOf(x)===Object.prototype&&
 
 export function previewApprovedPostDraft({assembledReviews,sourceTrust,reviewedCodeSha,
  runDayIndex,expectedPublisherSessionLogin,observedAtUtc}){
- need(Array.isArray(assembledReviews)&&assembledReviews.length>=1&&assembledReviews.length<=12,"COUNT");
+ need(Array.isArray(assembledReviews)&&assembledReviews.length>=1&&assembledReviews.length<=20,"COUNT");
  need(sha40(reviewedCodeSha)&&sha(sourceTrust?.manifestSha256)&&sha(sourceTrust?.rightsSha256)&&
   Number.isInteger(runDayIndex)&&runDayIndex>=1&&runDayIndex<=31&&
   /^phase6_private_publisher_login_[a-z0-9_]{6,50}$/.test(expectedPublisherSessionLogin??"")&&
@@ -35,7 +35,7 @@ export function previewApprovedPostDraft({assembledReviews,sourceTrust,reviewedC
    runDayIndex,route,wire:{review},routeTrust:trust,expectedPublisherSessionLogin});
  }
  const bytes=Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-draft-inventory.v1",entries}));
- need(bytes.length>=128&&bytes.length<=64000,"SIZE");
+ need(bytes.length>=128&&bytes.length<=80000,"SIZE");
  return Object.freeze(Object.defineProperty({status:"POST_DRAFT_PREVIEW_NOT_APPROVED_NO_GO",
   count:entries.length,draftSha256:hash(bytes),providerCalls:0,databaseWrites:0,
   signaturesIssued:0,paidGo:false,commissioned:false},"privateDraftBytes",

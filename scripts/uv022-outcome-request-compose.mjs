@@ -81,10 +81,12 @@ export function dispatchWindow(windowEndMs,s){
 
 // An outcome counts only if the answer arrives no more than two hours after the
 // flight was due to leave, and no request can be sent before the flights it asks
-// about. So each published window is asked about in parts of at most two hours,
-// each sent as its part ends.
-export function outcomeQueryParts(fromMs,toMs,s){
- const length=s.queryMinutes*60000,parts=[];
+// about. So each published window is asked about in parts, each sent as its part
+// ends. The parts are shorter than two hours so that a request sent late, after
+// the other airports', still reaches its earliest flight in time.
+export const MAXIMUM_REQUESTS_A_DAY=20;
+export function outcomeQueryParts(fromMs,toMs,minutes){
+ const length=minutes*60000,parts=[];
  for(let from=fromMs;from<toMs;from+=length)parts.push({from,to:Math.min(from+length,toMs)});
  return parts;
 }
@@ -105,11 +107,13 @@ export function composeOutcomeDraft({env,rows,runDayIndex,code,trust,postReviewe
  const now=Date.parse(observedAtUtc),rights=Date.parse(rightsNotAfterUtc);
  need(Number.isFinite(now)&&Number.isFinite(rights),"CLOCK");
  const entries=[],skipped={notYetDue:0,beyondRights:0};
- const parts=rows.flatMap(row=>{
+ // A day with too many parts for one inventory is asked about in longer ones.
+ const split=minutes=>rows.flatMap(row=>{
   const from=new Date(row.service_window_start_utc).getTime(),to=new Date(row.service_window_end_utc).getTime();
   need(/^[A-Z]{4}$/.test(row.airport_icao??"")&&sha(row.provider_contract_sha256)&&from<to&&to-from<=s.maxRangeMinutes*60000,"ROW");
-  return outcomeQueryParts(from,to,s).map(part=>({row,...part}));
+  return outcomeQueryParts(from,to,minutes).map(part=>({row,...part}));
  });
+ const fine=split(s.queryMinutes),parts=fine.length<=MAXIMUM_REQUESTS_A_DAY?fine:split(120);
  for(const {row,from,to} of parts){
   const {start,end}=dispatchWindow(to,s),reviewed=start-s.reviewLeadHours*3600000;
   const rightsEnd=end+s.timeoutMs+60000+86400000+60000;
@@ -144,8 +148,8 @@ export function composeOutcomeDraft({env,rows,runDayIndex,code,trust,postReviewe
  }
  // A part of a day would give different bytes once the rest came due.
  if(skipped.notYetDue)entries.length=0;
- need(entries.length<=12,"TOO_MANY_FOR_ONE_INVENTORY");
+ need(entries.length<=MAXIMUM_REQUESTS_A_DAY,"TOO_MANY_FOR_ONE_INVENTORY");
  const draftBytes=entries.length?Buffer.from(JSON.stringify({schema:"v39.uv022.detached-post-route-draft-inventory.v1",entries})):null;
- need(!draftBytes||draftBytes.length<=64000,"SIZE");
+ need(!draftBytes||draftBytes.length<=80000,"SIZE");
  return Object.freeze({count:entries.length,skipped:Object.freeze(skipped),draftSha256:draftBytes?hash(draftBytes):null,draftBytes,providerCalls:0,signaturesIssued:0});
 }
