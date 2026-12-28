@@ -1919,16 +1919,21 @@ const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BA
   assert.match(p.selectedFieldProvenance.origin_icao.selectionSha256,/^[a-f0-9]{64}$/);
   assert.notEqual(p.selectedFieldProvenance.origin_icao.sourceVersionSha256,committed.sourceResponseSha256);
   for(const name of ["origin_metar_visibility_m","origin_taf_flight_category",
-   "prior_aircraft_adsb_position_age_seconds","prior_aircraft_turnaround_minutes"])
+   "prior_aircraft_adsb_position_age_seconds","prior_aircraft_turnaround_minutes",
+   "prior_route_departure_delay_median_minutes","prior_airport_departure_delay_median_minutes"])
    assert.equal(p.selectedFieldProvenance[name],null);
+  // Busyness is counted from the same departure board, so it is present.
+  assert.equal(p.selectedFieldProvenance.airport_congestion_1h.source,"REVIEWED_HISTORIC_CONTEXT");
   // Genuine disposable PostgreSQL source->PRE->commit->readback counts.
   // Optional sources are absent here: do not call synthetic missingness
-  // a complete source-backed sixteen-feature observation.
+  // a complete source-backed sixteen-feature observation. The one reviewed
+  // context slot present is busyness, asserted by name above.
   assert.ok(snap.sourceFamilyCoverage.AERODATABOX_FIDS.observedSlots>0);
   assert.equal(snap.sourceFamilyCoverage.AERODATABOX_FIDS.observedSlots+snap.sourceFamilyCoverage.AERODATABOX_FIDS.missingSlots,6);
-  for(const [family,expected] of [["NOAA_METAR",2],["NOAA_TAF",2],["ADSB_LOL",2],["REVIEWED_HISTORIC_CONTEXT",4]]){
+  for(const [family,expected] of [["NOAA_METAR",2],["NOAA_TAF",2],["ADSB_LOL",2]]){
    assert.deepEqual(snap.sourceFamilyCoverage[family],{observedSlots:0,missingSlots:expected});
   }
+  assert.deepEqual(snap.sourceFamilyCoverage.REVIEWED_HISTORIC_CONTEXT,{observedSlots:1,missingSlots:3});
   const read=await readCanonicalCommittedPre(independent,committed);assert.equal(read.fragmentVerified,true);assert.equal(read.onTimeReadback,true);
   await independent.query("ROLLBACK");
   const timing={...preWriteTiming,independentReadbackMs:elapsed(readbackStart),
