@@ -691,6 +691,7 @@ try{
    return {connect:async()=>mortal(await pool.connect()),query:async(...args)=>{const worker=mortal(await pool.connect());try{return await worker.query(...args)}finally{worker.release()}}}};
   const bundleReader=bundlePool("phase7_bundle_reader_prod20261120"),bundleWriter=bundlePool("phase7_bundle_writer_prod20261120");
   // Each attempt is a new process: nothing remembered from a dead one.
+  let last;
   await survivesDeath("LABELLED_BUNDLE",async()=>{
   const select=createProductionDetachedSettlementSelector({...archive,pool:store.reader,fragmentReader,fragmentReaderLogin:p7Login,
    writerPool:store.publisher,mode:"SETTLE",authorizeAttempt:async()=>true});
@@ -698,10 +699,18 @@ try{
    writer:bundleWriter,policy,readReviewedBundles:select,claimSelectedBundle:select.claimOnce,
    assertCommissioned:async()=>true,liveAdmission:async()=>true,signal,intervalMs:100,limit:8,batchDurableReadback:true});
   for(let pass=0;pass<4&&!await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39");pass++){
-   const result=await settle.tick();
+   const result=last=await settle.tick();
    console.log(JSON.stringify({status:result.status,selected:result.selected,verified:result.verified,outcomes:result.outcomes}));
   }
   });
+  // The one case a later run does not finish, by design: a worker dead between
+  // marking the write and making it. A write of unknown outcome is never
+  // repeated; the run reports it instead of succeeding.
+  if(DIES&&!await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39")){
+   assert.match(last?.status??"",/NO_REPLAY|RECONCILIATION_REQUIRED/,JSON.stringify(last));
+   step("DEATH_AFTER_THE_WRITE_MARK_IS_REPORTED_AND_NOT_REPEATED");
+   return;
+  }
   const rows=(await q("SELECT payload_bytes FROM phase7_private.derived_release_bundle_v39")).rows.map(r=>JSON.parse(r.payload_bytes.toString("utf8")));
   assert.equal(rows.length,1,"no kept bundle");
   assert.deepEqual(rows[0].conditional.rows.map(r=>[r.value,r.censoring]),[[1,"observed"]]);
