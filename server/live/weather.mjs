@@ -93,7 +93,7 @@ export function metarAt(metars, T) {
 }
 
 /** TAF issued at or before T (within 12 hours), read at target time X. tafs: aviationweather JSON for one station. */
-export function tafAt(tafs, T, X) {
+export function tafAt(tafs, T, X, { trainingTail = false } = {}) {
   const unseen = { ...UNKNOWN_FCST, known: false };
   const eligible=(Array.isArray(tafs)?tafs:[]).filter(t=>receivedBy(t,T))
     .map(t=>({it:Date.parse(t.issueTime),t}))
@@ -130,6 +130,22 @@ export function tafAt(tafs, T, X) {
   const isSupportedOverlay=g=>['TEMPO','PROB','PROB30','PROB40'].includes(g.fcstChange);
   if (atX.some(g=>!isBase(g)&&!isSupportedOverlay(g)))
     return {...unseen,issueTime:issue.it,unsupportedTransition:true};
+  // Dec 28 (opt-in, trainingTail): X falls after the end of every group of the newest
+  // issue. Training (train_horizon_v3.py attach_taf: merge_asof backward on the base
+  // groups, no end check) read the last prevailing group that started at or before X,
+  // with no TEMPO/PROB overlay (those need X inside their window). Off by default,
+  // where such a target stays unknown.
+  if(trainingTail&&!atX.length&&groups.every(g=>g.to!==null&&g.to<=X)){
+    const tail=groups.filter(g=>isBase(g)&&g.from!==null&&g.from<=X).sort((a,b)=>b.from-a.from);
+    if(!tail.length)return {...unseen,issueTime:issue.it};
+    if(!groupShapeQualified(tail[0]))return {...unseen,issueTime:issue.it,malformedWeatherGroup:true};
+    if(new Set(tail.filter(g=>g.from===tail[0].from).map(g=>
+      JSON.stringify([g.visib,g.clouds,g.wxString,g.wspd,g.wgst]))).size>1)
+      return {...unseen,issueTime:issue.it,sourceConflict:true};
+    const o=scoreGroup(tail[0]);
+    if(o.cat==='UNKNOWN')return {...unseen,issueTime:issue.it,unknownPrevailingCategory:true};
+    return {...o,tts:0,tifr:0,known:true,issueTime:issue.it,pastForecastEnd:true};
+  }
   const candidates=atX.filter(isBase).sort((a,b)=>b.from-a.from);
   if(!candidates.length)return {...unseen,issueTime:issue.it};
   const latest=candidates[0].from;

@@ -15,7 +15,7 @@ import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
 import { fetchWeather, mergeWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
 import { fetchPoint, mergeNwsPoint, nwsPointComplete } from './nws.mjs';
-import { inboundState, buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt, normalizedRegistration, aircraftResponseMatchesRegistration, historyReceiptRows, scheduleBoardCovered } from './inputs.mjs';
+import { inboundState, buildInput, bookingDeparture, sameFlightHistory, operatorFromHistory, aircraftFactsReceipt, normalizedRegistration, aircraftResponseMatchesRegistration, historyReceiptRows, scheduleBoardCovered } from './inputs.mjs';
 import { loadModel, score, dueHorizon, missedHorizons, freeze, reconcileFrozenChainHead, restoreFrozenHorizonManifest, frozenBookingBinding, loadedModelIdentity, officialShadowBinding, assertShadowBinding } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
 import {matchesAdvisorSchedule} from '../booking/advisor-schedule-binding.mjs';
@@ -63,6 +63,9 @@ export function settings(env = process.env) {
     maxAircraftLookups: Number(env.LIVE_MAX_AIRCRAFT_LOOKUPS || 10),
     // AeroDataBox plan limit on one history request, in days (Ultra 14, Basic/Pro 7, Mega 30).
     historyMaxDays: Number(env.AERODATABOX_HISTORY_MAX_DAYS || 14),
+    // Dec 28: read a target past the airport forecast's end as training did (weather.mjs tafAt).
+    // LIVE_TAF_TRAINING_TAIL=0 switches back to Hamza's rule (such a target stays unknown).
+    tafTrainingTail: env.LIVE_TAF_TRAINING_TAIL !== '0',
     // Dec 27 (Karim): no fill-ins. 'strict' refuses to score a flight with any input missing.
     // The supervised live experiment is always strict; LIVE_INPUT_POLICY=strict turns it on elsewhere.
     strictInputs: env.LIVE_INPUT_POLICY === 'strict' || env.LIVE_EXPERIMENT_START_DAY !== undefined,
@@ -782,7 +785,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           report.identityConflictsSkipped=(report.identityConflictsSkipped??0)+1;
           continue;
         }
-        const leg = candidates[0];
+        let leg = candidates[0];
         if (!leg) { report.errors.push(`${a.f.carrier}${a.f.flightNumber} ${a.f.date}: not found on the board or by flight number`); continue; }
         if (leg.identityConflict) {
           report.identityConflictsSkipped=(report.identityConflictsSkipped??0)+1;
@@ -819,6 +822,21 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
               }
             } catch (e) { log(`note: inbound origin board ${inbound.origin}: ${e.message}`); }
           }
+        }
+        // Dec 28: a regional flight named only by its selling airline takes the operator its own
+        // past legs show (operatorFromHistory), so its history matches and the model sees the
+        // operating carrier, as in training. The history pieces are the ones cachedHistory buys anyway.
+        if (leg.carrier === leg.marketing) {
+          try {
+            const pieceLegs = [];
+            for (const [from, to] of historyRanges(oDate, cfg.historyMaxDays)) pieceLegs.push(...(await historyPiece(a.f, from, to, known)).legs);
+            const op = operatorFromHistory(leg, pieceLegs, now());
+            if (op) {
+              log(`operator: ${leg.flight} ${oDate} is ${op.carrier}${leg.digits} on its last ${op.legs} legs; scored as ${op.carrier}${leg.digits}`);
+              leg = { ...leg, carrier: op.carrier, flight: `${op.carrier}${leg.digits}`,
+                key: `${op.carrier}${leg.digits}|${leg.origin}|${oDate}`, operatorFrom: { source: 'flight number history', legs: op.legs } };
+            }
+          } catch (e) { log(`note: operator check ${leg.flight} ${oDate}: ${e.message}`); }
         }
         const history = await cachedHistory(leg, a.f, oDate, known);
         const aircraftByReg = {};
@@ -919,7 +937,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         } : null;
         const { input, missing, sourceTimes } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
           planeLegs: matchedToday, planeLegsYesterday: matchedYesterday,
-          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national,
+          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national, tafTrainingTail: cfg.tafTrainingTail,
           registry: faaReg ?? null });
         // For the board-selected path, re-read only the four existing relevant
         // local board originals. No extra provider request. This witnesses
