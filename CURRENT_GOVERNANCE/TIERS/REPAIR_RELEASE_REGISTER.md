@@ -1641,3 +1641,14 @@ Disposable-database practice on the feature code (52321814598): 6 h, 90 min, lab
 Pins: relay approved branch SHA, post-approved code SHA, role plan ce9538bc37424d6a180cff31d0b983500e10e3ada218d0f02485ce22e3c2aa35. Non-paid actor audit [52326158178](https://github.com/HKcode22/ReplitTranvr/actions/runs/52326158178): 9 role matches, 6 restricted sessions.
 Observed: between the ac2bd2fe2 pin move and this role plan, one wake's three post jobs stopped with ROLE_PLAN_SCOPE (52324938933). After it, the same jobs passed (52326211974). Provider units used: none. Production schema or data changes: none.
 Rollback: repin the prior SHA and its role plan. Not shown live: any real request, record or label.
+
+### 2026-12-28 6B-UV022 release e9cd5779e99407d0f601e4311284ca13fbaede01
+Prior released SHA e8c59a93435adc5db24cf42ee0bd02dcbe62e18d. Scope: rehearsal run 3 request; dataset export stops on a bundle kind it does not read; export also runs on real flights.
+CI: offline [52326807486](https://github.com/HKcode22/ReplitTranvr/actions/runs/52326807486) success. Pins and role plan e278661b267b6afa2bacc6dbf316fc99afe8ac40f0e6cf05e95b1f43a6230480; actor audit [52327814872](https://github.com/HKcode22/ReplitTranvr/actions/runs/52327814872): 9 role matches, 6 restricted sessions.
+Observed: rehearsal [52326804287](https://github.com/HKcode22/ReplitTranvr/actions/runs/52326804287) refused before sending its request (the test saved weather inside its own 60-second request window). Provider units used: none. Rollback: repin the prior SHA and its role plan.
+
+### 2026-12-28 6B-UV022 release ae1fb44a480d746c9c6eb47bc09ec6834a38cb32
+Prior released SHA e9cd5779e99407d0f601e4311284ca13fbaede01. Scope: **outcome-request fix** (a request due near UTC midnight was pushed to 00:15, which asked about flights leaving before 22:15 too late to label them; Cycle 2's four-hour board windows were not affected); coverage report (owner-run, read-only); rehearsal test fix and run 4.
+CI: offline [52329700221](https://github.com/HKcode22/ReplitTranvr/actions/runs/52329700221) success; disposable-database practice with a moved clock, with and without a dying worker, reached the labelled bundle (52329321095).
+Pins and role plan d82ec29e4f45222e84738e2d0b95cf76d39a55645ef5997b6a40093eb7404225; actor audit [52330549608](https://github.com/HKcode22/ReplitTranvr/actions/runs/52330549608): 9 role matches, 6 restricted sessions.
+Production schema or data changes: none. Rollback: repin the prior SHA and its role plan. Not shown live in production: any request, record or label.
