@@ -12,7 +12,7 @@ import { resolve } from 'node:path';
 import { localDate, localMinutes, addDays, zonedToUtc, MIN, HOUR, DAY } from './util.mjs';
 import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationDays, isDomestic, boardResponseScopeQualified, mergeVisibleLegs, legSeenBy, normalizeRotationResponse, liveRotationTargetCompatible } from './normalize.mjs';
 import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
-import { fetchWeather } from './weather.mjs';
+import { fetchWeather, mergeWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
 import { fetchPoint, mergeNwsPoint, nwsPointComplete } from './nws.mjs';
 import { inboundState, buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt, normalizedRegistration, aircraftResponseMatchesRegistration, historyReceiptRows, scheduleBoardCovered } from './inputs.mjs';
@@ -488,6 +488,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   // every time it loads (faa-registry.mjs). Plane facts need the registry join to reproduce all 40
   // rows; the model code needs the list to as well, and to equal the committed list when there is one.
   let faaMemo = null;
+  let weatherMemo = {};
   // Dec 28: the checked registry is kept as a compact file (faa/registry-checked.json) and reused by
   // every cycle; the FAA file is fetched and checked again only when that copy is missing or stale.
   const FAA_CACHE = 'faa/registry-checked.json';
@@ -696,7 +697,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       if (!pt || !nwsPointComplete(pt) || T - pt.fetchedAt > HOUR) {
         const loc = known[iata]?.loc;
         if (loc) {
-          const f = await fetchPoint(loc, T, { fetch, receivedAt: now });
+          // Dec 28: 20 s (was 9 s); Iowa State often answers slowly and a slow family stayed missing
+          const f = await fetchPoint(loc, T, { fetch, receivedAt: now, requestDeadlineMs: 20000 });
           const merged = mergeNwsPoint(pt, f, now());
           pt = merged;
           if (merged) await writeJson(store, p, pt);
@@ -706,7 +708,12 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       return pt;
     };
     for (const iata of airports) await nwsPoint(iata);
-    const weather = await fetchWeather([...airports].map(i => known[i]?.icao ?? 'K' + i), { fetch, receivedAt: now }).catch(e => { report.errors.push('weather: ' + e.message); return {}; });
+    // Dec 28: 20 s per family (was 9 s) and the last good copy per airport when a family's request fails
+    const freshWeather = await fetchWeather([...airports].map(i => known[i]?.icao ?? 'K' + i), { fetch, receivedAt: now, requestDeadlineMs: 20000 }).catch(e => { report.errors.push('weather: ' + e.message); return null; });
+    const failedWx = freshWeather === null ? Object.keys(weatherMemo).length : Object.values(freshWeather).filter(w => w.metarsOk === false || w.tafsOk === false).length;
+    if (failedWx) log(`weather: a request failed for ${failedWx} airport(s); using each one's last good copy where it is recent enough`);
+    const weather = mergeWeather(weatherMemo, freshWeather, now());
+    weatherMemo = weather;
     stage(`free sources done for ${active.length} watched flights`);
 
     // 3. per flight

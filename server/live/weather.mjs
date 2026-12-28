@@ -167,8 +167,10 @@ export async function fetchWeather(icaos, {
     const started = receivedAt();
     const rows = await getJson(fetch,url,requestDeadlineMs,maxAttempts);
     const completed = receivedAt();
+    // Dec 28: null (not []) when the request failed, so the caller can tell a
+    // failed family from a station that has no reports.
     if (!Number.isFinite(started) || !Number.isFinite(completed) ||
-        completed < started || !Array.isArray(rows)) return [];
+        completed < started || !Array.isArray(rows)) return null;
     return rows.filter(x=>x && typeof x==='object' && !Array.isArray(x))
       .map(x=>({...x,receiverObservedAtMs:completed}));
   }
@@ -195,8 +197,42 @@ export async function fetchWeather(icaos, {
     for (const x of Array.isArray(t) ? t : []) {
       if (x && Object.hasOwn(byStation, x.icaoId)) byStation[x.icaoId].tafs.push(x);
     }
+    for (const id of ids.slice(i, i + 40)) {
+      Object.defineProperty(byStation[id], 'metarsOk', { value: Array.isArray(m), enumerable: false });
+      Object.defineProperty(byStation[id], 'tafsOk', { value: Array.isArray(t), enumerable: false });
+    }
   }
   return byStation;
+}
+
+/**
+ * Dec 28: one request covers every airport, so one slow answer used to drop that
+ * family (reports or forecasts) for every flight in the cycle. When a family's
+ * request failed, keep that station's rows from the last good request, each with
+ * its own original receipt time, for up to keepMs. metarAt/tafAt still apply their
+ * own age limits (3 h observation, 12 h issue), so nothing older than training
+ * allows is used and nothing is made up. A family that answered replaces the old
+ * rows whole, so a corrected report never sits beside the one it replaced.
+ */
+export function mergeWeather(old, fresh, T, { metarKeepMs = 90 * 60_000, tafKeepMs = 6 * 3_600_000 } = {}) {
+  const out = {};
+  // fresh === null: the whole fetch failed; every station counts as failed
+  const stations = fresh === null
+    ? Object.keys(old ?? {}).map(id => [id, { metars: [], tafs: [], metarsOk: false, tafsOk: false }])
+    : Object.entries(fresh ?? {});
+  for (const [id, st] of stations) {
+    const prev = old?.[id];
+    const keep = (rows, ms) => (Array.isArray(rows) ? rows : []).filter(r =>
+      Number.isFinite(r?.receiverObservedAtMs) && r.receiverObservedAtMs <= T && T - r.receiverObservedAtMs <= ms);
+    const metarsOk = st.metarsOk !== false, tafsOk = st.tafsOk !== false;
+    out[id] = {
+      metars: metarsOk ? st.metars : keep(prev?.metars, metarKeepMs),
+      tafs: tafsOk ? st.tafs : keep(prev?.tafs, tafKeepMs),
+    };
+    Object.defineProperty(out[id], 'metarsOk', { value: metarsOk, enumerable: false });
+    Object.defineProperty(out[id], 'tafsOk', { value: tafsOk, enumerable: false });
+  }
+  return out;
 }
 
 async function getJson(fetch, url, deadlineMs, maxAttempts) {
