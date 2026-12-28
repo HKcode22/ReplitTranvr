@@ -398,15 +398,17 @@ try{
   oe.UV022_PROTECTED_ROLE_PLAN_BASE64=plan;oe.UV022_PROTECTED_ROLE_PLAN_SHA256=hash(Buffer.from(plan,"base64"));
   const compose=async root=>composeInputs({env:oe,code,nowMs:await dbNow(),readTrust:()=>ctx.archiveTrust,
    readDays:async(m,horizon)=>(await q(OUTCOME_DAYS_SQL,[m,horizon])).rows,...(root?{root}:{})});
-  // This window is hours ahead, so with the released settings nothing is due yet.
-  // The same code then runs with a longer review lead.
-  assert.equal((await compose()).status,"NO_OUTCOME_DAY_DUE");
+  // This window is hours ahead: with a one-hour review lead nothing is due yet.
+  // The same code then runs with a lead long enough to reach it.
   const root=mkdtempSync(join(tmpdir(),"uv022-outcome-"));
   cpSync("config",join(root,"config"),{recursive:true});
-  writeFileSync(join(root,OUTCOME_SETTINGS_PATH),JSON.stringify({...outcomeSettings(),reviewLeadHours:23}));
+  const lead=reviewLeadHours=>writeFileSync(join(root,OUTCOME_SETTINGS_PATH),JSON.stringify({...outcomeSettings(),reviewLeadHours}));
+  lead(1);
   // The fixture cycle's own stage settings, naming the budget its rows were staged with.
   mkdirSync(join(root,"config/phase6b/cycle-99"),{recursive:true});
   writeFileSync(join(root,"config/phase6b/cycle-99/stage-settings.json"),JSON.stringify({signedManifestSha256:manifest,signedCostSha256:category}));
+  assert.equal((await compose(root)).status,"NO_OUTCOME_DAY_DUE");
+  lead(17);
   const outcome=await compose(root);
   console.log(JSON.stringify({status:outcome.status,runDayIndex:outcome.runDayIndex,requests:outcome.requests,skipped:outcome.skipped}));
   assert.equal(outcome.status,"COMPOSED");

@@ -22,7 +22,10 @@ export function outcomeSettings(root=process.cwd()){
  const int=(k,low,high)=>Number.isSafeInteger(s[k])&&s[k]>=low&&s[k]<=high;
  need(s.schema==="travnr.uv022.outcome-requests.v1"&&s.horizon==="T-6h"&&int("minutesAfterWindowEnd",0,60)&&int("queryMinutes",30,120)&&
   int("dispatchWindowMinutes",5,30)&&int("reviewLeadHours",1,23)&&int("utcMidnightClearMinutes",0,120)&&
-  int("timeoutMs",1000,60000)&&int("maxBodyBytes",1024,4194304)&&int("maxRows",1,10000)&&int("maxRangeMinutes",1,360)&&int("settleHours",3,6),"SETTINGS");
+  int("timeoutMs",1000,60000)&&int("maxBodyBytes",1024,4194304)&&int("maxRows",1,10000)&&int("maxRangeMinutes",1,360)&&int("settleHours",3,6)&&
+  // A signed request may be valid for a day at most: the lead before it is
+  // sent, its sending window, and the hours its answer stays usable.
+  s.reviewLeadHours+s.settleHours<=23,"SETTINGS");
  return s;
 }
 

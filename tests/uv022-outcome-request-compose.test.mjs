@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {execFileSync} from "node:child_process";
-import {readdirSync,readFileSync} from "node:fs";
-import {composeOutcomeDraft,dispatchWindow,outcomeReviewSha256,outcomeSettings,selectOutcomeDay,OUTCOME_REVIEW_APPROVAL,stagedBudgetSha256} from "../scripts/uv022-outcome-request-compose.mjs";
+import {mkdirSync,mkdtempSync,readdirSync,readFileSync,writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {composeOutcomeDraft,dispatchWindow,outcomeReviewSha256,outcomeSettings,selectOutcomeDay,OUTCOME_REVIEW_APPROVAL,OUTCOME_SETTINGS_PATH,stagedBudgetSha256} from "../scripts/uv022-outcome-request-compose.mjs";
 import {issueApprovedDetachedPostInventory} from "../scripts/uv022-post-draft-issuer.mjs";
 
 const h=x=>createHash("sha256").update(x).digest("hex"),iso=x=>new Date(x).toISOString();
@@ -120,4 +122,14 @@ test("every part is asked for while its flights can still be labelled, and the a
  const signed=issueApprovedDetachedPostInventory({draftBytes:out.draftBytes,expectedDraftSha256:out.draftSha256,sourceTrust:trust,
   postReviewerTrust:reviewerTrust,postReviewerKey:keys.privateKey,reviewedCodeSha:code,githubRunId:"123456789",observedAtUtc:iso(day)});
  assert.equal(signed.issued,20);
+});
+
+test("no signed request is ever valid for more than a day",()=>{
+ const out=composeOutcomeDraft(base({rows:longDay}));
+ for(const {wire} of JSON.parse(out.draftBytes).entries)
+  assert.ok(Date.parse(wire.review.validUntilUtc)-Date.parse(wire.review.reviewedAtUtc)<=24*hour);
+ const root=mkdtempSync(join(tmpdir(),"uv022-lead-"));
+ mkdirSync(join(root,"config/phase6b"),{recursive:true});
+ writeFileSync(join(root,OUTCOME_SETTINGS_PATH),JSON.stringify({...outcomeSettings(),reviewLeadHours:18}));
+ assert.throws(()=>outcomeSettings(root),/SETTINGS/);
 });
