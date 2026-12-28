@@ -537,6 +537,11 @@ try{
  assert.ok(totals.published>0&&totals.requested>0&&totals.stored>0,"the yield report does not see the source steps");
  const {readOverdue}=await import("../scripts/uv022-collection-yield.mjs");
  assert.equal(await readOverdue(admin,stable.manifestSha256,Date.now()+3600000),0,"a requested query was reported overdue");
+ // The outcome count, against the real budget rows. Only the 6-hour run sends one.
+ const {readLabelCounts}=await import("../scripts/uv022-collection-yield.mjs");
+ const labels=await readLabelCounts(admin,stable.manifestSha256);
+ console.log("UV022_LATER_CHAIN_LABELS",JSON.stringify(labels));
+ if(!LIVE)assert.equal(labels.outcomeUnitsReserved,HORIZON==="T-6h"?2:0);
  step("YIELD_REPORT_COUNTS_MATCH");
 }finally{
  await Promise.allSettled([...pools,admin].map(p=>p.end()));

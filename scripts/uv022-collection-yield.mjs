@@ -76,6 +76,14 @@ export async function readDayCounts(client,manifestSha256,day){
   attested,byAirport,byHorizon};
 }
 
+// Outcome units reserved and label bundles stored so far in this cycle. null
+// means the count could not be read.
+export async function readLabelCounts(client,manifestSha256){
+ const one=async(sql,args)=>{try{const n=(await client.query(sql,args)).rows[0]?.n;return Number.isInteger(n)?n:null}catch{return null}};
+ return {outcomeUnitsReserved:await one("SELECT COALESCE(sum(physically_reserved_units),0)::int n FROM clean.phase5_fids_utc_rest_category_budget_v39 WHERE manifest_sha256=$1 AND category='OUTCOME_REST_UNIT_BUDGET'",[manifestSha256]),
+  labelBundlesStored:await one("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39",[])};
+}
+
 export function assessYield(days){
  return days.filter(d=>d.planned>0).flatMap(d=>{const lost=STEPS.find(step=>!(d[step]>0));return lost?[{day:d.day,nothingAt:lost}]:[]});
 }
@@ -122,7 +130,7 @@ export async function collectionYield({client,root,now,attestationOn=false}){
   now_.push({problem:"DAY_NOT_PUBLISHED",day:date(soon)});
  return {status:lost.length?"A_FINISHED_DAY_KEPT_NOTHING":partial.length?"A_FINISHED_DAY_LOST_TOO_MUCH":now_.length?"SOMETHING_IS_WRONG_NOW":
    days.length?"YIELD_REPORTED":"NO_FINISHED_DAY_YET",
-  alarm:lost.length>0||partial.length>0||now_.length>0,pausedHorizons:loadPausedHorizons(),cycle:window.cycle,lost,partial,now:now_,days};
+  alarm:lost.length>0||partial.length>0||now_.length>0,pausedHorizons:loadPausedHorizons(),labels:await readLabelCounts(client,on.manifest_sha256),cycle:window.cycle,lost,partial,now:now_,days};
 }
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
