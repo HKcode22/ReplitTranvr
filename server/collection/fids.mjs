@@ -305,14 +305,19 @@ function compileFidsEntity(body,binding,originalId,retrievalMs,post){
   if(selected===null||selected<p.from||selected>=p.to||r.isCargo===true||r.isPrivate===true||r.isGeneralAviation===true)continue;
   const number=canonicalNumber(r.number),dep=normalizedIcao(r.departure?.airport?.icao),dest=normalizedIcao(r.arrival?.airport?.icao);
   const fromRequest=d==="departure"&&(r.departure?.airport?.icao===undefined||r.departure?.airport?.icao===null||r.departure?.airport?.icao==="");
-  const origin=dep??(fromRequest?frame.airportIcao:null),schedule=explicitUtc(r.departure?.scheduledTime?.utc),scope=scopeClass(r);
+  const origin=dep??(fromRequest?frame.airportIcao:null),schedule=explicitUtc(r.departure?.scheduledTime?.utc);
+  let scope=scopeClass(r);
   const providerKey=typeof r.id==="string"&&r.id.trim()?r.id.trim():"fidsrec:"+hash(JSON.stringify({direction:d,index:i,number:r.number??null,departure:r.departure??null,arrival:r.arrival??null})).slice(0,24);
   const role=d==="departure"?"requested_airport_primary":"opposite_movement_context";
   let canonical=null,status="ambiguous_distinct_leg";
   const route=d==="departure"?conditionalRoute(r,frame.airportIcao):null;
   const operator=positiveOperator(r),marketing=r.codeshareStatus==="IsCodeshared"||r.codeshareStatus===2;
   if(number&&origin&&dest&&schedule!==null){
-   if(m.conditionalService&&route&&operator&&absentId(r.id)&&scope==="unknown"&&!knownOutOfScope(r)){
+   // Only this identity can be verified and labelled when there is no leg
+   // ID, so it is used even if the provider starts marking such flights as
+   // not private and not charter. Its records keep the "unknown" scope.
+   if(m.conditionalService&&route&&operator&&absentId(r.id)&&!knownOutOfScope(r)){
+    scope="unknown";
     const [flight,o,destIcao]=JSON.parse(route.key);
     if((serviceIndex.get(route.key)??[]).length===1){
      canonical="leg:g5a:"+hash(JSON.stringify({protocol:"G5A_CONDITIONAL_IDLESS_OPERATOR_V2",frozenStudyStartUtc:m.conditionalService.cohortStartUtc,carrier:flight.slice(0,2),flightNumber:flight.slice(2),origin:o,destination:destIcao}));
