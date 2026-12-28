@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-27. **UV022 is not ready.** Cycle 2 is switched on. Its first provider request is
+Updated 2026-12-27 (second update). **UV022 is not ready.** Cycle 2 is switched on. Its first provider request is
 due 2027-01-02 00:00 UTC. Nothing has been collected from a real flight yet.
 
 "Before deployment" means: must work before that first request, or the data from those days is lost
@@ -12,8 +12,12 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## 1. Dates that cannot move
 
-- [ ] 1. Approve the two backup-timer renewal runs (your click). The lease ends Dec 30 08:00 UTC.
-      Runs 52120490893, then 52120500048.
+- [ ] 1. Extend the two cron-job.org clock jobs before Dec 30 08:00 UTC (your API key,
+      `scripts/uv022-owner-cron-lease.mjs`). Both renewal runs you approved failed
+      (`HOLD_CRON_ADMIN_JOB_READBACK`), as did the daily automatic one. These jobs are the
+      "backup" by name but do nearly all the waking: since Dec 26 they dispatched 485 wakes and
+      GitHub's own schedule fired 9 times. The longest expiry the relay's audit accepts is about
+      Jan 17 08:00 UTC, so this is needed again before then.
 - [ ] 2. Airport draw, due Dec 30 16:00 Pacific. Runs on its own; read back that it happened.
 - [ ] 3. Day 1 prepared and published before Jan 2. *tested; not live*
 
@@ -24,14 +28,18 @@ record while the flight's identity still exists, about a day. Pieces exist (rout
 signer and publisher, request, settlement, Packet B writer, all unit tested). No Cycle 2 settings
 exist and nothing drives them.
 
-- [ ] 4. Packet B rules for Cycle 2: the features and labels kept, with rights and expiry
-      (Packet B; f.8 section 12.2). *missing*
+- [x] 4. Packet B rules for Cycle 2 are stored and accepted by the signer. Kept from the flight:
+      scheduled arrival, provider-revised departure, reported status; route and carrier are
+      linked only. No stored field needs long-term rights.
 - [ ] 5. Outcome matching rules: which provider outcome belongs to which record, and the label.
-      Primary label: schedule revision. Real gate-out stays marked unknown (Amendment E). *missing*
+      Primary label: schedule revision. Real gate-out stays marked unknown (Amendment E). The
+      review is written (`config/phase6b/reviews/detached-association.md`); it needs your
+      approval. *written*
 - [ ] 6. Cancelled, diverted, unknown and not-yet-due stored as their own states, never "on time"
       (f.8 section 7.3 to 7.4; Phase 6B section 8). *written*
-- [ ] 7. Cycle package builder for the settlement settings (scope, matching rules, Packet B rules),
-      made from the signed package the way the collection settings are. *missing*
+- [ ] 7. Settlement settings (scope, matching rules) computed from the cycle's signed values, so
+      nothing is typed per cycle. Used by the attestation; the outcome jobs still have to use it.
+      *written*
 - [ ] 8. Daily job that builds the outcome request routes from each published day, signs and
       publishes them before their window. *builder, signer, publisher written; the job is missing*
 - [ ] 9. Confirm Cycle 2's budget funds the outcome requests, then arm them. *missing*
@@ -43,6 +51,16 @@ exist and nothing drives them.
 - [ ] 13. Field check: each planned feature and label is in Packet B or marked missing with the
       reason, before anything expires (Packet A/B boundary; f.8 section 12). *missing*
 
+- [ ] 35. Attest each kept record before its cutoff (about 3 minutes after the write). Without
+      this no outcome can ever be linked to it. The job now loops through the window and builds
+      its own settings; it also could not have matched a flight without a leg ID (fixed).
+      After your approval of item 5, set `UV022_PRE_ATTESTATION_INTENT_ENABLED=1`. *tested: practice run 52201603804 attested a kept record before its cutoff; not live*
+- [ ] 36. No release while a record is waiting for its outcome: signatures are bound to the
+      released code, so a release voids up to 24 hours of them. Carry them across a release,
+      or release only in a gap. *missing*
+- [ ] 37. Only 6-hour records can be labelled in this design. Decide what labels the 24-hour and
+      90-minute records, or record that they are features only. *missing*
+
 ## 3. The 24-hour horizon
 
 2,048 of Cycle 2's 6,144 planned requests are for it.
@@ -51,6 +69,9 @@ exist and nothing drives them.
       (f.8 section 5.2). The writer accepts 24-hour records only with that witness. *missing job*
 - [ ] 15. A 24-hour failure never blocks 6-hour or 90-minute records. *check with item 16*
 - [ ] 16. Practice run for the 24-hour path. *missing*
+
+- [ ] 38. Practice run for a 90-minute record. Only the 6-hour path has been run end to end.
+      *missing*
 
 ## 4. Weather and aircraft inputs
 
@@ -73,6 +94,9 @@ exist and nothing drives them.
 - [ ] 25. Load test of overlapping cutoffs at 1, 2, 4, 8 and 16 lanes (C+D section 8). *missing*
 - [ ] 26. The daily day-preparation, request, enrollment, proof and PRE jobs shown running in
       sequence on the real schedule with no manual command. *each tested; sequence not live*
+
+- [ ] 39. Fix the relay's own lease renewal (it compares more fields than its audit does), so the
+      cron jobs renew without your API key. Needs a relay change and its pins. *missing*
 
 ## 6. Rules fixed before any result is seen
 
