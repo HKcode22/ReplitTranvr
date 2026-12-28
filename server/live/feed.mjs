@@ -81,6 +81,11 @@ export function settings(env = process.env) {
     horizonsOnly: env.LIVE_SCORE_ONLY_AT_HORIZONS === 'on',
     nationalBackfillDays: Math.max(0, Math.min(120, Math.floor(Number(env.LIVE_NATIONAL_BACKFILL_DAYS || 0)) || 0)),
     nationalBackfillCalls: Math.max(0, Math.min(2000, Math.floor(Number(env.LIVE_NATIONAL_BACKFILL_CALLS || 240)) || 0)),
+    // Dec 28: LIVE_RETENTION_DAYS is how long the experiment keeps provider answers (retention.mjs). A board
+    // folder is aged from its date minus one day, and a US local date can trail the UTC date by one, so a
+    // backfill day d survives every deletion only when d <= LIVE_RETENTION_DAYS - 3. Past that, retention
+    // deleted the oldest days after each cycle and the next cycle bought them again (2 units a call).
+    retentionDays: env.LIVE_RETENTION_DAYS ? Math.floor(Number(env.LIVE_RETENTION_DAYS)) : null,
     emailMode: env.ALERT_EMAIL_MODE === 'send' ? 'send' : 'shadow',
     emailTo: (env.ALERT_EMAIL_TO || '').split(',').map(s => s.trim()).filter(Boolean),
     emailWebhook: env.ALERT_EMAIL_WEBHOOK_URL || '',
@@ -324,6 +329,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   // when the day's last flights have landed and their outcomes are on the board.
   const finalAfter = (date, tz) => zonedToUtc(addDays(date, 1), 4 * 60, tz);
   async function boardRecord(iata, date, half) { return readJson(store, boardPath(date, iata, half)); }
+  /** Backfill days that retention keeps (see cfg.retentionDays). */
+  const keptBackfillDays = () => Number.isSafeInteger(cfg.retentionDays) && cfg.retentionDays > 0
+    ? Math.max(0, Math.min(cfg.nationalBackfillDays, cfg.retentionDays - 3)) : cfg.nationalBackfillDays;
   async function nationalAirports(known, report) {
     for (const a of TOP30) {
       if (known[a]) continue;
@@ -350,7 +358,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       for (const half of [0, 1]) if (!(await boardRecord(a, tomorrow, half))) await pull(a, tomorrow, half, false);
     }
     // backfill, newest first, bounded per cycle
-    for (let d = 2; d <= cfg.nationalBackfillDays && calls < cfg.nationalBackfillCalls; d++) {
+    const backfillDays = keptBackfillDays();
+    if (backfillDays < cfg.nationalBackfillDays) report.nationalBackfillDaysKept = backfillDays;
+    for (let d = 2; d <= backfillDays && calls < cfg.nationalBackfillCalls; d++) {
       for (const a of airports) {
         const tz = known[a].tz, date = addDays(localDate(T, tz), -d);
         for (const half of [0, 1]) {
@@ -431,7 +441,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const B = now();
     const sample = known[airports[0] ?? 'ATL']?.tz ?? 'America/New_York';
     const today = localDate(T, sample);
-    const dates = [addDays(today, 1), today, ...Array.from({ length: Math.max(cfg.nationalBackfillDays, 1) }, (_, k) => addDays(today, -(k + 1)))];
+    const dates = [addDays(today, 1), today, ...Array.from({ length: Math.max(keptBackfillDays(), 1) }, (_, k) => addDays(today, -(k + 1)))];
     for (const D of dates) {
       const old = await readJson(store, `national/${D}.json`);
       const modelKey = faa ? `faa-registry ${faa.fileDate}` : 'adb';
@@ -522,6 +532,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     }
     report.watched = active.length;
     if (!active.length) {
+      // Dec 28: say so, since a quiet log reads as a stuck run while the watched flights are still
+      // more than LOOKAHEAD_H hours away.
+      log(`cycle: 0 watched (no flight within ${LOOKAHEAD_H} h yet)${report.nationalBoardCalls ? `, ${report.nationalBoardCalls} national board calls` : ''}`);
       // Previously the early return skipped final destination pulls forever
       // once the last watched flight left the active lookahead window. This
       // silently censored frozen predictions even with a valid later label.
