@@ -8,6 +8,7 @@ on:
     paths:
       - 'server/**'
       - 'scripts/**'
+      - 'config/phase6b/**'
       - 'tests/later-chain-pg16.mjs'
       - '.github/workflows/uv022-later-chain.yml'
 permissions:
