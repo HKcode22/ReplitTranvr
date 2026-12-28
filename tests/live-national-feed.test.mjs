@@ -179,3 +179,38 @@ test('trimming legs before the merge gives the same merged log as trimming after
   assert.deepEqual(before, after);
   assert.ok(after.some(l => l.identityConflict));
 });
+
+import { planRetention } from '../server/live/retention.mjs';
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+test('the backfill never buys a day that retention would delete after the cycle', async () => {
+  // Dec 28: with 64 backfill days and 62 retention days, retention deleted the oldest days after every
+  // cycle and the next cycle bought them again.
+  const store = memoryStore();
+  const { adb, calls } = fakeAdb();
+  const R = 10;
+  const feed = createFeed({ adb, store, fetch: fakeFetch(), now: () => FAKE_NOW, readTrips: () => FAKE_WATCHLIST.trips,
+    env: { LIVE_NATIONAL_FEED: 'on', LIVE_NATIONAL_BACKFILL_DAYS: '64', LIVE_NATIONAL_BACKFILL_CALLS: '2000', LIVE_RETENTION_DAYS: String(R) } });
+  const r = await feed.runCycle();
+  assert.equal(r.nationalBackfillDaysKept, R - 3);
+  const dates = [...new Set(calls.filter(c => c[0] === 'board').map(c => String(c[2]).slice(0, 10)))].sort();
+  assert.ok(dates.length > 2);
+  // the folders those pulls make survive retention now and through the next UTC day
+  const root = mkdtempSync(join(tmpdir(), 'ret-'));
+  try {
+    for (const d of dates) mkdirSync(join(root, 'boards', d), { recursive: true });
+    for (const at of [FAKE_NOW, Date.parse(new Date(FAKE_NOW).toISOString().slice(0, 10) + 'T23:59:59Z')])
+      assert.deepEqual(planRetention(root, { now: at, days: R, extended: true }).map(p => p.path), []);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('without a retention setting the backfill keeps its configured days', async () => {
+  const store = memoryStore();
+  const { adb } = fakeAdb();
+  const feed = createFeed({ adb, store, fetch: fakeFetch(), now: () => FAKE_NOW, readTrips: () => FAKE_WATCHLIST.trips,
+    env: { LIVE_NATIONAL_FEED: 'on', LIVE_NATIONAL_BACKFILL_DAYS: '3' } });
+  const r = await feed.runCycle();
+  assert.equal(r.nationalBackfillDaysKept, undefined);
+});
