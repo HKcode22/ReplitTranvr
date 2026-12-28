@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
+import {execFileSync} from "node:child_process";
 import {readdirSync,readFileSync} from "node:fs";
-import {composeOutcomeDraft,dispatchWindow,outcomeReviewSha256,outcomeSettings,selectOutcomeDay,OUTCOME_REVIEW_APPROVAL} from "../scripts/uv022-outcome-request-compose.mjs";
+import {composeOutcomeDraft,dispatchWindow,outcomeReviewSha256,outcomeSettings,selectOutcomeDay,OUTCOME_REVIEW_APPROVAL,stagedBudgetSha256} from "../scripts/uv022-outcome-request-compose.mjs";
 import {issueApprovedDetachedPostInventory} from "../scripts/uv022-post-draft-issuer.mjs";
 
 const h=x=>createHash("sha256").update(x).digest("hex"),iso=x=>new Date(x).toISOString();
@@ -17,10 +18,11 @@ const rows=["OMAA","OMSJ","SPJC","KDEC"].flatMap((airport,i)=>[0,3].map(start=>(
  service_window_start_utc:new Date(day+start*hour),service_window_end_utc:new Date(day+(start+2)*hour),provider_contract_sha256:h("contract")})));
 const base=(over={})=>({env:{[OUTCOME_REVIEW_APPROVAL]:outcomeReviewSha256(),P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:h("protocol")},
  rows,runDayIndex:1,code,trust,postReviewerTrust:reviewerTrust,publisherLogin:"phase6_private_publisher_login_compose",
- rightsNotAfterUtc:"2027-02-14T06:00:00.000Z",observedAtUtc:iso(day-hour),...over});
+ rightsNotAfterUtc:"2027-02-14T06:00:00.000Z",categoryBudgetSha256:h("budget"),observedAtUtc:iso(day-hour),...over});
 
 test("nothing is drafted without the owner's approval of the review file",()=>{
  assert.throws(()=>composeOutcomeDraft(base({env:{}})),/REVIEW_NOT_APPROVED_BY_OWNER/);
+ assert.throws(()=>composeOutcomeDraft(base({categoryBudgetSha256:undefined})),/CATEGORY_BUDGET/);
 });
 test("a published day becomes one request per airport and window, accepted by the existing signer",()=>{
  const a=composeOutcomeDraft(base()),b=composeOutcomeDraft(base({observedAtUtc:iso(day)}));
@@ -79,4 +81,17 @@ test("every collection window of every configured cycle can be asked for",()=>{
    walk(JSON.parse(readFileSync("config/phase6b/"+cycle+"/"+file,"utf8")));
  assert.ok(lengths.length>0,"no window was found to check");
  assert.ok(Math.max(...lengths)<=limit,"a window of "+Math.max(...lengths)+" minutes is longer than "+limit);
+});
+
+test("a request carries the budget its cycle was staged with, as the database requires",async()=>{
+ // The staging package imports TypeScript libraries, so it is built under tsx.
+ const built=path=>execFileSync(process.execPath,["--import","tsx","--input-type=module","-e",
+  'const {buildStage}=await import("./scripts/uv022-cycle-stage.mjs");process.stdout.write(buildStage({root:process.cwd(),settingsPath:process.argv[1],codeSha40:"a".repeat(40)}).costSha256)',
+  path],{encoding:"utf8",stdio:["ignore","pipe","ignore"]});
+ for(const cycle of readdirSync("config/phase6b").filter(n=>/^cycle-\d+$/.test(n)&&readdirSync("config/phase6b/"+n).includes("stage-settings.json"))){
+  const settingsPath="config/phase6b/"+cycle+"/stage-settings.json";
+  const settings=JSON.parse(readFileSync(settingsPath,"utf8"));
+  assert.equal(stagedBudgetSha256(process.cwd(),settings.signedManifestSha256),settings.signedCostSha256);
+  assert.equal(built(settingsPath),settings.signedCostSha256,cycle+" names a budget it does not build");
+ }
 });

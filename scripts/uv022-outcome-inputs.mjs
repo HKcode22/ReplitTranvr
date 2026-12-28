@@ -12,7 +12,7 @@ import {createHash,createPrivateKey,createPublicKey} from "node:crypto";
 import {appendFileSync,readFileSync,writeFileSync,rmSync} from "node:fs";
 import {join,isAbsolute} from "node:path";
 import {pathToFileURL} from "node:url";
-import {composeOutcomeDraft,selectOutcomeDay,outcomeSettings,OUTCOME_DAYS_SQL} from "./uv022-outcome-request-compose.mjs";
+import {composeOutcomeDraft,selectOutcomeDay,outcomeSettings,OUTCOME_DAYS_SQL,stagedBudgetSha256} from "./uv022-outcome-request-compose.mjs";
 import {composeSettlementValues} from "./uv022-detached-settlement-compose.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
 import {projectPostArchiveTrust} from "./uv022-post-archive-scope.mjs";
@@ -59,7 +59,7 @@ export async function composeInputs({env,code,nowMs,root=process.cwd(),readDays,
  if(!day)return {status:"NO_OUTCOME_DAY_DUE",ready:false,values:{}};
  const postReviewerTrust=JSON.parse(decode(env.P6_PRIVATE_POST_REVIEWER_TRUST_BASE64,6000).toString("utf8"));
  const draft=composeOutcomeDraft({env,rows:day.rows,runDayIndex:day.runDayIndex,code,trust,postReviewerTrust,publisherLogin,
-  rightsNotAfterUtc:plan.sourceLimits.rightsNotAfterUtc,observedAtUtc:new Date(nowMs).toISOString(),root});
+  rightsNotAfterUtc:plan.sourceLimits.rightsNotAfterUtc,categoryBudgetSha256:stagedBudgetSha256(root,trust.manifestSha256),observedAtUtc:new Date(nowMs).toISOString(),root});
  if(!draft.count)return {status:"NO_REQUEST_FOR_THE_DAY",ready:false,runDayIndex:day.runDayIndex,skipped:draft.skipped,values:{}};
  const values={UV022_POST_REVIEWED_ROUTE_BASE64:draft.draftBytes.toString("base64"),UV022_POST_REVIEWED_ROUTE_SHA256:draft.draftSha256};
  if(!env.UV022_POST_SETTLEMENT_SCOPE_BASE64){

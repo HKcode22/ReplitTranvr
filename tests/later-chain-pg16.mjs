@@ -7,7 +7,7 @@ import {createHash,createPrivateKey,generateKeyPairSync,sign} from "node:crypto"
 import {setTimeout as sleep} from "node:timers/promises";
 import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
-import {readFileSync,readdirSync,writeFileSync,mkdtempSync,cpSync} from "node:fs";
+import {readFileSync,readdirSync,mkdirSync,writeFileSync,mkdtempSync,cpSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import pg from "pg";
@@ -348,6 +348,9 @@ try{
   const root=mkdtempSync(join(tmpdir(),"uv022-outcome-"));
   cpSync("config",join(root,"config"),{recursive:true});
   writeFileSync(join(root,OUTCOME_SETTINGS_PATH),JSON.stringify({...outcomeSettings(),reviewLeadHours:23}));
+  // The fixture cycle's own stage settings, naming the budget its rows were staged with.
+  mkdirSync(join(root,"config/phase6b/cycle-99"),{recursive:true});
+  writeFileSync(join(root,"config/phase6b/cycle-99/stage-settings.json"),JSON.stringify({signedManifestSha256:manifest,signedCostSha256:category}));
   const outcome=await compose(root);
   console.log(JSON.stringify({status:outcome.status,runDayIndex:outcome.runDayIndex,requests:outcome.requests,skipped:outcome.skipped}));
   assert.equal(outcome.status,"COMPOSED");
@@ -374,6 +377,8 @@ try{
    preReviewerPublicKeyPem:scope.preReviewerPublicKeyPem,postReviewerPublicKeyPem:scope.postReviewerPublicKeyPem,
    forbiddenSignerFingerprints:scope.forbiddenSignerFingerprints});
   for(const x of signed)assertPostLifecycleAssociation({input:{wire:x.wire,route:x.route},reference:{trust:x.routeTrust}},scope,authority,iso(await dbNow()));
+  const funded=(await q("SELECT reviewed_category_budget_sha256 AS s FROM clean.phase5_fids_seven_rest_release_v39 WHERE manifest_sha256=$1",[manifest])).rows[0].s;
+  for(const x of signed)assert.equal(x.wire.review.reviewedCategoryBudgetSha256,funded,"the database would refuse to reserve this request");
   step("OUTCOME_ROUTE_MATCHES_SETTLEMENT_RULES");
  };
  assert.equal(await preOnce(),0,"nothing is due yet");
