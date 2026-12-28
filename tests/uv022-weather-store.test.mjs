@@ -47,3 +47,11 @@ test("a report saved after the record's issue time is not used",async()=>{
  const none=async()=>null;
  assert.equal((await ask(createStoredWeatherReader({load:none,reviewSha256:"c".repeat(64)}))).length,0);
 });
+
+test("a snapshot is taken at most every 25 minutes",async()=>{
+ const {snapshotIsRecent,SNAPSHOT_EVERY_MS}=await import("../scripts/uv022-weather.mjs");
+ const now=Date.parse("2027-01-02T10:00:00.000Z"),at=ms=>({committedAtUtc:new Date(now-ms).toISOString()});
+ assert.equal(snapshotIsRecent(null,now),false);
+ assert.equal(snapshotIsRecent(at(SNAPSHOT_EVERY_MS-1),now),true);
+ assert.equal(snapshotIsRecent(at(SNAPSHOT_EVERY_MS),now),false);
+});

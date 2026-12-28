@@ -1,4 +1,6 @@
-// Not wired to any job yet (see the remaining-work list). Meant for before the record passes:
+// Run on every record wake, beside the record job. The reports are kept with their
+// times in the data branch's history, so what was known at any record's cutoff
+// can be joined to it later; no record waits for them or names them.
 //   collect <dir>   airports of the windows coming up, then their NOAA reports
 //   publish <dir>   commit them to the data branch (the only step with a token)
 // Weather is optional: any failure is reported and the records go on without it.
@@ -11,6 +13,11 @@ import {collectWeather,createStoredWeatherReader,WEATHER_BRANCH,WEATHER_REVIEW} 
 
 const need=(v,c)=>{if(!v)throw Error("UV022_WEATHER_"+c)};
 const hash=b=>createHash("sha256").update(b).digest("hex");
+
+// Often enough for hourly reports; no more, so the history stays small.
+export const SNAPSHOT_EVERY_MS=25*60000;
+export const snapshotIsRecent=(latest,now=Date.now())=>
+ Boolean(latest)&&now-Date.parse(latest.committedAtUtc)<SNAPSHOT_EVERY_MS;
 
 // Windows whose flights can reach a cutoff in the next few hours.
 export const UPCOMING_AIRPORTS_SQL=
@@ -86,12 +93,15 @@ async function main(env){
  const [mode,dir]=process.argv.slice(2);
  need(["collect","publish"].includes(mode)&&dir,"ARGUMENTS");
  if(mode==="collect"){
+  if(snapshotIsRecent(await branchSnapshot({maxAgeMs:0})()))
+   return console.log(JSON.stringify({status:"WEATHER_RECENT"}));
   const airports=await upcomingAirports(env);
   const {index,files,failed}=await collectWeather(airports);
   mkdirSync(dir,{recursive:true});
   for(const [file,bytes] of files)writeFileSync(join(dir,file),bytes);
   writeFileSync(join(dir,"index.json"),JSON.stringify(index));
   console.log(JSON.stringify({status:"WEATHER_COLLECTED",airports:airports.length,batches:files.size,failed}));
+  if(failed)console.log("::warning::UV022 weather: "+failed+" report batch(es) not fetched");
  }else{
   if(!existsSync(join(dir,"index.json"))||!JSON.parse(readFileSync(join(dir,"index.json"),"utf8")).entries.length)
    return console.log(JSON.stringify({status:"NO_WEATHER_TO_PUBLISH"}));
@@ -103,5 +113,7 @@ async function main(env){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main(process.env).catch(e=>{
  const s=String(e?.message??"");
- console.log(JSON.stringify({status:"WEATHER_UNAVAILABLE",reason:/^UV022_[A-Z0-9_]+$/.test(s)?s:"OTHER"}));
+ const reason=/^UV022_[A-Z0-9_]+$/.test(s)?s:"OTHER";
+ console.log(JSON.stringify({status:"WEATHER_UNAVAILABLE",reason}));
+ console.log("::warning::UV022 weather not saved: "+reason);
 });

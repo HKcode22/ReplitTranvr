@@ -671,6 +671,48 @@ jobs:
           node scripts/uv022-session-loop.mjs -- scripts/uv022-branch-later-runtime.mjs --once
           echo 'UV022_LATER_RECORDS_SESSION_RETURNED_NO_PROVIDER_NO_PAID_GO'
 
+  # Public NOAA reports for the airports of the coming windows, saved with their
+  # times before the cutoffs. Optional: it never fails or delays the records.
+  protected-branch-weather:
+    concurrency:
+      group: uv022-weather-phase6b
+      cancel-in-progress: false
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_PRODUCE_SIGNED_LATER_RECORDS_NO_PROVIDER' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    continue-on-error: true
+    permissions:
+      contents: write
+    env:
+      ADB_AUTO_COLLECT: '0'
+      AERODATABOX_API_KEY: ''
+      RAPIDAPI_KEY: ''
+      DATABASE_URL: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+      # The database login and no token that can write.
+      - name: Fetch the reports
+        env:
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+        run: node scripts/uv022-weather.mjs collect "$RUNNER_TEMP/uv022-weather"
+      # The write token and no database login.
+      - name: Save them on the data branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/uv022-weather.mjs publish "$RUNNER_TEMP/uv022-weather"
+
   protected-branch-source-batch-no-provider:
     # ONE existing-clock dispatch, max FOUR already signed one-GET children.
     # Coordinator has NO ADB/API credential and performs no SQL writes.
