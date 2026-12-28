@@ -12,7 +12,7 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-50 items, 9 done, 41 open. From here an item is added only when a test or a live run
+50 items, 11 done, 39 open. From here an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
 
@@ -21,7 +21,7 @@ Order of work, by what is lost if it is late:
 1. **Lost for good if missing when collection runs** (items 2, 3, 9, 10, 12, 14, 16, 17, 18, 36, 47): features not captured
    before a cutoff, and outcomes not fetched within about a day.
 2. **Needed for the data to be usable and trustworthy; can be finished while collecting**
-   (items 6, 7, 11, 13, 15, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 37, 38, 40, 41, 43, 44, 45, 46).
+   (items 6, 11, 13, 15, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 37, 38, 40, 41, 43, 45, 46).
 3. **Needed before later dates** (items 25, 34, 35, 39, 42, 49): next cycle, clock renewal, research end,
    live confirmation.
 
@@ -47,20 +47,24 @@ exist and nothing drives them.
       schedule revision. Real gate-out stays marked unknown (Amendment E).
 - [ ] 6. Cancelled, diverted, unknown and not-yet-due stored as their own states, never "on time"
       (f.8 section 7.3 to 7.4; Phase 6B section 8). *written*
-- [ ] 7. Settlement settings (scope, matching rules) computed from the cycle's signed values, so
-      nothing is typed per cycle. Used by the attestation; the outcome jobs still have to use it.
-      *written*
+-- [x] 7. Settlement settings (scope, matching rules) are computed from the cycle's signed values
+      by the attestation and outcome jobs, so nothing is typed per cycle. Rules check passed on
+      the test database (run 52236339996).
 - [x] 8. The outcome jobs build each day's requests from the published windows, sign and publish
       them. Proven on the test database up to publication and the matching rules (run
       52227966792). Sends nothing until item 9.
-- [ ] 9. Arm the outcome requests. Cost is small: 8 requests (16 units) a day, about 500 units a
-      cycle. Still to do: confirm the database budget accepts them, then your go-ahead, because
-      this is automatic paid acquisition. *missing*
-- [ ] 10. Outcome request, matching and Packet B write run on their own from the wake. *written;
-      switches off*
+-- [ ] 9. Outcome requests: 8 a day, 16 units. The signed budget covers all 31 days and the
+      reserving login has the permission. A composed request was reserved, sent and captured on
+      the test database (run 52236339996). Tick when the first real one is read back (Jan 2).
+      *tested*
+-- [ ] 10. Outcome request, matching and Packet B write run on their own from the wake.
+      *wired; tick on the first real label*
 - [ ] 11. Recover outcomes when the source copy has expired. *written*
-- [ ] 12. Practice run on a test database: PRE record, outcome request, label, Packet B bundle, no
-      source value kept. *missing*
+-- [ ] 12. Practice run on a test database: PRE record, outcome request, label, Packet B bundle, no
+      source value kept. Done with composed values: record, request, send, capture. Matching
+      and bundle pass with fixture values (`production-contract-pg16.mjs`), not yet with
+      composed ones: a test run cannot wait the hours between a flight and its outcome.
+      *partly tested*
 - [ ] 13. Field check before anything expires: each planned feature and label is in Packet B or
       marked missing with the reason, and Packet B is compared with the full source view
       (coverage, label counts, missingness, by airport, carrier and route) (Packet B; f.8
@@ -132,8 +136,9 @@ captured before its cutoff cannot be added later.
       Needs a new production role, so your approval. *missing*
 - [ ] 43. A job that covered only part of its work never reports plain success. Check each step's
       exit against a partly failed input. *missing*
-- [ ] 44. Measure how long a wake takes to become a running job, against the 3-minute windows.
-      *missing*
+-- [x] 44. Measured Dec 27: dispatch to running job 8 s median, 26 s worst (107 jobs); clock wake
+      to running job 24 s median, 88 s at 95%, 244 s worst (50 runs). Wakes are 6 min apart
+      (10 worst); jobs stay alive 12 min and check every 30 s.
 
 ## 6. Rules fixed before any result is seen
 
