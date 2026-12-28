@@ -3,20 +3,30 @@
 // CRM, the record locator and its CRM client id) plus the flight segments.
 // Traveler names, emails, phones, tickets and payment details are refused:
 // the agency's CRM already has them and matches on its own ids.
-import { createHmac } from 'node:crypto';
+import { createHmac, createHash } from 'node:crypto';
+import { zonedToUtc, localParts, clockToMinutes, addDays } from '../live/util.mjs';
 import { readPrivateJson, updatePrivateJson, writePrivateJson, canonicalUtc, plainObject } from './private-file.mjs';
 import { validAgencyId } from './api-keys.mjs';
 import { readMailboxTrips } from '../booking/mailbox/intake.mjs';
 
 export const SOURCES = ['travelport', 'sabre', 'amadeus', 'concur', 'email', 'manual', 'other'];
-const SEGMENT_FIELDS = ['carrier', 'flightNumber', 'date', 'origin', 'dest', 'departureLocal', 'arrivalLocal'];
+// Booked (marketing) flight plus local wall-clock times, as before.
+const BASE_FIELDS = ['carrier', 'flightNumber', 'date', 'origin', 'dest', 'departureLocal', 'arrivalLocal'];
+// Optional identity and timing detail the execution plan asks intake to carry:
+// the operating flight of a codeshare, each airport's IANA time zone, the arrival
+// date when the agency knows it, and the agency system's own schedule version.
+const OPTIONAL_FIELDS = ['operatingCarrier', 'operatingFlightNumber', 'originTimeZone', 'destTimeZone', 'arrivalDate', 'scheduleVersion'];
+const SEGMENT_FIELDS = [...BASE_FIELDS, ...OPTIONAL_FIELDS];
+const STORED_FIELDS = [...SEGMENT_FIELDS, 'codeshare', 'departureUtc', 'arrivalUtc', 'arrivalDateKnown', 'scheduleHash'];
 const BOOKING_FIELDS = ['bookingId', 'recordLocator', 'clientId', 'source', 'status', 'revision', 'segments'];
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+const VERSION = /^[A-Za-z0-9][A-Za-z0-9._:+-]{0,63}$/;
 const LOCATOR = /^[A-Z0-9]{5,8}$/;
 const CLOCK = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
 const IATA = /^[A-Z]{3}$/;
+const CARRIER = /^[A-Z0-9]{2,3}$/;
 const MAX_BOOKINGS = 2000, MAX_HISTORY = 20, MAX_WATCH = 200;
-const EMPTY = () => ({ schema: 'travnr-agency-bookings-v1', bookings: [] });
+const EMPTY = () => ({ schema: 'travnr-agency-bookings-v2', bookings: [] });
 
 export class BookingInputError extends Error {
   constructor(code) { super(code); this.code = code; }
@@ -28,17 +38,58 @@ function validDate(s) {
   const d = new Date(s + 'T00:00:00Z');
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
+function validZone(tz) {
+  if (typeof tz !== 'string' || !/^[A-Za-z][A-Za-z0-9_+/-]{1,63}$/.test(tz) || !tz.includes('/')) return false;
+  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true; } catch { return false; }
+}
+const flightDigits = v => v.replace(/^0+(?=\d)/, '');
+const dayAfter = (date, n) => addDays(date, n);
+
+/** Local wall clock -> UTC instant, refusing a time that does not exist (spring-forward gap). */
+function wallToUtc(date, clock, tz) {
+  const minutes = clockToMinutes(clock);
+  const t = zonedToUtc(date, minutes, tz);
+  const p = localParts(t, tz);
+  const back = `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+  if (back !== date || p.hour * 60 + p.minute !== minutes) bad('LOCAL_TIME_DOES_NOT_EXIST');
+  return new Date(t).toISOString();
+}
 
 export function checkSegment(f) {
-  if (!plainObject(f) || Object.keys(f).some(k => !SEGMENT_FIELDS.includes(k)) || !SEGMENT_FIELDS.every(k => typeof f[k] === 'string'))
+  if (!plainObject(f) || Object.keys(f).some(k => !SEGMENT_FIELDS.includes(k)) || !BASE_FIELDS.every(k => typeof f[k] === 'string') ||
+      OPTIONAL_FIELDS.some(k => f[k] !== undefined && f[k] !== null && typeof f[k] !== 'string'))
     bad('SEGMENT_FIELDS');
-  const s = Object.fromEntries(SEGMENT_FIELDS.map(k => [k, f[k].trim().toUpperCase()]));
-  s.flightNumber = s.flightNumber.replace(/^0+(?=\d)/, '');
-  if (!/^[A-Z0-9]{2,3}$/.test(s.carrier) || !/^[0-9]{1,4}$/.test(s.flightNumber) || Number(s.flightNumber) === 0 ||
+  const up = v => (v ?? null) === null ? null : v.trim().toUpperCase();
+  const s = Object.fromEntries(BASE_FIELDS.map(k => [k, f[k].trim().toUpperCase()]));
+  s.flightNumber = flightDigits(s.flightNumber);
+  if (!CARRIER.test(s.carrier) || !/^[0-9]{1,4}$/.test(s.flightNumber) || Number(s.flightNumber) === 0 ||
       !validDate(s.date) || !IATA.test(s.origin) || !IATA.test(s.dest) || s.origin === s.dest ||
       !CLOCK.test(s.departureLocal) || !CLOCK.test(s.arrivalLocal)) bad('SEGMENT_VALUES');
-  return s;
+  let opC = up(f.operatingCarrier), opN = f.operatingFlightNumber == null ? null : flightDigits(f.operatingFlightNumber.trim());
+  if ((opC === null) !== (opN === null)) bad('OPERATING_FLIGHT');
+  if (opC !== null && (!CARRIER.test(opC) || !/^[0-9]{1,4}$/.test(opN) || Number(opN) === 0)) bad('OPERATING_FLIGHT');
+  if (opC === s.carrier && opN === s.flightNumber) { opC = null; opN = null; } // same flight, not a codeshare
+  s.operatingCarrier = opC; s.operatingFlightNumber = opN; s.codeshare = opC !== null;
+  const zo = f.originTimeZone ?? null, zd = f.destTimeZone ?? null;
+  if ((zo !== null && !validZone(zo)) || (zd !== null && !validZone(zd))) bad('TIME_ZONE');
+  s.originTimeZone = zo; s.destTimeZone = zd;
+  const ad = f.arrivalDate ?? null;
+  if (ad !== null && (!validDate(ad) || ad < s.date || ad > dayAfter(s.date, 2))) bad('ARRIVAL_DATE');
+  s.arrivalDate = ad; s.arrivalDateKnown = ad !== null;
+  const sv = f.scheduleVersion ?? null;
+  if (sv !== null && !VERSION.test(sv)) bad('SCHEDULE_VERSION');
+  s.scheduleVersion = sv;
+  s.departureUtc = zo ? wallToUtc(s.date, s.departureLocal, zo) : null;
+  // No arrival instant is invented: it needs the agency's arrival date and the destination zone.
+  s.arrivalUtc = zd && ad ? wallToUtc(ad, s.arrivalLocal, zd) : null;
+  if (s.departureUtc && s.arrivalUtc && Date.parse(s.arrivalUtc) <= Date.parse(s.departureUtc)) bad('ARRIVAL_BEFORE_DEPARTURE');
+  s.scheduleHash = createHash('sha256').update(JSON.stringify(SEGMENT_FIELDS.map(k => s[k] ?? null))).digest('hex').slice(0, 16);
+  return Object.fromEntries(STORED_FIELDS.map(k => [k, s[k] ?? null]));
 }
+const inputOf = seg => Object.fromEntries(SEGMENT_FIELDS.map(k => [k, seg[k]]).filter(([, v]) => v !== null));
+/** The flight the live feed should watch: the operating flight of a codeshare. */
+export const watchedFlight = s => ({ carrier: s.operatingCarrier ?? s.carrier, flightNumber: s.operatingFlightNumber ?? s.flightNumber,
+  date: s.date, origin: s.origin, dest: s.dest, departureLocal: s.departureLocal, arrivalLocal: s.arrivalLocal });
 
 /** Validates an agency's booking body. Throws BookingInputError with a short code. */
 export function checkBookingInput(body) {
@@ -59,7 +110,7 @@ export function checkBookingInput(body) {
   if (status === 'confirmed') {
     if (!Array.isArray(body.segments) || body.segments.length < 1 || body.segments.length > 12) bad('SEGMENTS');
     segments = body.segments.map(checkSegment);
-    const keys = segments.map(s => `${s.carrier}${s.flightNumber} ${s.date} ${s.origin}`);
+    const keys = segments.map(s => { const w = watchedFlight(s); return `${w.carrier}${w.flightNumber} ${w.date} ${w.origin}`; });
     if (new Set(keys).size !== keys.length) bad('DUPLICATE_SEGMENT');
     segments.sort((a, b) => (a.date + a.departureLocal).localeCompare(b.date + b.departureLocal));
   } else if (body.segments !== undefined && (!Array.isArray(body.segments) || body.segments.length)) bad('SEGMENTS');
@@ -72,14 +123,18 @@ export function tripIdFor(idKey, agencyId, bookingId) {
 }
 
 function checkStore(data) {
-  if (!plainObject(data) || data.schema !== 'travnr-agency-bookings-v1' || !Array.isArray(data.bookings) || data.bookings.length > MAX_BOOKINGS)
+  if (!plainObject(data) || data.schema !== 'travnr-agency-bookings-v2' || !Array.isArray(data.bookings) || data.bookings.length > MAX_BOOKINGS)
     throw Error('Unsupported agency bookings file');
   for (const b of data.bookings) {
     if (!plainObject(b) || !validAgencyId(b.agencyId) || !ID.test(b.bookingId) || !/^[0-9a-f]{24}$/.test(b.tripId) ||
         !['confirmed', 'cancelled'].includes(b.status) || !SOURCES.includes(b.source) || !Number.isSafeInteger(b.revision) ||
         !canonicalUtc(b.receivedUtc) || !canonicalUtc(b.updatedUtc) || !Array.isArray(b.segments) || !Array.isArray(b.history))
       throw Error('Malformed agency booking record');
-    b.segments.forEach(checkSegment);
+    for (const seg of b.segments) {
+      if (!plainObject(seg) || Object.keys(seg).length !== STORED_FIELDS.length ||
+          JSON.stringify(checkSegment(inputOf(seg))) !== JSON.stringify(Object.fromEntries(STORED_FIELDS.map(k => [k, seg[k]]))))
+        throw Error('Malformed agency booking segment');
+    }
   }
   const keys = data.bookings.map(b => `${b.agencyId}\n${b.bookingId}`);
   if (new Set(keys).size !== keys.length || new Set(data.bookings.map(b => b.tripId)).size !== keys.length)
@@ -87,7 +142,7 @@ function checkStore(data) {
   return data;
 }
 
-const segKey = s => SEGMENT_FIELDS.map(k => s[k]).join('|');
+const segKey = s => s.scheduleHash;
 function segmentChanges(before, after) {
   const a = new Set(before.map(segKey)), b = new Set(after.map(segKey));
   return { added: after.filter(s => !a.has(segKey(s))), removed: before.filter(s => !b.has(segKey(s))) };
@@ -141,7 +196,7 @@ export function publicBooking(b) {
 }
 
 /**
- * Writes the live feed's schedule-only watchlist (the legacy LIVE_WATCHLIST format:
+ * Writes the live feed's schedule-only watchlist (the operating flight of a codeshare) (the legacy LIVE_WATCHLIST format:
  * {trips:[{id, flights}]}, no schema key) from confirmed API bookings, optionally
  * merged with the mailbox reader's trips. Trips whose last flight is more than
  * two days old are left out, so the 200-trip limit is spent on upcoming travel.
@@ -149,9 +204,9 @@ export function publicBooking(b) {
 export function writeWatchlist(path, { bookingsPath, mailboxTripsPath = null, today = new Date() }) {
   const cutoff = new Date(today.getTime() - 2 * 86_400_000).toISOString().slice(0, 10);
   const trips = readBookings(bookingsPath).filter(b => b.status === 'confirmed')
-    .map(b => ({ id: b.tripId, flights: b.segments.map(s => Object.fromEntries(SEGMENT_FIELDS.map(k => [k, s[k]]))) }));
+    .map(b => ({ id: b.tripId, flights: b.segments.map(watchedFlight) }));
   if (mailboxTripsPath) for (const t of readMailboxTrips(mailboxTripsPath))
-    trips.push({ id: t.id, flights: t.flights.map(f => Object.fromEntries(SEGMENT_FIELDS.map(k => [k, f[k]]))) });
+    trips.push({ id: t.id, flights: t.flights.map(f => Object.fromEntries(BASE_FIELDS.map(k => [k, f[k]]))) });
   const upcoming = trips.filter(t => t.flights.some(f => f.date >= cutoff))
     .sort((a, b) => a.flights[0].date.localeCompare(b.flights[0].date));
   if (new Set(upcoming.map(t => t.id)).size !== upcoming.length) throw Error('Duplicate trip identity across booking sources');

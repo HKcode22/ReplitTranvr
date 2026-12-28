@@ -75,7 +75,7 @@ test('watchlist hand-off is read by the live feed as is', async () => {
   const p = setup();
   upsertBooking(p.bookingsPath, { agencyId: 'travelplex', idKey: ID_KEY, input: sample(), now: NOW });
   upsertBooking(p.bookingsPath, { agencyId: 'travelplex', idKey: ID_KEY, now: NOW,
-    input: { ...sample(), bookingId: 'OLD-1', segments: [{ ...sample().segments[0], date: '2026-12-01' }] } });
+    input: { ...sample(), bookingId: 'OLD-1', segments: [{ ...sample().segments[0], date: '2026-12-01', arrivalDate: '2026-12-01' }] } });
   const r = writeWatchlist(p.watchlistPath, { bookingsPath: p.bookingsPath, today: NOW });
   assert.equal(r.written, 1);
   assert.equal(statSync(p.watchlistPath).mode & 0o077, 0);
@@ -199,4 +199,39 @@ test('alert level changes on API bookings become alert events, others are only c
   writePrivateJson(p.cursorPath, a.cursor);
   const again = await alertEvents({ store, bookingsPath: p.bookingsPath, cursorPath: p.cursorPath }, { now: NOW });
   assert.equal(again.events.length, 0);
+});
+
+test('flight identity: codeshare operating flight, airport time zones, arrival date and schedule version', async () => {
+  const base = { carrier: 'AA', flightNumber: '0100', date: '2027-03-14', origin: 'JFK', dest: 'LAX', departureLocal: '09:00', arrivalLocal: '12:15' };
+  const full = { ...base, operatingCarrier: 'B6', operatingFlightNumber: '9100', originTimeZone: 'America/New_York',
+    destTimeZone: 'America/Los_Angeles', arrivalDate: '2027-03-14', scheduleVersion: 'TP-v3' };
+  const b = checkBookingInput({ bookingId: 'CS-1', segments: [full] }).segments[0];
+  assert.equal(b.codeshare, true);
+  assert.equal(b.departureUtc, '2027-03-14T13:00:00.000Z'); // first day of US daylight time
+  assert.equal(b.arrivalUtc, '2027-03-14T19:15:00.000Z');
+  assert.equal(b.arrivalDateKnown, true);
+  assert.match(b.scheduleHash, /^[0-9a-f]{16}$/);
+  // No arrival instant is invented without the agency's arrival date.
+  const noDate = checkBookingInput({ bookingId: 'CS-2', segments: [{ ...full, arrivalDate: undefined }] }).segments[0];
+  assert.equal(noDate.arrivalUtc, null); assert.equal(noDate.arrivalDateKnown, false);
+  // Same marketing and operating flight is not a codeshare.
+  assert.equal(checkBookingInput({ bookingId: 'CS-3', segments: [{ ...base, operatingCarrier: 'AA', operatingFlightNumber: '100' }] }).segments[0].codeshare, false);
+  const code = f => { try { checkBookingInput({ bookingId: 'X-1', segments: [f] }); return 'ok'; } catch (e) { return e.code; } };
+  assert.equal(code({ ...base, operatingCarrier: 'B6' }), 'OPERATING_FLIGHT');
+  assert.equal(code({ ...base, originTimeZone: 'Mars/Olympus' }), 'TIME_ZONE');
+  assert.equal(code({ ...base, originTimeZone: 'EST' }), 'TIME_ZONE');
+  assert.equal(code({ ...base, departureLocal: '02:30', originTimeZone: 'America/New_York' }), 'LOCAL_TIME_DOES_NOT_EXIST');
+  assert.equal(code({ ...full, arrivalDate: '2027-03-13' }), 'ARRIVAL_DATE');
+  assert.equal(code({ ...full, arrivalLocal: '05:00' }), 'ARRIVAL_BEFORE_DEPARTURE');
+  assert.equal(code({ ...full, scheduleVersion: 'bad version!' }), 'SCHEDULE_VERSION');
+  // The live feed watches the operating flight; a schedule version change alone is an update.
+  const p = setup();
+  const up = input => upsertBooking(p.bookingsPath, { agencyId: 'travelplex', idKey: ID_KEY, input, now: NOW });
+  assert.equal(up({ bookingId: 'CS-1', source: 'sabre', segments: [full] }).change, 'created');
+  assert.equal(up({ bookingId: 'CS-1', source: 'sabre', segments: [full] }).change, 'unchanged');
+  assert.equal(up({ bookingId: 'CS-1', source: 'sabre', segments: [{ ...full, scheduleVersion: 'TP-v4' }] }).change, 'updated');
+  writeWatchlist(p.watchlistPath, { bookingsPath: p.bookingsPath, today: NOW });
+  const watch = await loadWatchlist({ watchlistFile: p.watchlistPath });
+  assert.deepEqual(watch[0].f, { carrier: 'B6', flightNumber: '9100', date: '2027-03-14', origin: 'JFK', dest: 'LAX', departureLocal: '09:00', arrivalLocal: '12:15' });
+  assert.equal(readBookings(p.bookingsPath)[0].segments[0].scheduleVersion, 'TP-v4');
 });

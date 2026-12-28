@@ -6,7 +6,27 @@
  "status": "confirmed",
  "revision": 1,
  "segments": [
-  {"carrier": "WN", "flightNumber": "1234", "date": "2027-01-12", "origin": "STL", "dest": "DEN", "departureLocal": "12:00", "arrivalLocal": "13:25"},
-  {"carrier": "WN", "flightNumber": "4321", "date": "2027-01-15", "origin": "DEN", "dest": "STL", "departureLocal": "16:10", "arrivalLocal": "19:30"}
+  {
+   "carrier": "WN",
+   "flightNumber": "1234",
+   "date": "2027-01-12",
+   "origin": "STL",
+   "dest": "DEN",
+   "departureLocal": "12:00",
+   "arrivalLocal": "13:25",
+   "originTimeZone": "America/Chicago",
+   "destTimeZone": "America/Denver",
+   "arrivalDate": "2027-01-12",
+   "scheduleVersion": "SYNTH-V1"
+  },
+  {
+   "carrier": "WN",
+   "flightNumber": "4321",
+   "date": "2027-01-15",
+   "origin": "DEN",
+   "dest": "STL",
+   "departureLocal": "16:10",
+   "arrivalLocal": "19:30"
+  }
  ]
 }

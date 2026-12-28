@@ -40,8 +40,18 @@ It must sit behind an https deployment before any agency uses it.
 
 Fields: `bookingId` (required), `recordLocator` (5 to 8 letters/digits, optional), `clientId` (optional), `source`
 (`travelport`, `sabre`, `amadeus`, `concur`, `email`, `manual`, `other`), `status` (`confirmed` or `cancelled`),
-`revision` (whole number, optional), `segments` (1 to 12 of `carrier`, `flightNumber`, `date`, `origin`, `dest`,
-`departureLocal`, `arrivalLocal`). Any other field is refused with `UNSUPPORTED_FIELD`.
+`revision` (whole number, optional), `segments` (1 to 12). Each segment has the booked flight `carrier`, `flightNumber`,
+`date`, `origin`, `dest`, `departureLocal`, `arrivalLocal`, and optionally, as the execution plan's intake item asks:
+
+- `operatingCarrier` + `operatingFlightNumber` for a codeshare. The live feed watches the operating flight; the booked
+  flight stays on the record and in webhooks.
+- `originTimeZone`, `destTimeZone` (IANA names such as `America/New_York`). travnr then records `departureUtc`, and
+  `arrivalUtc` only when `arrivalDate` is also given. No arrival date or instant is invented; a local time that does not
+  exist (the spring-forward hour) is refused.
+- `arrivalDate` (same day to two days later) and `scheduleVersion` (the agency system's own version or timestamp).
+  A changed schedule version alone counts as an update. Each stored segment carries a `scheduleHash` of its fields.
+
+Any other field is refused with `UNSUPPORTED_FIELD`.
 
 ## Webhooks
 
