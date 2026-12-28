@@ -14,7 +14,7 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-50 items, 11 done, 39 open. From here an item is added only when a test or a live run
+50 items, 17 done, 33 open. From here an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
 
@@ -78,7 +78,9 @@ exist and nothing drives them.
       section 12). Known limit, read on Dec 28: long-term records hold times, reported status and a
       few weather, history and position values, and **no airport, carrier or route**. The 16
       pre-departure features are not the whole design. Keeping those three would need a new
-      rights decision and new signed rules, before the cycle that should carry them. *missing*
+      rights decision and new signed rules, before the cycle that should carry them. Full table:
+      [UV022_WHAT_SURVIVES_FOR_PHASE_7B.md](UV022_WHAT_SURVIVES_FOR_PHASE_7B.md). The coverage
+      comparison against the source view is *missing*
 
 - [ ] 35. Attest each kept record before its cutoff (about 3 minutes after the write). Without
       this no outcome can ever be linked to it. The job now loops through the window and builds
@@ -87,8 +89,8 @@ exist and nothing drives them.
 - [ ] 36. No release while a record is waiting for its outcome: signatures are bound to the
       released code, so a release voids up to 24 hours of them. Carry them across a release,
       or release only in a gap. *missing*
-- [ ] 37. Only 6-hour records can be labelled in this design. Decide what labels the 24-hour and
-      90-minute records, or record that they are features only. *missing*
+- [x] 37. Recorded Dec 28: only 6-hour records are labelled; 90-minute and 24-hour records are
+      features only.
 
 ## 3. The 24-hour horizon
 
@@ -167,24 +169,28 @@ captured before its cutoff cannot be added later.
 
 ## 6. Rules fixed before any result is seen
 
-- [ ] 27. Minimum coverage and sample targets per cycle and split (Phase 6B section 3).
-- [ ] 28. Train, validation and test split for Cycle 2 (20/5/6 days) fixed before collection and
-      carried on each kept row (Packet B).
+- [x] 27. Targets and minimum usable samples per split, fixed Dec 28 before any outcome
+      (`config/phase6b/reviews/scientific-criteria.md`).
+- [x] 28. Splits by run day (20/5/6), carried on every kept row; boundaries tested.
 - [ ] 29. A flight or group stays in one split and one cycle. It may appear at more than one
       horizon, inside the same split (Phase 7B section 3).
 - [ ] 30. Provider rights and retention for training on derived records written down (Packet B).
+      Written Dec 28 (`config/phase6b/reviews/provider-terms-position.md`). The terms do not
+      mention model training. **Yours to send** to AeroDataBox: "May we keep coarse, bucketed
+      per-flight values derived from your data beyond 7 days, and train prediction models on them?"
 
-- [ ] 45. Who reviews: the signing keys are separate but all yours, and the review files were
-      drafted by an AI agent and approved by you. Record that as the accepted arrangement, or
-      name an independent reviewer (Amendment C+D). *owner decision*
+- [x] 45. Accepted arrangement recorded Dec 28
+      (`config/phase6b/reviews/review-and-safety-arrangement.md`): separate keys, all yours; review
+      texts drafted by AI and adopted under your delegation; no independent signature.
 
 ## 7. Safety and records
 
-- [ ] 31. Database backups and point-in-time recovery respect the deletion deadlines
-      (f.8 gate P; Packet A), and the database credentials have a rotation plan. Needs a check in your
-      database provider's settings. *missing*
-- [ ] 32. A flight with no leg ID but marked "not private, not charter" would never get a record.
-      The provider does not send those markers today; make the code safe if it starts.
+- [x] 31. Backups: 7-day point-in-time recovery, accepted on your Nov 19 review as incidental
+      recovery copies; login rotation written
+      (`config/phase6b/reviews/review-and-safety-arrangement.md`). Not re-read from the console.
+- [x] 32. A flight with no leg ID now takes the identity that can be labelled even if the
+      provider marks it not private and not charter (before, its record could never be verified).
+      Unit tested.
 - [ ] 33. Release register entry for every release, and one final acceptance record for the
       release that collects: commit, CI runs, approval pins, role plan, database access, budget,
       rights, stop switch, no replay, relay, retention and rollback (Phase 6B sections 9 and 10).
