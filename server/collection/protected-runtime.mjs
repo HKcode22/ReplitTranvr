@@ -98,7 +98,9 @@ export function createProtectedRuntimePorts({plan,env,actualCodeSha}){
      commissioned.add(name);return true;
     }catch(e){
      const code=/^UV022_[A-Z0-9_]+$/.test(e?.message)?e.message:/^[A-Z0-9_]{2,40}$/.test(e?.code)?e.code:"UNCODED";
-     console.error("UV022_ROLE_CHECK_FAILED",name,code,"attempt",attempt+1);
+     // A schema name is not secret, and without it a refusal cannot be fixed.
+     const schema=/^permission denied for schema ([a-z0-9_]+)$/.exec(e?.message??"")?.[1];
+     console.error("UV022_ROLE_CHECK_FAILED",name,code,"attempt",attempt+1,...(schema?["schema",schema]:[]));
      if(attempt===0)await new Promise(done=>setTimeout(done,2000));
     }
    }

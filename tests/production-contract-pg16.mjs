@@ -1975,6 +1975,10 @@ const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BA
  const forbidden=["phase7_private.pre_fragment_v39","phase7_private.pre_source_link_v39","phase7_private.pre_preservation_policy_v39","phase7_private.derived_release_bundle_v39","clean.flight_snapshots","clean.flight_population","clean.fids_query_response","clean.phase5_fids_original_binding_v39","clean.phase5_fids_allowed_query_v39","clean.phase5_cd_pre_task_v39","clean.phase5_t24_postcommit_witness_v39"];
  assert.equal(await n("SELECT count(*) FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl WHERE p.oid=to_regprocedure($1) AND acl.grantee=0 AND acl.privilege_type='EXECUTE'",[signature]),0);
  assert.equal(await n("SELECT count(*) FROM unnest($2::text[]) v(rel) WHERE has_any_column_privilege($1,v.rel,'SELECT,INSERT,UPDATE,REFERENCES') OR has_table_privilege($1,v.rel,'DELETE,TRUNCATE,TRIGGER')",[scopedRole,forbidden]),0);
+ // The attestation job checks its contract as this login, which may not use
+ // schema clean. A no-access pin must still be confirmed, not end in 42501.
+ const seen=await inspectRestrictedContracts({pool:scoped,tables:forbidden.map(relation=>({relation,select:false,insert:false,update:false,delete:false,truncate:false}))});
+ assert.equal(seen.tableMatches,forbidden.length);assert.equal(seen.status,"RESTRICTED_CONTRACTS_MATCH");
  const c=await scoped.connect();try{
   const arguments9=[manifest,rights,query,nativeOnly[0].packetSha256,1,"WSSS",frame,H("0"),expectedConditionalId];
   const scopedQuery="SELECT * FROM phase7_private.read_detached_t6_pre_commit_v39($1,$2,$3,$4,$5,$6,$7,$8,$9)";
