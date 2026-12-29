@@ -268,7 +268,8 @@ export function storageFacts(dataDir) {
 
 // ---- backup of what may be kept, to Replit Object Storage (Reserved VM disks are wiped on redeploy)
 // Only Derived Works and our own records go to the bucket; raw AeroDataBox answers stay on the VM and expire there.
-export const BACKUP_DIRS = ['scores', 'frozen', 'grades', 'grading', 'alerts', 'ledger', 'status', 'retention', 'experiment', 'outbox'];
+// Dec 29: 'shadow' holds side-by-side candidate scores and their grades (derived numbers, no raw provider answers).
+export const BACKUP_DIRS = ['scores', 'frozen', 'grades', 'grading', 'alerts', 'ledger', 'status', 'retention', 'experiment', 'outbox', 'shadow'];
 
 /** Object names under `prefix`, with the prefix removed. Names under any other prefix are dropped. */
 export function namesUnderPrefix(objects, prefix) {

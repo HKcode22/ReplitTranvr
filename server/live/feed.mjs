@@ -2,6 +2,7 @@
 // update advisor alerts and grade finished flights. Run it every 15 minutes (scripts/live-feed.mjs --loop).
 // Spends AeroDataBox units only for airports and planes tied to a watched flight in the next 26 hours.
 import { inputProvenance, relevantGaps, horizonFeatures } from './provenance.mjs';
+import { loadCombined, scoreCombined } from '../ml/combined/combined-model.mjs';
 import { TOP30, buildNationalDay, finalPullAfter, NATIONAL_FINAL_MINUTES_DEFAULT } from './national.mjs';
 import { readZip, buildVerifiedList, registryFacts, modelString, FAA_REGISTRY_URL, modelListPath, compactRegistry, expandRegistry } from './faa-registry.mjs';
 import { readFileSync as readFileSyncFs, existsSync as existsSyncFs } from 'node:fs';
@@ -79,6 +80,10 @@ export function settings(env = process.env) {
     // 2 h point to shadow-ui/<date>/ beside the run. Read only from boards already stored; no provider call,
     // no change to any live score, frozen record or input. Off by default.
     usualInbound: env.LIVE_USUAL_INBOUND === 'on',
+    // Dec 29: with usualInbound on, LIVE_UI_SHADOW_MODEL names a candidate folder (models/candidates/...) that
+    // reads the usual-inbound inputs instead of the plane. Scored beside the run at each 2 h point and graded
+    // from the run's own boards (shadow/ui2h/). Never changes a live score, frozen record or alert.
+    uiShadowModel: env.LIVE_UI_SHADOW_MODEL || null,
     // days of the usual-inbound pairs index built per cycle (0..30), at the end of the cycle
     usualInboundBuildDays: Math.max(0, Math.min(30, Math.floor(Number(env.LIVE_USUAL_INBOUND_BUILD_DAYS ?? 3)) || 0)),
     // Dec 29: drop a later, not-yet-flown leg that overlaps the plane's day (a copy of yesterday's
@@ -1044,10 +1049,12 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         }
         // Dec 29: shadow usual-inbound 2 h inputs (LIVE_USUAL_INBOUND=on). Written beside the run for
         // later side-by-side scoring; never read by the live score below. A failure here is logged only.
+        let uiShadowInputs = null;
         if (cfg.usualInbound && due === 2) {
           try {
             const pairDays = await uiPairDays(oDate);
             const ui = usualInboundInputs({ target: leg, T: capturedAt, legs: network, pairDays });
+            uiShadowInputs = ui.inputs;
             const up = `shadow-ui/${a.f.date}/${a.f.carrier}${a.f.flightNumber}-${a.f.origin}-2h.json`;
             if (!(await readJson(store, up))) {
               await writeJson(store, up, { schema: 'travnr-shadow-ui-v1', flight: `${a.f.carrier}${a.f.flightNumber}`, flightKey: leg.key,
@@ -1063,6 +1070,10 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         // is a real value; a source that never arrived is a gap, and the flight is not scored.
         // Only gaps in inputs the head at this horizon actually uses count (provenance.mjs relevantGaps).
         const sourceGaps = relevantGaps([...new Set(missing)], horizonFeatures(bundle, due ?? s.horizonHours));
+        if (uiShadowInputs && uiModelBundle()) {
+          try { await shadowUiScore({ a, leg, input, missing, capturedAt, leadAtCapture, uiInputs: uiShadowInputs, liveGaps: sourceGaps, report }); }
+          catch (e) { log('note: usual-inbound shadow score: ' + e.message); }
+        }
         if (cfg.strictInputs && sourceGaps.length) {
           report.incompleteNotScored = (report.incompleteNotScored ?? 0) + 1;
           (report.incomplete ??= []).length < 50 && report.incomplete.push({ flight: `${a.f.carrier}${a.f.flightNumber} ${a.f.date}`, missing: sourceGaps });
@@ -1155,9 +1166,64 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     if (cfg.usualInbound) {
       try { await uiIndexTick(T, report); } catch (e) { log('note: usual-inbound index: ' + e.message); }
     }
+    if (cfg.usualInbound && uiModelBundle()) {
+      try { await shadowUiGrade(T, report); } catch (e) { log('note: usual-inbound shadow grades: ' + e.message); }
+    }
     await writeJson(store, 'status/last-cycle.json', report);
     log(`cycle: ${report.watched} watched, ${report.scored} scored, ${report.frozen} frozen, ${report.alerts} alerts, ${report.graded} graded, ${report.errors.length} errors`);
     return report;
+  }
+
+  // Dec 29: usual-inbound shadow candidate (cfg.uiShadowModel). One score per flight at its 2 h point, from
+  // the same input the live model saw plus the 17 usual-inbound inputs (z_ prefix, as in training), under the
+  // same no-fill-in rule for the inputs this candidate reads. Graded later with the frozen-row outcome rule.
+  let uiModel;
+  function uiModelBundle() {
+    if (uiModel === undefined) {
+      try { uiModel = cfg.uiShadowModel ? loadCombined(resolve(cfg.uiShadowModel)) : null; }
+      catch (e) { log('note: usual-inbound shadow model not loaded: ' + e.message); uiModel = null; }
+    }
+    return uiModel;
+  }
+  async function shadowUiScore({ a, leg, input, missing, capturedAt, leadAtCapture, uiInputs, liveGaps, report }) {
+    const p = `shadow/ui2h/${a.f.date}/${a.f.carrier}${a.f.flightNumber}-${a.f.origin}.json`;
+    if (await readJson(store, p)) return;
+    const m = uiModelBundle();
+    const extra = { ...(input.extra ?? {}) };
+    for (const [k, v] of Object.entries(uiInputs ?? {})) extra['z_' + k] = v ?? null;
+    const gaps = relevantGaps([...new Set(missing)], horizonFeatures(m, 2));
+    const rec = { schema: 'travnr-shadow-ui-score-v1', model: m.manifest.version, flightKey: leg.key,
+      flight: `${a.f.carrier}${a.f.flightNumber}`, date: a.f.date, origin: a.f.origin, dest: a.f.dest,
+      departure: leg.schedDep, scheduledArrival: leg.schedArr, scoredAt: capturedAt, hoursLeft: leadAtCapture,
+      identity: { origin: input.origin, dest: input.dest, flight: input.flight, carrier: input.carrier },
+      liveComplete: !liveGaps.length, gaps, uiInputs };
+    if (!gaps.length) {
+      const c = scoreCombined(m, { ...input, extra }, 2);
+      rec.p = { dot: c.dot, cancel: c.cancel, material: c.material }; rec.abstain = c.abstain;
+      report.uiShadowScored = (report.uiShadowScored ?? 0) + 1;
+    } else report.uiShadowIncomplete = (report.uiShadowIncomplete ?? 0) + 1;
+    await writeJson(store, p, rec);
+  }
+  async function shadowUiGrade(T, report) {
+    const today = new Date(T).toISOString().slice(0, 10);
+    const open = [];
+    for (const d of [addDays(today, -2), addDays(today, -1), today])
+      for (const f of await store.list(`shadow/ui2h/${d}/`)) {
+        const g = f.replace('shadow/ui2h/', 'shadow/ui2h-grades/');
+        if (await readJson(store, g)) continue;
+        const rec = await readJson(store, f);
+        if (rec?.p && Number.isFinite(rec.scheduledArrival) && T > rec.scheduledArrival + HOUR) open.push({ g, rec });
+      }
+    if (!open.length) return;
+    const dates = [...new Set(open.flatMap(o => [addDays(o.rec.date, -1), o.rec.date, addDays(o.rec.date, 1)]))];
+    const byKey = new Map((await readLog(dates)).map(l => [l.key, l]));
+    for (const { g, rec } of open) {
+      const o = matchedFrozenOutcome({ flightKey: rec.flightKey, departure: rec.departure, scoredAt: rec.scoredAt,
+        scheduledArrival: rec.scheduledArrival, input: rec.identity }, byKey.get(rec.flightKey), T);
+      if (!o) continue;
+      await writeJson(store, g, { schema: 'travnr-shadow-ui-grade-v1', flightKey: rec.flightKey, gradedAt: T, outcome: o, p: rec.p, liveComplete: rec.liveComplete });
+      report.uiShadowGraded = (report.uiShadowGraded ?? 0) + 1;
+    }
   }
 
   // Dec 29: report is passed in; the hold counter below referenced it out of scope, which threw
