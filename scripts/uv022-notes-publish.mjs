@@ -78,10 +78,15 @@ export async function storeNotes(client,notes){
  for(const l of notes.labels)labels+=(await client.query(
   "INSERT INTO uv022_research.label_status(group_id,status,research_expiry_utc) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
   [l.groupId,l.status,l.researchExpiryUtc])).rowCount;
+ return {features,labels,expired:await expireNotes(client),...history};
+}
+
+/** Removes extra inputs and label notes past their research end date. */
+export async function expireNotes(client){
  let expired=0;
  for(const table of ["extended_feature","label_status"])
   expired+=(await client.query("DELETE FROM uv022_research."+table+" WHERE research_expiry_utc<=clock_timestamp()")).rowCount;
- return {features,labels,expired,...history};
+ return expired;
 }
 
 /** Proves the writer login can write every table. Everything is rolled back. */
@@ -111,7 +116,13 @@ const alarm=text=>console.log("::error title=UV022 research notes::"+text);
 
 async function main(){
  const e=process.env,file=e.UV022_NOTES_FILE;
- if(!file||!existsSync(file)){console.log(JSON.stringify({status:"UV022_NOTES_NONE"}));return}
+ if(!file||!existsSync(file)){
+  // Expiry must not wait for new notes: after the last cycle none are taken.
+  if(!e.UV022_NOTES_DB){console.log(JSON.stringify({status:"UV022_NOTES_NONE"}));return}
+  const idle=await writerClient(e.UV022_NOTES_DB);
+  try{console.log(JSON.stringify({status:"UV022_NOTES_NONE",expired:await expireNotes(idle)}))}finally{await idle.end()}
+  return;
+ }
  if(!e.UV022_NOTES_DB){alarm("Notes were taken but no writer login is configured.");console.log(JSON.stringify({status:"UV022_NOTES_TABLES_NOT_INSTALLED"}));return}
  const notes=sortNotes(readFileSync(file,"utf8"),{parts:loadExtendedParts(),
   approved:[e.UV022_EXTENDED_APPROVED_SHA256,e.UV022_EXTENDED_APPROVED_SHA256_2,e.UV022_HISTORY_APPROVED_SHA256,e.UV022_REFERENCE_APPROVED_SHA256,e.UV022_FAA_APPROVED_SHA256]});

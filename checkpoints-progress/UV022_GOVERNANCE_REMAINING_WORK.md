@@ -91,6 +91,7 @@ exist and nothing drives them.
       records got each reason. Keeping that state beside the row still needs a new table.
       Dec 28: the table is built (`uv022_research.label_status`), one row per record and reason, and
       read by the dataset export. **Your step:** one command to create it. Tick when it holds a row.
+      Dec 29: the table now exists (you ran the command). Nothing left for you; tick on the first row.
 - [ ] 9. Outcome requests: 12 a day on most days (24 units), up to 20 (40 units), inside the
       signed 640 a day. A composed request was reserved, sent and captured on the test database
       (run 52236339996). Switched on Dec 27; no real request yet. Tick when the first real one is
@@ -357,6 +358,10 @@ captured before its cutoff cannot be added later.
       Dec 28: not due before the signed research end date, which cannot fall inside the cycle.
       Dec 29: the extra-input tables delete their expired rows only when the notes job runs, so after
       the last cycle nothing would delete them. Include them here.
+      Dec 29: fixed for the extra-input tables: they were cleared only when new notes arrived, so after
+      the last cycle nothing would have deleted them. The writer now clears expired rows on every
+      run. Still open: the signed records need two deletion logins that are not stored, and something
+      must wake the job after the last cycle.
 
 ## 8. Before Cycle 3 and after Cycle 2
 
@@ -366,6 +371,11 @@ captured before its cutoff cannot be added later.
       standing authorization.
 - [ ] 106. Phase 7B beyond the export: eligibility rules for a row, the model input contract, training and
       held-out evaluation. Needs real labelled rows. **After Cycle 2**
+      Dec 29: eligibility rules and the model input contract are built and unit tested
+      (`scripts/uv022-phase7b-inputs.mjs`): only labelled 6-hour training and validation rows may fit
+      a model, test rows stay sealed, a missing value stays missing, and the export says
+      "exploratory only" below 2,000 training and 500 validation labels. Training and evaluation are
+      not built. *written*
 
 ## 9. Your directions of Dec 28 and 29: counts, inputs, Packet B, rights, plans, team
 
@@ -473,6 +483,9 @@ captured before its cutoff cannot be added later.
       Dec 29: ODbL summary and ADSB.lol's licence statement read; FAA policy page read; BTS page
       refused the request (`config/phase6b/reviews/independent-source-terms-2.md`). ADSB.lol is
       not turned on for Cycle 2 because of share-alike (items 18, 62).
+      Dec 29: BTS tried again; its policy pages and DOT's refuse automated reading. The general US
+      government-works page says federal works are usually free to reuse, but does not name BTS. No
+      BTS data is collected, so nothing waits on this for Cycle 2.
 - [ ] 70. Basis for commercial product use of kept data. Training rests on your Packet B decision; product use is not decided. **Your decision**
 - [ ] 72. A versioned feature dictionary in place of the 16 names fixed in `pre.mjs`, the bands in `packet.mjs`, `preservation-row.mjs` and `research-baseline.mjs`. A new input should not mean rewriting the checks. Each cycle keeps its frozen version. **Cycle 3** *missing*
       Dec 28: versioned dictionary written and held to the code by a test. The code still uses its

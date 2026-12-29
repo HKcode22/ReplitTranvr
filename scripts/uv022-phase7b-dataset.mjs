@@ -10,6 +10,7 @@ import {pathToFileURL} from "node:url";
 import {resolve} from "node:path";
 import {ownerDatabaseUrl} from "./uv022-owner-report-reader.mjs";
 import {loadExtendedParts} from "../server/collection/extended-features.mjs";
+import {readiness} from "./uv022-phase7b-inputs.mjs";
 
 const need=(v,c)=>{if(!v)throw Error("UV022_DATASET_"+c)};
 export const DATASET_SQL=Object.freeze({
@@ -74,6 +75,7 @@ export function buildDataset({fragments,bundles,groups=[],extended=[],labelStatu
   for(const n of names)h.inputs[n][r.features[n]===null||r.features[n]===undefined?"missing":"present"]++;
   for(const n of extendedNames)h.extraInputs[n][r.extended?.[n]===null||r.extended?.[n]===undefined?"missing":"present"]++;
  }
+ summary.model=readiness(out,registered);
  return {rows:out,summary};
 }
 
