@@ -4,7 +4,9 @@ import {readFileSync} from "node:fs";
 import {loadExtendedRegistry,loadExtendedParts,joinRegistries,summarizeBoard,historyFeatures,runwayWindFeatures,forecastFeatures,boardFeatures,weatherFeatures,boundedFeatures,sizeClass,loadAirportReference,referenceFeatures} from "../server/collection/extended-features.mjs";
 import {parseFaaStatus,faaFeatures,faaCode,refreshFaa} from "../server/collection/faa-status.mjs";
 import {sortNotes} from "../scripts/uv022-notes-publish.mjs";
+import {inputContract,NOT_MODEL_INPUTS} from "../scripts/uv022-phase7b-inputs.mjs";
 import {researchTableStatements,notesWriterGrants} from "../scripts/uv022-owner-research-tables.mjs";
+import {contextFeatures,airportOfCode} from "../server/collection/extended-features.mjs";
 
 const registry=loadExtendedRegistry(),parts=loadExtendedParts(),all=joinRegistries(parts);
 const at=(h,m)=>({utc:"2027-01-02 "+h+":"+m+"Z",local:"2027-01-02 "+h+":"+m+"+08:00"});
@@ -210,4 +212,21 @@ test("a later reading is compared with the earlier one, and a missing value stay
  assert.deepEqual([out.earlier_reading_age_hours,out.departure_revision_step_change,out.arrival_revision_step_change,out.status_changed,out.gate_changed,out.terminal_changed],[5,2,null,0,1,null]);
  assert.deepEqual(changeFeatures(b,a),{});
  assert.ok(!JSON.stringify(flightMarks("AB123",{departure:{gate:"A1"}})).includes("AB123"));
+});
+
+test("each record carries the sampling choice it came from, and the drawn airport can be read back",()=>{
+ const registry=joinRegistries(loadExtendedParts());
+ for(const code of ["AAAA","KSFO","WSSS","ZZZZ"]){
+  const kept=boundedFeatures(contextFeatures({runDayIndex:31,slot:"REGIONAL",airportIcao:code}),registry);
+  assert.equal(kept.sample_run_day_index,31);assert.equal(kept.sample_slot_code,3);
+  assert.equal(airportOfCode(kept.sample_airport_code),code);
+ }
+ assert.deepEqual(contextFeatures({runDayIndex:undefined,slot:"OTHER",airportIcao:"ksfo"}),
+  {sample_run_day_index:null,sample_slot_code:null,sample_airport_code:null});
+ assert.equal(airportOfCode(-1),null);
+});
+
+test("sampling fields are kept but never become model inputs",()=>{
+ const rows=[{features:{a:1},extended:{sample_airport_code:5,sample_run_day_index:28,sample_slot_code:1,wx_wind_speed_kt:4}}];
+ assert.deepEqual(inputContract(rows,[...NOT_MODEL_INPUTS]).columns,["signed.a","extra.wx_wind_speed_kt"]);
 });

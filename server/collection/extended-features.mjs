@@ -13,19 +13,21 @@ const REGISTRY_FILES=[REGISTRY_FILE,new URL("../../config/phase6b/extended-featu
  new URL("../../config/phase6b/extended-features-history.json",import.meta.url),
  new URL("../../config/phase6b/extended-features-reference.json",import.meta.url),
  new URL("../../config/phase6b/extended-features-faa.json",import.meta.url),
- new URL("../../config/phase6b/extended-features-3.json",import.meta.url)];
+ new URL("../../config/phase6b/extended-features-3.json",import.meta.url),
+ new URL("../../config/phase6b/extended-features-context.json",import.meta.url)];
 const NAME=/^[a-z][a-z0-9_]{2,60}$/;
 const STATUS=["Unknown","Expected","EnRoute","CheckIn","Boarding","GateClosed","Departed","Delayed","Approaching","Arrived","Canceled","Diverted","CanceledUncertain"];
 const HOUR=3600000;
 export const HISTORY_SOURCE="AERODATABOX_BOARD_HISTORY";
 export const REFERENCE_SOURCE="AIRPORT_REFERENCE";
+export const SAMPLING_SOURCE="SAMPLING_PLAN";
 // A share of fewer departures than this says little, so it stays missing.
 export const HISTORY_MINIMUM=20;
 
 export function loadExtendedRegistry(bytes=readFileSync(REGISTRY_FILE)){
  const r=JSON.parse(bytes.toString("utf8"));
  if(r.schema!=="travnr.uv022.extended-features.v1"||!Number.isSafeInteger(r.version)||!Array.isArray(r.features)||!r.features.length||
-  !r.features.every(f=>NAME.test(f.name)&&["AERODATABOX_BOARD","NOAA_METAR","NOAA_TAF",HISTORY_SOURCE,REFERENCE_SOURCE,"FAA_STATUS"].includes(f.source)&&["integer","number"].includes(f.type)&&Number.isFinite(f.min)&&Number.isFinite(f.max)&&f.min<=f.max)||
+  !r.features.every(f=>NAME.test(f.name)&&["AERODATABOX_BOARD","NOAA_METAR","NOAA_TAF",HISTORY_SOURCE,REFERENCE_SOURCE,SAMPLING_SOURCE,"FAA_STATUS"].includes(f.source)&&["integer","number"].includes(f.type)&&Number.isFinite(f.min)&&Number.isFinite(f.max)&&f.min<=f.max)||
   new Set(r.features.map(f=>f.name)).size!==r.features.length)throw Error("UV022_EXTENDED_REGISTRY");
  return Object.freeze({sha256:createHash("sha256").update(bytes).digest("hex"),version:r.version,features:r.features});
 }
@@ -233,6 +235,17 @@ export function forecastFeatures(forecast,atMs,anchorMs){
 }
 
 /** Only registered names, only in range; everything else is missing. */
+const SLOT_CODES=["HUB","MID_A","MID_B","REGIONAL"];
+/** Our own sampling choice for the request this flight came from. Without it a
+ * kept record cannot be reported by slot, region or split, nor held out by airport. */
+export function contextFeatures({runDayIndex,slot,airportIcao}={}){
+ const code=/^[A-Z]{4}$/.test(airportIcao??"")?[...airportIcao].reduce((n,c)=>n*26+c.charCodeAt(0)-65,0):null;
+ return {sample_run_day_index:Number.isInteger(runDayIndex)?runDayIndex:null,
+  sample_slot_code:SLOT_CODES.includes(slot)?SLOT_CODES.indexOf(slot):null,sample_airport_code:code};
+}
+export const airportOfCode=n=>Number.isInteger(n)&&n>=0&&n<456976?
+ [3,2,1,0].map(i=>String.fromCharCode(65+Math.floor(n/26**i)%26)).join(""):null;
+
 export function boundedFeatures(values,registry){
  return Object.fromEntries(registry.features.map(f=>{
   const v=values[f.name];

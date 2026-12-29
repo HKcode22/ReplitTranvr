@@ -8,9 +8,13 @@ export const MINIMUM_LABELLED=Object.freeze({train:2000,validation:500});
 export const LABELLED_HORIZON="T-6h";
 
 /** Ordered input columns: signed inputs first, then registered extra inputs. */
+// How a record came to be sampled. Kept for coverage, splits and unseen-airport
+// tests; as inputs they would let a model memorise airports or find the test days.
+export const NOT_MODEL_INPUTS=Object.freeze(["sample_run_day_index","sample_slot_code","sample_airport_code"]);
+
 export function inputContract(rows,registered=[]){
  const signed=[...new Set(rows.flatMap(r=>Object.keys(r.features)))].sort();
- const extra=[...new Set([...registered,...rows.flatMap(r=>Object.keys(r.extended??{}))])].sort();
+ const extra=[...new Set([...registered,...rows.flatMap(r=>Object.keys(r.extended??{}))])].filter(n=>!NOT_MODEL_INPUTS.includes(n)).sort();
  const columns=[...signed.map(n=>"signed."+n),...extra.map(n=>"extra."+n)];
  return Object.freeze({columns:Object.freeze(columns),sha256:createHash("sha256").update(columns.join("\n")).digest("hex")});
 }

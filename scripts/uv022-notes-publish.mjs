@@ -198,7 +198,7 @@ async function main(){
  if(!e.UV022_NOTES_DB){alarm("Notes were taken but no writer login is configured.");console.log(JSON.stringify({status:"UV022_NOTES_TABLES_NOT_INSTALLED"}));return}
  const notes=sortNotes(readFileSync(file,"utf8"),{parts:loadExtendedParts(),
   licensedApproval:e.UV022_LICENSED_APPROVED_SHA256,
-  approved:[e.UV022_EXTENDED_APPROVED_SHA256,e.UV022_EXTENDED_APPROVED_SHA256_2,e.UV022_HISTORY_APPROVED_SHA256,e.UV022_REFERENCE_APPROVED_SHA256,e.UV022_FAA_APPROVED_SHA256,e.UV022_EXTENDED_APPROVED_SHA256_3]});
+  approved:[e.UV022_EXTENDED_APPROVED_SHA256,e.UV022_EXTENDED_APPROVED_SHA256_2,e.UV022_HISTORY_APPROVED_SHA256,e.UV022_REFERENCE_APPROVED_SHA256,e.UV022_FAA_APPROVED_SHA256,e.UV022_EXTENDED_APPROVED_SHA256_3,e.UV022_CONTEXT_APPROVED_SHA256]});
  const client=await writerClient(e.UV022_NOTES_DB);
  try{
   const out=await storeNotes(client,notes);
