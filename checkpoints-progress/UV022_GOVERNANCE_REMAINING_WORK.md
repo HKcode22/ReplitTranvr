@@ -14,7 +14,7 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-90 items, 45 done, 45 open. Items 52 to 90 were added on Dec 28 on your direction
+90 items, 46 done, 44 open. Items 52 to 90 were added on Dec 28 on your direction
 (section 9). Otherwise an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
@@ -27,6 +27,20 @@ Order of work, by what is lost if it is late:
    (items 6, 11, 13, 15, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 37, 38, 40, 41, 43, 45, 46).
 3. **Needed before later dates** (items 25, 34, 35, 39, 42, 49): next cycle, clock renewal, research end,
    live confirmation.
+
+## Open items by deadline (sorted Dec 28)
+
+| Deadline | Items |
+|---|---|
+| Needed for the Dec 30 release | 6 (your command), 33 (release record) |
+| Only real production runs can tick them | 2, 3, 9, 10, 13, 22, 26, 35, 86 |
+| Engineering during Cycle 2 | 14, 15, 16, 17, 18, 47, 49, 59, 64, 65, 69, 84 |
+| Before Cycle 3 | 34, 56, 57, 58, 60, 61, 62, 63, 67, 68, 72, 73, 76, 77 |
+| Your step or decision | 39, 42, 70, 78, 79, 80, 83 |
+
+Launching without the 24-hour path (14 to 16) is a limited launch: Cycle 2 collects 6-hour and
+90-minute records, labels the 6-hour ones, and collects nothing at 24 hours until that path is
+built. Days that pass before then cannot be filled in later.
 
 ## 1. Dates that cannot move
 
@@ -53,6 +67,8 @@ exist and nothing drives them.
       (f.8 section 7.3 to 7.4; Phase 6B section 8). *written*
       Dec 28: a cancelled flight is held and never labelled; the matching job now logs how many
       records got each reason. Keeping that state beside the row still needs a new table.
+      Dec 28: the table is built (`uv022_research.label_status`), one row per record and reason, and
+      read by the dataset export. **Your step:** one command to create it. Tick when it holds a row.
 - [x] 7. Settlement settings (scope, matching rules) are computed from the cycle's signed values
       by the attestation and outcome jobs, so nothing is typed per cycle. Rules check passed on
       the test database (run 52236339996).
@@ -283,10 +299,15 @@ table at the end of this section.
 ### Inputs not in the signed 10 (new signed rules needed, so Cycle 3 records at the earliest)
 
 - [ ] 56. Calendar and schedule: hour, weekday, weekend, month, scheduled duration. **Cycle 3**
+      Dec 28: collected beside the signed records from Cycle 2 (hour, weekday, month, weekend,
+      planned length), once you approve the file. Open for putting them in the signed records.
 - [ ] 57. Change history: size, count and trend of time revisions, time since the last, status, gate, terminal and aircraft changes. Needs repeated observations. **Cycle 3**
 - [ ] 58. Airport and route facts from independent reference data: size, position, distance, domestic or international. **Cycle 3**
 - [ ] 59. Delay and cancellation rates by carrier, airport and route over 1 to 60 days, delay spreading and network effects. **Cycle 2 build, Cycle 3 records**
 - [ ] 60. Fuller weather: gusts, direction, crosswind, ceiling, temperature, dew point, pressure, rain or snow, storms, report age, and both forecast categories kept long term. **Cycle 3**
+      Dec 28: temperature, dew point, wind direction and speed, gust, visibility, pressure, ceiling,
+      rain or snow, storm, fog and report age are collected beside the records. Open: crosswind and
+      the two forecast categories.
 - [ ] 61. Aircraft: registry facts, tail history, use, previous-flight delay and turnaround. Needs arrival boards, which cost units. **Cycle 3**
 - [ ] 62. Inbound aircraft: position, speed, height, distance left, arrival slack. **Cycle 3**
 - [ ] 63. FAA ground stops and delay programs for US airports. **Cycle 3**
@@ -295,13 +316,20 @@ table at the end of this section.
 
 - [ ] 64. BTS flight history for US airports. It is published late, so it is never treated as known at an earlier cutoff. **Cycle 2 build, Cycle 3 records**
 - [ ] 65. Fill the empty `historical_feature_store`: warm-up, as-of selection, minimum support and publication times (f.8 section 12.2.1); nothing backdated. **Cycle 2**
-- [ ] 66. Get more out of responses already paid for before buying more requests. **Cycle 2**
+- [x] 66. Get more out of responses already paid for before buying more requests. **Cycle 2**
+      Done Dec 28: 36 more inputs from the same departure board and 12 from the weather report
+      (`config/phase6b/extended-features.json`), proven on a disposable database: stored, read back
+      and expired, 32 filled on one made-up record (run 52419851041). Production needs your two
+      commands (tables, approval).
 
 ### Keeping data and rights
 
 - [ ] 67. Retention rule for an extended-caching plan: a licensed store that keeps airport, carrier, route and times while subscribed, with a separate long-lived derived table. The seven kinds of data in your file are marked apart. **Cycle 3** *missing*
 - [ ] 68. Independent data (NOAA, BTS, FAA, ADSB.lol) kept as exact numbers, not bands, and not put on the provider's deletion clock. **Cycle 3** *missing*
+      Dec 28: NOAA values are now kept as exact numbers beside the records. Open: BTS, FAA, ADSB.lol.
 - [ ] 69. Each independent source's own terms checked before use, including the ADSB.lol database licence. **Cycle 2**
+      Dec 28: NOAA, the only one Cycle 2 uses, read (`config/phase6b/reviews/independent-source-terms.md`).
+      Open: the ODbL text, BTS and FAA, before any of those is turned on.
 - [ ] 70. Basis for commercial product use of kept data. Training rests on your Packet B decision; product use is not decided. **Your decision**
 - [x] 71. The current retention rule stays until a successor is approved and tested, and records already made are not extended (`config/phase6b/reviews/provider-terms-position.md`). No hashing or renaming is counted as making provider data ours. **Held**
 
@@ -310,6 +338,8 @@ table at the end of this section.
 - [ ] 72. A versioned feature dictionary in place of the 16 names fixed in `pre.mjs`, the bands in `packet.mjs`, `preservation-row.mjs` and `research-baseline.mjs`. A new input should not mean rewriting the checks. Each cycle keeps its frozen version. **Cycle 3** *missing*
       Dec 28: versioned dictionary written and held to the code by a test. The code still uses its
       own fixed names and bands, because your signed rules bind them; changing those needs new rules.
+      Dec 28: the extra inputs come from a versioned registry file, so a new one needs no database
+      or check change. The signed 16 names are unchanged.
 - [ ] 73. Review of duplicated approvals and checks; remove those that rights, safety and data integrity do not need. **Cycle 3**
 - [x] 74. A missing or failing optional source never blocks the record (unit tests `F026/F048`, `uv022-derived-features`). **Held**
 - [x] 75. A missing value stays missing; nothing is filled with a typical value (unit test `F026 S005 S029`). **Held**
