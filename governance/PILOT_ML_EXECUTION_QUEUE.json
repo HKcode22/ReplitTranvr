@@ -54,7 +54,7 @@
       "id": "A8",
       "priority": "P0",
       "status": "ACTIVE",
-      "next": "PR1150 exact 1112/1112 and 669 reports; E02/E08 running; E07 calibration replay implemented; 670 reports."
+      "next": "Exact e6790feb 1112/1112, 670 reports; E07 preflight failure repaired; E09 aggregate readback implemented; E02/E08 active."
     }
   ],
   "research": [
@@ -611,11 +611,11 @@
     "promotionAllowed": false
   },
   "planStatusPolicy": {
-    "updated": "2026-12-29T10:50:00.000Z",
+    "updated": "2026-12-29T10:55:00.000Z",
     "scope": "Evidence-based checked milestones; open ADVANCED, IN PROGRESS, HOLD, ONGOING. Never convert scoped research success into P0 release closure.",
     "executionPlan": "governance/COMBINED_PRODUCT/EXECUTION_PLAN.md",
     "productDirection": "governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md",
-    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T10-50-00-000Z-4c136bac0191.md"
+    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T10-55-00-000Z-e6790febb88c.md"
   },
   "nextIndependentExperiment": {
     "id": "E08-COHERENT-RICH",
@@ -669,10 +669,20 @@
     {
       "id": "E07-NATURAL-FAA-REGIME-CALIBRATION",
       "workflow": "pilot-e07-faa-regime-calibration.yml",
-      "status": "IMPLEMENTED_PENDING_CI",
+      "status": "PREFLIGHT_FAILED_REPAIR_IMPLEMENTED",
       "plannedModelFits": 0,
       "reusedNativeReferences": 2,
       "referenceArtifactId": 18061402008,
+      "promotionAllowed": false,
+      "runId": 52505001324,
+      "failure": "PANDAS_NUMPY_STRING_DATE_VALIDATION"
+    },
+    {
+      "id": "E09-SUBGROUP-READBACK",
+      "workflow": "pilot-e09-displacement-readback.yml",
+      "status": "IMPLEMENTED_PENDING_CI",
+      "plannedModelFits": 0,
+      "referenceArtifactId": 18135509774,
       "promotionAllowed": false
     }
   ]

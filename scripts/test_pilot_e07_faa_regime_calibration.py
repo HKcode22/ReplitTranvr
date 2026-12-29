@@ -21,4 +21,10 @@ class RegimeTest(unittest.TestCase):
         with self.assertRaises(ValueError):fit_maps(p,y,g,['2026-02-01']*400)
         m=fit_maps(p,y,g,['2026-01-01']*400)
         with self.assertRaises(ValueError):apply_maps([.2],['UNKNOWN'],m)
+    def test_numpy_dates_and_invalid_civil_dates(self):
+        p=np.full(400,.2);y=np.array([0,1]*200);g=['BOTH']*400
+        for dates in (np.full(400,'2026-01-31'),np.full(400,'2026-01-01')):
+            self.assertEqual(fit_maps(p,y,g,dates)['groups']['BOTH']['rows'],400)
+        for bad in ('2026-01-00','2026-01-32','2026-1-1','2026-01-01T00:00:00','2024-04-01'):
+            with self.assertRaises(ValueError):fit_maps(p,y,g,[bad]*400)
 if __name__=='__main__':unittest.main()

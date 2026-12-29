@@ -15,6 +15,7 @@ from pilot_e09_artifact_diagnostics import require,sha
 from compare_family_catboost import probability_vector
 MONTHS=('2026-01','2026-02','2026-03')
 REGIMES=('NEITHER','ORIGIN_ONLY','PEER_ONLY','BOTH')
+JANUARY_DATES=frozenset(f'2026-01-{day:02d}' for day in range(1,32))
 MIN_CLASS=100
 SHRINK=100
 
@@ -26,7 +27,7 @@ def regimes(f):
 def fit_maps(p,y,group,dates):
     p=probability_vector(p);y=binary_labels(y);g=np.asarray(group);d=np.asarray(dates,dtype=str)
     require(p.shape==y.shape==g.shape==d.shape and np.isin(g,REGIMES).all() and
-        all(pd.Timestamp(x).strftime('%Y-%m-%d')==x and x.startswith('2026-01-') for x in d) and
+        all(str(x) in JANUARY_DATES for x in d) and
         min(int(y.sum()),len(y)-int(y.sum()))>=MIN_CLASS,'Only supported known January calibration rows')
     _,global_shift=calibrate(p,y,p);maps={}
     for k in REGIMES:

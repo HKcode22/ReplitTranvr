@@ -1,0 +1,35 @@
+name: Pilot ML — E09 exact subgroup displacement readback
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e09-displacement-readback.yml'
+      - 'scripts/pilot_e09_displacement_readback.py'
+      - 'scripts/test_pilot_e09_displacement_readback.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readback:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test aggregate conservation and refusal
+        run: PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e09_displacement_readback.py -v
+      - name: Retrieve exact prior aggregate report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18135509774/zip" > e09.zip
+      - name: Reconcile subgroup displacement with original review budget
+        run: PYTHONPATH=scripts python scripts/pilot_e09_displacement_readback.py e09.zip displacement-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-e09-displacement-readback
+          path: displacement-report.json
+          retention-days: 30
