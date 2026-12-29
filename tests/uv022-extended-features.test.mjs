@@ -56,6 +56,11 @@ test("each list is approved on its own, and only approved inputs are stored",()=
  assert.equal(both.features[0].features.arrival_hour_local,15);
  assert.equal(both.registry.features.length,parts.reduce((n,p)=>n+p.features.length,0));
 });
+test("every registered input fits the stored row with room to grow",()=>{
+ // The longest a value can be written, per input, as the database counts it.
+ const worst=all.features.reduce((n,f)=>n+f.name.length+4+Math.max(String(f.min).length,String(f.max).length,4)+(f.type==="number"?8:0)+2,2);
+ assert.ok(worst<16384/2,"the extra inputs are within half of the stored size limit: "+worst);
+});
 test("the second list comes from the same board, and no more requests",()=>{
  const f=boardFeatures(rows,self,"WSSS");
  assert.deepEqual([f.clock_offset_change_hours,f.same_code_region_as_origin,f.arrival_hour_local,f.board_minutes_before_quarter_hours,

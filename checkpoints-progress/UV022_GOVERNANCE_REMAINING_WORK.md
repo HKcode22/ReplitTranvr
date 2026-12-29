@@ -158,6 +158,9 @@ login secret and a reviewer key do not exist.
       witness login, and a record lane that claims 24-hour work. Once built, switching it on is a
       release that empties the pause list (not practised); days already passed stay without
       24-hour records.
+      Dec 28, sized: also the 6-hour and 90-minute producer, which today declares that no 24-hour
+      observation exists and may not once one does. Left paused for the start of Cycle 2, because
+      a fault there would cost the records that do work.
       24-hour records carry no label.
 
 - [x] 38. Practice run for a 90-minute record. Passed Dec 28 beside the 6-hour one
