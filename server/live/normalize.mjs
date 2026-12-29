@@ -338,12 +338,18 @@ export function consistentRotationRows(rows, target, cutoff, { requireTarget = t
 // (default) a future time whose status does not claim the movement is kept as an estimate, as training
 // never saw it; a status that claims the movement with a future time is still refused.
 // futureRunway 'reject' is Hamza's original rule (LIVE_ROTATION_FUTURE_RUNWAY=reject).
-function estimateFutureRunway(row, seenAt) {
-  if (Number.isFinite(row.actDep) && row.actDep > seenAt && !DEPARTED.has(row.status)) {
-    row.estDep = row.estDep ?? row.actDep; row.actDep = null; row.taxiOutMin = null;
+// A status that claims the movement while one of its times (runway or gate) is already past keeps the
+// row too: the later time is not yet observed and stays unknown (a just-landed plane whose gate time
+// is a minute ahead). Only a claimed movement with no observed time at all is refused.
+function estimateFutureRunway(row, item, seenAt) {
+  const seen = side => [item?.[side]?.runwayTime, item?.[side]?.revisedTime].map(parseAdbTime).some(t => t !== null && t <= seenAt);
+  if (Number.isFinite(row.actDep) && row.actDep > seenAt) {
+    if (!DEPARTED.has(row.status)) { row.estDep = row.estDep ?? row.actDep; row.actDep = null; row.taxiOutMin = null; }
+    else if (seen('departure')) { row.actDep = null; row.taxiOutMin = null; }
   }
-  if (Number.isFinite(row.actArr) && row.actArr > seenAt && row.status !== 'Arrived') {
-    row.estArr = row.estArr ?? row.actArr; row.actArr = null;
+  if (Number.isFinite(row.actArr) && row.actArr > seenAt) {
+    if (row.status !== 'Arrived') { row.estArr = row.estArr ?? row.actArr; row.actArr = null; }
+    else if (seen('arrival')) row.actArr = null;
   }
   return row;
 }
@@ -356,7 +362,7 @@ export function normalizeRotationResponse(raw, {seenAt, known = {}, futureRunway
     if(!item||typeof item!=='object'||Array.isArray(item))return null;
     let row;
     try{row=legFromAdb(item,{seenAt,known});}catch{return null;}
-    if(row&&futureRunway!=='reject')row=estimateFutureRunway(row,seenAt);
+    if(row&&futureRunway!=='reject')row=estimateFutureRunway(row,item,seenAt);
     if(!row||row.identityConflict||!isDomestic(row)||
        !Number.isSafeInteger(row.schedDep)||!Number.isSafeInteger(row.schedArr)||
        row.schedArr<=row.schedDep||!row.originTz||!row.destTz||

@@ -26,6 +26,15 @@ test('a not-yet-flown leg keeps its runway time as an estimate and the plane day
   assert.equal(c.estDep, T + 120 * M);
 });
 
+test('a just-landed leg whose gate time is still ahead keeps the plane day, arrival left unknown', () => {
+  const landed = leg('UA600', 'Arrived', T - 280 * M, T - 5 * M, T - 275 * M, T - 2 * M);
+  landed.arrival.revisedTime = utc(T + 1 * M);
+  const rows = normalizeRotationResponse([flown, landed], { seenAt: T });
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].actArr, null);
+  assert.ok(Number.isFinite(rows[1].actDep));
+});
+
 test("Hamza's rule stays one setting away, and a status that claims a future movement is still refused", () => {
   assert.equal(normalizeRotationResponse([flown, enRoute, next], { seenAt: T, futureRunway: 'reject' }), null);
   const claimsDeparted = leg('UA400', 'Departed', T + 60 * M, T + 200 * M, T + 65 * M, null);
