@@ -170,7 +170,18 @@ export function upsertBooking(path, { agencyId, idKey, input, now = new Date() }
       : (old.status === 'cancelled' || added.length || removed.length ||
          old.recordLocator !== b.recordLocator || old.clientId !== b.clientId || old.source !== b.source) ? 'updated' : 'unchanged';
     if (old && b.revision !== null && b.revision === old.revision && change !== 'unchanged') return { result: { change: 'stale', booking: old } };
-    if (change === 'unchanged') return { result: { change, booking: old, added: [], removed: [] } };
+    if (change === 'unchanged') {
+      // An explicit higher revision is still an authoritative ordering
+      // watermark, even when the business fields did not change. Persist it
+      // without inventing a booking change or emitting a duplicate event.
+      if (b.revision !== null && b.revision > old.revision) {
+        const record = { ...old, revision: b.revision, updatedUtc: at,
+          history: [...(old.history ?? []), { revision: b.revision, at, change: 'unchanged' }].slice(-MAX_HISTORY) };
+        const bookings = [...data.bookings]; bookings[i] = record;
+        return { next: { ...data, bookings }, result: { change, booking: record, added: [], removed: [] } };
+      }
+      return { result: { change, booking: old, added: [], removed: [] } };
+    }
     const record = {
       agencyId, bookingId: b.bookingId, tripId, recordLocator: b.status === 'cancelled' ? old.recordLocator : b.recordLocator,
       clientId: b.status === 'cancelled' ? old.clientId : b.clientId, source: b.source, status: b.status, revision, segments,

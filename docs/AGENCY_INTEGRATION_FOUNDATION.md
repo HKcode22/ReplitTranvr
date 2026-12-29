@@ -90,6 +90,6 @@ Secrets: `PILOT_INTEGRATION_ID_KEY` (32+ random characters). Optional: `PILOT_IN
 - No Travelport, Sabre or Concur connector: those need credentials under TravelPlex's own contracts (see the plan).
 - No HubSpot or Salesforce adapter: TravelPlex's CRM is not known yet.
 - No public deployment, no sending, no checkpoint report: the checkpoint writer runs only on `pilot`, so it is written at merge.
-- Idempotency-Key replays are kept in memory for one process only.
+- Idempotency-Key replays are kept in memory for one process only and are bound to the exact method, booking route and request bytes. A different request reusing the same key receives 409 IDEMPOTENCY_CONFLICT. Higher explicit revisions advance the ordering watermark even if content is unchanged, without duplicate booking events. Durable replay/outbox transaction and recovery remain commissioning work.
 
 Tests: `node --test tests/agency-integration.test.mjs` (8 groups, synthetic).

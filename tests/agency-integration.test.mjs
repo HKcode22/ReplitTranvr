@@ -235,3 +235,33 @@ test('flight identity: codeshare operating flight, airport time zones, arrival d
   assert.deepEqual(watch[0].f, { carrier: 'B6', flightNumber: '9100', date: '2027-03-14', origin: 'JFK', dest: 'LAX', departureLocal: '09:00', arrivalLocal: '12:15' });
   assert.equal(readBookings(p.bookingsPath)[0].segments[0].scheduleVersion, 'TP-v4');
 });
+
+
+test('higher unchanged booking revision advances ordering watermark without duplicate event', () => {
+  const p = setup();
+  const up = input => upsertBooking(p.bookingsPath, { agencyId: 'travelplex', idKey: ID_KEY, input, now: NOW });
+  assert.equal(up(sample()).change, 'created');
+  const same = up({ ...sample(), revision: 5 });
+  assert.equal(same.change, 'unchanged'); assert.equal(same.booking.revision, 5);
+  assert.equal(bookingEvent(same, NOW), null);
+  assert.equal(readBookings(p.bookingsPath)[0].revision, 5);
+  assert.equal(up({ ...sample(), revision: 4, segments: [sample().segments[0]] }).change, 'stale');
+  assert.equal(up({ bookingId: 'SYNTH-1001', source: 'travelport', status: 'cancelled', revision: 4 }).change, 'stale');
+  assert.equal(up({ ...sample(), revision: 6, segments: [sample().segments[0]] }).change, 'updated');
+});
+test('booking API idempotency key binds exact route and request bytes', async () => {
+  const p = setup(), k = createApiKey(p.keysPath, { agencyId: 'travelplex', now: NOW });
+  await withServer(p, async base => {
+    const h = { authorization: 'Bearer '+k.key, 'content-type': 'application/json', 'idempotency-key': 'req-bound-0001' };
+    const call = (route, body) => fetch(base+route,{method:'POST',headers:h,body:JSON.stringify(body)});
+    assert.equal((await call('/v1/bookings',sample())).status,201);
+    const changed = await call('/v1/bookings',{...sample(), revision:2});
+    assert.equal(changed.status,409);assert.deepEqual(await changed.json(),{error:'IDEMPOTENCY_CONFLICT'});
+    const cancel = await call('/v1/bookings/SYNTH-1001/cancel',{revision:2});
+    assert.equal(cancel.status,409);assert.deepEqual(await cancel.json(),{error:'IDEMPOTENCY_CONFLICT'});
+    assert.equal(readBookings(p.bookingsPath)[0].status,'confirmed');
+    assert.equal((await call('/v1/bookings',sample())).headers.get('idempotent-replay'),'true');
+    const malformed=await fetch(base+'/v1/bookings/%ZZ',{headers:h});
+    assert.equal(malformed.status,400);assert.deepEqual(await malformed.json(),{error:'BOOKING_ID'});
+  });
+});

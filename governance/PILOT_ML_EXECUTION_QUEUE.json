@@ -12,13 +12,13 @@
       "id": "A1",
       "priority": "P0",
       "status": "E04_E05_NATIVE_SUCCESS_DIAGNOSTIC_ONLY",
-      "next": "E08 and E09 successful; new matched three-hub integrated TAF incremental experiment, exact prior roster bound and forecast support slices. E06 remains in progress."
+      "next": "E06 and incremental TAF completed: 24 actual fits, compact 2025-fold selected; no new training dispatched in this batch. E10 bounded challenger outstanding."
     },
     {
       "id": "A2",
       "priority": "P0",
       "status": "HOLD_EXTERNAL_MATRIX",
-      "next": "Original authorized horizon matrices and successor trainer"
+      "next": "Team PR1135 six distinct T6/T120 candidate weights and three identical T24 copies verified by Git blobs. Training-time registry facts, authorized original horizon tables and genuine independent outcomes still need qualification. Shadow comparison no promotion authority."
     },
     {
       "id": "A3",
@@ -35,8 +35,8 @@
     {
       "id": "A5",
       "priority": "P1",
-      "status": "E06_RUNNING",
-      "next": "Fixed 2025-only forward folds; compare selected and baseline final candidates, January calibration, exposed diagnostic only."
+      "status": "E06_NATIVE_SUCCESS_DIAGNOSTIC_ONLY",
+      "next": "Compact selected using two 2025-only inner folds; compare final calibration and uncertainty before further research."
     },
     {
       "id": "A6",
@@ -48,13 +48,13 @@
       "id": "A7",
       "priority": "P0",
       "status": "PARTNER_COMMISSIONING_HOLD",
-      "next": "Previous advisor context lifetime regression verified; terminal/uncertain status and board clock guard implemented, successor CI pending. Partner commissioning HOLD."
+      "next": "Raya agency intake API foundation merged, codeshare/timezone/revision fields present. Repair idempotency conflict and revision ordering; durable outbox, authorization, deployment and actual partner acceptance outstanding."
     },
     {
       "id": "A8",
       "priority": "P0",
       "status": "ACTIVE",
-      "next": "Prior checkpoint guard repair verified, offline 1030/1030, all six software CI green. No release."
+      "next": "Exact 8dbeab1e offline 1072/1072 and five workflows success; new independent integration/compare repair CI pending."
     }
   ],
   "research": [
@@ -127,35 +127,6 @@
   },
   "primaryExecutionDocument": "COMBINED_PRODUCT/EXECUTION_PLAN.md",
   "currentModelInventory": "../checkpoints-progress/CURRENT_MODEL_INVENTORY.md",
-  "nextIndependentExperiment": {
-    "id": "E04-INTEGRATED-TAF",
-    "workflow": "pilot-e04-integrated-taf.yml",
-    "status": "IMPLEMENTED_CI_PENDING",
-    "plannedNativeFits": 8,
-    "actualVerifiedFits": 0,
-    "airports": [
-      "STL",
-      "ORD",
-      "ATL"
-    ],
-    "variants": [
-      "STATIC",
-      "TAF",
-      "JOINT",
-      "JOINT_TAF"
-    ],
-    "trainingMonths": "2025-01..2025-12",
-    "calibrationMonth": "2026-01",
-    "exposedDevelopmentMonths": [
-      "2026-02",
-      "2026-03"
-    ],
-    "previousTafRosterArtifactId": 18056962641,
-    "metarStationMonthRequests": 90,
-    "tafStationMonthAttempts": 45,
-    "noProtectedLabels": true,
-    "promotionAllowed": false
-  },
   "completedIndependentExperiments": [
     {
       "id": "E07",
@@ -396,40 +367,102 @@
       "actualVerifiedExistingFitReceipts": 26,
       "sameE04E05CohortVerified": true,
       "conclusion": "Four ZIP and 26 weights hash verified by separate CI; paired intervals, matched capacity, subgroup deltas; combined FAA/METAR improvements vs static exclude zero; standalone TAF and fixed specialists vs masked clean uncertainty crosses zero."
+    },
+    {
+      "id": "E06",
+      "workflow": "pilot-e06-bounded-tuning.yml",
+      "status": "SUCCESS_NATIVE_FITS_EXPOSED_RESEARCH_ONLY",
+      "trainingMonths": "2025-01..2025-12",
+      "calibrationMonth": "2026-01",
+      "exposedDevelopmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "configs": [
+        "BASELINE",
+        "COMPACT",
+        "RICHER"
+      ],
+      "innerFolds": [
+        {
+          "fitThrough": "2025-06",
+          "validation": "2025-07..2025-08"
+        },
+        {
+          "fitThrough": "2025-08",
+          "validation": "2025-09..2025-10"
+        }
+      ],
+      "selection": "Pooled raw Brier on inner validation, improvement over baseline > 0.00005",
+      "minimumIntendedFits": 14,
+      "maximumIntendedFits": 16,
+      "actualVerifiedFits": 16,
+      "noProtectedLabels": true,
+      "promotionAllowed": false,
+      "runId": 52318362852,
+      "jobId": 161806413843,
+      "artifactId": 18061402008,
+      "artifactSha256": "e77a5df7880552be9d9f98583b9d9f40a5a71f72164659221c3e267f2ed7f947",
+      "artifactBytes": 12992627,
+      "artifactBytesIndependentlyDownloaded": false,
+      "selectedConfigByTarget": {
+        "cancellation": "COMPACT",
+        "material_60": "COMPACT"
+      },
+      "conclusion": "Compact selected only from 2025 chronological folds; exposed Brier and AUC improve for both targets, M60 ECE worsens."
+    },
+    {
+      "id": "E04-INTEGRATED-TAF",
+      "workflow": "pilot-e04-integrated-taf.yml",
+      "status": "SUCCESS_NATIVE_FITS_EXPOSED_RESEARCH_ONLY",
+      "plannedNativeFits": 8,
+      "actualVerifiedFits": 8,
+      "airports": [
+        "STL",
+        "ORD",
+        "ATL"
+      ],
+      "variants": [
+        "STATIC",
+        "TAF",
+        "JOINT",
+        "JOINT_TAF"
+      ],
+      "trainingMonths": "2025-01..2025-12",
+      "calibrationMonth": "2026-01",
+      "exposedDevelopmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "previousTafRosterArtifactId": 18056962641,
+      "metarStationMonthRequests": 90,
+      "tafStationMonthAttempts": 45,
+      "noProtectedLabels": true,
+      "promotionAllowed": false,
+      "runId": 52322741559,
+      "jobId": 161821370997,
+      "artifactId": 18064098427,
+      "artifactSha256": "c3f89176dd7ee2d82ebd623e9d6fc6df1bb03c38863b0e8843822fd0423e5b7e",
+      "artifactBytes": 4453286,
+      "artifactBytesIndependentlyDownloaded": false,
+      "trainingSchedules": 144697,
+      "calibrationSchedules": 12018,
+      "developmentSchedules": 24777,
+      "conclusion": "Incremental TAF beyond JOINT has mixed small Brier changes, intervals cross zero; slight additional captures, not an established improvement."
     }
   ],
-  "parallelIndependentExperiment": {
-    "id": "E06",
-    "workflow": "pilot-e06-bounded-tuning.yml",
-    "status": "RUNNING_SOURCE_AND_TRAINING_WORKFLOW",
-    "trainingMonths": "2025-01..2025-12",
-    "calibrationMonth": "2026-01",
-    "exposedDevelopmentMonths": [
-      "2026-02",
-      "2026-03"
-    ],
-    "configs": [
-      "BASELINE",
-      "COMPACT",
-      "RICHER"
-    ],
-    "innerFolds": [
-      {
-        "fitThrough": "2025-06",
-        "validation": "2025-07..2025-08"
-      },
-      {
-        "fitThrough": "2025-08",
-        "validation": "2025-09..2025-10"
-      }
-    ],
-    "selection": "Pooled raw Brier on inner validation, improvement over baseline > 0.00005",
-    "minimumIntendedFits": 14,
-    "maximumIntendedFits": 16,
-    "actualVerifiedFits": 0,
-    "noProtectedLabels": true,
-    "promotionAllowed": false,
-    "runId": 52318362852,
-    "jobId": 161806413843
+  "teamCandidateEvidence": {
+    "id": "coct-2026-10",
+    "mergePr": 1135,
+    "version": "travnr-combined-coct-2026-10",
+    "manifest": "models/candidates/coct-2026-10/manifest.json",
+    "weightFiles": 9,
+    "newUniqueWeightBlobs": 6,
+    "exactV3Copies": 3,
+    "reportedTraining": "2025-11..2026-09",
+    "reportedCalibration": "2026-10",
+    "trainingReceiptsIndependentlyVerified": false,
+    "registrySnapshotDate": "2026-12-25",
+    "promotionAllowed": false
   }
 }

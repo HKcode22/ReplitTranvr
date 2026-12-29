@@ -34,13 +34,28 @@ test('the same model scored again on the frozen inputs matches the live score an
   assert.equal(pairRows(scores, grades, loadCombined(MODEL_DIR), { trainedThrough: cut }).rows.length, 0);
 });
 
-test('a better calibrated candidate on enough unseen rows is promoted; a worse one is not', () => {
+test('a better calibrated candidate is a favorable diagnostic only; promotion stays held', () => {
   const mk = (live, cand, y) => ({ horizon: 6, live: { dot: live, cancel: 0.01 }, cand: { dot: cand, cancel: 0.01 }, outcome: { dot: y, cancel: 0 } });
   const rows = [];
   for (let i = 0; i < MIN_ROWS; i++) { const y = i % 4 === 0 ? 1 : 0; rows.push(mk(y ? 0.4 : 0.3, y ? 0.7 : 0.1, y)); }
-  assert.equal(decide(metrics(rows)).promote, true);
+  assert.equal(decide(metrics(rows)).promote, false);
+  assert.equal(decide(metrics(rows)).researchSignal, true);
   const worse = rows.map(r => ({ ...r, live: r.cand, cand: r.live }));
   assert.equal(decide(metrics(worse)).promote, false);
   assert.equal(decide(metrics(rows.slice(0, 20))).promote, false);
-  assert.match(markdown({ run: 'x', candidate: { version: 'c', dir: 'd' }, trainedThrough: null, rows: rows.length, seenInTraining: 0, metrics: metrics(rows), decision: decide(metrics(rows)) }), /PROMOTE/);
+  assert.match(markdown({ run: 'x', candidate: { version: 'c', dir: 'd' }, trainedThrough: null, rows: rows.length, seenInTraining: 0, metrics: metrics(rows), decision: decide(metrics(rows)) }), /HOLD.*favorable diagnostic signal/);
+});
+
+
+test('Material60 is evaluated and invalid labels or probabilities are excluded', () => {
+ const rows=[{horizon:2,live:{dot:.4,cancel:.1,material:.3},cand:{dot:.3,cancel:.1,material:.2},outcome:{dot:1,cancel:0,material:1}},
+ {horizon:2,live:{dot:.4,cancel:.1,material:1.2},cand:{dot:.3,cancel:.1,material:.2},outcome:{dot:1,cancel:0,material:0}},
+ {horizon:2,live:{material:.4},cand:{material:.3},outcome:{material:2}}];
+ assert.equal(metrics(rows).all.material.n,1);
+ assert.equal(metrics(rows).all.material.events,1);
+ assert.equal(decide(metrics(rows)).promote,false);
+});
+test('invalid cutoff is refused before a comparison',()=>{
+ assert.throws(()=>pairRows([],[],null,{trainedThrough:'2026-02-30'}),/Invalid candidate training cutoff/);
+ assert.throws(()=>pairRows([],[],null,{trainedThrough:'invalid'}),/Invalid candidate training cutoff/);
 });

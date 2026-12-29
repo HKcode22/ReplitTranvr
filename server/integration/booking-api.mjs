@@ -10,6 +10,7 @@
 // Listens on 127.0.0.1 unless BOOKING_API_HOST says otherwise; put it behind an
 // https deployment before any agency uses it. Errors are short codes, never echoes.
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { verifyApiKey } from './api-keys.mjs';
 import { upsertBooking, findBooking, publicBooking, writeWatchlist, BookingInputError } from './bookings.mjs';
 import { bookingEvent, queueEvent } from './webhooks.mjs';
@@ -83,7 +84,9 @@ export function createBookingApi({ env = process.env, paths = integrationPaths(e
       if (!allow(who.keyId, now().getTime())) return send(res, 429, { error: 'RATE_LIMITED' }, { 'retry-after': '60' });
       const m = /^\/v1\/bookings(?:\/([^/]+)(\/cancel)?)?$/.exec(url.pathname);
       if (!m) return send(res, 404, { error: 'NOT_FOUND' });
-      const bookingId = m[1] !== undefined ? decodeURIComponent(m[1]) : null;
+      let bookingId;
+      try { bookingId = m[1] !== undefined ? decodeURIComponent(m[1]) : null; }
+      catch { return send(res, 400, { error: 'BOOKING_ID' }); }
       if (bookingId !== null && !ID.test(bookingId)) return send(res, 400, { error: 'BOOKING_ID' });
 
       if (req.method === 'GET' && bookingId && !m[2]) {
@@ -98,7 +101,14 @@ export function createBookingApi({ env = process.env, paths = integrationPaths(e
       if (idem !== undefined && !/^[A-Za-z0-9._:-]{8,80}$/.test(idem)) return send(res, 400, { error: 'IDEMPOTENCY_KEY' });
       const raw = await readBody(req);
       const replayKey = idem ? `${who.keyId}:${idem}` : null;
-      if (replayKey && replay.has(replayKey)) { const r = replay.get(replayKey); return send(res, r.status, r.body, { 'idempotent-replay': 'true' }); }
+      // Bind a replay to the exact request route and bytes, not merely the
+      // key. Do not echo the fingerprint or cached response on conflict.
+      const fingerprint = createHash('sha256').update(JSON.stringify([req.method, bookingId, Boolean(m[2])])).update('\0').update(raw).digest('hex');
+      if (replayKey && replay.has(replayKey)) {
+        const r = replay.get(replayKey);
+        if (r.fingerprint !== fingerprint) return send(res, 409, { error: 'IDEMPOTENCY_CONFLICT' });
+        return send(res, r.status, r.body, { 'idempotent-replay': 'true' });
+      }
 
       let input;
       if (m[2]) {
@@ -120,7 +130,7 @@ export function createBookingApi({ env = process.env, paths = integrationPaths(e
         body = { change: result.change, booking: publicBooking(result.booking), webhooksQueued: queued,
           watching: result.booking.status === 'confirmed', watchlistTrips: watch?.written ?? null };
       }
-      if (replayKey) { replay.set(replayKey, { status, body }); if (replay.size > 5000) replay.delete(replay.keys().next().value); }
+      if (replayKey) { replay.set(replayKey, { status, body, fingerprint }); if (replay.size > 5000) replay.delete(replay.keys().next().value); }
       return send(res, status, body);
     } catch (e) {
       if (e instanceof BookingInputError) return send(res, e.code === 'TOO_LARGE' ? 413 : 400, { error: e.code });

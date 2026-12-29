@@ -15,7 +15,7 @@ import { loadModel, loadedModelIdentity } from '../server/live/scoring.mjs';
 import { loadCombined, scoreCombined } from '../server/ml/combined/combined-model.mjs';
 import { readRun } from './live-explain.mjs';
 
-export const HEADS = ['dot', 'cancel'];
+export const HEADS = ['dot', 'cancel', 'material'];
 export const MIN_ROWS = 150; // graded score rows on unseen flights before any promotion
 
 export function auc(ps, ys) {
@@ -38,13 +38,14 @@ export function topHit(ps, ys, share = 0.1) {
 /** Pairs every graded frozen score with the candidate's score on the same frozen input. */
 export function pairRows(scores, grades, candidate, { trainedThrough = null } = {}) {
   const byHash = new Map(grades.filter(g => g.outcome).map(g => [g.hash, g]));
-  const cut = trainedThrough ? Date.parse(trainedThrough + 'T23:59:59Z') : -Infinity;
+  const cut = trainedThrough ? Date.parse(trainedThrough + 'T00:00:00Z') + 86400000 : null;
+  if (trainedThrough !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(trainedThrough) || !Number.isFinite(cut) || new Date(cut-86400000).toISOString().slice(0,10)!==trainedThrough)) throw Error('Invalid candidate training cutoff');
   const rows = [];
   let seenInTraining = 0;
   for (const r of scores) {
     const g = byHash.get(r.hash);
     if (!g || !r.input || !r.score) continue;
-    if (!(r.departure > cut)) { seenInTraining++; continue; }
+    if (!Number.isFinite(r.departure) || (cut !== null && r.departure < cut)) { seenInTraining++; continue; }
     let c;
     try { c = scoreCombined(candidate, r.input, r.horizon); } catch { continue; }
     rows.push({ hash: r.hash, flightKey: r.flightKey, horizon: r.horizon, departure: r.departure, live: r.score, cand: c, outcome: g.outcome });
@@ -58,7 +59,7 @@ export function metrics(rows) {
     const at = H === 'all' ? rows : rows.filter(r => r.horizon === H);
     out[H] = {};
     for (const h of HEADS) {
-      const use = at.filter(r => Number.isFinite(r.outcome?.[h]) && Number.isFinite(r.live?.[h]) && Number.isFinite(r.cand?.[h]));
+      const use = at.filter(r => [0,1].includes(r.outcome?.[h]) && Number.isFinite(r.live?.[h]) && r.live[h]>=0 && r.live[h]<=1 && Number.isFinite(r.cand?.[h]) && r.cand[h]>=0 && r.cand[h]<=1);
       const ys = use.map(r => r.outcome[h]);
       const m = ps => ({ auc: auc(ps, ys), brier: brier(ps, ys), top10: topHit(ps, ys) });
       out[H][h] = { n: use.length, events: ys.reduce((s, y) => s + y, 0), live: m(use.map(r => r.live[h])), candidate: m(use.map(r => r.cand[h])) };
@@ -67,14 +68,14 @@ export function metrics(rows) {
   return out;
 }
 
-/** Promote only on enough unseen rows, a lower late-arrival Brier score, and no worse ranking. */
+/** Diagnostic signal only: independent signed promotion gate is sole authority. */
 export function decide(m) {
   const d = m.all?.dot;
   if (!d || d.n < MIN_ROWS) return { promote: false, why: `only ${d?.n ?? 0} graded unseen rows (need ${MIN_ROWS})` };
   if (d.events === 0 || d.events === d.n) return { promote: false, why: 'no mix of on-time and late flights yet' };
   const better = d.candidate.brier < d.live.brier, rankOk = (d.candidate.auc ?? 0) >= (d.live.auc ?? 0) - 0.005;
   const cancelOk = !(m.all.cancel?.events > 0) || (m.all.cancel.candidate.brier <= m.all.cancel.live.brier * 1.02);
-  return { promote: better && rankOk && cancelOk,
+  return { promote: false, researchSignal: better && rankOk && cancelOk,
     why: `late-arrival Brier ${d.live.brier.toFixed(4)} live vs ${d.candidate.brier.toFixed(4)} candidate; AUC ${(d.live.auc ?? NaN).toFixed(3)} vs ${(d.candidate.auc ?? NaN).toFixed(3)}${cancelOk ? '' : '; cancellation Brier worse'}` };
 }
 
@@ -83,7 +84,7 @@ export function markdown(res) {
   const lines = [`# Live model vs candidate on the same frozen inputs`, '',
     `Run: ${res.run}. Candidate: ${res.candidate.version} (${res.candidate.dir}). Trained through: ${res.trainedThrough ?? 'not given'}.`,
     `Unseen graded rows: ${res.rows}. Rows left out as possibly in candidate training: ${res.seenInTraining}.`,
-    `Decision: ${res.decision.promote ? 'PROMOTE' : 'keep live model'} (${res.decision.why}).`, '',
+    `Decision: HOLD — research comparison only; ${res.decision.researchSignal ? 'favorable diagnostic signal' : 'no favorable diagnostic signal'} (${res.decision.why}).`, '',
     '| Horizon | Head | n | events | AUC live | AUC cand | Brier live | Brier cand | top10 live | top10 cand |', '|---|---|---|---|---|---|---|---|---|---|'];
   for (const [H, heads] of Object.entries(res.metrics)) for (const [h, v] of Object.entries(heads))
     lines.push(`| ${H} | ${h} | ${v.n} | ${v.events} | ${f(v.live.auc)} | ${f(v.candidate.auc)} | ${f(v.live.brier)} | ${f(v.candidate.brier)} | ${f(v.live.top10)} | ${f(v.candidate.top10)} |`);
@@ -95,7 +96,11 @@ async function main() {
   const dir = arg('--dir'), prefix = arg('--prefix'), candDir = arg('--candidate'), out = arg('--out') || 'compare-out';
   if (!candDir || (!dir && !prefix)) { console.error('usage: live-compare.mjs (--prefix P | --dir D) --candidate <model dir> [--trained-through YYYY-MM-DD] [--out dir]'); process.exit(2); }
   const manifest = JSON.parse(readFileSync(join(candDir, 'manifest.json'), 'utf8'));
-  const trainedThrough = arg('--trained-through') ?? manifest.liveTrainedThrough ?? null;
+  const declared = manifest.liveTrainedThrough ?? null;
+  const supplied = arg('--trained-through');
+  if (!declared && !supplied) throw Error('Candidate training cutoff required');
+  if (declared && supplied && supplied < declared) throw Error('Cannot override manifest training cutoff with an earlier date');
+  const trainedThrough = supplied ?? declared;
   const { scores, grades } = await readRun({ dir, prefix });
   const candidate = loadCombined(candDir);
   const { rows, seenInTraining } = pairRows(scores, grades, candidate, { trainedThrough });
