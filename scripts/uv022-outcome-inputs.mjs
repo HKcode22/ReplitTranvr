@@ -60,6 +60,8 @@ export async function composeInputs({env,code,nowMs,root=process.cwd(),readDays,
  const postReviewerTrust=JSON.parse(decode(env.P6_PRIVATE_POST_REVIEWER_TRUST_BASE64,6000).toString("utf8"));
  const draft=composeOutcomeDraft({env,rows:day.rows,runDayIndex:day.runDayIndex,code,trust,postReviewerTrust,publisherLogin,
   rightsNotAfterUtc:plan.sourceLimits.rightsNotAfterUtc,categoryBudgetSha256:stagedBudgetSha256(root,trust.manifestSha256),observedAtUtc:new Date(nowMs).toISOString(),root});
+ // A request dropped for the access end is a lost label, so it is said loudly.
+ if(draft.skipped.beyondRights)console.log("::error title=UV022 outcomes::"+draft.skipped.beyondRights+" outcome request(s) fall past the source access end. Raise UV022_SOURCE_ACCESS_NOT_AFTER_UTC and release.");
  if(!draft.count)return {status:"NO_REQUEST_FOR_THE_DAY",ready:false,runDayIndex:day.runDayIndex,skipped:draft.skipped,values:{}};
  const values={UV022_POST_REVIEWED_ROUTE_BASE64:draft.draftBytes.toString("base64"),UV022_POST_REVIEWED_ROUTE_SHA256:draft.draftSha256};
  if(!env.UV022_POST_SETTLEMENT_SCOPE_BASE64){

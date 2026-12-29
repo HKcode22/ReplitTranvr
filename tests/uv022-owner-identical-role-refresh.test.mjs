@@ -63,7 +63,8 @@ test("source access must reach the cycle's own last service end, and may move on
  const ends=committedCycleSourceEnds(new URL("..",import.meta.url).pathname);
  const two=JSON.parse(readFileSync(new URL("../config/phase6b/cycle-02/stage-settings.json",import.meta.url)));
  const days=JSON.parse(readFileSync(new URL("../"+two.geometry,import.meta.url))).days;
- assert.equal(ends[two.signedManifestSha256],days.at(-1).conservativeEndUtc);
+ // Three days past the last service end, for the final day's outcomes.
+ assert.equal(Date.parse(ends[two.signedManifestSha256]),Date.parse(days.at(-1).conservativeEndUtc)+72*3600000);
 });
 
 test("the source access period may change only to the committed setting",()=>{

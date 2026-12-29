@@ -46,7 +46,11 @@ export function committedCycleManifests(root){
  return readdirSync(base).filter(n=>/^cycle-\d{2}$/.test(n)).map(n=>join(base,n,"stage-settings.json")).filter(p=>existsSync(p))
   .map(p=>JSON.parse(readFileSync(p,"utf8")).signedManifestSha256).filter(x=>/^[a-f0-9]{64}$/.test(x??""));
 }
-/** Each committed cycle's last service end, by its signed manifest. */
+// Outcomes are asked for and matched after the last flights have left, so access
+// runs on past the calendar by this much. Each response keeps its own limit.
+export const OUTCOME_TAIL_MS=72*3600000;
+/** Each committed cycle's source access end, by its signed manifest: the last
+ * service end plus the outcome tail. */
 export function committedCycleSourceEnds(root){
  const base=join(root,"config/phase6b"),ends={};
  for(const name of readdirSync(base).filter(n=>/^cycle-\d{2}$/.test(n))){
@@ -55,7 +59,7 @@ export function committedCycleSourceEnds(root){
   const settings=JSON.parse(readFileSync(path,"utf8"));
   if(!/^[a-f0-9]{64}$/.test(settings.signedManifestSha256??""))continue;
   const days=JSON.parse(readFileSync(join(root,settings.geometry),"utf8")).days;
-  ends[settings.signedManifestSha256]=days.map(d=>d.conservativeEndUtc).sort().at(-1);
+  ends[settings.signedManifestSha256]=new Date(Date.parse(days.map(d=>d.conservativeEndUtc).sort().at(-1))+OUTCOME_TAIL_MS).toISOString();
  }
  return ends;
 }
