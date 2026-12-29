@@ -4,6 +4,7 @@
 // finished day lost everything, or too much, at any step, a request is overdue, the day about to start is not
 // published, or the collection window is open with no cycle on. Read-only.
 //   node scripts/uv022-collection-yield.mjs
+import {createHash} from "node:crypto";
 import {loadPausedHorizons} from "../server/collection/paused-horizons.mjs";
 import {readdirSync,readFileSync} from "node:fs";
 import {join,resolve} from "node:path";
@@ -61,6 +62,17 @@ const ATTESTED=
  "convert_from(decode(convert_from(p.payload_bytes,'UTF8')::jsonb#>>'{attestation,payloadBase64}','base64'),'UTF8')::jsonb->>'schema' END"+
  "='v39.phase6.detached-conditional-pre-association.v1'";
 
+// Signed reviews of flights whose outcome was matched, and units reserved to ask
+// for outcomes. A day's flights are asked about that day or the next.
+const SETTLEMENT_PREFIX="data-collection/phase5/frozen/p7review_"+
+ createHash("sha256").update("HKcode22/ReplitTranvr:DETACHED_CONDITIONAL_SETTLEMENT:v1").digest("hex").slice(0,16);
+const MATCHED=
+ "SELECT count(*)::int matched FROM phase6_private.frozen_native_packet_v39 p WHERE p.manifest_sha256=$1 "+
+ "AND p.externally_reviewed_at_utc>=$2 AND p.externally_reviewed_at_utc<$3 AND p.kind='PHASE7_SIGNED_REVIEW' AND p.logical_path LIKE $4";
+const OUTCOME_UNITS=
+ "SELECT COALESCE(sum(physically_reserved_units),0)::int units FROM clean.phase5_fids_utc_rest_category_budget_v39 "+
+ "WHERE manifest_sha256=$1 AND category='OUTCOME_REST_UNIT_BUDGET' AND charge_day_utc>=$2::date AND charge_day_utc<$2::date+2";
+
 const sum=(rows,key)=>rows.reduce((n,r)=>n+(r[key]??0),0);
 export async function readDayCounts(client,manifestSha256,day){
  const from=day+"T00:00:00.000Z",to=date(Date.parse(from)+DAY)+"T00:00:00.000Z",args=[manifestSha256,from,to];
@@ -71,9 +83,12 @@ export async function readDayCounts(client,manifestSha256,day){
  // null means "could not be read", which is reported and never counted as zero.
  let attested=null;
  try{attested=(await client.query(ATTESTED,args)).rows[0]?.attested??null}catch{attested=null}
+ let matched=null,outcomeUnits=null;
+ try{matched=(await client.query(MATCHED,[manifestSha256,from,date(Date.parse(from)+2*DAY)+"T00:00:00.000Z",SETTLEMENT_PREFIX+"%"])).rows[0]?.matched??null}catch{matched=null}
+ try{outcomeUnits=(await client.query(OUTCOME_UNITS,[manifestSha256,day])).rows[0]?.units??null}catch{outcomeUnits=null}
  return {...Object.fromEntries(["published","requested","stored"].map(k=>[k,sum(byAirport,k)])),
   ...Object.fromEntries(["enrolled","preserved","missed","quarantined"].map(k=>[k,sum(byHorizon,k)])),
-  attested,byAirport,byHorizon};
+  attested,matched,outcomeUnits,byAirport,byHorizon};
 }
 
 // Outcome units reserved and label bundles stored so far in this cycle. null
@@ -135,6 +150,17 @@ export function assessYield(days){
  return days.filter(d=>d.planned>0).flatMap(d=>{const lost=STEPS.find(step=>!(d[step]>0));return lost?[{day:d.day,nothingAt:lost}]:[]});
 }
 
+// Verified records can be labelled. A finished day that has them but asked for
+// no outcomes, or matched none, is losing its labels while they can still be got.
+export function assessLabels(days,{minimumRecords}={}){
+ if(!(minimumRecords>0))return [];
+ return days.filter(d=>d.planned>0&&d.attested>=minimumRecords).flatMap(d=>{
+  if(!Number.isInteger(d.outcomeUnits)||!Number.isInteger(d.matched))return [{problem:"OUTCOME_COUNT_UNREADABLE",day:d.day}];
+  if(d.outcomeUnits===0)return [{problem:"NO_OUTCOME_REQUESTS",day:d.day,records:d.attested}];
+  return d.matched===0?[{problem:"NO_OUTCOME_MATCHED",day:d.day,records:d.attested}]:[];
+ });
+}
+
 export function yieldAlarmSettings(root){
  const t=JSON.parse(readFileSync(join(root,"config/phase6b/yield-alarm.json"),"utf8"));
  if(t.schema!=="travnr.uv022.yield-alarm.v1"||!["requested","stored","preserved","attested"].every(k=>t.minimumShare?.[k]>=0&&t.minimumShare[k]<=1))
@@ -153,7 +179,7 @@ export function assessPartialLoss(days,minimumShare,{attestationOn=false}={}){
  }));
 }
 
-export async function collectionYield({client,root,now,attestationOn=false}){
+export async function collectionYield({client,root,now,attestationOn=false,outcomesOn=false}){
  const window=collectionWindow(readCycleWindows(root),now);
  const on=(await client.query("SELECT manifest_sha256 FROM clean.adb_phase6_authorization WHERE singleton_key=true AND enabled")).rows[0];
  if(!on)return window.open?{status:"WINDOW_OPEN_AND_NO_CYCLE_SWITCHED_ON",alarm:true,window}:{status:"NO_CYCLE_DUE",alarm:false,window};
@@ -175,6 +201,7 @@ export async function collectionYield({client,root,now,attestationOn=false}){
  // A count that could not be read is unknown, which is not the same as fine.
  if(attestationOn)for(const d of days)if(d.attested===null&&d.byHorizon.some(h=>h.horizon==="T-6h"&&h.preserved>0))
   now_.push({problem:"VERIFIED_COUNT_UNREADABLE",day:d.day});
+ if(outcomesOn)now_.push(...assessLabels(days,settings.labels));
  const overdue=await readOverdue(client,on.manifest_sha256,now);
  if(overdue>0)now_.push({problem:"REQUESTS_OVERDUE",count:overdue});
  const soon=plannedTimes(root,window.cycle).filter(at=>at>=now&&at<now+PUBLISH_LEAD_MS).sort((a,b)=>a-b)[0];
@@ -194,7 +221,8 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
  try{
   await client.connect();
   const report=await collectionYield({client,root:process.cwd(),now:Date.now(),
-   attestationOn:process.env.UV022_PRE_ATTESTATION_INTENT_ENABLED==="1"});
+   attestationOn:process.env.UV022_PRE_ATTESTATION_INTENT_ENABLED==="1",
+   outcomesOn:process.env.UV022_POST_LIFECYCLE_INTENT_ENABLED==="1"});
   console.log(JSON.stringify(report));
   if(report.alarm)process.exitCode=3;
  }catch(error){

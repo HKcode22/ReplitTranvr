@@ -75,3 +75,20 @@ test("records without their extra inputs raise the alarm",async()=>{
  assert.deepEqual(assessExtraFill(null,settings),[{problem:"EXTRA_INPUTS_UNREADABLE"}]);
  assert.equal(await readExtraFill({query:async()=>{throw Error("no table")}}),null);
 });
+
+test("a day with verified records but no outcome request or no match raises the alarm",async()=>{
+ const {assessLabels}=await import("../scripts/uv022-collection-yield.mjs");
+ const {labels}=yieldAlarmSettings(root),day={day:"d1",planned:4,attested:8,outcomeUnits:24,matched:3};
+ assert.deepEqual(assessLabels([day],labels),[]);
+ assert.deepEqual(assessLabels([{...day,outcomeUnits:0,matched:0}],labels),[{problem:"NO_OUTCOME_REQUESTS",day:"d1",records:8}]);
+ assert.deepEqual(assessLabels([{...day,matched:0}],labels),[{problem:"NO_OUTCOME_MATCHED",day:"d1",records:8}]);
+ assert.deepEqual(assessLabels([{...day,matched:null}],labels),[{problem:"OUTCOME_COUNT_UNREADABLE",day:"d1"}]);
+ assert.deepEqual(assessLabels([{...day,attested:2,matched:0}],labels),[],"too few records to judge");
+});
+test("the report reads the same matched-review path the matching job writes",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const writer=readFileSync("server/collection/signed-day.mjs","utf8"),report=readFileSync("scripts/uv022-collection-yield.mjs","utf8");
+ for(const text of ['"data-collection/phase5/frozen/p7review_"','"HKcode22/ReplitTranvr:"'])assert.ok(writer.includes(text),text);
+ assert.ok(writer.includes('settlementKind="DETACHED_CONDITIONAL_SETTLEMENT"'));
+ assert.ok(report.includes("HKcode22/ReplitTranvr:DETACHED_CONDITIONAL_SETTLEMENT:v1"));
+});
