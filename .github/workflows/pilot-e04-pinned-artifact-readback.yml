@@ -1,0 +1,42 @@
+name: Pilot E04 — pinned historical artifact native readback (no original source calls)
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/audit_pilot_e04_artifact.py'
+      - 'scripts/test_audit_pilot_e04_artifact.py'
+      - '.github/workflows/pilot-e04-pinned-artifact-readback.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  pinned-e04:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Pure validation tests before artifact fetch
+        run: PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e04_artifact.py -v
+      - name: Retrieve precisely pinned original GitHub artifact, no providers or training
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --location --retry 2 --silent --show-error \
+            --header "Authorization: Bearer ${GITHUB_TOKEN}" \
+            --header "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/HKcode22/ReplitTranvr/actions/artifacts/18148758218/zip" \
+            --output pinned-e04.zip
+          python scripts/audit_pilot_e04_artifact.py pinned-e04.zip \
+            --sha256 c177f38e66fd2769c671f8d29c438d6e8eda75884b596fcdbe6b78be18fd8c63 > pinned-e04-report.json
+          cat pinned-e04-report.json
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e04-pinned-readback
+          path: pinned-e04-report.json
+          retention-days: 30
