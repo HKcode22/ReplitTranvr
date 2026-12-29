@@ -70,10 +70,15 @@ function parseViewTripText(lines,source){
   if(weekday!==h[1].toUpperCase())throw Error('ViewTrip weekday/date mismatch');
   let flight=null,dep=null,arr=null;
   for(let i=from+1;i<to;i++){
-   if(!flight){const a=airline.exec(lines[i]);if(a)flight={carrier:a[1].toUpperCase(),flightNumber:a[2]};}
+   const matchedFlight=airline.exec(lines[i]);
+   if(matchedFlight){
+    if(flight)throw Error('ViewTrip ambiguous multiple airline flight lines');
+    flight={carrier:matchedFlight[1].toUpperCase(),flightNumber:matchedFlight[2]};
+   }
    for(const [label,assign] of [['DEPART',v=>dep=v],['ARRIVE',v=>arr=v]]){
     const pref=new RegExp('^'+label+':?\\s*(.*)$','i').exec(lines[i]);
     if(!pref)continue;
+    if((label==='DEPART'&&dep)||(label==='ARRIVE'&&arr))throw Error('ViewTrip ambiguous repeated '+label.toLowerCase());
     const next=pref[1].trim()||lines[i+1]||'';
     const value=/^(\d{1,2}:\d{2}\s*(?:AM|PM))\s*[—–-]\s*([A-Z]{3})$/i.exec(next);
     if(!value)throw Error('ViewTrip ambiguous '+label.toLowerCase());

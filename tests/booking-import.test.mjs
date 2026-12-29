@@ -63,6 +63,21 @@ test('bounded synthetic ViewTrip-style plain text extracts only verified-looking
  assert.throws(()=>parseBookingEmail(wrongDay,{secret}),/weekday/);
 });
 
+test('ambiguous repeated ViewTrip flight, departure or arrival lines fail closed',()=>{
+ const view=readFileSync(new URL('../examples/itinerary-viewtrip-synthetic.eml',import.meta.url),'utf8');
+ const flight=view.replace('American Airlines (AA) 1234*',
+  'American Airlines (AA) 1234*\nAmerican Airlines (AA) 5678*');
+ const departure=view.replace('DEPART:\n6:15 AM — STL',
+  'DEPART:\n6:15 AM — STL\nDEPART:\n6:20 AM — STL');
+ const arrival=view.replace('ARRIVE:\n10:12 AM — BOS',
+  'ARRIVE:\n10:12 AM — BOS\nARRIVE:\n10:20 AM — BOS');
+ assert.notEqual(flight,view);assert.notEqual(departure,view);assert.notEqual(arrival,view);
+ assert.throws(()=>parseBookingEmail(flight,{secret}),/ViewTrip ambiguous multiple airline flight lines/);
+ assert.throws(()=>parseBookingEmail(departure,{secret}),/ViewTrip ambiguous repeated depart/);
+ assert.throws(()=>parseBookingEmail(arrival,{secret}),/ViewTrip ambiguous repeated arrive/);
+ assert.equal(parseBookingEmail(view,{secret}).flightCount,1);
+});
+
 test('private index read strips legacy extra fields and no raw-body hashes survive rewrite',()=>{
  const dir=mkdtempSync(join(tmpdir(),'pilot-privacy-')),path=join(dir,'index.json');
  try{
