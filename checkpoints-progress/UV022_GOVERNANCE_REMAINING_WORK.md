@@ -1,8 +1,10 @@
 # UV022: work left before deployment
 
-Updated 2026-12-28. **UV022 is not ready.** Cycle 2 is switched on. 24-hour requests are paused, so
-its first provider request is a 6-hour one, due about 2027-01-01 17:45 UTC. Production has collected
-nothing yet.
+Updated 2026-12-29. **UV022 is not ready.** On your direction no paid Cycle 2 request may be made
+before Monday 2027-01-04 Pacific. The old calendar (first service Jan 2 UTC) was switched off on
+Dec 29 with nothing drawn, published or paid (runs 52497668105, then read back). **Cycle 2 is off**
+until the replacement calendar (first service Jan 6 UTC) is signed by you, loaded and switched on.
+Dec 30 stays the engineering target. Production has collected nothing yet.
 A rehearsal on real flights with a throwaway database passed on Dec 28 (run 52249415780).
 
 "Before deployment" means: must work before that first request, or the data from those days is lost
@@ -32,7 +34,8 @@ Order of work, by what is lost if it is late:
 
 | Deadline | Items |
 |---|---|
-| Needed for the Dec 30 release | 6 (your command), 33 (release record). 35's keys are reset and its jobs pass |
+| Needed for the Dec 30 release | 6 (needs a production row), 33 (release record). 35's keys are reset and its jobs pass |
+| Before the new calendar can run (section 11) | your signature, then load and switch on; by Jan 3 16:00 Pacific |
 | Only real production runs can tick them | 2, 3, 9, 10, 13, 22, 26, 86 |
 | Engineering during Cycle 2 | 14, 15, 16, 17, 18, 47, 49, 59, 64, 65, 69, 84 |
 | Before Cycle 3 | 34, 56, 57, 58, 60, 61, 62, 63, 67, 68, 72, 73, 76, 77 |
@@ -47,9 +50,11 @@ built. Days that pass before then cannot be filled in later.
 - [x] 1. Cron-job.org clock jobs extended to Jan 17 08:00 UTC by you and read back (Dec 27).
       Extend again before then. These jobs do nearly all the waking; GitHub's own schedule
       rarely fires.
-- [ ] 2. Airport draw, due Dec 30 16:00 Pacific. Runs on its own; read back that it happened.
-- [ ] 3. Day 1 prepared and published before its first request (about Jan 1 17:45 UTC), with
-      room to fix a failure. *tested; not live*
+- [ ] 2. Airport draw, due Jan 3 16:00 Pacific under the new calendar (it was Dec 30). Runs on its
+      own; read back that it happened.
+- [ ] 3. Day 1 prepared and published before its first request, with room to fix a failure. With
+      24-hour requests paused that is about Jan 5 09:45 Pacific; if restored, Jan 4 15:45.
+      *tested; not live*
 
 ## 2. Outcome labels (largest gap)
 
@@ -478,12 +483,30 @@ Where the pasted advice is wrong or overstated:
 - Mahid's estimate (about 149,400 of 150,000 units) leaves almost nothing for UV022.
 
 
+## 11. Your direction of Dec 29 (postponement and audits), point by point
+
+No new numbered items.
+
+| What was asked | Item | Where it stands (Dec 29) |
+|---|---|---|
+| Switch the old calendar off safely and read it back | 3 | Done. Nothing had been drawn or held |
+| Regenerate the dates with the original solver, not by adding days | 3 | Done: 31 days from Jan 6 UTC, same pairs and splits; all 20 paired airports still eligible |
+| Keep the witnessed seed, nothing re-drawn | 25 | Done: the same seed, bound to the new dates |
+| Sign, load and switch on the new calendar | 2, 3, 35 | Signing command built; needs your signature. Loading, day plans, preservation row and switch-on follow |
+| Prove the research writer really writes | 6, 72 | Rolled-back write check built; first run failed on a fault in the check, fixed, to be rerun |
+| Failed extra-input writes must show | 33 | Done: an error on the run; the record itself is never affected |
+| Cancelled, diverted, unknown, not yet due kept apart | 6 | Code done, including diverted and cancellation-uncertain; tick when production holds a row |
+| Finish 24-hour records before collection | 14, 15, 16 | Not started. Largest remaining piece |
+| Weather, history, ADS-B, airport reference, FAA and BTS | 18, 47, 58, 59, 60, 63, 64, 69 | As in section 10 |
+| Final exact-release acceptance | 33, 52 | After the calendar is switched on |
+
 ## Done
 
 - [x] T-6h chain practice run: response, proof, enrollment, record, no source value kept.
 - [x] Cycle 2 package with the no-leg-ID rules installed; no stored field needs long-term rights.
 - [x] Cycle 2 preservation-rule row added (it was absent).
-- [x] Cycle 2 calendar signed by you and switched on (run 52123038487).
+- [x] Cycle 2 calendar signed by you and switched on (run 52123038487). Switched off Dec 29 to be
+      replaced.
 - [x] Live rehearsal on real flights, 4 units, throwaway database (run 52249415780, Dec 28).
       Ask for another by raising `run` in `config/phase6b/live-rehearsal.json`.
 
