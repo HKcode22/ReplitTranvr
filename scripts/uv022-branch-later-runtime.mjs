@@ -5,6 +5,7 @@
 // --once starts the two stages as separate processes and strips each one's
 // environment of the other's signing key. Nothing here calls the provider,
 // writes PRE or spends anything, and only counts and codes are printed.
+import {unmetSettings,releaseSettings} from "../server/collection/unmet-settings.mjs";
 import {execFileSync,spawnSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {createHash,createPublicKey} from "node:crypto";
@@ -98,6 +99,7 @@ export async function runLaterStage({stage,inputs,pools,sourceReadTrust,assertCo
 async function runStage(stage,env){
  const git=args=>execFileSync("git",args,{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
  const code=git(["rev-parse","HEAD"]);
+ if(!branchLaterHostApproved(env,code))console.error("UV022_BRANCH_LATER_UNMET "+unmetSettings(env,releaseSettings(code)).join(","));
  need(branchLaterHostApproved(env,code),"OWNER");
  const builtAt=new Date(Number(git(["log","-1","--format=%ct"]))*1000).toISOString();
  const inputs=loadLaterInputs(env,code,{builtAt,stage});

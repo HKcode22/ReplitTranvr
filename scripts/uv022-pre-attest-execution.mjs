@@ -19,6 +19,7 @@ import {composeSettlementValues} from "./uv022-detached-settlement-compose.mjs";
 import {scientificReaderPlanMatches} from "./uv022-scientific-reader-contracts.mjs";
 import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
 import {loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
+import {unmetSettings,releaseSettings} from "../server/collection/unmet-settings.mjs";
 import {createDetachedSettlementAuthority} from "../server/collection/association.mjs";
 import {createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher} from "../server/collection/signed-day.mjs";
 import {createProtectedSignedReviewTick} from "../server/collection/review-wake.mjs";
@@ -99,6 +100,9 @@ export function preAttestIssueInput(e,ctx,{calendar,sourceLimits}){
 }
 async function run(mode){
  const e=process.env,code=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
+ if(!preAttestExecutionHost(e,code,mode))console.error("UV022_PRE_ATTEST_UNMET "+[...unmetSettings(e,{...releaseSettings(code),V39_P5_POST_APPROVED_CODE_SHA:code,P5_CD_GH_PRE_ARMED:"1",
+   V39_PHASE6_PROCESS_ARMED:"0",P6_PRIVATE_POST_STORED_REVIEW_APPROVED:"1",P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED:"1"}),
+  ...(nativePreModeApproved(e,code)?[]:["PRE_MODE_OR_NONPAID_APPROVAL"])].join(","));
  need(preAttestExecutionHost(e,code,mode),"HOST");
  const planBytes=decode(e.UV022_PROTECTED_ROLE_PLAN_BASE64,262144);
  need(sha(e.UV022_PROTECTED_ROLE_PLAN_SHA256)&&hash(planBytes)===e.UV022_PROTECTED_ROLE_PLAN_SHA256,"PLAN_PIN");
