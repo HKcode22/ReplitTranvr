@@ -178,3 +178,14 @@ This is the project’s second retention/release packet path: it preserves the
 necessary derived research representation while respecting the existing
 source-custody boundary and keeping the unresolved provider question from
 delaying the engineering work that does not depend on it.
+
+## UV022 addition, 2026-12-28: extra inputs beside the signed record
+
+UV022 can keep a second, wider set of record inputs in its own table, listed in a versioned
+registry rather than in a fixed set of names. The signed record, its field rules and its writer
+are unchanged. The extra set keeps the same research expiry, holds no flight, airline, airport,
+aircraft or time identity, and is stored only under the owner's approval of the exact registry
+file. The inputs and the rights question are set out in
+`config/phase6b/reviews/extended-inputs.md`. This section does not extend how long raw provider
+responses or source-linked rows are kept.
+
