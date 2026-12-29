@@ -40,3 +40,19 @@ requests paused.
 Cron lease ends Jan 17 (the owner extends it, or item 39 is finished). Quota resets about
 Jan 3 18:21 Pacific; this cycle's plans need 5,840 units in that month and 3,592 in the next,
 without the pilot branch's use.
+
+## The remaining fields item 33 lists
+
+- Database access: two stage logins verified read-only; the research writer can write only its
+  four tables. Budget: signed cycle ceiling 49,468 units; monthly quota 60,000.
+- Rights: `CURRENT_GOVERNANCE/REFERENCE/PROVIDER_RIGHTS_REVIEW.md`, bound into the signed package.
+- Stop switch: `disable` stage mode (used 2026-12-29, run 52497668105, read back).
+- No replay: one attempt per planned request; a failed one is not sent again.
+- Relay: pin equals this release; the cron backup stays enabled.
+- Retention: source content 7 days; the three expiry jobs are enabled by repository variable.
+- Rollback: repin the previous release and its role plan; `disable`, then `turnover-restore` for
+  the old cycle.
+- Database rehearsal on this code, on real cutoffs: run 52512045310, six of six passed; 112
+  extra inputs registered, 50 filled on the fullest test record.
+
+Releases after this one add a unit-forecast script and documents only. The record path is as above.

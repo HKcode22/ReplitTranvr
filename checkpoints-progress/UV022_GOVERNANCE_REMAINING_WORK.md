@@ -17,7 +17,7 @@ real database in CI. **live**: run in production and read back. **missing**: not
 
 ## The list is frozen (Dec 27)
 
-90 items, 46 done, 44 open. Items 52 to 90 were added on Dec 28 on your direction
+90 items, 47 done, 43 open. Items 52 to 90 were added on Dec 28 on your direction
 (section 9). Otherwise an item is added only when a test or a live run
 shows a defect. Rewording and ticking are not additions. The long historical registers were not
 read line by line, so this is a decision to stop widening, not a proof that nothing else exists.
@@ -36,7 +36,7 @@ Order of work, by what is lost if it is late:
 | Deadline | Items |
 |---|---|
 | Deferred by your Dec 29 decision | 14, 15, 16 (24-hour records) |
-| Needed for the Dec 30 release | 6 (needs a production row), 33 (release record). 35's keys are reset and its jobs pass |
+| Needed for the Dec 30 release | 6 (needs a production row). 33 done. 35's keys are reset and its jobs pass |
 | Before the new calendar can run (section 11) | done Dec 29: signed, loaded, switched on |
 | Only real production runs can tick them | 2, 3, 9, 10, 13, 22, 26, 86 |
 | Engineering during Cycle 2 | 17, 18, 47, 49, 59, 64, 65, 69, 84 |
@@ -299,11 +299,13 @@ captured before its cutoff cannot be added later.
 - [x] 32. A flight with no leg ID now takes the identity that can be labelled even if the
       provider marks it not private and not charter (before, its record could never be verified).
       Unit tested.
-- [ ] 33. Release register entry for every release, and one final acceptance record for the
+- [x] 33. Release register entry for every release, and one final acceptance record for the
       release that collects: commit, CI runs, approval pins, role plan, database access, budget,
       rights, stop switch, no replay, relay, retention and rollback (Phase 6B sections 9 and 10).
       Dec 28: register entry written for release 5dcb8980. The final acceptance record is left
       for the end.
+      Done Dec 29: register brought up to release c8b9a892 and the record written
+      (`2026-12-29/CHECKPOINT-312-release-record.md`). Acceptance stays yours to give.
 
 - [x] 46. After the source copies are deleted, the kept records and labels still read back
       complete (Packet B). *missing; follows item 12*
