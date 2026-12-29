@@ -54,15 +54,16 @@ const PACKAGE_SOURCES={
   const rights=createHash("sha256").update(read(settings.providerRights)).digest("hex");
   const x=buildActualCycleTwoReviewCandidate(root,
    {witnessPublicKeyPem:w.witnessPublicKeyPem,witnessSignatureBase64:w.signatureBase64,excludedSignerFingerprints:w.excludedSignerFingerprints},
-   rights,undefined,settings.apiUnitsRemainingAtReview);
+   rights,undefined,settings.apiUnitsRemainingAtReview,undefined,
+   {geometry:settings.geometry,frame:settings.frame,seed:settings.seed});
   need(x.receipt.independentSeedWitnessVerified===true&&x.receipt.providerRightsVerified===true,"SEED_WITNESS_OR_RIGHTS_NOT_VERIFIED");
   return {base:x.stage,files:x.files,crossoverSeed:JSON.parse(read(settings.seed)).crossoverSeed};
  }
 };
 
-export function buildStage({root,settingsPath,codeSha40}){
+export function buildStage({root,settingsPath,codeSha40,settings:given}){
  const read=p=>readFileSync(resolve(root,p));
- const settings=JSON.parse(read(settingsPath));
+ const settings=given??JSON.parse(read(settingsPath));
  const source=PACKAGE_SOURCES[settings.packageSource];
  need(source,"UNKNOWN_PACKAGE_SOURCE");
  const {base,crossoverSeed,files}=source(root,settings,read);

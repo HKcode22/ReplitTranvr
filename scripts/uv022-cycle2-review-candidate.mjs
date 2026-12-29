@@ -13,9 +13,10 @@ const hash=b=>createHash("sha256").update(b).digest("hex"),digest=x=>hash(JSON.s
 const need=(x,c)=>{if(!x)throw Error("UV022_C2_REVIEW_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const other=["FIDS_RETRY_UNIT_BUDGET","VALIDATION_UNIT_BUDGET","OUTCOME_REST_UNIT_BUDGET","HISTORY_BOOTSTRAP_UNIT_BUDGET","DIAGNOSTIC_UNIT_BUDGET"];
-const read=(root,p)=>JSON.parse(readFileSync(join(root,p),"utf8"));
-export function buildActualCycleTwoReviewCandidate(root=process.cwd(),witnessAttestation=undefined,rightsReviewSha256=undefined,calendarSignature=undefined,currentRemainingProviderUnits=undefined,predecessorTail=undefined){
- const geometry=read(root,"config/phase6b/cycle-02/unsigned-date-geometry.json"),frame=read(root,"checkpoints-progress/2026-12-25/S223_CYCLE2_OWNER_FRAME_READBACK.json"),seed=read(root,"config/phase6b/cycle-02/prospective-seed-REVIEW_ONLY.json");
+const read=(root,p)=>JSON.parse(readFileSync(resolve(root,p),"utf8"));
+export function buildActualCycleTwoReviewCandidate(root=process.cwd(),witnessAttestation=undefined,rightsReviewSha256=undefined,calendarSignature=undefined,currentRemainingProviderUnits=undefined,predecessorTail=undefined,paths={}){
+ // A postponed calendar names its own dates, frame reading and seed record.
+ const geometry=read(root,paths.geometry??"config/phase6b/cycle-02/unsigned-date-geometry.json"),frame=read(root,paths.frame??"checkpoints-progress/2026-12-25/S223_CYCLE2_OWNER_FRAME_READBACK.json"),seed=read(root,paths.seed??"config/phase6b/cycle-02/prospective-seed-REVIEW_ONLY.json");
  const originalBytes=readFileSync(join(root,"config/phase6b/cycle-01/phase6-source-day-01.json"));
  const originalBlob=createHash("sha1").update(Buffer.from("blob "+originalBytes.length+"\0")).update(originalBytes).digest("hex");
  need(originalBlob==="b8f8c82c47a47ef58d376cb516d9a3a7cac1dc59","ORIGINAL_PLAN_PIN");
