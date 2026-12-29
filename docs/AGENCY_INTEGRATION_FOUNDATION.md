@@ -14,6 +14,9 @@ connection needs, whichever system ends up on the other side (Travelport, Sabre,
 2. **Change handling.** Each booking has a revision. A later revision replaces the segments; a lower one is refused as stale
    (out-of-order delivery); an identical replay is "unchanged"; a cancel stops watching. Each change records what segments
    were added or removed.
+   Cancellation retains the booking's original source, locator, client ID and frozen leg history; an omitted
+   source on a cancellation must not rewrite provenance to `other`. Historical cancelled records already
+   missing an original source require reviewed correction, never an invented backfill.
 3. **Agency API keys** (`tvk_...`), shown once, kept only as a salted scrypt hash, scoped to one agency, revocable.
 4. **A booking API** so an agency system, its developer or a Zapier/Make step can push bookings.
 5. **Signed outbound webhooks** so booking changes and advisor alert level changes reach the agency's systems.

@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec 29 Pacific — E12 cancellation source-provenance preservation advanced.** Internal cancellation previously could overwrite original Sabre/Travelport attribution to default 'other' when omitted; implementation now retains source like locator/segment history, with synthetic regression. Prior itinerary chronology [CI 52515186725](https://github.com/HKcode22/ReplitTranvr/actions/runs/52515186725) passed 1118/1118; both plans now check its scoped PASS. New exact CI pending. [Checkpoint](2026-12-29/2026-12-29T11-57-00-484Z-dfc92484b242.md). LIVE_CUSTOMER_HOLD.
+
 **Dec 29 Pacific — E12 mixed-zone itinerary order advanced.** Repair local-clock sorting across airport zones; use UTC only with complete IANA agency zone inputs; otherwise preserve supplied leg sequence. Sequence-only changes now count as revised, equal-revision conflicts refuse. One synthetic regression; exact successor CI pending. Previous 52514496880 1117/1117 passed capacity and operator status, now checked as scoped PASS in both plans. Partner GO still HOLD. [Checkpoint](2026-12-29/2026-12-29T11-55-04-977Z-5e047cb446e3.md). LIVE_CUSTOMER_HOLD.
 
 **Dec 29 Pacific — API key test repair.** Offline CI 52513764717 failed one assertion because random secrets can contain underscores. Full-secret extraction repaired; successor CI pending. [Checkpoint](2026-12-29/2026-12-29T12-00-00-000Z-9e547a11f20e.md). LIVE_CUSTOMER_HOLD.

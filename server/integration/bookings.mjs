@@ -206,7 +206,10 @@ function changeBooking(data, { agencyId, idKey, input, now = new Date() }) {
     }
     const record = {
       agencyId, bookingId: b.bookingId, tripId, recordLocator: b.status === 'cancelled' ? old.recordLocator : b.recordLocator,
-      clientId: b.status === 'cancelled' ? old.clientId : b.clientId, source: b.source, status: b.status, revision, segments,
+      clientId: b.status === 'cancelled' ? old.clientId : b.clientId,
+      // Cancellation is a terminal state, not evidence of a new booking source.
+      // Preserve original agency provenance even for internal callers that omit source.
+      source: b.status === 'cancelled' ? old.source : b.source, status: b.status, revision, segments,
       receivedUtc: old?.receivedUtc ?? at, updatedUtc: at,
       history: [...(old?.history ?? []), { revision, at, change }].slice(-MAX_HISTORY),
     };

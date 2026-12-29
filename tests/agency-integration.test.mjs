@@ -74,6 +74,19 @@ test('change handling: create, replay, update, out-of-order, cancel', () => {
   assert.equal(readBookings(p.bookingsPath).length, 2);
 });
 
+test('cancellation preserves original agency source even when cancellation omits it',()=>{
+ const p=setup(),up=input=>upsertBooking(p.bookingsPath,{agencyId:'travelplex',idKey:ID_KEY,input,now:NOW});
+ const created=up({...sample(),bookingId:'SOURCE-CANCEL',source:'sabre',revision:1});
+ assert.equal(created.change,'created');assert.equal(created.booking.source,'sabre');
+ const cancelled=up({bookingId:'SOURCE-CANCEL',status:'cancelled',revision:2});
+ assert.equal(cancelled.change,'cancelled');assert.equal(cancelled.booking.source,'sabre');
+ assert.equal(cancelled.booking.status,'cancelled');
+ assert.deepEqual(cancelled.booking.segments,created.booking.segments);
+ assert.equal(readBookings(p.bookingsPath)[0].source,'sabre');
+ assert.equal(up({bookingId:'SOURCE-CANCEL',status:'cancelled',revision:2}).change,'unchanged');
+ assert.equal(up({bookingId:'SOURCE-CANCEL',status:'cancelled',revision:1}).change,'stale');
+});
+
 test('watchlist hand-off is read by the live feed as is', async () => {
   const p = setup();
   upsertBooking(p.bookingsPath, { agencyId: 'travelplex', idKey: ID_KEY, input: sample(), now: NOW });
