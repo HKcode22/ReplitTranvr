@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {loadExtendedRegistry,loadExtendedParts,joinRegistries,summarizeBoard,historyFeatures,runwayWindFeatures,forecastFeatures,boardFeatures,weatherFeatures,boundedFeatures,sizeClass,loadAirportReference,referenceFeatures} from "../server/collection/extended-features.mjs";
+import {parseFaaStatus,faaFeatures,faaCode,refreshFaa} from "../server/collection/faa-status.mjs";
 import {sortNotes} from "../scripts/uv022-notes-publish.mjs";
 import {researchTableStatements,notesWriterGrants} from "../scripts/uv022-owner-research-tables.mjs";
 
@@ -167,4 +168,22 @@ test("airport facts come from the committed table, in coarse steps and with no i
  const bounded=boundedFeatures(got,registry);
  for(const name of Object.keys(got))assert.equal(bounded[name],got[name],name);
  assert.ok(Object.values(got).every(Number.isSafeInteger));
+});
+
+test("FAA programmes are read for US airports only, and only from a recent report",async()=>{
+ const xml="<AIRPORT_STATUS_INFORMATION><Delay_type><Name>Ground Stop Programs</Name><L><ARPT>BUF</ARPT></L></Delay_type>"+
+  "<Delay_type><Name>Airport Closures</Name><L><ARPT>TEB</ARPT></L></Delay_type></AIRPORT_STATUS_INFORMATION>";
+ const parsed=parseFaaStatus(xml);
+ assert.deepEqual([[...parsed.ground_stop],parsed.delay.size],[["BUF"],0]);
+ const report={at:1000000,parsed},got=faaFeatures("KBUF","OMAA",1000000+60000,report);
+ assert.deepEqual(got,{origin_faa_ground_stop:1,origin_faa_ground_delay:0,origin_faa_delay:0});
+ assert.deepEqual(faaFeatures("KBUF","KTEB",1000000+16*60000,report),{});
+ assert.deepEqual(faaFeatures("KBUF","KTEB",1000000-120000,report),{},"a later reading was used");
+ assert.equal(faaCode("TJSJ"),"SJU");
+ assert.equal(parseFaaStatus("<html>"),null);
+ assert.equal(refreshFaa({},Date.now(),()=>{throw Error("read without the switch")}),null);
+ await refreshFaa({UV022_FAA_STATUS:"1"},Date.now(),async()=>({ok:true,text:async()=>xml}));
+ assert.equal(faaFeatures("KBUF","KTEB",Date.now()+1000).origin_faa_ground_stop,1);
+ const names=new Set(joinRegistries(loadExtendedParts()).features.map(f=>f.name));
+ for(const name of Object.keys(faaFeatures("KBUF","KTEB",Date.now()+1000)))assert.ok(names.has(name),name);
 });

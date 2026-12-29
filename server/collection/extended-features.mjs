@@ -10,7 +10,8 @@ const REGISTRY_FILE=new URL("../../config/phase6b/extended-features.json",import
 // Each file is approved on its own, so adding a list never voids an approval.
 const REGISTRY_FILES=[REGISTRY_FILE,new URL("../../config/phase6b/extended-features-2.json",import.meta.url),
  new URL("../../config/phase6b/extended-features-history.json",import.meta.url),
- new URL("../../config/phase6b/extended-features-reference.json",import.meta.url)];
+ new URL("../../config/phase6b/extended-features-reference.json",import.meta.url),
+ new URL("../../config/phase6b/extended-features-faa.json",import.meta.url)];
 const NAME=/^[a-z][a-z0-9_]{2,60}$/;
 const STATUS=["Unknown","Expected","EnRoute","CheckIn","Boarding","GateClosed","Departed","Delayed","Approaching","Arrived","Canceled","Diverted","CanceledUncertain"];
 const HOUR=3600000;
@@ -22,7 +23,7 @@ export const HISTORY_MINIMUM=20;
 export function loadExtendedRegistry(bytes=readFileSync(REGISTRY_FILE)){
  const r=JSON.parse(bytes.toString("utf8"));
  if(r.schema!=="travnr.uv022.extended-features.v1"||!Number.isSafeInteger(r.version)||!Array.isArray(r.features)||!r.features.length||
-  !r.features.every(f=>NAME.test(f.name)&&["AERODATABOX_BOARD","NOAA_METAR","NOAA_TAF",HISTORY_SOURCE,REFERENCE_SOURCE].includes(f.source)&&["integer","number"].includes(f.type)&&Number.isFinite(f.min)&&Number.isFinite(f.max)&&f.min<=f.max)||
+  !r.features.every(f=>NAME.test(f.name)&&["AERODATABOX_BOARD","NOAA_METAR","NOAA_TAF",HISTORY_SOURCE,REFERENCE_SOURCE,"FAA_STATUS"].includes(f.source)&&["integer","number"].includes(f.type)&&Number.isFinite(f.min)&&Number.isFinite(f.max)&&f.min<=f.max)||
   new Set(r.features.map(f=>f.name)).size!==r.features.length)throw Error("UV022_EXTENDED_REGISTRY");
  return Object.freeze({sha256:createHash("sha256").update(bytes).digest("hex"),version:r.version,features:r.features});
 }

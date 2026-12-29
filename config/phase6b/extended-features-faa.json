@@ -1,0 +1,55 @@
+{
+ "schema": "travnr.uv022.extended-features.v1",
+ "version": 1,
+ "about": "Whether the FAA listed a programme at a US airport shortly before the record. Public US government data; no airport code is stored.",
+ "features": [
+  {
+   "name": "origin_faa_ground_stop",
+   "source": "FAA_STATUS",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "the FAA listed a ground stop for the departure airport"
+  },
+  {
+   "name": "origin_faa_ground_delay",
+   "source": "FAA_STATUS",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "the FAA listed a ground delay programme for the departure airport"
+  },
+  {
+   "name": "origin_faa_delay",
+   "source": "FAA_STATUS",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "the FAA listed a general arrival or departure delay for the departure airport"
+  },
+  {
+   "name": "destination_faa_ground_stop",
+   "source": "FAA_STATUS",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "the FAA listed a ground stop for the arrival airport"
+  },
+  {
+   "name": "destination_faa_ground_delay",
+   "source": "FAA_STATUS",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "the FAA listed a ground delay programme for the arrival airport"
+  },
+  {
+   "name": "destination_faa_delay",
+   "source": "FAA_STATUS",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "the FAA listed a general arrival or departure delay for the arrival airport"
+  }
+ ]
+}

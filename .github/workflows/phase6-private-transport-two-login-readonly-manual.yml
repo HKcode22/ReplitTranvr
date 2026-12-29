@@ -1334,6 +1334,7 @@ jobs:
         shell: bash
         env:
           UV022_NOTES_FILE: ${{ runner.temp }}/uv022-notes.jsonl
+          UV022_FAA_STATUS: '1'
           V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
           P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
           P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
@@ -1371,6 +1372,7 @@ jobs:
           UV022_EXTENDED_APPROVED_SHA256_2: ${{ vars.UV022_EXTENDED_APPROVED_SHA256_2 }}
           UV022_HISTORY_APPROVED_SHA256: ${{ vars.UV022_HISTORY_APPROVED_SHA256 }}
           UV022_REFERENCE_APPROVED_SHA256: ${{ vars.UV022_REFERENCE_APPROVED_SHA256 }}
+          UV022_FAA_APPROVED_SHA256: ${{ vars.UV022_FAA_APPROVED_SHA256 }}
         run: node scripts/uv022-notes-publish.mjs
       - name: Report incomplete scientific review coverage after preserving verified peers
         if: ${{ steps.outcome_inputs.outputs.ready == 'true' && (!cancelled() && steps.verify_post_settlement_runtime.outcome == 'success' && (steps.issue_post_review.outputs.coverage_complete != 'true' || steps.publish_post_review.outputs.coverage_complete != 'true' || steps.receive_post_settlement.outcome != 'success')) }}
@@ -1616,6 +1618,7 @@ jobs:
         shell: bash
         env:
           UV022_NOTES_FILE: ${{ runner.temp }}/uv022-notes.jsonl
+          UV022_FAA_STATUS: '1'
           P5_V39_T24_WITNESS_DATABASE_URL: ${{ vars.P6_PRIVATE_T24_EXECUTION_ENABLED == '1' && vars.P6_T24_CUSTODY_ENABLED == '1' && secrets.P6_T24_CUSTODY_APPROVED == '1' && secrets.P5_CD_GH_T24_PREPARE_APPROVED == '1' && secrets.P5_CD_GH_T24_WITNESS_APPROVED == '1' && secrets.P5_V39_T24_WITNESS_DATABASE_URL || '' }}
         run: |
           set -Eeuo pipefail
@@ -1633,6 +1636,7 @@ jobs:
           UV022_EXTENDED_APPROVED_SHA256_2: ${{ vars.UV022_EXTENDED_APPROVED_SHA256_2 }}
           UV022_HISTORY_APPROVED_SHA256: ${{ vars.UV022_HISTORY_APPROVED_SHA256 }}
           UV022_REFERENCE_APPROVED_SHA256: ${{ vars.UV022_REFERENCE_APPROVED_SHA256 }}
+          UV022_FAA_APPROVED_SHA256: ${{ vars.UV022_FAA_APPROVED_SHA256 }}
         run: node scripts/uv022-notes-publish.mjs
   protected-branch-detached-pre-attestation:
     # Serialize manual and relay-triggered attestation; never cancel an active issuer/publisher.

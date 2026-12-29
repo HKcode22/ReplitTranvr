@@ -185,3 +185,20 @@ No airport code, name or position is stored with a record. What should be weighe
 approving: the two airports are chosen from the provider's board, and size, runway count, longest
 runway, elevation and distance taken together can narrow down which airports they were. The
 other three approvals do not depend on this one.
+
+## FAA airport programmes (6), a fifth file
+
+Registry: `config/phase6b/extended-features-faa.json`, version 1, SHA-256
+`5bf5ee1503827bd44aad2b384a2b36aa4632feb47ec1e1db6acf5383bb92f25c`. Storing them starts only when the repository variable
+`UV022_FAA_APPROVED_SHA256` holds that value.
+
+- `origin_faa_ground_stop`: the FAA listed a ground stop for the departure airport
+- `origin_faa_ground_delay`: the FAA listed a ground delay programme for the departure airport
+- `origin_faa_delay`: the FAA listed a general arrival or departure delay for the departure airport
+- `destination_faa_ground_stop`: the FAA listed a ground stop for the arrival airport
+- `destination_faa_ground_delay`: the FAA listed a ground delay programme for the arrival airport
+- `destination_faa_delay`: the FAA listed a general arrival or departure delay for the arrival airport
+
+Read from the FAA's public airport status feed, a US government source, at most every five
+minutes while a record job runs, and used only if read within 15 minutes of the record. Only US
+airports have a value. No airport code is stored. No paid request.
