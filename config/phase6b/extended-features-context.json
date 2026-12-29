@@ -1,0 +1,5 @@
+{
+ "schema": "travnr.uv022.withdrawn-registry.v1",
+ "about": "Withdrawn on 2026-12-29 before any record was collected, and read by nothing. It listed the run day, slot and drawn airport as inputs. The drawn airport, or run day with slot, identifies the airport, which PACKET_B_DERIVED_RELEASE.md says the extra inputs must not hold.",
+ "features": []
+}
