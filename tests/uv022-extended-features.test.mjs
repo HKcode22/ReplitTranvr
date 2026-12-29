@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {loadExtendedRegistry,loadExtendedParts,joinRegistries,summarizeBoard,historyFeatures,runwayWindFeatures,forecastFeatures,boardFeatures,weatherFeatures,boundedFeatures,sizeClass} from "../server/collection/extended-features.mjs";
 import {sortNotes} from "../scripts/uv022-notes-publish.mjs";
 import {researchTableStatements,notesWriterGrants} from "../scripts/uv022-owner-research-tables.mjs";
@@ -128,4 +129,16 @@ test("the new tables are a separate schema and the writer cannot read them back"
  assert.ok(researchTableStatements().every(s=>s.includes("uv022_research")));
  // The writer reads airport counts, and no record's inputs or labels.
  assert.ok(notesWriterGrants().filter(s=>/GRANT[^;]*\bSELECT\b(?!\()/.test(s)).every(s=>s.includes(" ON uv022_research.board_summary TO ")));
+});
+
+// The complete-main copy does not hold this branch's workflows.
+test("every registry file is carried into the complete-main check",{skip:import.meta.url.includes("/.uv022-main/")},()=>{
+ const code=readFileSync("server/collection/extended-features.mjs","utf8");
+ const files=[...code.matchAll(/config\/phase6b\/extended-features[a-z0-9-]*\.json/g)].map(m=>m[0]);
+ assert.equal(new Set(files).size,parts.length);
+ for(const path of [".github/workflows/uv022-offline.yml","scripts/uv022-integration-plan.sh"]){
+  const text=readFileSync(path,"utf8");
+  // Once in the list of files to read, and once in the filter that copies them.
+  for(const file of files)assert.ok(text.includes(file+" ")&&text.includes("|"+file+"|"),path+" drops "+file);
+ }
 });
