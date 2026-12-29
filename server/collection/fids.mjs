@@ -126,6 +126,15 @@ const cancelledStatus=x=>typeof x==="string"&&/^cancell?ed( ?uncertain)?$/i.test
 // They are recorded beside the outcome and never change it.
 export const reportedState=status=>{const s=typeof status==="string"?status.trim().toLowerCase().replace(/ /g,""):"";
  return s==="diverted"?"PROVIDER_REPORTS_DIVERTED":s==="canceleduncertain"||s==="cancelleduncertain"?"PROVIDER_REPORTS_CANCELLATION_UNCERTAIN":null};
+// Second-grade evidence beside the outcome (Amendment E tier C): what the
+// provider's departure estimate said at assessment, against the schedule the
+// record was made from. One word; never the label, never a time or a number.
+export function providerEstimate(row,baselineMs){
+ const revised=explicitUtc(row?.departure?.revisedTime?.utc);
+ if(revised===null||!Number.isFinite(baselineMs))return "PROVIDER_ESTIMATE_ABSENT";
+ const left=/^(departed|enroute|approaching|arrived|diverted)$/i.test(String(row?.status??"").replace(/ /g,""));
+ return "PROVIDER_"+(left?"DEPARTED":"PENDING")+(revised-baselineMs>=900000?"_LATE":"_NOT_LATE");
+}
 const knownOutOfScope=row=>row?.isCargo===true||row?.isPrivate===true||row?.isGeneralAviation===true||row?.isCharter===true;
 function readFidsDepartures(body,frame,receipt,members){
  body=copyBoundedSourceBytes(body,frames.has(frame)?frame.maxBodyBytes:0);
@@ -268,11 +277,11 @@ export function draftConditionalPostMembers(body,frame,receipt,members){
   if(cancelledStatus(row.status))return {...hold("CANCELLATION_SEPARATE_OUTCOME"),...also};
   // The comparator is scheduledTime, NEVER revisedTime, runwayTime or
   // physical gate-out.
-  const scheduled=explicitUtc(row.departure?.scheduledTime?.utc);
-  if(scheduled===null)return hold("UNKNOWN_POST_SCHEDULE");
+  const scheduled=explicitUtc(row.departure?.scheduledTime?.utc),estimateState=providerEstimate(row,m.asOfScheduledDepartureMs);
+  if(scheduled===null)return {...hold("UNKNOWN_POST_SCHEDULE"),estimateState};
   const delta=scheduled-m.asOfScheduledDepartureMs;
-  if(!integer(delta))return hold("UNKNOWN_POST_SCHEDULE");
-  return {...also,packetId:m.packetId,status:"OBSERVED_CONDITIONAL_TARGET_DRAFT",
+  if(!integer(delta))return {...hold("UNKNOWN_POST_SCHEDULE"),estimateState};
+  return {...also,estimateState,packetId:m.packetId,status:"OBSERVED_CONDITIONAL_TARGET_DRAFT",
    outcomeDraft:{packetId:m.packetId,targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:Math.abs(delta)>=900000?1:0},
    // Exact signed difference is temporary reviewer evidence, NOT durable.
    privateDeltaMs:delta,physicalGateOutVerified:false};

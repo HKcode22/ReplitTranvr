@@ -1,0 +1,113 @@
+# Cycle 2: analysis plan written before any outcome is seen
+
+Written Tuesday, December 29, 2026. The first Cycle 2 flight request is Tuesday, January 5, 2027, so
+nothing in this plan was chosen after looking at Cycle 2 results. Git history carries the date.
+
+Why this file exists: Phase 6B section 3 requires target coverage, minimum sample sizes and the handling of
+missing data to be written down before protected outcomes are examined. Changes after January 5 are
+allowed only as a new dated section at the end, saying what had already been seen.
+
+## 1. What is being predicted
+
+- **Primary label:** `provider_schedule_revision_abs_ge_15_min` at the 6-hour record: did the provider's
+  scheduled departure time move by 15 minutes or more, read at first scheduled time plus 2 hours.
+- **What it is not:** actual departure delay. No actual gate-out time is available from this source, so
+  Amendment E's preferred target cannot be built in Cycle 2.
+- **Known weakness:** this label is expected to be rare. One earlier measurement found 0 positives in 36
+  flights. If it is very rare, a model cannot be shown to be better than always saying "no". That is a
+  result to report, not a reason to change the label after looking.
+- **Backup signal, decided now:** the same outcome response carries the provider's departure estimate. One
+  word per record is kept in the label notes table: whether it was 15 minutes or more after the recorded
+  schedule, and whether the flight had left (`PROVIDER_DEPARTED_LATE`, `PROVIDER_DEPARTED_NOT_LATE`,
+  `PROVIDER_PENDING_LATE`, `PROVIDER_PENDING_NOT_LATE`, `PROVIDER_ESTIMATE_ABSENT`). It is an estimate, not
+  a measured departure time. It may be analysed as a secondary target, reported separately and never merged
+  into the primary label. If the primary label has too few positives for section 4, the secondary target is
+  the one modelled, and the report says so in its first line.
+- 90-minute records carry no label. 24-hour records are not collected in Cycle 2.
+
+## 2. Splits
+
+| Split | Run days | Use |
+| --- | --- | --- |
+| train | 1 to 20 | fit anything, including imputation values, encodings and pretraining |
+| validation | 21 to 25 | choose features, models, thresholds; calibrate |
+| test | 26 to 31 | sealed; opened once, after the model and threshold are fixed |
+
+Splits are by study day. Rows are never shuffled between them. All horizons of one flight stay on one day.
+Losses keep their day: a failed day is reported as missing and is never replaced by a later day.
+
+## 3. Counts to report, per day, slot, horizon and split
+
+planned requests, requests sent, responses stored, members in each response, records enrolled, records
+preserved on time, records labelled, and records without a label by recorded reason.
+
+| Ratio | Definition | Target |
+| --- | --- | --- |
+| request coverage | sent / planned | 0.90 or more (the daily alarm uses this) |
+| storage coverage | stored / sent | 0.90 or more |
+| preservation coverage | preserved on time / enrolled | 0.90 or more; the alarm fires under 0.50 |
+| label coverage | labelled / preserved 6-hour records | no target; report it |
+
+A missed target is reported, never used to drop data. Unknown denominators are reported as unknown.
+Report both rows and distinct flights: two horizons of one flight are not two independent samples.
+
+## 4. Smallest sample that supports a claim
+
+| Claim | Needs |
+| --- | --- |
+| fit and tune a classifier | 2,000 labelled training rows and 500 validation rows, with at least 100 training positives |
+| report test performance | at least 100 positives and 100 negatives in test (Vergouwe et al. 2005 suggests this floor for validating a model) |
+| compare subgroups (slot, region, day) | at least 30 positives in each group compared |
+
+Below a row, the result is labelled "exploratory only". The honest outputs are then the base rate with its
+interval, and data quality tables.
+
+## 5. Models and metrics, in the order tried
+
+1. Base rate from training days.
+2. Rate by slot and local hour, smoothed toward the base rate.
+3. Logistic regression with missing indicators and median imputation.
+4. Gradient boosted trees (XGBoost), same inputs.
+
+Anything more complex is tried only if step 4 beats step 2 on validation.
+
+Metrics: Brier score (lower is better), log loss, precision-recall AUC, reliability curve and expected
+calibration error with 15 bins. Accuracy is not reported alone: with a rare label it looks high for a model
+that does nothing. Uncertainty comes from a bootstrap that resamples whole study days, 1,000 times.
+
+A second check holds out whole airports (within training days) to see whether the model works somewhere it
+has not seen. `sample_airport_code`, `sample_run_day_index` and `sample_slot_code` are never model inputs.
+
+## 6. When a label is missing
+
+A missing label never means "on time" or "no change". The row stays in the dataset with its reason.
+
+**First, find out why it is missing.** Compare labelled and unlabelled rows on every input, by split.
+If they look different, the missingness is not random and results apply only to flights like the labelled
+ones.
+
+**Then, in this order:**
+
+| Method | Plain meaning | Use it for | Limit |
+| --- | --- | --- | --- |
+| Complete cases with a missingness report | train on labelled rows, say who is left out | the default | biased if missingness is not random |
+| Inverse probability weighting | predict which rows get a label, then give under-represented kinds more weight | missingness explained by recorded inputs | cannot fix causes that were not recorded |
+| Bounds | recompute results assuming every missing label was positive, then negative | showing how much missing data could matter | the range can be very wide |
+| Self-supervised pretraining | hide some inputs and train a network to guess them, using rows with no label; then reuse it for the small labelled set | many unlabelled rows, few labels | often does not beat boosted trees on tables; keep only if validation improves |
+| Semi-supervised (pseudo-labels) | label the unlabelled rows with a confident model and train again | labels missing at random | amplifies the model's mistakes and hides bias; never for test rows |
+| Positive-unlabelled learning | treat unlabelled as "unknown", not "negative" | if only positives can be confirmed | needs an assumption about which positives get observed |
+| Survival analysis | model time until an event, keeping flights not yet observed as censored | delay times from a source with timestamps | needs real outcome times, which Cycle 2 lacks |
+
+**Unsupervised methods** (clustering airports or days, anomaly detection) need no labels. They help find
+data faults and regimes. They do not predict delay on their own, and a cluster is not a label.
+
+**Other label sources**, kept in separate columns and never mixed with the primary label:
+US Bureau of Transportation Statistics on-time data (actual departure delay, US flights, published months
+later) and weak labels from the provider's revised departure time. Each needs its own rights check.
+
+**What none of these can do:** make a test set. Claims of accuracy need real labels on sealed test days.
+
+## 7. What is decided later, on training and validation days only
+
+Which extra inputs to keep, how to encode categories, the decision threshold (from the cost of a missed
+delay against a false alarm), and whether any method in section 6 beyond complete cases is used.

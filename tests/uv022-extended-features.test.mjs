@@ -230,3 +230,17 @@ test("sampling fields are kept but never become model inputs",()=>{
  const rows=[{features:{a:1},extended:{sample_airport_code:5,sample_run_day_index:28,sample_slot_code:1,wx_wind_speed_kt:4}}];
  assert.deepEqual(inputContract(rows,[...NOT_MODEL_INPUTS]).columns,["signed.a","extra.wx_wind_speed_kt"]);
 });
+
+test("the provider's departure estimate at assessment is kept as one word, never a time",async()=>{
+ const {providerEstimate}=await import("../server/collection/fids.mjs");
+ const base=Date.parse("2027-01-06T10:00:00Z");
+ const row=(time,status)=>({status,departure:{revisedTime:time?{utc:time}:undefined}});
+ assert.equal(providerEstimate(row("2027-01-06 10:15Z","Departed"),base),"PROVIDER_DEPARTED_LATE");
+ assert.equal(providerEstimate(row("2027-01-06 10:14Z","En Route"),base),"PROVIDER_DEPARTED_NOT_LATE");
+ assert.equal(providerEstimate(row("2027-01-06 09:00Z","Arrived"),base),"PROVIDER_DEPARTED_NOT_LATE");
+ assert.equal(providerEstimate(row("2027-01-06 11:00Z","Expected"),base),"PROVIDER_PENDING_LATE");
+ assert.equal(providerEstimate(row(null,"Departed"),base),"PROVIDER_ESTIMATE_ABSENT");
+ assert.equal(providerEstimate(row("2027-01-06 11:00Z","Departed"),NaN),"PROVIDER_ESTIMATE_ABSENT");
+ // Every word must fit the table's rule.
+ for(const word of ["PROVIDER_DEPARTED_LATE","PROVIDER_PENDING_NOT_LATE","PROVIDER_ESTIMATE_ABSENT"])assert.match(word,/^[A-Z_]{1,64}$/);
+});

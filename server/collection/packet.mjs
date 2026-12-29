@@ -389,6 +389,7 @@ export async function readDetachedAssociationEvidence({reader,expectedLogin,poli
   const draft=post.privateDrafts.find(d=>d?.packetId===id);
   noteLabelStatus(id,draft?.status??"NO_OUTCOME_DRAFT",policy.contract.researchExpiryUtc);
   if(draft?.reportedState)noteLabelStatus(id,draft.reportedState,policy.contract.researchExpiryUtc);
+  if(draft?.estimateState)noteLabelStatus(id,draft.estimateState,policy.contract.researchExpiryUtc);
  }
  for(const draft of post.privateDrafts){
   const x=eligible.get(draft?.packetId);
