@@ -1,0 +1,35 @@
+name: Pilot ML — E08 rich native receipt audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e08-rich-receipt-audit.yml'
+      - 'scripts/pilot_e08_rich_receipt_audit.py'
+      - 'scripts/test_pilot_e08_rich_receipt_audit.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test receipt validation and scientific boundaries
+        run: PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e08_rich_receipt_audit.py -v
+      - name: Retrieve pinned completed experiment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18137587835/zip" > e08-rich.zip
+      - name: Verify eight native model bytes and coherence receipts
+        run: python scripts/pilot_e08_rich_receipt_audit.py e08-rich.zip audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-e08-rich-receipt-audit
+          path: audit.json
+          retention-days: 30
