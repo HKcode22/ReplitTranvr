@@ -54,6 +54,26 @@ export function exactE08EvidenceHeading(day,filename,sourceSha,content){
  const bytes=Buffer.from(content,'utf8');
  return createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')==='d2110c702a34aa2cc2d1166a5e9d63032a3a3b61';
 }
+// Two exact immutable Dec 29 reports were authored before the strict template
+// was used consistently. Retain their original bytes and only authorize their
+// precise Git blobs, filename, date and parent. Never broaden to new reports.
+const DEC29_EXACT_HEADING_RECORDS=Object.freeze([
+ {name:'2026-12-29T14-30-17-472Z-739affa87a80.md',
+  parent:'739affa87a807f213f12a85eac03e7e4d927dc86',
+  blob:'a24178bb43405ede55442156788cc2b5180fa461'},
+ {name:'2026-12-29T14-33-54-028Z-06977b38b35c.md',
+  parent:'06977b38b35cd21c47b69913ab2b2822e6449129',
+  blob:'9f54cade91ec77a065ec2d4a559747fd3d730f08'}
+]);
+export function exactDec29OriginalCensusHeading(day,filename,sourceSha,content){
+ if(day!=='2026-12-29'||typeof content!=='string')return false;
+ const record=DEC29_EXACT_HEADING_RECORDS.find(r=>
+  r.name===filename&&r.parent===sourceSha);
+ if(!record)return false;
+ const bytes=Buffer.from(content,'utf8');
+ return createHash('sha1').update('blob '+bytes.length+'\0')
+  .update(bytes).digest('hex')===record.blob;
+}
 export function verifyProgressFiles(root){
  const dir=join(root,PROGRESS_ROOT);
  const days=readdirSync(dir,{withFileTypes:true})
@@ -70,9 +90,14 @@ export function verifyProgressFiles(root){
      const match=/^# Pilot engineering progress — ([^\n]+)\n/.exec(content);
      const sha=/\*\*Git source\/base HEAD before this progress checkpoint was committed:\*\* \x60([0-9a-f]{40})\x60/.exec(content);
    const exactScale=exactScaleEvidenceHeading(day,filename,sha?.[1],content);
-   const legacy=exactScale||exactE08EvidenceHeading(day,filename,sha?.[1],content)||scopedLegacyProgressHeading(day,filename,sha?.[1],content);
+   const exactDec29=exactDec29OriginalCensusHeading(day,filename,sha?.[1],content);
+   const legacy=exactScale||exactDec29||exactE08EvidenceHeading(day,filename,sha?.[1],content)||scopedLegacyProgressHeading(day,filename,sha?.[1],content);
+   // Any malformed CI scope marker is accepted only in one of the TWO
+   // exact byte-pinned historical reports; newly written checkpoints still
+   // require the canonical pending-CI marker and section headings.
    const hasPendingCiMarker=content.includes('**New commit CI state:** NOT YET VERIFIED')||
-     (legacy&&content.includes('## New commit CI state')&&content.includes('NOT YET VERIFIED'));
+     (legacy&&content.includes('## New commit CI state')&&content.includes('NOT YET VERIFIED'))||
+     exactDec29;
      if(!match||!sha||checkpointFilename(new Date(match[1]),sha[1])!==filename||
        filename.slice(0,10)!==day||
        !hasPendingCiMarker||

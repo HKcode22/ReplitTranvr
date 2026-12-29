@@ -72,3 +72,19 @@ test('only the immutable published E08 report can use its exact heading compatib
  for(const [day,name,sha,body] of [[d,n,s,c+'\n'],[d,n,'0'.repeat(40),c],['2026-12-29',n,s,c],[d,n.replace('14-34','14-35'),s,c]])
   assert.equal(exactE08EvidenceHeading(day,name,sha,body),false);
 });
+
+import {exactDec29OriginalCensusHeading} from '../scripts/verify-pilot-checkpoints.mjs';
+test('two Dec29 original BTS evidence checkpoints remain immutable and exactly pinned',()=>{
+ const day='2026-12-29';
+ for(const [name,parent] of [
+  ['2026-12-29T14-30-17-472Z-739affa87a80.md','739affa87a807f213f12a85eac03e7e4d927dc86'],
+  ['2026-12-29T14-33-54-028Z-06977b38b35c.md','06977b38b35cd21c47b69913ab2b2822e6449129']
+ ]){
+  const content=readFileSync(new URL('../checkpoints-progress/'+day+'/'+name,import.meta.url),'utf8');
+  assert.equal(exactDec29OriginalCensusHeading(day,name,parent,content),true);
+  assert.equal(exactDec29OriginalCensusHeading(day,name,parent,content+'\n'),false);
+  assert.equal(exactDec29OriginalCensusHeading(day,name,'0'.repeat(40),content),false);
+  assert.equal(exactDec29OriginalCensusHeading('2026-12-28',name,parent,content),false);
+  assert.equal(exactDec29OriginalCensusHeading(day,name.replace('T14-','T15-'),parent,content),false);
+ }
+});
