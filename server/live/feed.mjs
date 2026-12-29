@@ -71,6 +71,9 @@ export function settings(env = process.env) {
     // Dec 28: read a target past the airport forecast's end as training did (weather.mjs tafAt).
     // LIVE_TAF_TRAINING_TAIL=0 switches back to Hamza's rule (such a target stays unknown).
     tafTrainingTail: env.LIVE_TAF_TRAINING_TAIL !== '0',
+    // Dec 29: a forecast group with visibility "" (not given) is read as no value, as training did (weather.mjs);
+    // LIVE_TAF_EMPTY_VISIB_ABSENT=0 restores the original rule (such a group is refused)
+    tafEmptyVisibAbsent: env.LIVE_TAF_EMPTY_VISIB_ABSENT !== '0',
     // Dec 28: read Iowa State alert rows as training did; LIVE_NWS_TRAINING_ROWS=0 restores Hamza's stricter rule
     nwsTrainingRows: env.LIVE_NWS_TRAINING_ROWS !== '0',
     // Dec 29: V3 inbound inputs that training itself leaves empty are not gaps (inputs.mjs v3InboundGaps);
@@ -974,7 +977,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         } : null;
         const { input, missing, sourceTimes } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
           planeLegs: matchedToday, planeLegsYesterday: matchedYesterday,
-          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national, tafTrainingTail: cfg.tafTrainingTail, nwsTrainingRows: cfg.nwsTrainingRows, v3InboundTrainingNaN: cfg.v3InboundTrainingNaN, xUpTrainingZero: cfg.xUpTrainingZero,
+          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national, tafTrainingTail: cfg.tafTrainingTail, tafEmptyVisibAbsent: cfg.tafEmptyVisibAbsent, nwsTrainingRows: cfg.nwsTrainingRows, v3InboundTrainingNaN: cfg.v3InboundTrainingNaN, xUpTrainingZero: cfg.xUpTrainingZero,
           registry: faaReg ?? null });
         // For the board-selected path, re-read only the four existing relevant
         // local board originals. No extra provider request. This witnesses
