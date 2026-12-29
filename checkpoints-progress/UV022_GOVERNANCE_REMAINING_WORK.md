@@ -362,6 +362,8 @@ table at the end of this section.
       (`config/phase6b/extended-features-history.json`, its own approval, table `board_summary`).
       Open: the 1-hour window, route and carrier-airport rates, anything beyond 7 days.
       *released as `69d77b7b`; proven on a disposable database (run 52433372022); not yet stored in production*
+      Dec 29: longer windows need no new capture. The board counts are stored with their times, so
+      14 and 30 day airport rates can be worked out later from `board_summary` as of any record.
 - [ ] 60. Fuller weather: gusts, direction, crosswind, ceiling, temperature, dew point, pressure, rain or snow, storms, report age, and both forecast categories kept long term. **Cycle 3**
       Dec 28: temperature, dew point, wind direction and speed, gust, visibility, pressure, ceiling,
       rain or snow, storm, fog and report age are collected beside the records. Open: crosswind and
@@ -435,6 +437,9 @@ table at the end of this section.
       unchanged and the default. API.Market reports quota through its usage API, so that reader
       waits for a real key. Nothing in the paid path selects API.Market.
 - [ ] 77. Unit forecast covering both branches, so shared units cannot run out unseen. **Cycle 3** *missing*
+      Dec 29: UV022's half is built: `scripts/uv022-unit-forecast.mjs`, from the signed day plans.
+      With 24-hour requests paused and 40 outcome units a day: 5,840 units in the billing month
+      from Jan 4 and 3,592 in the next, of 60,000. The pilot branch's use is not in it.
 - [ ] 78. Second key stored apart as `AERODATABOX_API_MARKET_KEY`, for UV022 and for the pilot's environment. The existing key is not touched. **Your and Mahid's step**
 - [ ] 79. Your plan's price, name and auto-renewal read on the RapidAPI billing page. The January date is when units reset. **Your step**
 - [ ] 80. Cycle 3 plan chosen from rights, quota and both branches' use, including whether the direct Growth plan can be bought. **Your decision before Cycle 3**
