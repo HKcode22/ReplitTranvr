@@ -105,6 +105,72 @@ export const mfrCode = mfr => {
   return /BOEING/.test(m) ? 1 : /AIRBUS/.test(m) ? 2 : /EMBRAER/.test(m) ? 3 : /BOMBARDIER|CANADAIR|MITSUBISHI/.test(m) ? 4 : /MCDONNELL|DOUGLAS/.test(m) ? 5 : 0;
 };
 
+/**
+ * Dec 29: the same table as buildRegistry, built straight into the packed form compactRegistry uses
+ * (tail -> type index and year) without keeping a row object per tail. buildVerifiedList builds two
+ * registries (MASTER, MASTER + DEREG); as row objects that peaked near 1.2 GB, which on the 2 GiB
+ * deployment slowed one new run's first cycle from 1 min to 24 min. get(tail) answers are identical.
+ */
+function eachRow(text, cols, optional, fn) {
+  let end = text.indexOf('\n'); if (end < 0) end = text.length;
+  const head = text.slice(0, end).split(',').map(norm);
+  for (const c of cols) if (!head.includes(c)) throw new Error(`FAA registry file has no ${c} column`);
+  const idx = Object.fromEntries([...cols, ...optional].map(c => [c, head.indexOf(c)]));
+  let p = end + 1;
+  while (p < text.length) {
+    let q = text.indexOf('\n', p); if (q < 0) q = text.length;
+    const line = text.slice(p, q); p = q + 1;
+    if (!line.trim()) continue;
+    const f = line.split(',');
+    fn(c => idx[c] < 0 ? '' : (f[idx[c]] ?? '').trim());
+  }
+}
+export function buildPackedRegistry({ master, acftref, dereg = null }) {
+  const refs = [], refIdx = new Map(), code = new Map();
+  for (const r of (typeof acftref === 'string' ? parseAcftref(acftref) : acftref)) {
+    const v = [r.MFR, r.MODEL, num(r['NO SEATS']), num(r['NO ENG'])];
+    const k = v.join('\u0000');
+    let i = refIdx.get(k);
+    if (i === undefined) { i = refs.length; refIdx.set(k, i); refs.push(v); }
+    code.set(r.CODE, i);
+  }
+  const m = new Map();
+  const put = text => eachRow(text, COLS, ['YEAR MFR'], get => {
+    const n = get('N NUMBER'); if (!n) return;
+    const tail = `N${n}`; if (m.has(tail)) return;
+    const i = code.get(get('MFR MDL CODE'));
+    const y = num(get('YEAR MFR'));
+    m.set(tail, ((i === undefined ? -1 : i) + 1) * 10000 + (Number.isInteger(y) && y > 0 && y < 10000 ? y : 0));
+  });
+  put(master);
+  const reg = packedView(refs, m);
+  if (!dereg) return reg;
+  // MASTER rows first, DEREG only for tails MASTER lacks
+  const m2 = new Map(m);
+  eachRow(dereg, COLS, ['YEAR MFR'], get => {
+    const n = get('N NUMBER'); if (!n) return;
+    const tail = `N${n}`; if (m2.has(tail)) return;
+    const i = code.get(get('MFR MDL CODE'));
+    const y = num(get('YEAR MFR'));
+    m2.set(tail, ((i === undefined ? -1 : i) + 1) * 10000 + (Number.isInteger(y) && y > 0 && y < 10000 ? y : 0));
+  });
+  return { master: reg, both: packedView(refs, m2) };
+}
+function packedView(refs, m) {
+  const decode = v => {
+    const i = Math.floor(v / 10000) - 1, y = v % 10000, year = y === 0 ? null : y;
+    if (i < 0) return { mfr: null, model: null, seats: null, eng: null, year };
+    const [mfr, model, seats, eng] = refs[i];
+    return { mfr, model, seats, eng, year };
+  };
+  return {
+    size: m.size, packed: { refs, map: m },
+    has: t => m.has(t),
+    get: t => { const v = m.get(t); return v === undefined ? undefined : decode(v); },
+    *[Symbol.iterator]() { for (const [t, v] of m) yield [t, decode(v)]; },
+  };
+}
+
 /** DOT flight counts per tail number, Jan 2025 - Oct 2026 (committed, built by scripts/build-aircraft-model-list.mjs --counts). */
 export function loadTailFlights() {
   return JSON.parse(gunzipSync(readFileSync(new URL('bts-tail-flights.json.gz', DIR))).toString());
@@ -182,9 +248,10 @@ export function candidateWindows(months) {
  */
 export function buildVerifiedList(files, { tailFlights = loadTailFlights(), parity = loadParityTails() } = {}) {
   const results = [];
-  const master = parseMaster(files.MASTER), acftref = parseAcftref(files.ACFTREF), dereg = files.DEREG ? parseMaster(files.DEREG) : null;
-  const registries = [{ name: 'MASTER', reg: buildRegistry({ master, acftref }) }];
-  if (dereg) registries.push({ name: 'MASTER + DEREG', reg: buildRegistry({ master, acftref, dereg }) });
+  // Dec 29: packed registries (same get answers as buildRegistry, a fraction of the memory)
+  const built = buildPackedRegistry({ master: files.MASTER, acftref: files.ACFTREF, dereg: files.DEREG ?? null });
+  const registries = [{ name: 'MASTER', reg: files.DEREG ? built.master : built }];
+  if (files.DEREG) registries.push({ name: 'MASTER + DEREG', reg: built.both });
   for (const R of registries) for (const w of candidateWindows(tailFlights.months)) {
     const { list, counts } = rankModels(tailFlights, R.reg, w.months, w.weights);
     const parityResult = checkParity(parity, R.reg, list);
