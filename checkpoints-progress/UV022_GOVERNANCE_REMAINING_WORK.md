@@ -35,10 +35,11 @@ Order of work, by what is lost if it is late:
 
 | Deadline | Items |
 |---|---|
+| Deferred by your Dec 29 decision | 14, 15, 16 (24-hour records) |
 | Needed for the Dec 30 release | 6 (needs a production row), 33 (release record). 35's keys are reset and its jobs pass |
 | Before the new calendar can run (section 11) | done Dec 29: signed, loaded, switched on |
 | Only real production runs can tick them | 2, 3, 9, 10, 13, 22, 26, 86 |
-| Engineering during Cycle 2 | 14, 15, 16, 17, 18, 47, 49, 59, 64, 65, 69, 84 |
+| Engineering during Cycle 2 | 17, 18, 47, 49, 59, 64, 65, 69, 84 |
 | Before Cycle 3 | 34, 56, 57, 58, 60, 61, 62, 63, 67, 68, 72, 73, 76, 77 |
 | Your step or decision | 39, 42, 70, 78, 79, 80, 83 |
 
@@ -187,6 +188,8 @@ login secret and a reviewer key do not exist.
       (`missingT24ReviewSha256`). An unapplied, untested draft of the database half is in
       `2026-12-29/DRAFT_t6_attestation_read_with_t24.sql`. **Your decision:** launch without
       24-hour records (the current setting).
+      **Decided Dec 29: you chose to launch without 24-hour records.** Items 14 to 16 stay open and
+      are not work for Cycle 2.
 
 - [x] 38. Practice run for a 90-minute record. Passed Dec 28 beside the 6-hour one
       (runs 52276451918 and after).
@@ -377,7 +380,10 @@ table at the end of this section.
 - [ ] 63. FAA ground stops and delay programs for US airports. **Cycle 3**
 
 ### History and existing data
-      Dec 29: BTS publishes past months, so nothing is lost by fetching it after the cycle.
+      Dec 29, correction: BTS publishes months later, but a record keeps no airport, carrier or
+      flight identity once the source expires (7 days), so BTS rows cannot then be matched to
+      individual records. BTS can still supply airport history. Per-flight BTS labels need the
+      identity kept, which is the Cycle 3 rights decision (item 70).
 
 - [ ] 64. BTS flight history for US airports. It is published late, so it is never treated as known at an earlier cutoff. **Cycle 2 build, Cycle 3 records**
       Dec 29: FAA airport status is live; a day not captured cannot be assumed recoverable. US
