@@ -14,7 +14,7 @@ import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationDays
 import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
 import { fetchWeather, mergeWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
-import { fetchPoint, mergeNwsPoint, nwsPointComplete } from './nws.mjs';
+import { fetchPoint, mergeNwsPoint, NWS_FAMILIES } from './nws.mjs';
 import { inboundState, buildInput, bookingDeparture, sameFlightHistory, operatorFromHistory, aircraftFactsReceipt, normalizedRegistration, aircraftResponseMatchesRegistration, historyReceiptRows, scheduleBoardCovered } from './inputs.mjs';
 import { loadModel, score, dueHorizon, missedHorizons, freeze, reconcileFrozenChainHead, restoreFrozenHorizonManifest, frozenBookingBinding, loadedModelIdentity, officialShadowBinding, assertShadowBinding } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
@@ -692,16 +692,22 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     } catch (e) { report.errors.push('FAA advisories: ' + e.message); }
     const airports = new Set(active.flatMap(a => [a.o.iata, a.d.iata]));
     const nws = {};
+    const nwsFails = {};
     const nwsPoint = async iata => {
       if (Object.hasOwn(nws, iata)) return nws[iata];
       const p = `cache/nws/${iata}.json`;
       let pt = await readJson(store, p);
       // Dec 28: refetch while any family is missing, and keep each family's last good copy (mergeNwsPoint).
-      if (!pt || !nwsPointComplete(pt) || T - pt.fetchedAt > HOUR) {
+      // About 1 Iowa State request in 7 waits 15 s and fails, and a second try nearly always answers,
+      // so allow 30 s (room for the retry) and ask only for the families still missing and those
+      // whose copy is over an hour old.
+      const famAt = x => pt?.familyFetchedAt?.[x] ?? pt?.fetchedAt;
+      const families = NWS_FAMILIES.filter(x => !pt || pt[x] == null || !Number.isFinite(famAt(x)) || T - famAt(x) > HOUR);
+      if (families.length) {
         const loc = known[iata]?.loc;
         if (loc) {
-          // Dec 28: 20 s (was 9 s); Iowa State often answers slowly and a slow family stayed missing
-          const f = await fetchPoint(loc, T, { fetch, receivedAt: now, requestDeadlineMs: 20000 });
+          const f = await fetchPoint(loc, T, { fetch, receivedAt: now, requestDeadlineMs: 30000, families,
+            onFail: (fam, why) => { const k = `${fam}: ${why}`; nwsFails[k] = (nwsFails[k] ?? 0) + 1; } });
           const merged = mergeNwsPoint(pt, f, now());
           pt = merged;
           if (merged) await writeJson(store, p, pt);
@@ -711,6 +717,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       return pt;
     };
     for (const iata of airports) await nwsPoint(iata);
+    if (Object.keys(nwsFails).length) log(`weather alerts: ${Object.values(nwsFails).reduce((a, b) => a + b, 0)} Iowa State request(s) failed after 3 tries: ` +
+      Object.entries(nwsFails).map(([k, n]) => `${k} x${n}`).join('; '));
     // Dec 28: 20 s per family (was 9 s) and the last good copy per airport when a family's request fails
     const freshWeather = await fetchWeather([...airports].map(i => known[i]?.icao ?? 'K' + i), { fetch, receivedAt: now, requestDeadlineMs: 20000 }).catch(e => { report.errors.push('weather: ' + e.message); return null; });
     const failedWx = freshWeather === null ? Object.keys(weatherMemo).length : Object.values(freshWeather).filter(w => w.metarsOk === false || w.tafsOk === false).length;

@@ -70,7 +70,11 @@ export function nwsFeatures(point, X, T) {
  * fetchedAt records after the HTTP bodies are received (NOT original issue
  * clock, independent durable custody, or permission for commercial use). */
 export async function fetchPoint({ lat, lon }, now, {
-  fetch = globalThis.fetch, receivedAt = () => Date.now(), requestDeadlineMs = 9000
+  fetch = globalThis.fetch, receivedAt = () => Date.now(), requestDeadlineMs = 9000,
+  // Dec 28: ask only for these families (default all four); the rest come back undefined
+  families = NWS_FAMILIES,
+  // called once per family that failed every try: onFail(family, lastReason)
+  onFail = null
 } = {}) {
   if (!Number.isFinite(now) || !Number.isSafeInteger(requestDeadlineMs) ||
       requestDeadlineMs < 25 || requestDeadlineMs > 30000)
@@ -83,16 +87,19 @@ export async function fetchPoint({ lat, lon }, now, {
   urls.push(`${IEM}/vtec_events_bypoint.py?lat=${lat}&lon=${lon}&sdate=${sdate}&edate=${edate}`);
   // Fetch source families concurrently: one indefinitely blocked HTTP body
   // must not prevent receipt of a different successful outlook or VTEC.
-  const [one,two,three,v] = await Promise.all(urls.map(url=>getJson(fetch,url,deadline)));
+  const want = new Set(Array.isArray(families) ? families.filter(f => NWS_FAMILIES.includes(f)) : NWS_FAMILIES);
+  if (!want.size) return null;
+  const [one,two,three,v] = await Promise.all(urls.map((url,i)=>want.has(NWS_FAMILIES[i])?getJson(fetch,url,deadline,9000,onFail&&(why=>onFail(NWS_FAMILIES[i],why))):undefined));
   const r = {};
   for(const [day,d] of [[1,one],[2,two],[3,three]]) {
+    if (!want.has(`spc${day}`)) continue;
     // Validate BEFORE filtering old records. A malformed row with an invalid
     // expiry must not disappear into a seemingly complete empty response.
     const decoded=qualifyRows(d?.outlooks,spcRow);
     r[`spc${day}`] = decoded===null?null:d.outlooks.filter((_,i)=>decoded[i].b>=now-86_400_000);
   }
-  r.vtec = qualifyRows(v?.events,vtecRow)===null?null:v.events;
-  if ([r.spc1,r.spc2,r.spc3,r.vtec].every(value=>value===null)) return null;
+  if (want.has('vtec')) r.vtec = qualifyRows(v?.events,vtecRow)===null?null:v.events;
+  if ([...want].every(f=>r[f]===null)) return null;
   const at=receivedAt();
   if (!Number.isFinite(at) || at < now)
     throw Error('NWS receiver clock reversed or invalid after source acquisition');
@@ -120,10 +127,14 @@ export function mergeNwsPoint(old, fresh, T, keepMs = 2 * 3_600_000) {
 }
 export const nwsPointComplete = pt => Boolean(pt) && NWS_FAMILIES.every(f => pt[f] != null);
 
-async function getJson(fetch, url, deadline) {
+// Dec 28: Iowa State answers in 0.3-4 s, or hangs about 15 s and then fails (HTTP 503). Cap each
+// try at 9 s so a hung request gets dropped while time remains to ask again.
+async function getJson(fetch, url, deadline, attemptMs = 9000, onFail = null) {
+  let why = 'no time left';
   for (let k = 0; k < 3; k++) {
-    const left = Math.ceil(deadline - performance.now());
-    if (left <= 0) return null;
+    const total = Math.ceil(deadline - performance.now());
+    if (total <= 0) return null;
+    const left = Math.min(total, attemptMs);
     const controller = new AbortController();
     let timer;
     try {
@@ -143,12 +154,13 @@ async function getJson(fetch, url, deadline) {
           },left);
         })
       ]);
-    } catch { /* fail closed for this family, retry within total deadline */ }
+    } catch (e) { why = String(e?.message || e).slice(0, 80); /* fail closed for this family, retry within total deadline */ }
     finally { clearTimeout(timer); controller.abort(); }
     if (k < 2) {
       const pause=Math.min(1000*(k+1),Math.max(0,deadline-performance.now()));
       if (pause>0) await new Promise(resolve=>setTimeout(resolve,pause));
     }
   }
+  if (onFail) onFail(why);
   return null;
 }
