@@ -29,6 +29,13 @@ async function run(){
  const {proposeP5RealCorrectedPairDateGeometry:solve}=await import(pathToFileURL(join(original,solverPath)).href);
  const result=solve({ownerCorrectedReadback:JSON.parse(owner),firstRunDateUtc:candidate.firstRunDateUtc});
  need(result.status==="DATE_GEOMETRY_CANDIDATE_ONLY_NOT_SCIENCE_FREEZE"&&result.days.length===31&&result.days.filter(d=>d.airportsIfKnown===null).length===21&&result.dateMapSha256===candidate.dateMapSha256&&JSON.stringify(result.days)===JSON.stringify(candidate.days)&&JSON.stringify(result.skippedDatesByReason)===JSON.stringify(candidate.skippedDatesByReason)&&result.lastRunDateUtc===candidate.lastRunDateUtc&&result.phase6PaidGo===false,"NATIVE_RESULT");
+ // A postponed calendar is checked against the same original solver.
+ const settings=JSON.parse(readFileSync(join(root,"config/phase6b/cycle-02/stage-settings.json"),"utf8"));
+ if(settings.nextGeometry){
+  const next=JSON.parse(readFileSync(join(root,settings.nextGeometry),"utf8"));
+  const again=solve({ownerCorrectedReadback:JSON.parse(owner),firstRunDateUtc:next.firstRunDateUtc});
+  need(again.status==="DATE_GEOMETRY_CANDIDATE_ONLY_NOT_SCIENCE_FREEZE"&&again.dateMapSha256===next.dateMapSha256&&JSON.stringify(again.days)===JSON.stringify(next.days)&&JSON.stringify(again.skippedDatesByReason)===JSON.stringify(next.skippedDatesByReason)&&again.lastRunDateUtc===next.lastRunDateUtc,"NEXT_GEOMETRY");
+ }
  console.log(JSON.stringify({status:"UV022_C2_NATIVE_DATE_GEOMETRY_PARITY_NOT_APPROVED",parentDays:31,firstRunDateUtc:result.firstRunDateUtc,lastRunDateUtc:result.lastRunDateUtc,providerCalls:0,databaseWrites:0,paidGo:false}));
 }
 run().catch(e=>{console.error(/^UV022_C2_DATE_PARITY_[A-Z0-9_]+$/.test(e?.message??"")?e.message:"UV022_C2_DATE_PARITY_HOLD");process.exitCode=2});

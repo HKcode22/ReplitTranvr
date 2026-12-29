@@ -14,6 +14,8 @@
 //   enable             switches the staged cycle on; needs the calendar signature
 //                      and the preservation row
 //   disable            switches off whatever is on (the stop; needs no package)
+//   frame-readback     read-only; are the paired airports of the next calendar
+//                      (settings.nextGeometry) still eligible
 // Once a calendar is staged, later steps rebuild the package with the commit
 // stored in that row, so a code fix does not force a new stage and the approved
 // digest stays the same. A changed package still has another digest.
@@ -26,6 +28,7 @@ import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {buildActualCycleTwoReviewCandidate} from "./uv022-cycle2-review-candidate.mjs";
+import {inspectCycleTwoFrame} from "./uv022-cycle2-frame-readonly.mjs";
 import {P5_TWO_STAGE_ROLES,verifyP5TwoStageOneLiveSession} from "./v39_phase5_two_stage_logins_independent_live_readonly_once.mjs";
 import {completeCycleStageInput} from "../server/collection/cycle-stage-input.mjs";
 import {inspectSwitchOn,switchCycleOn,switchCycleOff,verifyCalendarApproval} from "../server/collection/cycle-switch.mjs";
@@ -39,7 +42,7 @@ import {inspectP5B0062IndependentCalendarStage,inspectP5V0093IndependentExactPos
 const HEX=/^[0-9a-f]{64}$/;
 const need=(v,c)=>{if(!v)throw Error("UV022_CYCLE_STAGE_"+c)};
 const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
-export const STAGE_MODES=Object.freeze(["preview","check-logins","calendar","cost","readback-calendar","readback","check-turnover","turnover","turnover-restore","check-preservation","preservation","check-enable","enable","disable"]);
+export const STAGE_MODES=Object.freeze(["preview","check-logins","calendar","cost","readback-calendar","readback","check-turnover","turnover","turnover-restore","check-preservation","preservation","check-enable","enable","disable","frame-readback"]);
 const [CALENDAR_ROLE,COST_ROLE]=P5_TWO_STAGE_ROLES;
 
 // A later cycle adds a source here (or emits a package file); the stage rules above do not change.
@@ -148,6 +151,12 @@ export async function runCycleStage(env,{root,settingsPath,codeSha40}){
     abandonUnfinished:env.UV022_ABANDON_UNFINISHED_CYCLE==="1"})};}
    finally{client.release();}
   });
+ if(mode==="frame-readback"){
+  const settings=JSON.parse(readFileSync(resolve(root,settingsPath)));
+  const geometry=JSON.parse(readFileSync(resolve(root,settings.nextGeometry??settings.geometry)));
+  return withPool(admitDatabaseUrl(env.UV022_READBACK_DATABASE_URL,null),true,async pool=>
+   ({mode,...await inspectCycleTwoFrame({pool,geometry,expectedGeometrySha256:digest(geometry)})}));
+ }
  if(mode==="disable")
   return withPool(admitDatabaseUrl(env.UV022_OWNER_DATABASE_URL,null),false,async pool=>({mode,...await switchCycleOff(pool)}));
  // Manifest, calendar and cost digests do not depend on the commit, so a wrong
