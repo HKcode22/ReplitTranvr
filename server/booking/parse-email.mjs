@@ -81,6 +81,7 @@ function parseViewTripText(lines,source){
     assign({time:t,airport:value[2].toUpperCase()});
    }
   }
+  if(flight&&Number(flight.flightNumber)===0)throw Error('ViewTrip invalid flight number');
   if(!flight||!dep||!arr||dep.airport!==h[5].toUpperCase()||arr.airport!==h[6].toUpperCase())
    throw Error('ViewTrip incomplete flight or airport mismatch');
   flights.push({...flight,date,origin:dep.airport,dest:arr.airport,departureLocal:dep.time,arrivalLocal:arr.time,
@@ -108,7 +109,7 @@ export function parseBookingEmail(eml,{secret,source='unverified-manual-import'}
   const m=line.match(rx);
   if(!m)throw Error('Unrecognized FLIGHT line — needs template mapping');
   const [_,carrier,number,date,origin,depart,dest,arrive]=m;
-  if(!localDate(date)||origin.toUpperCase()===dest.toUpperCase()||!clock(depart)||!clock(arrive))throw Error('Invalid itinerary schedule');
+  if(Number(number)===0||!localDate(date)||origin.toUpperCase()===dest.toUpperCase()||!clock(depart)||!clock(arrive))throw Error('Invalid itinerary schedule');
   flights.push({carrier:carrier.toUpperCase(),flightNumber:number,date,origin:origin.toUpperCase(),
     dest:dest.toUpperCase(),departureLocal:depart,arrivalLocal:arrive,
     arrivalDateKnown:false,scheduleVersion:'EMAIL_AT_IMPORT_NOT_ORIGINAL_T_MINUS',

@@ -26,6 +26,22 @@ test('deduplicate private index without raw email, messages, PNR or email addres
  assert.ok(!s.includes('@'));assert.ok(!s.includes('Demo'));assert.ok(!s.includes('DEMO-TEST'));assert.ok(s.includes('STL'));
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+test('zero-only flight identifiers fail closed across canonical email, ViewTrip and private index',()=>{
+ const canonical=n=>'Content-Type: text/plain\r\n\r\nFLIGHT: AA '+n+' | 2026-12-28 | STL 10:00 -> BOS 14:00\r\n';
+ for(const zero of ['0','00','000','0000'])
+  assert.throws(()=>parseBookingEmail(canonical(zero),{secret}),/Invalid itinerary schedule/);
+ const valid=parseBookingEmail(canonical('0042'),{secret});
+ assert.equal(valid.flights[0].flightNumber,'0042');
+ const view=readFileSync(new URL('../examples/itinerary-viewtrip-synthetic.eml',import.meta.url),'utf8');
+ assert.throws(()=>parseBookingEmail(view.replace('American Airlines (AA) 1234*','American Airlines (AA) 0000*'),{secret}),/ViewTrip invalid flight number/);
+ const dir=mkdtempSync(join(tmpdir(),'pilot-zero-flight-')),path=join(dir,'index.json');
+ try{
+  const unsafe={...valid,flights:valid.flights.map(f=>({...f,flightNumber:'0000'}))};
+  writeFileSync(path,JSON.stringify({schema:'travnr-private-trip-index-v1',trips:[unsafe]}),{mode:0o600});
+  assert.throws(()=>readTrips(path),/privacy-unsafe private flight metadata/);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});
+
 test('unsupported and dangerous email formats fail closed',()=>{
  const raw=eml.toString();
  assert.throws(()=>parseBookingEmail(raw.replace('FLIGHT: AA 1234','FLIGHT: AA XXXX'),{secret}),/Unrecognized/);

@@ -29,6 +29,7 @@ function sanitizeTrip(t){
   if(!f||typeof f!=='object'||Array.isArray(f)||
      typeof f.carrier!=='string'||!/^[A-Z0-9]{2,3}$/.test(f.carrier)||
      typeof f.flightNumber!=='string'||!/^[0-9]{1,4}$/.test(f.flightNumber)||
+      Number(f.flightNumber)===0||
      !validDate(f.date)||!IATA.test(f.origin)||!IATA.test(f.dest)||f.origin===f.dest||
      typeof f.departureLocal!=='string'||!CLOCK.test(f.departureLocal)||
      typeof f.arrivalLocal!=='string'||!CLOCK.test(f.arrivalLocal)||
