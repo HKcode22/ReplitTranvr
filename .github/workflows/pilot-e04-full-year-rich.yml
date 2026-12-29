@@ -45,6 +45,10 @@ jobs:
           r=json.load(open('e04-results/report.json'))
           assert r['sourceMonths']==[f'2025-{m:02d}' for m in range(1,13)]+['2026-01','2026-02','2026-03']
           assert r['sourceRequests']==90
+          a=r['labelIntegrity']
+          assert a['nestedViolations']==0 and a['cancelledWithKnownMaterial60']<=a['bothKnown']
+          assert a['bothKnown']+a['unknownEither']==sum(x['scheduled'] for x in r['sourceCoverage'].values())
+          assert a['cancelKnown']>=a['bothKnown'] and a['material60Known']>=a['bothKnown']
           assert not any(r[k] for k in ('protectedMonthsOpened','independentHoldoutEvaluated','customerReady','promotionAllowed','faaPlansUsedAsFeatures','tafUsedAsFeatures'))
           if r['status']=='SOURCE_SUPPORT_HOLD_NO_FIT':
               assert r['actualModelFitCount']==0

@@ -30,6 +30,28 @@ DEST=tuple('dest_'+x for x in COLUMNS)
 COLS=('split','date','identity',*FIELDS,*TARGETS,'localMinute')
 VARIANTS=('STATIC','FAA','METAR','JOINT')
 
+def audit_target_nesting(d):
+    """Quality check after schedule-only sampling, before any E04 model fit.
+
+    Material60 is cancellation OR noncancelled gate departure >=60 minutes.
+    Missing outcome labels stay unknown; no imputation or row filtering here.
+    """
+    if not isinstance(d,pd.DataFrame) or not all(k in d.columns for k in TARGETS):
+        raise ValueError('E04 composite targets missing')
+    for target in TARGETS:
+        if not d[target].dropna().isin((0,1)).all():
+            raise ValueError('E04 composite target not binary')
+    cancel=d['cancellation'];material=d['material_60']
+    both=cancel.notna() & material.notna()
+    violations=both & cancel.eq(1) & material.eq(0)
+    if violations.any():
+        raise ValueError('E04 cancellation not nested within Material60')
+    return {'bothKnown':int(both.sum()),'unknownEither':int((~both).sum()),
+            'cancelledWithKnownMaterial60':int((both & cancel.eq(1)).sum()),
+            'cancelKnown':int(cancel.notna().sum()),
+            'material60Known':int(material.notna().sum()),
+            'nestedViolations':0}
+
 def source_month(month):
     split=role(month) # before access
     with tempfile.TemporaryDirectory(prefix='e04-bts-') as td:
@@ -48,7 +70,8 @@ def source_month(month):
         for t in TARGETS:
             if not d[t].dropna().isin([0,1]).all():raise ValueError('Invalid label')
             d[t]=d[t].astype(float)
-        return d,{**entry,**r,'privateCohortSha256':sha_file(dest)}
+        label_audit=audit_target_nesting(d)
+        return d,{**entry,**r,'privateCohortSha256':sha_file(dest),'labelIntegrity':label_audit}
 
 def station_month(month,airport):
     role(month)
@@ -105,6 +128,7 @@ def vectors(s,index,weather,month):
 def partition(d):
     masks={k:d.split.eq(k).to_numpy() for k in ('train','calibration','development')}
     if not d.date.str[:7].map(role).eq(d.split).all() or d.identity.duplicated().any() or not all(m.any() for m in masks.values()):raise ValueError('Role or identity conflict')
+    if all(k in d.columns for k in TARGETS): audit_target_nesting(d)
     return masks
 
 def fit_target(d,sets,target,out):
@@ -155,6 +179,7 @@ def run(out):
         'destMetarKnown':int(w.loc[v,list(DEST)].notna().any(axis=1).sum())} for k,v in m.items()}
     report={'schema':'travnr-pilot-e04-all-2025-rich-v1','status':'PREFIT','sourceMonths':list(MONTHS),'originalSourceRowsScanned':sum(r['rawRows'] for r in bts),
         'sourceRequests':len(metar),'sourceCoverage':coverage,'statusByMonth':status,'originalFaa':source,'faaCensus':census,
+        'labelIntegrity':{k:sum(rec['labelIntegrity'][k] for rec in bts) for k in bts[0]['labelIntegrity']},
         'cohortIdentitySha256':hashlib.sha256('\n'.join(d.identity).encode()).hexdigest(),
         'sourceAndFeatureSeconds':time.perf_counter()-start,'actualModelFitCount':0,'horizonProxyMinutes':120,'faaPlansUsedAsFeatures':False,
         'tafUsedAsFeatures':False,'historicalReceiverReceiptVerified':False,'historicalScheduleAsOfVerified':False,
