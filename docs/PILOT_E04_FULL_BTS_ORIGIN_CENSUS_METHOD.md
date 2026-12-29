@@ -1,6 +1,6 @@
 # E04 — exact 15-month BTS original six-hub origin identity census
 
-**Started:** December 29, 2026 Pacific. **Status:** IN PROGRESS until exact-head source-free tests and the bounded original-source GitHub Actions census both succeed. **Branch:** `pilot`.
+**Completed scoped source census:** December 29, 2026 Pacific. **Status:** verified original BTS six-origin historical source identity census; repeatable source-free archive-preservation CI remains pending. **Branch:** `pilot`.
 
 ## Why
 
@@ -24,6 +24,28 @@ Only after all 15 pinned original CSVs are read and independent CI passes, repor
 ]
 
 And `eligible original hub rows <= nationally eligible original source rows <= original rows scanned` within every source month. This denominator is *source-specific*, based on BTS published flight-date records and its validity rules. It is not a universal flight inventory, does not certify other provider rights, and does not yield an as-of customer feature/flight population.
+
+## Independently verified original-source results — December 29, 2026
+
+[Original full-source CI 52539224579](https://github.com/HKcode22/ReplitTranvr/actions/runs/52539224579) completed both source-free synthetic regression and all 15 months of **public original BTS-only** scanning, in the frozen source order. Artifact `18154180525` was downloaded and its complete archive verified at SHA-256 `218b43f84195208ba6fe78845c67d9155c8cf8d2911990758f4f01c792821fad`. All 15 recorded original source CSV SHA-256 values match the exact original BTS receipts from the earlier rich-source E04 experiment. Every month conserved its six origin counters and source-eligible denominator, with only aggregate no-customer/no-promotion flags.
+
+| Original BTS origin | Eligible distinct published flight identities |
+|---|---:|
+| ORD | 409,070 |
+| DEN | 392,305 |
+| ATL | 388,721 |
+| DFW | 388,110 |
+| LAX | 235,062 |
+| STL | 78,769 |
+| **15-month original eligible six-origin identities** | **1,892,037** |
+
+All 1,892,037 eligible original origin rows were distinct under the **source's normalized flight-date/carrier/number/origin/destination/scheduled-time identity**; zero repeated original rows in this 15-month cohort. This is an observed source-specific property, not proof that every operated flight is represented or all external providers agree.
+
+The prior 15-month E04 rich-source experiment selected **392,054** six-hub rows from its nationally capped sampling process. Relative to the now known **1,892,037 original BTS source** eligible six-origin identities, that sample comprises **20.7213%**. Its measured metrics remain valid *for the sampled retrospective cohort* and must not be passed off as census coverage for all available source rows, and the sample proportion is not a qualified operational live signal.
+
+[Durable aggregate-only source receipt JSON](../reports/PILOT_E04_ORIGINAL_BTS_SIX_HUB_CENSUS_15M_2026_12_29.json) preserves monthly original SHA-256, per-month/per-origin counts and no-GO flags without personal flight IDs or any raw BTS source lines. Original GitHub Actions artifacts expire by their retention policy; new `scripts/audit_pilot_e04_original_census_archive.py` and `.github/workflows/pilot-e04-original-census-preserved-readback.yml` check exact original archive SHA against this tracked aggregate record (new hosted CI pending).
+
+**Scopes still not certified:** genuine as-issued/received schedule and NOAA/FAA/airline status clocks, full all-provider flight coverage, protected original outcome access, live customers, independent prospective observations, and any model promotion.
 
 ## Existing E04 research evidence (not changed)
 

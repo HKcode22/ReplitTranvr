@@ -1,0 +1,281 @@
+{
+  "schema": "travnr-pilot-e04-original-bts-source-origin-identity-evidence-v1",
+  "verifiedDateUtc": "2026-12-29",
+  "branch": "pilot",
+  "sourceCI": "https://github.com/HKcode22/ReplitTranvr/actions/runs/52539224579",
+  "sourceCommit": "330a167753c324e488b8e8f72c677d461d3a32bd",
+  "originalCensusArtifactId": 18154180525,
+  "originalCensusArchiveSha256": "218b43f84195208ba6fe78845c67d9155c8cf8d2911990758f4f01c792821fad",
+  "originalE04SampleArtifactId": 18148758218,
+  "sourceMonths": [
+    "2025-01",
+    "2025-02",
+    "2025-03",
+    "2025-04",
+    "2025-05",
+    "2025-06",
+    "2025-07",
+    "2025-08",
+    "2025-09",
+    "2025-10",
+    "2025-11",
+    "2025-12",
+    "2026-01",
+    "2026-02",
+    "2026-03"
+  ],
+  "scope": "SIX_ORIGIN_BTS_ORIGINAL_ELIGIBLE_NORM_SCHEDULE_IDENTITY_BEFORE_NATIONAL_RESERVOIR",
+  "monthsComplete": 15,
+  "nationalOriginalEligibleSourceRows": 8672760,
+  "originalEligibleSixOriginRows": 1892037,
+  "distinctOriginalSixOriginIdentities": 1892037,
+  "repeatedOriginalSixOriginRows": 0,
+  "historicalNationalReservoirRows": 1800000,
+  "historicalSampledSixOriginRows": 392054,
+  "historicalSampledToOriginalDistinctFraction": 0.20721264964691494,
+  "perOriginDistinct": {
+    "ATL": 388721,
+    "DEN": 392305,
+    "DFW": 388110,
+    "LAX": 235062,
+    "ORD": 409070,
+    "STL": 78769
+  },
+  "monthlyEvidence": [
+    {
+      "month": "2025-01",
+      "btsCsvSha256": "d7c7d59452cad1215d9605e8ff350a4bad7282750765084fe57928a5ad275453",
+      "originalEligibleOriginRows": 115254,
+      "distinctOriginalOriginIdentities": 115254,
+      "repeatedOriginalOriginRows": 0,
+      "perOriginDistinct": {
+        "ATL": 23881,
+        "DEN": 24732,
+        "DFW": 25124,
+        "LAX": 15157,
+        "ORD": 21643,
+        "STL": 4717
+      }
+    },
+    {
+      "month": "2025-02",
+      "btsCsvSha256": "fd6b7aa423cfe89be9d8dfa9374ffe23e6d42ea306b710b58313dba0ca0cfa0e",
+      "originalEligibleOriginRows": 106521,
+      "distinctOriginalOriginIdentities": 106521,
+      "repeatedOriginalOriginRows": 0,
+      "perOriginDistinct": {
+        "ATL": 22640,
+        "DEN": 22816,
+        "DFW": 22869,
+        "LAX": 13788,
+        "ORD": 19989,
+        "STL": 4419
+      }
+    },
+    {
+      "month": "2025-03",
+      "btsCsvSha256": "ba031a484a67f743869bc1284a09fa1de61cf35a6da010e87674a3dc128590d0",
+      "originalEligibleOriginRows": 126390,
+      "distinctOriginalOriginIdentities": 126390,
+      "repeatedOriginalOriginRows": 0,
+      "perOriginDistinct": {
+        "ATL": 26468,
+        "DEN": 26655,
+        "DFW": 27095,
+        "LAX": 16213,
+        "ORD": 24580,
+        "STL": 5379
+      }
+    },
+    {
+      "month": "2025-04",
+      "btsCsvSha256": "1124d8e68633acc2aeff5e1f1994a6bdc90af18370aa0440ad8bcbd2928f3307",
+      "originalEligibleOriginRows": 123771,
+      "distinctOriginalOriginIdentities": 123771,
+      "repeatedOriginalOriginRows": 0,
+      "perOriginDistinct": {
+        "ATL": 25490,
+        "DEN": 25280,
+        "DFW": 25689,
+        "LAX": 15737,
+        "ORD": 26136,
+        "STL": 5439
+      }
+    },
+    {
+      "month": "2025-05",
+      "btsCsvSha256": "644c6d36949a7d563b7dc44a3f5fe4091edfcf12384b7b1cd89324536e57f5f8",
+      "originalEligibleOriginRows": 131511,
+      "distinctOriginalOriginIdentities": 131511,
+      "repeatedOriginalOriginRows": 0,
+      "perOriginDistinct": {
+        "ATL": 27275,
+        "DEN": 26894,
+        "DFW": 27178,
+        "LAX": 16546,
+        "ORD": 27990,
+        "STL": 5628
+      }
+    },
+    {
+      "month": "2025-06",
+      "btsCsvSha256": "a5b0b743e01ea5c06fe721f4435923cab6ffc400b714823b614e187a2bea833e",
+      "originalEligibleOriginRows": 136079,
+      "distinctOriginalOriginIdentities": 136079,
+      "repeatedOriginalOriginRows": 0,
+      "perOriginDistinct": {
+        "ATL": 27728,
+        "DEN": 28175,
+        "DFW": 28224,
+        "LAX": 16578,
+        "ORD": 29641,
+        "STL": 5733
+      }
+    },
+    {
+      "month": "2025-07",
+      "btsCsvSha256": "8e1889b42eb9a78bad273d7bb415305e4fe86af4d154fe40203484c402081eb5",
+      "originalEligibleOriginRows": 140405,
+      "distinctOriginalOriginIdentities": 140405,
+      "repeatedOriginalOriginRows": 0,
+      "perOriginDistinct": {
+        "ATL": 28551,
+        "DEN": 29433,
+        "DFW": 28959,
+        "LAX": 17104,
+        "ORD": 30503,
+        "STL": 5855
+      }
+    },
+    {
+      "month": "2025-08",
+      "btsCsvSha256": "8300437f9b545871a3914fe33e4855fa15e3237c6aa3f6996d7e3f34abe6167f",
+      "originalEligibleOriginRows": 134650,
+      "distinctOriginalOriginIdentities": 134650,
+      "repeatedOriginalOriginRows": 0,
+      "perOriginDistinct": {
+        "ATL": 27353,
+        "DEN": 28084,
+        "DFW": 27091,
+        "LAX": 16493,
+        "ORD": 30090,
+        "STL": 5539
+      }
+    },
+    {
+      "month": "2025-09",
+      "btsCsvSha256": "6b189acc187fcb51deb4821f12b87ab68b43a1ea2a34e3bb073a8fd807b1120b",
+      "originalEligibleOriginRows": 127478,
+      "distinctOriginalOriginIdentities": 127478,
+      "repeatedOriginalOriginRows": 0,
+      "perOriginDistinct": {
+        "ATL": 25839,
+        "DEN": 26548,
+        "DFW": 25641,
+        "LAX": 15262,
+        "ORD": 28867,
+        "STL": 5321
+      }
+    },
+    {
+      "month": "2025-10",
+      "btsCsvSha256": "1162446fa628fd43729e28f5741bd1ad5b2a8012deace8efff6595c69f1b3070",
+      "originalEligibleOriginRows": 135330,
+      "distinctOriginalOriginIdentities": 135330,
+      "repeatedOriginalOriginRows": 0,
+      "perOriginDistinct": {
+        "ATL": 27556,
+        "DEN": 27763,
+        "DFW": 27182,
+        "LAX": 16122,
+        "ORD": 31096,
+        "STL": 5611
+      }
+    },
+    {
+      "month": "2025-11",
+      "btsCsvSha256": "6d6d63f3bb312a6695d4a8b17958bc47e4e71fdf7396ec882c9c9a61faa6efc2",
+      "originalEligibleOriginRows": 125527,
+      "distinctOriginalOriginIdentities": 125527,
+      "repeatedOriginalOriginRows": 0,
+      "perOriginDistinct": {
+        "ATL": 25888,
+        "DEN": 25280,
+        "DFW": 25032,
+        "LAX": 15422,
+        "ORD": 28703,
+        "STL": 5202
+      }
+    },
+    {
+      "month": "2025-12",
+      "btsCsvSha256": "ed0a645562652fe2d816fbcb13ba46df6e3306344d9c4728c7ce5fe57bbd0db5",
+      "originalEligibleOriginRows": 126759,
+      "distinctOriginalOriginIdentities": 126759,
+      "repeatedOriginalOriginRows": 0,
+      "perOriginDistinct": {
+        "ATL": 25764,
+        "DEN": 26026,
+        "DFW": 25770,
+        "LAX": 16050,
+        "ORD": 27790,
+        "STL": 5359
+      }
+    },
+    {
+      "month": "2026-01",
+      "btsCsvSha256": "1eee85bd4987075472df721c6f97e11c68d8db5b8af3a81179afb8f95a06111e",
+      "originalEligibleOriginRows": 117937,
+      "distinctOriginalOriginIdentities": 117937,
+      "repeatedOriginalOriginRows": 0,
+      "perOriginDistinct": {
+        "ATL": 24595,
+        "DEN": 24484,
+        "DFW": 24229,
+        "LAX": 14815,
+        "ORD": 25131,
+        "STL": 4683
+      }
+    },
+    {
+      "month": "2026-02",
+      "btsCsvSha256": "c499d998f6feaf27c6a23a8e1111ba84610e9eddb9ac110af965967f60f52647",
+      "originalEligibleOriginRows": 111798,
+      "distinctOriginalOriginIdentities": 111798,
+      "repeatedOriginalOriginRows": 0,
+      "perOriginDistinct": {
+        "ATL": 23024,
+        "DEN": 23046,
+        "DFW": 22019,
+        "LAX": 13687,
+        "ORD": 25538,
+        "STL": 4484
+      }
+    },
+    {
+      "month": "2026-03",
+      "btsCsvSha256": "3909fa18d3a8f7eee680b5065eae3776007692ee9175cfccc2c53ae37adac4cc",
+      "originalEligibleOriginRows": 132627,
+      "distinctOriginalOriginIdentities": 132627,
+      "repeatedOriginalOriginRows": 0,
+      "perOriginDistinct": {
+        "ATL": 26669,
+        "DEN": 27089,
+        "DFW": 26008,
+        "LAX": 16088,
+        "ORD": 31373,
+        "STL": 5400
+      }
+    }
+  ],
+  "eligibilityDescription": "Published historical BTS valid source schedule identity, date/carrier/number/origin/destination/local scheduled time; does not assert original airline issued schedule versions.",
+  "sourceOutcomeSelectionPerformed": false,
+  "protectedMonthsOpened": false,
+  "fullAllProviderScheduleCensusEstablished": false,
+  "historicalScheduleAsOfVerified": false,
+  "historicalReceiverClockVerified": false,
+  "independentProspectiveEvaluation": false,
+  "customerReady": false,
+  "promotionAllowed": false,
+  "notes": "All monthly original source SHA-256 digests independently reconciled to the first completed E04 rich-source study. Aggregate only. No flight identifiers or original CSV bytes included. Zero repeats is specific to this normalized identity and source cohort."
+}

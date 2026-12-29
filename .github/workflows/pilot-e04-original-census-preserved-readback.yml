@@ -1,0 +1,44 @@
+name: Pilot E04 — preserved original six-hub census SHA readback
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/audit_pilot_e04_original_census_archive.py'
+      - 'scripts/test_audit_pilot_e04_original_census_archive.py'
+      - 'reports/PILOT_E04_ORIGINAL_BTS_SIX_HUB_CENSUS_15M_2026_12_29.json'
+      - '.github/workflows/pilot-e04-original-census-preserved-readback.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  original-census-preservation:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Refuse altered original origin or support counts
+        run: PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e04_original_census_archive.py -v
+      - name: Exact original artifact SHA + durable aggregate JSON readback; zero public BTS requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --location --retry 2 --silent --show-error \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/HKcode22/ReplitTranvr/actions/artifacts/18154180525/zip" \
+            --output original-bts-census.zip
+          python scripts/audit_pilot_e04_original_census_archive.py \
+            original-bts-census.zip reports/PILOT_E04_ORIGINAL_BTS_SIX_HUB_CENSUS_15M_2026_12_29.json \
+            > original-census-proof.json
+          cat original-census-proof.json
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e04-original-six-hub-census-preserved-proof
+          path: original-census-proof.json
+          retention-days: 30
