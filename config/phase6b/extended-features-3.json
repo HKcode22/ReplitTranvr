@@ -1,7 +1,7 @@
 {
  "schema": "travnr.uv022.extended-features.v1",
  "version": 1,
- "about": "Third list: airline and route history at the departure airport, 30-day airport history and the age of the provider's row. Counts over many departures; no flight, airline, airport or time identity is kept with a record. Stored only when this exact file is approved.",
+ "about": "Third list: airline, route and carrier-wide history, 30-day airport history, the age of the provider's row, and changes since this flight's earlier reading. No flight, airline, airport or time identity is kept with a record. Stored only when this exact file is approved.",
  "features": [
   {
    "name": "provider_update_age_minutes",
@@ -10,54 +10,6 @@
    "min": 0,
    "max": 20160,
    "about": "minutes since the provider last changed this flight's row, when read"
-  },
-  {
-   "name": "airline_history_departures_7d",
-   "source": "AERODATABOX_BOARD_HISTORY",
-   "type": "integer",
-   "min": 0,
-   "max": 100000,
-   "about": "departures of this airline at the departure airport seen in the last 7 days"
-  },
-  {
-   "name": "airline_history_late_share_7d_pct",
-   "source": "AERODATABOX_BOARD_HISTORY",
-   "type": "integer",
-   "min": 0,
-   "max": 100,
-   "about": "share of revised departures at least 15 minutes late, this airline at the departure airport, 7 days"
-  },
-  {
-   "name": "airline_history_cancelled_share_7d_pct",
-   "source": "AERODATABOX_BOARD_HISTORY",
-   "type": "integer",
-   "min": 0,
-   "max": 100,
-   "about": "share cancelled, this airline at the departure airport, 7 days"
-  },
-  {
-   "name": "route_history_departures_7d",
-   "source": "AERODATABOX_BOARD_HISTORY",
-   "type": "integer",
-   "min": 0,
-   "max": 100000,
-   "about": "departures of this airport to this destination seen in the last 7 days"
-  },
-  {
-   "name": "route_history_late_share_7d_pct",
-   "source": "AERODATABOX_BOARD_HISTORY",
-   "type": "integer",
-   "min": 0,
-   "max": 100,
-   "about": "share of revised departures at least 15 minutes late, this airport to this destination, 7 days"
-  },
-  {
-   "name": "route_history_cancelled_share_7d_pct",
-   "source": "AERODATABOX_BOARD_HISTORY",
-   "type": "integer",
-   "min": 0,
-   "max": 100,
-   "about": "share cancelled, this airport to this destination, 7 days"
   },
   {
    "name": "airport_history_departures_30d",
@@ -74,6 +26,230 @@
    "min": 0,
    "max": 100,
    "about": "late share over 30 days"
+  },
+  {
+   "name": "airline_history_departures_7d",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100000,
+   "about": "departures of this airline at the departure airport seen in the last 7 days"
+  },
+  {
+   "name": "airline_history_late_share_24h_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share of revised departures at least 15 minutes late, this airline at the departure airport, 24h"
+  },
+  {
+   "name": "airline_history_cancelled_share_24h_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share cancelled, this airline at the departure airport, 24h"
+  },
+  {
+   "name": "airline_history_late_share_72h_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share of revised departures at least 15 minutes late, this airline at the departure airport, 72h"
+  },
+  {
+   "name": "airline_history_cancelled_share_72h_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share cancelled, this airline at the departure airport, 72h"
+  },
+  {
+   "name": "airline_history_late_share_7d_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share of revised departures at least 15 minutes late, this airline at the departure airport, 7d"
+  },
+  {
+   "name": "airline_history_cancelled_share_7d_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share cancelled, this airline at the departure airport, 7d"
+  },
+  {
+   "name": "route_history_departures_7d",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100000,
+   "about": "departures of this airport to this destination seen in the last 7 days"
+  },
+  {
+   "name": "route_history_late_share_24h_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share of revised departures at least 15 minutes late, this airport to this destination, 24h"
+  },
+  {
+   "name": "route_history_cancelled_share_24h_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share cancelled, this airport to this destination, 24h"
+  },
+  {
+   "name": "route_history_late_share_72h_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share of revised departures at least 15 minutes late, this airport to this destination, 72h"
+  },
+  {
+   "name": "route_history_cancelled_share_72h_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share cancelled, this airport to this destination, 72h"
+  },
+  {
+   "name": "route_history_late_share_7d_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share of revised departures at least 15 minutes late, this airport to this destination, 7d"
+  },
+  {
+   "name": "route_history_cancelled_share_7d_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share cancelled, this airport to this destination, 7d"
+  },
+  {
+   "name": "carrier_network_history_departures_7d",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100000,
+   "about": "departures of this airline across every airport read seen in the last 7 days"
+  },
+  {
+   "name": "carrier_network_history_late_share_24h_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share of revised departures at least 15 minutes late, this airline across every airport read, 24h"
+  },
+  {
+   "name": "carrier_network_history_cancelled_share_24h_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share cancelled, this airline across every airport read, 24h"
+  },
+  {
+   "name": "carrier_network_history_late_share_72h_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share of revised departures at least 15 minutes late, this airline across every airport read, 72h"
+  },
+  {
+   "name": "carrier_network_history_cancelled_share_72h_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share cancelled, this airline across every airport read, 72h"
+  },
+  {
+   "name": "carrier_network_history_late_share_7d_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share of revised departures at least 15 minutes late, this airline across every airport read, 7d"
+  },
+  {
+   "name": "carrier_network_history_cancelled_share_7d_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share cancelled, this airline across every airport read, 7d"
+  },
+  {
+   "name": "earlier_reading_age_hours",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 48,
+   "about": "hours since the earlier reading, compared with this flight's earlier reading"
+  },
+  {
+   "name": "departure_revision_step_change",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": -1000,
+   "max": 1000,
+   "about": "change in the departure revision step, compared with this flight's earlier reading"
+  },
+  {
+   "name": "arrival_revision_step_change",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": -1000,
+   "max": 1000,
+   "about": "change in the arrival revision step, compared with this flight's earlier reading"
+  },
+  {
+   "name": "status_changed",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "status differs, compared with this flight's earlier reading"
+  },
+  {
+   "name": "gate_changed",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "gate differs, compared with this flight's earlier reading"
+  },
+  {
+   "name": "terminal_changed",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "terminal differs, compared with this flight's earlier reading"
+  },
+  {
+   "name": "aircraft_changed",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "aircraft model differs, compared with this flight's earlier reading"
   }
  ]
 }

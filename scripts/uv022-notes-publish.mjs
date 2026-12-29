@@ -5,7 +5,7 @@
 import {existsSync,readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {resolve} from "node:path";
-import {loadExtendedParts,joinRegistries,boundedFeatures,historyFeatures,groupHistoryFeatures,HISTORY_SOURCE} from "../server/collection/extended-features.mjs";
+import {loadExtendedParts,joinRegistries,boundedFeatures,historyFeatures,groupHistoryFeatures,changeFeatures,HISTORY_SOURCE} from "../server/collection/extended-features.mjs";
 import {ownerDatabaseUrl} from "./uv022-owner-report-reader.mjs";
 import {loadPolicy,licensedAllowed,planKeepsContents} from "../server/collection/retention-policy.mjs";
 
@@ -21,6 +21,8 @@ export function sortNotes(text,{parts,approved,policy=loadPolicy(),licensedAppro
  const written=joinRegistries(parts),registry=approvedRegistry(parts,approved);
  const features=new Map(),labels=new Map(),boards=new Map();let refused=0,notApproved=0;
  const history=Boolean(registry?.features.some(f=>f.source===HISTORY_SOURCE));
+ const tracked=Boolean(registry?.features.some(f=>f.name==="status_changed"));
+ const mark=v=>typeof v==="string"&&/^[a-f0-9]{16}$/.test(v)?v:null;
  const whole=x=>Number.isSafeInteger(x)&&x>=0&&x<=10000;
  for(const line of text.split("\n").filter(Boolean)){
   let n;try{n=JSON.parse(line)}catch{refused++;continue}
@@ -33,7 +35,9 @@ export function sortNotes(text,{parts,approved,policy=loadPolicy(),licensedAppro
    features.set(n.releaseRowId,{releaseRowId:n.releaseRowId,horizon:n.horizon,researchExpiryUtc:n.researchExpiryUtc,features:boundedFeatures(n.features,registry),
     // Used to find the airport's history, never stored with the record.
     ...(history&&/^[A-Z]{4}$/.test(n.origin??"")&&clock(n.anchorUtc)?{origin:n.origin,anchorUtc:n.anchorUtc,
-     ...(/^[A-Z0-9]{3}$/.test(n.airline??"")?{airline:n.airline}:{}),...(/^[A-Z]{4}$/.test(n.destination??"")?{destination:n.destination}:{})}:{})});
+     ...(/^[A-Z0-9]{3}$/.test(n.airline??"")?{airline:n.airline}:{}),...(/^[A-Z]{4}$/.test(n.destination??"")?{destination:n.destination}:{})}:{}),
+    ...(tracked&&clock(n.anchorUtc)&&/^[a-f0-9]{64}$/.test(n.flight??"")?{track:{flight:n.flight,observedAtUtc:n.anchorUtc,
+     marks:{gate:mark(n.marks?.gate),terminal:mark(n.marks?.terminal),aircraft:mark(n.marks?.aircraft)}}}:{})});
   }else if(n.kind==="board"&&/^[A-Z]{4}$/.test(n.airport??"")&&[n.windowStartUtc,n.windowEndUtc,n.observedAtUtc].every(clock)&&
     [n.departures,n.revised,n.late,n.cancelled].every(whole)&&n.departures>0&&n.late<=n.revised&&n.revised<=n.departures&&n.cancelled<=n.departures){
    if(history)boards.set(n.airport+"|"+n.windowStartUtc+"|"+n.observedAtUtc,n);
@@ -42,6 +46,30 @@ export function sortNotes(text,{parts,approved,policy=loadPolicy(),licensedAppro
   else refused++;
  }
  return {features:[...features.values()],labels:[...labels.values()],boards:[...boards.values()],licensed:[...exact.values()],refused,notApproved,registry};
+}
+
+// Compares each flight with its own earlier reading, then keeps this one for
+// two days. A fault leaves the change inputs missing and loses nothing else.
+async function flightChanges(client,notes){
+ const out={changesFilled:0};
+ const list=notes.features.filter(f=>f.track).sort((a,b)=>Date.parse(a.track.observedAtUtc)-Date.parse(b.track.observedAtUtc));
+ if(!list.length)return out;
+ try{
+  if((await client.query("SELECT to_regclass('uv022_research.flight_observation') IS NOT NULL AS x")).rows?.[0]?.x!==true)return out;
+  for(const f of list){
+   const values={departure_revision_step:f.features.departure_revision_step,arrival_revision_step:f.features.arrival_revision_step,
+    status_code:f.features.status_code,...f.track.marks};
+   const [earlier]=(await client.query("SELECT observed_at_utc,observed FROM uv022_research.flight_observation WHERE flight_sha256=$1 AND observed_at_utc<$2::timestamptz ORDER BY observed_at_utc DESC LIMIT 1",
+    [f.track.flight,f.track.observedAtUtc])).rows;
+   if(earlier){
+    const more=changeFeatures({observedAtUtc:new Date(earlier.observed_at_utc).toISOString(),values:earlier.observed},{observedAtUtc:f.track.observedAtUtc,values});
+    if(Object.keys(more).length){f.features=boundedFeatures({...f.features,...more},notes.registry);out.changesFilled++}
+   }
+   await client.query("INSERT INTO uv022_research.flight_observation(flight_sha256,horizon,observed_at_utc,observed,delete_after_utc) VALUES($1,$2,$3::timestamptz,$4::jsonb,$3::timestamptz+interval '48 hours') ON CONFLICT DO NOTHING",
+    [f.track.flight,f.horizon,f.track.observedAtUtc,JSON.stringify(values)]);
+  }
+ }catch(e){out.changesFailed=/^[0-9A-Z]{5}$/.test(e?.code??"")?e.code:"UNKNOWN"}
+ return out;
 }
 
 // Airport counts are kept and read here. A fault leaves the history inputs
@@ -72,6 +100,16 @@ async function airportHistory(client,notes){
      departures:r.departures,revised:r.revised,late:r.late,cancelled:r.cancelled})),Date.parse(f.anchorUtc));
     if(Object.keys(more).length)f.features=boundedFeatures({...f.features,...more},notes.registry);
    }
+   // The same airline across every airport read.
+   if(groups&&f.airline){
+    const all=(await client.query(
+     "SELECT DISTINCT ON (airport_icao,window_start_utc) window_end_utc,observed_at_utc,departures,revised,late,cancelled FROM uv022_research.board_group_summary "+
+     "WHERE group_kind='AIRLINE' AND group_code=$1 AND window_end_utc<=$2::timestamptz AND observed_at_utc<=$2::timestamptz AND window_end_utc>$2::timestamptz-interval '7 days' "+
+     "ORDER BY airport_icao,window_start_utc,observed_at_utc DESC",[f.airline,f.anchorUtc])).rows;
+    const more=groupHistoryFeatures("carrier_network",all.map(r=>({windowEndUtc:new Date(r.window_end_utc).toISOString(),observedAtUtc:new Date(r.observed_at_utc).toISOString(),
+     departures:r.departures,revised:r.revised,late:r.late,cancelled:r.cancelled})),Date.parse(f.anchorUtc));
+    if(Object.keys(more).length)f.features=boundedFeatures({...f.features,...more},notes.registry);
+   }
    const {rows}=await client.query(
     "SELECT DISTINCT ON (window_start_utc) window_start_utc,window_end_utc,observed_at_utc,departures,revised,late,cancelled FROM uv022_research.board_summary "+
     "WHERE airport_icao=$1 AND window_end_utc<=$2::timestamptz AND observed_at_utc<=$2::timestamptz AND window_end_utc>$2::timestamptz-interval '30 days' "+
@@ -90,7 +128,7 @@ async function airportHistory(client,notes){
 export async function storeNotes(client,notes){
  const {registry}=notes;
  let features=0,labels=0;
- const history=await airportHistory(client,notes);
+ const history={...await airportHistory(client,notes),...await flightChanges(client,notes)};
  if(notes.features.length){
   await client.query("INSERT INTO uv022_research.feature_registry(sha256,version,definition) VALUES($1,$2,$3::jsonb) ON CONFLICT DO NOTHING",
    [registry.sha256,registry.version,JSON.stringify({features:registry.features})]);
@@ -112,6 +150,8 @@ export async function storeNotes(client,notes){
  * every exact provider value once the plan stops allowing it to be kept. */
 export async function expireNotes(client,policy=loadPolicy(),now=Date.now()){
  let expired=0;
+ if((await client.query("SELECT to_regclass('uv022_research.flight_observation') IS NOT NULL AS x")).rows?.[0]?.x===true)
+  await client.query("DELETE FROM uv022_research.flight_observation WHERE delete_after_utc<=clock_timestamp()");
  // The table exists only after the owner has run the research tables command again.
  if((await client.query("SELECT to_regclass('uv022_research.licensed_observation') IS NOT NULL AS x")).rows?.[0]?.x===true)
   expired+=(await client.query("DELETE FROM uv022_research.licensed_observation"+

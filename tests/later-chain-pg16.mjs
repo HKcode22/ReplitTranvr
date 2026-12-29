@@ -657,6 +657,18 @@ try{
    await expireNotes(writer,loadPolicy());
    assert.equal(await exact(),0,"exact values survived the end of the plan that allowed them");
    step("PASS_LICENSED_STORE_KEPT_UNDER_PLAN_AND_PURGED_AFTER");
+   // A flight read twice: the second reading gets the changes, not the first.
+   const reading=(rowId,horizon,at,status,gate)=>({releaseRowId:rowId,horizon,researchExpiryUtc:"2099-01-01T00:00:00.000Z",
+    features:{status_code:status},track:{flight:"a".repeat(64),observedAtUtc:at,marks:{gate,terminal:null,aircraft:null}}});
+   const soon=new Date(Date.now()-5*3600000).toISOString(),now=new Date().toISOString();
+   await writer.query("BEGIN");
+   const twice=await storeNotes(writer,{features:[reading("44444444-4444-4444-8444-444444444444","T-90m",now,3,"b".repeat(16)),
+    reading("55555555-5555-4555-8555-555555555555","T-6h",soon,2,"c".repeat(16))],labels:[],registry});
+   await writer.query("COMMIT");
+   assert.equal(twice.changesFilled,1,"changes not found: "+JSON.stringify(twice));
+   assert.deepEqual((await q("SELECT features->>'status_changed' AS s,features->>'gate_changed' AS g FROM uv022_research.extended_feature WHERE release_row_id='44444444-4444-4444-8444-444444444444'")).rows,[{s:"1",g:"1"}]);
+   await q("DELETE FROM uv022_research.extended_feature WHERE release_row_id IN ('44444444-4444-4444-8444-444444444444','55555555-5555-4555-8555-555555555555')");
+   step("PASS_LATER_READING_GETS_ITS_CHANGES");
    const data=await readDataset({query:q});
    const best=Math.max(...data.rows.map(r=>Object.values(r.extended??{}).filter(v=>v!==null).length));
    console.log("UV022_LATER_CHAIN_EXTENDED",JSON.stringify({registered:registry.features.length,records:data.summary.recordsWithExtended,

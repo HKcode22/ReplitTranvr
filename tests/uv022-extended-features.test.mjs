@@ -131,7 +131,7 @@ test("airport counts are kept only when the history file is approved",()=>{
 test("the new tables are a separate schema and the writer cannot read them back",()=>{
  assert.ok(researchTableStatements().every(s=>s.includes("uv022_research")));
  // The writer reads airport counts, and no record's inputs or labels.
- assert.ok(notesWriterGrants().filter(s=>/GRANT[^;]*\bSELECT\b(?!\()/.test(s)).every(s=>/ ON uv022_research\.board(_group)?_summary TO /.test(s)));
+ assert.ok(notesWriterGrants().filter(s=>/GRANT[^;]*\bSELECT\b(?!\()/.test(s)).every(s=>/ ON uv022_research\.(board(_group)?_summary|flight_observation) TO /.test(s)));
 });
 
 // The complete-main copy does not hold this branch's workflows.
@@ -194,9 +194,20 @@ test("airline and route history and the row's age come only from earlier observa
  const {groupHistoryFeatures,updateAgeFeatures}=await import("../server/collection/extended-features.mjs");
  const at=Date.parse("2027-01-10T00:00:00.000Z"),board=(end,seen,departures,late)=>({windowEndUtc:end,observedAtUtc:seen,departures,revised:departures,late,cancelled:0});
  const known=[board("2027-01-09T00:00:00.000Z","2027-01-09T00:00:00.000Z",25,5),board("2027-01-11T00:00:00.000Z","2027-01-09T00:00:00.000Z",50,50)];
- assert.deepEqual(groupHistoryFeatures("airline",known,at),{airline_history_departures_7d:25,airline_history_late_share_7d_pct:20,airline_history_cancelled_share_7d_pct:0});
+ assert.deepEqual(groupHistoryFeatures("airline",known,at),{airline_history_departures_7d:25,airline_history_late_share_24h_pct:null,airline_history_cancelled_share_24h_pct:null,
+  airline_history_late_share_72h_pct:20,airline_history_cancelled_share_72h_pct:0,airline_history_late_share_7d_pct:20,airline_history_cancelled_share_7d_pct:0});
  assert.equal(groupHistoryFeatures("route",[board("2027-01-09T00:00:00.000Z","2027-01-09T00:00:00.000Z",5,1)],at).route_history_late_share_7d_pct,null);
  assert.deepEqual(updateAgeFeatures({lastUpdatedUtc:"2027-01-09 23:00Z"},at),{provider_update_age_minutes:60});
  assert.deepEqual(updateAgeFeatures({lastUpdatedUtc:"2027-01-11 00:00Z"},at),{});
  assert.deepEqual(updateAgeFeatures({},at),{});
+});
+
+test("a later reading is compared with the earlier one, and a missing value stays missing",async()=>{
+ const {changeFeatures,flightMarks}=await import("../server/collection/extended-features.mjs");
+ const a={observedAtUtc:"2027-01-05T00:00:00.000Z",values:{departure_revision_step:1,arrival_revision_step:null,status_code:2,...flightMarks("f",{departure:{gate:"A1"}}).marks}};
+ const b={observedAtUtc:"2027-01-05T04:30:00.000Z",values:{departure_revision_step:3,arrival_revision_step:2,status_code:2,...flightMarks("f",{departure:{gate:"B2"}}).marks}};
+ const out=changeFeatures(a,b);
+ assert.deepEqual([out.earlier_reading_age_hours,out.departure_revision_step_change,out.arrival_revision_step_change,out.status_changed,out.gate_changed,out.terminal_changed],[5,2,null,0,1,null]);
+ assert.deepEqual(changeFeatures(b,a),{});
+ assert.ok(!JSON.stringify(flightMarks("AB123",{departure:{gate:"A1"}})).includes("AB123"));
 });

@@ -12,7 +12,7 @@ import {selectBoundPreFeatures} from "./pre.mjs";
 import {boardCongestionRows,recordWeather} from "./derived-features.mjs";
 import {refreshFaa,faaFeatures} from "./faa-status.mjs";
 import {licensedObservation} from "./retention-policy.mjs";
-import {rememberExtended,boardFeatures,weatherFeatures,runwayWindFeatures,forecastFeatures,airportFeatures,noteBoard,updateAgeFeatures} from "./extended-features.mjs";
+import {rememberExtended,boardFeatures,weatherFeatures,runwayWindFeatures,forecastFeatures,airportFeatures,noteBoard,updateAgeFeatures,flightMarks} from "./extended-features.mjs";
 import {loadPausedHorizons,HORIZONS} from "./paused-horizons.mjs";
 import {snapshotReviewedPostRouteRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {authorizeRestrictedRoleClientReuse,isDirectRestrictedRoleClient,productionActors,restrictedSessionDatabaseMatches} from "./roles.mjs";
@@ -835,6 +835,7 @@ function selectPermitReviewCandidates(p,{limit,afterFlightInstanceId},a,rows,at)
    if(board)noteBoard(board.rows,{airport:m.dep_airport_icao,windowStartMs:p.from,windowEndMs:p.to,observedAtMs:available});
    selfRow=board?.self??null;
    if(selfRow?.airline?.icao)lookup.airline=selfRow.airline.icao;
+   if(selfRow)Object.assign(lookup,flightMarks(k.flightInstanceId,selfRow));
    const report=recordWeather()?.report({originIcao:m.dep_airport_icao,anchorUtc:availableAtUtc})??null;
    const forecast=recordWeather()?.forecast({originIcao:m.dep_airport_icao,anchorUtc:availableAtUtc})??null;
    return {...(board?boardFeatures(board.rows,board.self,m.dep_airport_icao):{}),...weatherFeatures(report,available),

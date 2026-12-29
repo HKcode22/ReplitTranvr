@@ -289,13 +289,36 @@ export function updateAgeFeatures(row,observedAtMs){
  const at=utc(row?.lastUpdatedUtc===undefined?null:{utc:row.lastUpdatedUtc});
  return at===null||!Number.isFinite(observedAtMs)||at>observedAtMs?{}:{provider_update_age_minutes:Math.round((observedAtMs-at)/60000)};
 }
-/** One airline's or one destination's earlier windows at this airport. */
+/** What a later reading of the same flight is compared with: a digest of the
+ * flight and of its gate, terminal and aircraft model. Deleted after two days. */
+export function flightMarks(flightInstanceId,row){
+ const mark=v=>typeof v==="string"&&v.trim()?createHash("sha256").update(v.trim()).digest("hex").slice(0,16):null;
+ return {flight:createHash("sha256").update("uv022-flight|"+flightInstanceId).digest("hex"),
+  marks:{gate:mark(row?.departure?.gate),terminal:mark(row?.departure?.terminal),aircraft:mark(row?.aircraft?.model)}};
+}
+/** Changes between two readings; a value missing from either stays missing. */
+export function changeFeatures(earlier,now){
+ const hours=(Date.parse(now.observedAtUtc)-Date.parse(earlier.observedAtUtc))/HOUR;
+ if(!(hours>0&&hours<=48))return {};
+ const a=earlier.values,b=now.values,both=k=>a?.[k]!==null&&a?.[k]!==undefined&&b?.[k]!==null&&b?.[k]!==undefined;
+ const moved=k=>both(k)?b[k]-a[k]:null,differs=k=>both(k)?Number(a[k]!==b[k]):null;
+ return {earlier_reading_age_hours:Math.round(hours),departure_revision_step_change:moved("departure_revision_step"),
+  arrival_revision_step_change:moved("arrival_revision_step"),status_changed:differs("status_code"),gate_changed:differs("gate"),
+  terminal_changed:differs("terminal"),aircraft_changed:differs("aircraft")};
+}
+/** One airline's or one destination's earlier windows. */
 export function groupHistoryFeatures(prefix,boards,anchorMs){
- const week=boards.filter(b=>Date.parse(b.windowEndUtc)<=anchorMs&&Date.parse(b.observedAtUtc)<=anchorMs&&Date.parse(b.windowEndUtc)>anchorMs-168*HOUR);
+ const known=boards.filter(b=>Date.parse(b.windowEndUtc)<=anchorMs&&Date.parse(b.observedAtUtc)<=anchorMs);
+ const within=hours=>known.filter(b=>Date.parse(b.windowEndUtc)>anchorMs-hours*HOUR),week=within(168);
  if(!week.length)return {};
- const sum=name=>week.reduce((n,b)=>n+b[name],0),part=(name,of)=>sum(of)>=HISTORY_MINIMUM?share(sum(name),sum(of)):null;
- return {[prefix+"_history_departures_7d"]:sum("departures"),[prefix+"_history_late_share_7d_pct"]:part("late","revised"),
-  [prefix+"_history_cancelled_share_7d_pct"]:part("cancelled","departures")};
+ const sum=(list,name)=>list.reduce((n,b)=>n+b[name],0),part=(list,name,of)=>sum(list,of)>=HISTORY_MINIMUM?share(sum(list,name),sum(list,of)):null;
+ const out={[prefix+"_history_departures_7d"]:sum(week,"departures")};
+ for(const [label,hours] of [["24h",24],["72h",72],["7d",168]]){
+  const list=within(hours);
+  out[prefix+"_history_late_share_"+label+"_pct"]=part(list,"late","revised");
+  out[prefix+"_history_cancelled_share_"+label+"_pct"]=part(list,"cancelled","departures");
+ }
+ return out;
 }
 /** `boards` are earlier windows of one airport, one observation each. */
 export function historyFeatures(boards,anchorMs){

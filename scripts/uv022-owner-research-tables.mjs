@@ -41,6 +41,11 @@ export function researchTableStatements(){
    "cancelled integer NOT NULL,research_expiry_utc timestamptz NOT NULL,"+
    "CHECK(late BETWEEN 0 AND revised AND revised BETWEEN 0 AND departures AND cancelled BETWEEN 0 AND departures),"+
    "PRIMARY KEY(airport_icao,group_kind,group_code,window_start_utc,observed_at_utc))",
+  // A flight's earlier reading, held two days so a later one can be compared.
+  "CREATE TABLE IF NOT EXISTS uv022_research.flight_observation("+
+   "flight_sha256 text NOT NULL CHECK(flight_sha256 ~ '^[a-f0-9]{64}$'),horizon text NOT NULL CHECK(horizon IN ('T-24h','T-6h','T-90m')),"+
+   "observed_at_utc timestamptz NOT NULL,observed jsonb NOT NULL CHECK(jsonb_typeof(observed)='object' AND octet_length(observed::text)<=1024),"+
+   "delete_after_utc timestamptz NOT NULL,PRIMARY KEY(flight_sha256,horizon))",
   // Why a record did or did not get a label.
   "CREATE TABLE IF NOT EXISTS uv022_research.label_status("+
    "group_id uuid NOT NULL,status text NOT NULL CHECK(status ~ '^[A-Z_]{1,64}$'),"+
@@ -65,7 +70,8 @@ export function notesWriterGrants(role=NOTES_ROLE){
   "GRANT DELETE,SELECT(research_expiry_utc) ON uv022_research.licensed_observation TO "+role,
   // Airport counts are read back to work out history; they hold no record.
   "GRANT INSERT,DELETE,SELECT ON uv022_research.board_summary TO "+role,
-  "GRANT INSERT,DELETE,SELECT ON uv022_research.board_group_summary TO "+role
+  "GRANT INSERT,DELETE,SELECT ON uv022_research.board_group_summary TO "+role,
+  "GRANT INSERT,DELETE,SELECT ON uv022_research.flight_observation TO "+role
  ];
 }
 const reportGrants=[
