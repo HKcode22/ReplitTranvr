@@ -66,6 +66,8 @@ P0 = necessary for supported-scope product or adjudicating material risk. P1 = t
 
 ### Live execution status — Dec 29, 2026 02:55 PST
 
+- [ ] **IN PROGRESS — E04 audit recovery**: exact [offline 52518563149](https://github.com/HKcode22/ReplitTranvr/actions/runs/52518563149) failed on malformed source-checkpoint headings; root latest index had 26 instead of required 25. Repaired both without weakening verifier, retained original source narrative, and added a correct checkpoint. Exact successor CI and E04 sampling/science proof remain pending, customer HOLD unchanged. [Checkpoint](../../checkpoints-progress/2026-12-29/2026-12-29T12-20-30-685Z-ace63889feda.md).
+
 - [ ] **IN PROGRESS — E04 actual sampling scope**: the exporter caps a 120,000-row national schedule reservoir **before** six-hub filtering, so the matched source cohort is sampled, **not a complete six-hub eligible census**. Added exact monthly and aggregate receipts, prefit conservation check, two adverse tests and a workflow guard; exact successor CI pending. Full six-hub census and real historical receipt clocks remain open. [Checkpoint](../../checkpoints-progress/2026-12-29/2026-12-29T12-15-56-036Z-1eb2443cedba.md).
 
 - [x] **PASS (scoped engineering)** E12 ambiguous fall-back clock refusal: [exact successor CI 52513435276](https://github.com/HKcode22/ReplitTranvr/actions/runs/52513435276) passed; prior-store compatibility and deployment remain open. [Checkpoint](../../checkpoints-progress/2026-12-29/2026-12-29T11-44-00-000Z-f8cb2beac746.md).
