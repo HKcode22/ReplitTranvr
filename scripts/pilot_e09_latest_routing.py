@@ -12,6 +12,7 @@ from lightgbm import Booster
 from scipy.special import expit,logit
 from pilot_e09_artifact_diagnostics import require,sha,read_report,capacity,paired,MONTHS,TARGETS
 from pilot_e09_followup_archives import verify_weight
+from pilot_review_displacement import paired_review_displacement
 from pilot_e03_airport_transfer import HUBS,HELD,select_month,FIELDS,build_month,binary_labels,metrics,paired_day_ci,evaluate_all_scheduled_review_budget,error_slices,write
 PINS={
  'E10':(52421951935,18103464955,'123c2507ba072889db03851ef26205d6de14bcf479813313bb8ec29e297db748',4,'travnr-e10-bounded-cpu-mlp-v1'),
@@ -95,7 +96,10 @@ def replay_transfer(path,out):
             results[t]={'metrics':{k:metrics(y,p[known]) for k,p in pred.items()},
                 'pairedVsSixHub':{k:paired_day_ci(dev.date.to_numpy()[known],y,pred['SIX_HUB'][known],p[known]) for k,p in pred.items() if k!='SIX_HUB'},
                 'capacity':evaluate_all_scheduled_review_budget(dev.date.to_numpy(),dev.identity.to_numpy(),labels,pred),
-                'errorSlices':error_slices(dev,t,pred)}
+                'errorSlices':error_slices(dev,t,pred),
+                'pairedReviewDisplacement':{k:paired_review_displacement(dev.date.to_numpy(),dev.identity.to_numpy(),labels,
+                    pred['SIX_HUB'],pred[k],{'origin':dev.origin.to_numpy(),'carrier':dev.carrier.to_numpy(),
+                    'month':dev.date.str[:7].to_numpy()}) for k in ('BROAD','ORIGIN_ROUTED','FIXED_MEAN')}}
         return {'developmentIdentitySha256':r['developmentIdentitySha256'],'originalAggregateMetricsReproduced':True,
             'newFits':0,'calibratorRefits':0,'postHocExposedHypothesis':True,'independentHoldoutEvaluated':False,'promotionAllowed':False,'targets':results}
 def run(directory,out):

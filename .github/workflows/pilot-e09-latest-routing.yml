@@ -7,6 +7,8 @@ on:
       - '.github/workflows/pilot-e09-latest-routing.yml'
       - 'scripts/pilot_e09_latest_routing.py'
       - 'scripts/test_pilot_e09_latest_routing.py'
+      - 'scripts/pilot_review_displacement.py'
+      - 'scripts/test_pilot_review_displacement.py'
 permissions:
   contents: read
   actions: read
@@ -30,6 +32,7 @@ jobs:
         run: |
           python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e09_latest_routing.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_review_displacement.py -v
       - name: Read three pinned research artifacts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -48,6 +51,10 @@ jobs:
           assert a['verifiedFitReceipts']==16 and a['newFits']==r['newFits']==r['calibratorRefits']==0
           assert r['originalAggregateMetricsReproduced'] and r['postHocExposedHypothesis']
           assert not a['promotionAllowed'] and not r['promotionAllowed'] and not r['independentHoldoutEvaluated']
+          for target in r['targets'].values():
+              for diag in target['pairedReviewDisplacement'].values():
+                  assert diag['unknownIsNotNegative'] and diag['groupSlicesUseGlobalDailyRanking'] and not diag['promotionAllowed']
+                  assert set(diag['capacities'])=={'0.05','0.1','0.2'}
           PY
       - uses: actions/upload-artifact@v4
         if: always()
