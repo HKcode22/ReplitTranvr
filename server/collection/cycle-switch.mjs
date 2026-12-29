@@ -5,6 +5,7 @@
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {verifyCalendarSignature} from "./cycle2-calendar-signature.mjs";
+import {STANDING_SCHEMA,evaluateSuccessorAdmission} from "./standing-authorization.mjs";
 
 const need=(v,c)=>{if(!v)throw Error("UV022_CYCLE_SWITCH_"+c)};
 // The reviewed guard SQL, byte for byte as installed from main.
@@ -13,14 +14,24 @@ const GUARD_BLOB="578c76e025bf761f61803e3d70af40ae4a8136e8";
 // Day 1's earliest request is at T-24h; later than this it can no longer be prepared.
 export const LATEST_SWITCH_ON_BEFORE_DAY1_MS=(24*60+50)*60000;
 
-/** The owner's signature, given as the signer's output JSON or that JSON in base64. */
-export function verifyCalendarApproval(text,input,signerFingerprintSha256){
+/** The owner's signature, given as the signer's output JSON or that JSON in base64.
+ * A later cycle built by rule may instead be covered by the owner's one standing
+ * approval; `standing` holds that cycle's facts and is absent for Cycle 2. */
+export function verifyCalendarApproval(text,input,signerFingerprintSha256,standing,now=Date.now()){
  need(typeof text==="string"&&text.trim().length>0&&text.length<=8000,"SIGNATURE_MISSING");
  let wire;
  try{
   const raw=text.trim().startsWith("{")?text:Buffer.from(text.trim(),"base64").toString("utf8");
   const parsed=JSON.parse(raw);wire=parsed.wire??parsed;
  }catch{need(false,"SIGNATURE_UNREADABLE")}
+ if(wire.body?.schema===STANDING_SCHEMA){
+  need(standing,"A_STANDING_APPROVAL_DOES_NOT_COVER_THIS_CYCLE");
+  const auth={body:wire.body,signerPublicKeyPem:wire.signerPublicKeyPem,signatureBase64:wire.signatureBase64};
+  const out=evaluateSuccessorAdmission({...standing,auth,now});
+  need(/^[a-f0-9]{64}$/.test(signerFingerprintSha256??"")&&out.signerFingerprintSha256===signerFingerprintSha256,"SIGNER_IS_NOT_THE_CONFIGURED_ONE");
+  need(out.admit,"STANDING_APPROVAL_REFUSED_"+out.reasons.join("_AND_"));
+  return out;
+ }
  need(wire.calendarDraftSha256===input.calendarSha256&&wire.manifestSha256===input.manifestSha256,"SIGNATURE_IS_FOR_ANOTHER_CALENDAR");
  const out=verifyCalendarSignature({calendarDraftSha256:input.calendarSha256,manifestSha256:input.manifestSha256,
   signerPublicKeyPem:wire.signerPublicKeyPem,signatureBase64:wire.signatureBase64});
@@ -117,8 +128,8 @@ export async function inspectSwitchOn(pool,{input,readback,checkGuard=requirePhy
 }
 
 /** readback() is the independent comparison; it must see the stage still off. */
-export async function switchCycleOn(pool,{input,stageSha256,signature,signerFingerprintSha256,releaseCodeSha40,readback,checkGuard=requirePhysicalRestGuard}){
- const approval=verifyCalendarApproval(signature,input,signerFingerprintSha256);
+export async function switchCycleOn(pool,{input,stageSha256,signature,signerFingerprintSha256,releaseCodeSha40,readback,standing,checkGuard=requirePhysicalRestGuard}){
+ const approval=verifyCalendarApproval(signature,input,signerFingerprintSha256,standing);
  return transaction(pool,async c=>{
   await c.query("LOCK TABLE clean.adb_phase6_authorization,clean.adb_phase6_calendar_day,clean.adb_collection_batches,"+
    "clean.adb_collection_subs,clean.adb_collection_meta,clean.adb_incident_stop,clean.adb_probe_budget_day IN SHARE ROW EXCLUSIVE MODE");

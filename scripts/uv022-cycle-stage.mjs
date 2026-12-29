@@ -41,6 +41,9 @@ import {buildP5V0082UnknownAirportSevenCostOnlyDraft} from "../server/lib/disrup
 import {compileP5V0093CostOnlySevenRestReview,commitP5V0093CostOnlySevenRestOnce} from "../server/lib/disruption/phase5V0093CostOnlySevenRestFreezeWriter_v39.mjs";
 import {inspectP5B0062IndependentCalendarStage,inspectP5V0093IndependentExactPostStage} from "../server/lib/disruption/phase5V0093IndependentPostStageReadback_v39.mjs";
 
+import {lastServiceEnd,verifyBeaconSeed} from "./uv022-cycle-successor.mjs";
+import {computeGeneratorSha256} from "./uv022-standing-generator-digest.mjs";
+
 const HEX=/^[0-9a-f]{64}$/;
 const need=(v,c)=>{if(!v)throw Error("UV022_CYCLE_STAGE_"+c)};
 const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
@@ -58,6 +61,23 @@ const PACKAGE_SOURCES={
    {geometry:settings.geometry,frame:settings.frame,seed:settings.seed});
   need(x.receipt.independentSeedWitnessVerified===true&&x.receipt.providerRightsVerified===true,"SEED_WITNESS_OR_RIGHTS_NOT_VERIFIED");
   return {base:x.stage,files:x.files,crossoverSeed:JSON.parse(read(settings.seed)).crossoverSeed};
+ },
+ // Cycle 3 and later: the seed is a public randomness round, checked here from
+ // the record itself, so no person witnesses it.
+ "successor-beacon":(root,settings,read)=>{
+  const geometry=JSON.parse(read(settings.geometry)),frame=JSON.parse(read(settings.frame));
+  const seed=verifyBeaconSeed({geometry,frameSha256:frame.frameSha256,seed:JSON.parse(read(settings.seed))});
+  const rightsSha256=createHash("sha256").update(read(settings.providerRights)).digest("hex");
+  const x=buildActualCycleTwoReviewCandidate(root,undefined,rightsSha256,undefined,settings.apiUnitsRemainingAtReview,undefined,
+   {geometry:settings.geometry,frame:settings.frame,seed:settings.seed});
+  need(x.receipt.providerRightsVerified===true,"RIGHTS_REVIEW_NOT_VERIFIED");
+  // What a standing approval is checked against.
+  const standing={cycleNumber:settings.cycle,plannedUnits:x.receipt.historicalBudgetUnits,
+   remainingProviderUnits:settings.apiUnitsRemainingAtReview,rightsReviewSha256:rightsSha256,
+   successorStartUtc:geometry.days[0].conservativeStartUtc,successorEndUtc:lastServiceEnd(geometry),
+   predecessor:{lastServiceEndUtc:geometry.predecessorLastServiceEndUtc,authorityEnabled:false},
+   generatorSha256:computeGeneratorSha256(root)};
+  return {base:x.stage,files:x.files,crossoverSeed:seed.crossoverSeed,standing};
  }
 };
 
@@ -66,13 +86,13 @@ export function buildStage({root,settingsPath,codeSha40,settings:given}){
  const settings=given??JSON.parse(read(settingsPath));
  const source=PACKAGE_SOURCES[settings.packageSource];
  need(source,"UNKNOWN_PACKAGE_SOURCE");
- const {base,crossoverSeed,files}=source(root,settings,read);
+ const {base,crossoverSeed,files,standing}=source(root,settings,read);
  const input=completeCycleStageInput({base,geometry:JSON.parse(read(settings.geometry)),
   pairSelectionBytes:read(settings.pairSelection),crossoverSeed,settings,codeSha40});
  const stageSha256=digest(input);
  const costSha256=buildP5V0082UnknownAirportSevenCostOnlyDraft({schema:"v39.phase5.v0082-cost-only-from-slot-input.v1",
   slotBudgetInput:input.slotBudgetInput,expectedReviewerSlotEnvelopeSha256:input.expectedSignedSlotEnvelopeSha256}).costOnlyCategoryDraftSha256;
- return {settings,input,stageSha256,costSha256,files};
+ return {settings,input,stageSha256,costSha256,files,standing};
 }
 
 // The writers take these review statements. They are true for a commit only
@@ -180,7 +200,7 @@ export async function runCycleStage(env,{root,settingsPath,codeSha40}){
  if(mode==="cost"||mode==="enable"){
   const local=buildStage({root,settingsPath,codeSha40});
   if(mode==="cost")need(env.UV022_APPROVED_COST_SHA256===local.costSha256,"COST_DIGEST_NOT_APPROVED");
-  else verifyCalendarApproval(env.UV022_CALENDAR_SIGNATURE,local.input,local.settings.calendarSignerFingerprintSha256);
+  else verifyCalendarApproval(env.UV022_CALENDAR_SIGNATURE,local.input,local.settings.calendarSignerFingerprintSha256,local.standing);
  }
  const packageCodeSha40=await packageCodeShaFor(mode,codeSha40,()=>withPool(
   mode==="cost"?admitDatabaseUrl(env[COST_ROLE.key],COST_ROLE.role):
@@ -224,7 +244,8 @@ export async function runCycleStage(env,{root,settingsPath,codeSha40}){
    if(mode==="check-enable")return {...facts,mode,preservationRow:preservation,...await inspectSwitchOn(reader,{input:stage.input,readback})};
    need(preservation==="MATCH","PRESERVATION_ROW_"+preservation);
    return withPool(url,false,async writer=>({...facts,mode,...await switchCycleOn(writer,{input:stage.input,stageSha256:stage.stageSha256,
-    signature:env.UV022_CALENDAR_SIGNATURE,signerFingerprintSha256:stage.settings.calendarSignerFingerprintSha256,releaseCodeSha40:codeSha40,readback})}));
+    signature:env.UV022_CALENDAR_SIGNATURE,signerFingerprintSha256:stage.settings.calendarSignerFingerprintSha256,releaseCodeSha40:codeSha40,readback,
+    standing:stage.standing})}));
   });
  }
  return withPool(admitDatabaseUrl(env.UV022_READBACK_DATABASE_URL,null),true,async pool=>{

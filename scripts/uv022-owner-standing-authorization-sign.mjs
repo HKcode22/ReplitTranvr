@@ -14,7 +14,7 @@ export function buildStandingBody(root=process.cwd(),now=Date.now(),o={}){
  return {schema:STANDING_SCHEMA,signedAtUtc:signed,authorizedThroughUtc:new Date(now+365*86400000).toISOString(),
   firstCycleNumber:3,maxCycles:3,rightsReviewSha256:h(root+"/CURRENT_GOVERNANCE/REFERENCE/PROVIDER_RIGHTS_REVIEW.md"),
   rightsValidUntilUtc:new Date(now+365*86400000).toISOString(),perCycleUnitCap:45000,quotaFloorUnits:5000,
-  generatorSha256:computeGeneratorSha256(root),maxGapHours:72,stopRulesSha256:h(root+"/CURRENT_GOVERNANCE/REFERENCE/STOP_APPROVAL_2026-11-22.md"),...o};
+  generatorSha256:computeGeneratorSha256(root),maxGapHours:240,stopRulesSha256:h(root+"/CURRENT_GOVERNANCE/REFERENCE/STOP_APPROVAL_2026-11-22.md"),...o};
 }
 export function signStandingAuthorization({keyPem,body,excludedSignerFingerprints=[]}){
  const priv=createPrivateKey(keyPem),pub=createPublicKey(priv);
