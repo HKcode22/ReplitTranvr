@@ -3,7 +3,8 @@
 Updated 2026-12-29. **UV022 is not ready.** On your direction no paid Cycle 2 request may be made
 before Monday 2027-01-04 Pacific. The old calendar (first service Jan 2 UTC) was switched off on
 Dec 29 with nothing drawn, published or paid (runs 52497668105, then read back). **Cycle 2 is off**
-until the replacement calendar (first service Jan 6 UTC) is signed by you, loaded and switched on.
+until the replacement calendar (first service Jan 6 UTC) is loaded and switched on. You signed it
+on Dec 29 and it verifies; loading is in progress.
 Dec 30 stays the engineering target. Production has collected nothing yet.
 A rehearsal on real flights with a throwaway database passed on Dec 28 (run 52249415780).
 
@@ -172,6 +173,14 @@ login secret and a reviewer key do not exist.
       observation exists and may not once one does. Left paused for the start of Cycle 2, because
       a fault there would cost the records that do work.
       24-hour records carry no label.
+      **Defect found Dec 29 (by reading the code, not by a run):** a flight with a 24-hour record
+      cannot get a label from its 6-hour record. Labels need the signing step before the 6-hour
+      cutoff, and it refuses such a flight twice: the database function (migration V0131, "no
+      T-24h witness") and `server/collection/pre-attestation.mjs` (accepts only records that declare
+      no 24-hour observation). A missed signature cannot be made after the cutoff. Fixing it needs
+      a new database function (your yes, it is a production change) and matching code. Until then
+      24-hour requests stay paused. The packet builder exists (`server/collection/t24-producer.mjs`,
+      accepted by the collector's readers in tests); nothing runs it.
 
 - [x] 38. Practice run for a 90-minute record. Passed Dec 28 beside the 6-hour one
       (runs 52276451918 and after).
@@ -492,11 +501,11 @@ No new numbered items.
 | Switch the old calendar off safely and read it back | 3 | Done. Nothing had been drawn or held |
 | Regenerate the dates with the original solver, not by adding days | 3 | Done: 31 days from Jan 6 UTC, same pairs and splits; all 20 paired airports still eligible |
 | Keep the witnessed seed, nothing re-drawn | 25 | Done: the same seed, bound to the new dates |
-| Sign, load and switch on the new calendar | 2, 3, 35 | Signing command built; needs your signature. Loading, day plans, preservation row and switch-on follow |
+| Sign, load and switch on the new calendar | 2, 3, 35 | Signed by you, verified, 31 day plans rebuilt (Dec 29). Loading, preservation row and switch-on follow |
 | Prove the research writer really writes | 6, 72 | Done: every table written and rolled back with the installed login (run 52502728474) |
 | Failed extra-input writes must show | 33 | Done: an error on the run; the record itself is never affected |
 | Cancelled, diverted, unknown, not yet due kept apart | 6 | Code done, including diverted and cancellation-uncertain; tick when production holds a row |
-| Finish 24-hour records before collection | 14, 15, 16 | Not started. Largest remaining piece |
+| Finish 24-hour records before collection | 14, 15, 16 | Cannot be finished safely by Jan 4: it would cost labels (item 16). Your decision on a launch without it |
 | Weather, history, ADS-B, airport reference, FAA and BTS | 18, 47, 58, 59, 60, 63, 64, 69 | As in section 10 |
 | Final exact-release acceptance | 33, 52 | After the calendar is switched on |
 
