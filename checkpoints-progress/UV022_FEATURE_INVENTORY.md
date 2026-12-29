@@ -18,6 +18,10 @@
 | Labels | 1 | schedule revision of 15 minutes or more, 6-hour records only; the gate-out delay slot stays empty |
 | Record details, not inputs | 7 | record ID, horizon, run day, split, missing marks, quality marks, censoring |
 | Model columns | not defined | made by Phase 7B (item 86) |
+| Extra inputs beside the records, list 1 | 48 | 36 board, 12 weather. Approved by you; stored once the research tables are installed |
+| Extra inputs, list 2 | 39 | 25 board, 2 runway wind, 12 forecast. Waiting for `UV022_EXTENDED_APPROVED_SHA256_2` |
+| Extra inputs, airport history | 9 | from boards already bought. Waiting for `UV022_HISTORY_APPROVED_SHA256` |
+| Extra inputs seen filled in a real production record | 0 | no production record yet |
 
 Not counted as information: missing marks, copies and encodings of the same value.
 
