@@ -15,7 +15,7 @@ function uniqueTrip(trips,id){
  }
  return found;
 }
-export function resolveAdvisorTrip(id,{operatorTrips,mailboxPath=null,agencyBookingsPath=null,agencyWatchlistPath=null,now=()=>new Date(),readMailbox=readMailboxTrips}={}){
+export function resolveAdvisorTrip(id,{operatorTrips,mailboxPath=null,agencyBookingsPath=null,agencyWatchlistPath=null,scoredAt=null,now=()=>new Date(),readMailbox=readMailboxTrips}={}){
  if(typeof id!=='string'||!/^[0-9a-f]{24}$/.test(id))return null;
  if(!Array.isArray(operatorTrips))throw Error('Original private operator trip list required');
  const existing=uniqueTrip(operatorTrips,id);
@@ -28,6 +28,17 @@ export function resolveAdvisorTrip(id,{operatorTrips,mailboxPath=null,agencyBook
  if(agency){
   if(existing||(mailboxPath&&uniqueTrip(readMailbox(mailboxPath),id)))throw Error('Ambiguous private advisor trip identity across sources');
   if(agency.status!=='confirmed')return null;
+  // The live watchlist stores only the operating-flight projection. An agency
+  // revision to marketing/codeshare/ticket-reference/client fields can leave
+  // every watched flight byte-identical. A rules review made before that
+  // revision MUST be rejected until the flight is rescored, even if its
+  // scheduleBinding happens to match the unchanged projection. This is local
+  // optimistic concurrency, not source/ticket authenticity.
+  if(scoredAt!==null){
+   const revised=Date.parse(agency.updatedUtc);
+   if(!Number.isSafeInteger(scoredAt)||scoredAt<0||
+      !Number.isSafeInteger(revised)||revised>scoredAt)return null;
+  }
   const state=bookingMonitoring(agency,{bookingsPath:agencyBookingsPath,watchlistPath:agencyWatchlistPath,mailboxTripsPath:mailboxPath,today:now()});
   if(!state.projected)return null;
   return {id:agency.tripId,flights:agency.segments.map(watchedFlight)};

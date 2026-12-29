@@ -15,7 +15,7 @@ test('API-origin private advisor HTTP: exact operating itinerary, rules output, 
  const token='synthetic-test-token-not-a-secret-12345',dataDir=join(dir,'live'),index=join(dir,'index.json');
  const now=Date.now(),date=new Date(now+86400000).toISOString().slice(0,10);
  const bookingsPath=join(dir,'agency.json'),watchlistPath=join(dir,'watch.json');
- const up=input=>upsertBooking(bookingsPath,{agencyId:'travelplex',idKey:'k'.repeat(40),input,now:new Date(now)});
+ const up=(input,at=now)=>upsertBooking(bookingsPath,{agencyId:'travelplex',idKey:'k'.repeat(40),input,now:new Date(at)});
  const input={bookingId:'SYNTH-API',recordLocator:'ZZTEST',clientId:'crm-synth',source:'travelport',revision:1,
   segments:[{carrier:'DL',flightNumber:'900',operatingCarrier:'AA',operatingFlightNumber:'100',date,origin:'STL',dest:'ORD',departureLocal:'07:00',arrivalLocal:'08:00'},
   {carrier:'AA',flightNumber:'200',date,origin:'ORD',dest:'LAX',departureLocal:'10:00',arrivalLocal:'12:00'}]};
@@ -58,11 +58,28 @@ test('API-origin private advisor HTTP: exact operating itinerary, rules output, 
   assert.deepEqual(result.sameTicketFlights,[0,1]);assert.equal(result.ticketMembershipVerified,false);assert.equal(result.bookingActionAuthorized,false);
   assert.equal(result.inventoryVerified,false);assert.equal(readFileSync(bookingsPath,'utf8'),original);
   assert.ok(!JSON.stringify(j).includes('ZZTEST'));assert.ok(!JSON.stringify(j).includes('crm-synth'));
-  up({...input,revision:2,segments:[{...input.segments[0],operatingFlightNumber:'101'},input.segments[1]]});
+  // Critical: a marketing/client agency revision does not change the watched
+  // operating flight projection. Old schedule bindings alone would accept it.
+  // A higher agency ordering watermark must invalidate the old alert even
+  // with no business-field change and exactly the same source watchlist.
+  up({...input,revision:2},now+1000);
+  writeWatchlist(watchlistPath,{bookingsPath,today:new Date(now)});
+  assert.deepEqual(JSON.parse(readFileSync(watchlistPath,'utf8')).trips,[trip]);
+  assert.equal((await post('/api/review-context',snapshot)).status,404);
+  // A later changed client/marketing revision keeps the operating watchlist
+  // identical too: do not mistake this for a still-current GDS ticket.
+  up({...input,revision:3,clientId:'crm-synth-reissued'},now+2000);
+  writeWatchlist(watchlistPath,{bookingsPath,today:new Date(now)});
+  assert.deepEqual(JSON.parse(readFileSync(watchlistPath,'utf8')).trips,[trip]);
+  assert.equal((await post('/api/review-context',snapshot)).status,404);
+  assert.equal((await post('/api/rules-check',body)).status,404);
+  const q=new URLSearchParams({alertId:alert.id,scoredAt:String(alert.scoredAt),scheduleBinding:alert.rulesCheck.scheduleBinding});
+  assert.equal((await fetch(root+'/api/board-alternatives?'+q,{headers:{authorization:auth,'x-travnr-local':'1'}})).status,409);
+  up({...input,revision:4,segments:[{...input.segments[0],operatingFlightNumber:'101'},input.segments[1]]},now+3000);
   assert.equal((await post('/api/review-context',snapshot)).status,404);
   writeWatchlist(watchlistPath,{bookingsPath,today:new Date(now)});
   assert.equal((await post('/api/review-context',snapshot)).status,409);
-  up({bookingId:input.bookingId,status:'cancelled',revision:3});
+  up({bookingId:input.bookingId,status:'cancelled',revision:5},now+4000);
   assert.equal((await post('/api/review-context',snapshot)).status,404);
  }finally{
   if(child.exitCode===null){const exit=once(child,'exit');child.kill();await exit;}

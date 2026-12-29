@@ -57,6 +57,19 @@ export async function alertList() {
 }
 
 /** Same-route nonstops from the saved origin boards. Reads files only; no provider call. */
+// Always re-resolve the exact current private itinerary, not a saved alert's
+// cached booking reference. The API-origin branch refuses agency revisions
+// newer than the score even when its public operating schedule is identical.
+function currentAdvisorTrip(alert){
+ return resolveAdvisorTrip(alert.rulesCheck.tripId,{
+  operatorTrips:readTrips(),
+  mailboxPath:process.env.PILOT_ADVISOR_MAILBOX_TRIPS||null,
+  agencyBookingsPath:process.env.PILOT_ADVISOR_AGENCY_BOOKINGS||null,
+  agencyWatchlistPath:process.env.PILOT_ADVISOR_AGENCY_WATCHLIST||null,
+  scoredAt:alert.scoredAt
+ });
+}
+
 async function savedBoardAlternatives(alert) {
   const boards = [];
   for (const p of boardPathsFor(alert)) { const r = await readJson(store, p, null); if (r) boards.push(r); }
@@ -84,6 +97,13 @@ const server = createServer(async (req, res) => {
       if (!alert?.rulesCheck) { json(res, 404, { error: 'No rules check for this alert' }); return; }
       if (!matchesAdvisorReview(alert, { alertId: q.get('alertId'), expectedScheduleBinding: q.get('scheduleBinding'), expectedScoredAt: Number(q.get('scoredAt')) })) {
         json(res, 409, { error: 'Alert changed; refresh and reopen the rules check' }); return; }
+      // A saved board is not an independent agency booking revision witness.
+      // Refuse options derived from the old alert after ANY booked itinerary
+      // change, including metadata-only revisions that leave flight IDs intact.
+      const trip=currentAdvisorTrip(alert);
+      if(!trip||!matchesAdvisorSchedule(alert,trip)){
+        json(res,409,{error:'Itinerary or booking revision changed; refresh the watched flight before viewing alternatives'});return;
+      }
       json(res, 200, { alertId: alert.id, scoredAt: alert.scoredAt, scheduleBinding: alert.rulesCheck.scheduleBinding, ...(await savedBoardAlternatives(alert)) });
       return;
     }
@@ -98,12 +118,7 @@ const server = createServer(async (req, res) => {
       if (!matchesAdvisorReview(alert,body)) { json(res, 409, { error: 'Alert changed or review snapshot missing; refresh and reopen the rules check' }); return; }
       // Dormant by default. Only operator-provided 0600 local mailbox schedule
       // may join an already-authenticated advisor alert; never opens IMAP.
-      const trip = resolveAdvisorTrip(alert.rulesCheck.tripId,{
-        operatorTrips:readTrips(),
-        mailboxPath:process.env.PILOT_ADVISOR_MAILBOX_TRIPS||null,
-        agencyBookingsPath:process.env.PILOT_ADVISOR_AGENCY_BOOKINGS||null,
-        agencyWatchlistPath:process.env.PILOT_ADVISOR_AGENCY_WATCHLIST||null
-      });
+      const trip=currentAdvisorTrip(alert);
       if (!trip) { json(res, 404, { error: 'Trip is not in the private booking index' }); return; }
       if (!matchesAdvisorSchedule(alert,trip)) { json(res, 409, { error: 'Itinerary changed or alert lacks exact schedule binding; refresh the watched flight before checking ticket rules' }); return; }
       const context=advisorReviewContext(alert,trip);
