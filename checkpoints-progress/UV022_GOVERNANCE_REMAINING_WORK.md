@@ -388,6 +388,11 @@ table at the end of this section.
 - [ ] 64. BTS flight history for US airports. It is published late, so it is never treated as known at an earlier cutoff. **Cycle 2 build, Cycle 3 records**
       Dec 29: FAA airport status is live; a day not captured cannot be assumed recoverable. US
       airports only (4 of the 20 drawable).
+      Dec 29: built: ground stops, ground delay programmes and general delays at US airports are
+      noted as extra inputs, read in the background so a record is never delayed. Approval set
+      under your Dec 29 delegation; remove `UV022_FAA_APPROVED_SHA256` to stop storing them.
+      *Tick after a production record holds them.*
+
 - [ ] 65. Fill the empty `historical_feature_store`: warm-up, as-of selection, minimum support and publication times (f.8 section 12.2.1); nothing backdated. **Cycle 2**
       Dec 28: the signed store is still empty. The extra-inputs history is separate from it: only
       windows ended and read before the record, at least 20 departures for a share, nothing
