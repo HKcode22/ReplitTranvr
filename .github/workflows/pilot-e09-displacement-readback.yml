@@ -28,6 +28,24 @@ jobs:
         run: gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18135509774/zip" > e09.zip
       - name: Reconcile subgroup displacement with original review budget
         run: PYTHONPATH=scripts python scripts/pilot_e09_displacement_readback.py e09.zip displacement-report.json
+      - name: Verify unresolved-outcome sensitivity is preserved for all 18 comparisons
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('displacement-report.json'))
+          assert r['unknownResolutionPolicy'].startswith('NO_UNGRADED_OUTCOME_TREATED_AS_NEGATIVE')
+          assert r['newModelFits']==0 and not r['promotionAllowed'] and not r['independentHoldoutEvaluated']
+          n=0
+          for targets in r['targets'].values():
+              for capacities in targets.values():
+                  for a in capacities.values():
+                      b=a['unknownCaptureBounds'];n+=1
+                      assert b['knownEventDelta']==a['netKnownEventsCaptured']
+                      assert b['possibleTrueEventDeltaMin']==b['knownEventDelta']-b['ungradedBaselineOnly']
+                      assert b['possibleTrueEventDeltaMax']==b['knownEventDelta']+b['ungradedChallengerOnly']
+                      assert b['possibleTrueEventDeltaMin']<=b['knownEventDelta']<=b['possibleTrueEventDeltaMax']
+          assert n==18
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: pilot-e09-displacement-readback

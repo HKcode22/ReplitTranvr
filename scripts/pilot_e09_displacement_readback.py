@@ -19,6 +19,23 @@ def check_partition(v):
     for k,f in NET.items():
         require(type(v[k]) is int and v[k]==p['challengerOnly'][f]-p['baselineOnly'][f],'Net count mismatch')
     return p
+def unknown_capture_bounds(p):
+    """Sharp possible delta in true captured events on *replaced* review slots.
+
+    Shared review slots cancel from the model difference. Ungraded slots may
+    eventually be positive or negative; never count them as known negatives.
+    These are uncertainty limits, not independent evaluation or calibration.
+    """
+    a=p['baselineOnly'];b=p['challengerOnly']
+    known=b['knownEvents']-a['knownEvents']
+    lo=known-a['unknownOutcomes'];hi=known+b['unknownOutcomes']
+    return {'knownEventDelta':known,
+            'ungradedBaselineOnly':a['unknownOutcomes'],
+            'ungradedChallengerOnly':b['unknownOutcomes'],
+            'possibleTrueEventDeltaMin':lo,'possibleTrueEventDeltaMax':hi,
+            'strictlyPositiveForAllUnknownResolutions':lo>0,
+            'strictlyNegativeForAllUnknownResolutions':hi<0}
+
 def audit_capacity(v,ref,challenger):
     p=check_partition(v['total'])
     require(v['reviewSlotsEach']==ref['reviewSlots']==p['both']['scheduled']+p['baselineOnly']['scheduled']==p['both']['scheduled']+p['challengerOnly']['scheduled'] and
@@ -35,12 +52,13 @@ def audit_capacity(v,ref,challenger):
         require(all(sum(x[part][k] for x in parts)==p[part][k] for part in PARTS for k in COUNTS),'Group conservation')
     return {'reviewSlotsEach':v['reviewSlotsEach'],'reviewOverlap':v['reviewOverlap'],'replacedSlotsEach':v['replacedSlotsEach'],
         'netKnownEventsCaptured':v['total']['netKnownEventsCaptured'],'netKnownFalseReviews':v['total']['netKnownFalseReviews'],
-        'netUnknownReviews':v['total']['netUnknownReviews'],'slices':{family:{k:{'scheduled':sum(q['scheduled'] for q in g['partitions'].values()),
+        'netUnknownReviews':v['total']['netUnknownReviews'],'unknownCaptureBounds':unknown_capture_bounds(p),'slices':{family:{k:{'scheduled':sum(q['scheduled'] for q in g['partitions'].values()),
             'knownEvents':sum(q['knownEvents'] for q in g['partitions'].values()),
             'baselineCaptures':g['partitions']['both']['knownEvents']+g['partitions']['baselineOnly']['knownEvents'],
             'challengerCaptures':g['partitions']['both']['knownEvents']+g['partitions']['challengerOnly']['knownEvents'],
             'netKnownEventsCaptured':g['netKnownEventsCaptured'],
-            'netKnownFalseReviews':g['netKnownFalseReviews'],'netUnknownReviews':g['netUnknownReviews']}
+            'netKnownFalseReviews':g['netKnownFalseReviews'],'netUnknownReviews':g['netUnknownReviews'],
+            'unknownCaptureBounds':unknown_capture_bounds(g['partitions'])}
             for k,g in groups.items()} for family,groups in v['slices'].items()}}
 def inspect(path):
     require(path.stat().st_size<=1_000_000 and hashlib.sha256(path.read_bytes()).hexdigest()==DIGEST,'Pinned artifact digest')
@@ -65,7 +83,9 @@ def inspect(path):
             result[t][k]={rate:audit_capacity(q['capacities'][rate],v['capacity']['capacities'][rate],k) for rate in RATES}
     return {'schema':'travnr-e09-displacement-readback-v1','sourceArtifactId':ARTIFACT,'sourceSha256':DIGEST,
         'allPartitionAndGroupCountsReconciled':True,'newModelFits':0,'independentHoldoutEvaluated':False,
-        'promotionAllowed':False,'customerReady':False,'targets':result}
+        'promotionAllowed':False,'customerReady':False,
+        'unknownResolutionPolicy':'NO_UNGRADED_OUTCOME_TREATED_AS_NEGATIVE;SHARP_REPLACED_SLOT_BOUNDS',
+        'targets':result}
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('archive',type=Path);p.add_argument('out',type=Path);a=p.parse_args()
     r=inspect(a.archive);a.out.write_text(json.dumps(r,indent=2,allow_nan=False)+'\n')
