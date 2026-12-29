@@ -131,6 +131,32 @@ export function v3InboundFields(target,inbound,T){
  return out;
 }
 
+/** Dec 29: which V3 inbound inputs are missing. Training (scripts/combined-round2/build_inbound.py)
+ * leaves z_in_depdelay empty when the inbound has not left and z_in_overdue empty when it has, and
+ * every inbound input empty when the flight has no inbound leg; faaFeatures leaves the delay-program
+ * average empty when no program covers the time. Those empty values are what the model saw in
+ * training, not gaps. An inbound leg whose state or origin sources are unknown is still a gap.
+ * trainingNaN false restores the original check (any empty value is a gap). */
+export function v3InboundGaps(v3, faa, planClock, nws, { trainingNaN = true } = {}) {
+  const gaps = [];
+  if (!trainingNaN) {
+    if (Object.values(v3).some(v => v === null)) gaps.push('V3 inbound state partially unknown');
+    if (['z_in_o_gs','z_in_o_gdp','z_in_o_dly','z_in_o_dly_avg','z_in_o_prog24'].some(k => faa[k] === null)) gaps.push('V3 predecessor-origin FAA unknown');
+    if (!planClock) gaps.push('V3 predecessor-origin FAA plan posting times');
+    if (Object.values(nws).some(v => v === null)) gaps.push('V3 predecessor-origin NWS unknown');
+    return gaps;
+  }
+  // no qualifying inbound leg: training leaves all of these empty (an unknown rotation is reported
+  // on its own, as 'plane legs today' or 'inbound upstream source')
+  if (v3.z_in_turn === null) return gaps;
+  const stateKnown = v3.z_in_left === 1 ? v3.z_in_depdelay !== null : v3.z_in_left === 0 ? v3.z_in_overdue !== null : false;
+  if (!stateKnown || v3.z_in_late_vs_turn === null) gaps.push('V3 inbound state partially unknown');
+  if (['z_in_o_gs','z_in_o_gdp','z_in_o_dly','z_in_o_prog24'].some(k => faa[k] === null)) gaps.push('V3 predecessor-origin FAA unknown');
+  if (!planClock) gaps.push('V3 predecessor-origin FAA plan posting times');
+  if (Object.values(nws).some(v => v === null)) gaps.push('V3 predecessor-origin NWS unknown');
+  return gaps;
+}
+
 /**
  * Dec 27: v3 inbound-origin FAA inputs (z_in_o_gs, _gdp, _dly, _dly_avg, _prog24), live.
  * Training (scripts/combined-round2/build_inbound.py) copies the inbound leg's OWN z_o_* row,
@@ -691,11 +717,8 @@ export function buildInput(ctx) {
   const inboundV3=v3InboundFields(target,inb,T);
   const inboundOriginFaa=v3InboundOriginFaa(ctx.faa,target,inb,T);
   const inboundPlanClock = inboundOriginFaa.planClock === true;
-  if(Object.values(inboundV3).some(v=>v===null))missing.push('V3 inbound state partially unknown');
-  if(['z_in_o_gs','z_in_o_gdp','z_in_o_dly','z_in_o_dly_avg','z_in_o_prog24'].some(k=>inboundOriginFaa[k]===null))missing.push('V3 predecessor-origin FAA unknown');
-  if(!inboundPlanClock)missing.push('V3 predecessor-origin FAA plan posting times');
   const inboundOriginNws=v3InboundOriginNws(ctx.nws,target,inb,T,{trainingRows:ctx.nwsTrainingRows===true});
-  if(Object.values(inboundOriginNws).some(v=>v===null))missing.push('V3 predecessor-origin NWS unknown');
+  missing.push(...v3InboundGaps(inboundV3,inboundOriginFaa,inboundPlanClock,inboundOriginNws,{trainingNaN:ctx.v3InboundTrainingNaN!==false}));
   const input = {
     carrier: target.carrier, origin: target.origin, dest: target.dest, flight: target.flight, date,
     // Dec 27: an unknown distance stays unknown (null), never a silent zero.
