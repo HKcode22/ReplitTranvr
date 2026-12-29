@@ -73,6 +73,9 @@ export function settings(env = process.env) {
     tafTrainingTail: env.LIVE_TAF_TRAINING_TAIL !== '0',
     // Dec 28: read Iowa State alert rows as training did; LIVE_NWS_TRAINING_ROWS=0 restores Hamza's stricter rule
     nwsTrainingRows: env.LIVE_NWS_TRAINING_ROWS !== '0',
+    // Dec 29: V3 inbound inputs that training itself leaves empty are not gaps (inputs.mjs v3InboundGaps);
+    // LIVE_V3_INBOUND_TRAINING_NAN=0 restores the original check (any empty value is a gap)
+    v3InboundTrainingNaN: env.LIVE_V3_INBOUND_TRAINING_NAN !== '0',
     // Dec 27 (Karim): no fill-ins. 'strict' refuses to score a flight with any input missing.
     // The supervised live experiment is always strict; LIVE_INPUT_POLICY=strict turns it on elsewhere.
     strictInputs: env.LIVE_INPUT_POLICY === 'strict' || env.LIVE_EXPERIMENT_START_DAY !== undefined,
@@ -847,6 +850,11 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
                 network = await readLog(dates);
               }
             } catch (e) { log(`note: inbound origin board ${inbound.origin}: ${e.message}`); }
+            // Dec 29: the inbound origin's weather alerts must be received before this flight's
+            // capture time (v3InboundOriginNws refuses a later receipt); fetched after it, they were
+            // always unknown. The later call below reuses this copy.
+            try { if (known[inbound.origin]?.loc) await nwsPoint(inbound.origin); }
+            catch (e) { log(`note: inbound origin weather ${inbound.origin}: ${e.message}`); }
           }
         }
         // Dec 28: a regional flight named only by its selling airline takes the operator its own
@@ -963,7 +971,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         } : null;
         const { input, missing, sourceTimes } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
           planeLegs: matchedToday, planeLegsYesterday: matchedYesterday,
-          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national, tafTrainingTail: cfg.tafTrainingTail, nwsTrainingRows: cfg.nwsTrainingRows,
+          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national, tafTrainingTail: cfg.tafTrainingTail, nwsTrainingRows: cfg.nwsTrainingRows, v3InboundTrainingNaN: cfg.v3InboundTrainingNaN,
           registry: faaReg ?? null });
         // For the board-selected path, re-read only the four existing relevant
         // local board originals. No extra provider request. This witnesses
