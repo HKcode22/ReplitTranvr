@@ -4,6 +4,7 @@
 // rights. Only the independently reviewed derived representation leaves it.
 import {createHash,randomUUID} from "node:crypto";
 import {productionActors,restrictedSessionDatabaseMatches} from "./roles.mjs";
+import {noteLabelStatus} from "./extended-features.mjs";
 import {FEATURE_NAMES,PRE_FEATURE_SOURCES,PRE_SOURCE_SLOT_COUNTS,validSelectedPreValue,selectedPreFeatureDigest} from "./pre.mjs";
 const fail=s=>{throw Error("UV022_PACKET_B_"+s)};
 const need=(v,s)=>{if(!v)fail(s)};
@@ -383,6 +384,8 @@ export async function readDetachedAssociationEvidence({reader,expectedLogin,poli
  // drafts for an expected group invalidate that group alone; never select
  // a first/last winner or discard independently exact retained peers.
  need(post.privateDrafts.length<=192,"ASSOCIATION_EVIDENCE_POST_SCOPE");
+ // The same outcome per record, kept so a missing label can be explained.
+ for(const id of eligible.keys())noteLabelStatus(id,post.privateDrafts.find(d=>d?.packetId===id)?.status??"NO_OUTCOME_DRAFT",policy.contract.researchExpiryUtc);
  for(const draft of post.privateDrafts){
   const x=eligible.get(draft?.packetId);
   if(!x)fail("ASSOCIATION_EVIDENCE_POST_SCOPE");

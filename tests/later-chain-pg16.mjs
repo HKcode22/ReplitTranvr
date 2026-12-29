@@ -213,7 +213,7 @@ try{
   const root=mkdtempSync(join(tmpdir(),"uv022-chain-weather-")),dir=join(root,"collected"),remote=join(root,"remote.git");
   execFileSync("git",["init","--quiet","--bare",remote]);
   const savedMs=LIVE?Date.now():now-600000;
-  const made=[{icaoId:"WSSS",metarType:"METAR",obsTime:Math.floor(savedMs/1000)-300,visib:6,wspd:9}];
+  const made=[{icaoId:"WSSS",metarType:"METAR",obsTime:Math.floor(savedMs/1000)-300,visib:6,wspd:9,temp:27.4,dewp:24.1,wdir:190,wgst:18,altim:1009.6,wxString:"-TSRA",clouds:[{cover:"FEW",base:1800},{cover:"BKN",base:3200}]}];
   const saved=await collectWeather(["WSSS"],{now:()=>savedMs,...(LIVE?{}:{requestImpl:async()=>({status:200,arrayBuffer:async()=>Buffer.from(JSON.stringify(made))})})});
   mkdirSync(dir);
   for(const [file,bytes] of saved.files)writeFileSync(join(dir,file),bytes);
@@ -222,6 +222,8 @@ try{
   publishWeather({dir,base:root,url:remote});
   delete process.env.GIT_COMMITTER_DATE;
   process.env.UV022_RECORD_WEATHER="1";process.env.UV022_WEATHER_REMOTE=remote;
+  // The writer notes its extra inputs here, as the protected job does.
+  process.env.UV022_NOTES_FILE=join(root,"notes.jsonl");
   // A snapshot counts only two minutes after it was saved.
   if(LIVE){await sleep(130000);now=await dbNow()}
  }
@@ -613,6 +615,37 @@ try{
  for(const name of ["arrival_delta","state_band","congestion_band",...(LIVE?[]:["wind_band","visibility_band"])])
   assert.equal(held[name],rowsKept.length,name+" is missing from a kept record");
  step("PASS_NO_SOURCE_VALUE_IN_THE_KEPT_RECORDS");
+ // The extra inputs: installed with their own narrow login, published from the
+ // notes, read back by the export, and removed when they expire.
+ {
+  const {researchTableStatements,notesWriterGrants,NOTES_ROLE}=await import("../scripts/uv022-owner-research-tables.mjs");
+  const {sortNotes,storeNotes}=await import("../scripts/uv022-notes-publish.mjs");
+  const {loadExtendedRegistry}=await import("../server/collection/extended-features.mjs");
+  const {readDataset}=await import("../scripts/uv022-phase7b-dataset.mjs");
+  for(const sql of researchTableStatements())await q(sql);
+  await q("CREATE ROLE "+NOTES_ROLE+" LOGIN PASSWORD '"+password+"' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT");
+  for(const sql of notesWriterGrants())await q(sql);
+  const registry=loadExtendedRegistry(),text=readFileSync(process.env.UV022_NOTES_FILE,"utf8");
+  const held_=sortNotes(text,{registry,approvedSha256:"0".repeat(64)});
+  assert.equal(held_.features.length,0,"stored without the owner's approval");
+  const notes=sortNotes(text,{registry,approvedSha256:registry.sha256});
+  assert.equal(notes.refused,0);
+  const writer=new pg.Client({...config,user:NOTES_ROLE,password});await writer.connect();
+  try{
+   const stored=await storeNotes(writer,notes,{registry});
+   assert.equal(stored.features,rowsKept.length,"a kept record has no extra inputs");
+   await assert.rejects(writer.query("SELECT features FROM uv022_research.extended_feature"),/permission denied/);
+   const data=await readDataset({query:q});
+   const best=Math.max(...data.rows.map(r=>Object.values(r.extended??{}).filter(v=>v!==null).length));
+   console.log("UV022_LATER_CHAIN_EXTENDED",JSON.stringify({registered:registry.features.length,records:data.summary.recordsWithExtended,
+    mostPresentOnOneRecord:best,present:data.summary.extendedPresent}));
+   assert.ok(best>=(LIVE?25:30),"fewer extra inputs than expected: "+best);
+   for(const value of sources)assert.ok(!JSON.stringify(data.rows.map(r=>r.extended)).includes(value),"a source value is in the extra inputs");
+   await q("UPDATE uv022_research.extended_feature SET research_expiry_utc=clock_timestamp()-interval '1 second'");
+   assert.equal((await storeNotes(writer,{features:[],labels:[]},{registry})).expired,rowsKept.length);
+  }finally{await writer.end()}
+  step("PASS_EXTENDED_INPUTS_STORED_READ_AND_EXPIRED");
+ }
  // Seen against kept, while the source rows still exist. Totals only here.
  const {readCoverage}=await import("../scripts/uv022-coverage.mjs");
  const coverage=(await readCoverage({query:q})).total;

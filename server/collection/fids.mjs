@@ -152,6 +152,13 @@ export function departuresInHourAround(body,frame,receipt,scheduledMs,{fromMs,to
  for(const key of unmarked)if(!operated.has(key))count++;
  return count;
 }
+// The board's rows and the one that is this flight, or null when the response
+// does not show it exactly once. Read-only; used for extra record inputs.
+export function departureBoardFor(body,frame,receipt,{scheduledMs,destinationIcao,flightNumber}){
+ const rows=readFidsDepartures(body,frame,receipt,[]).filter(object);
+ const own=rows.filter(r=>explicitUtc(r.departure?.scheduledTime?.utc)===scheduledMs&&r.arrival?.airport?.icao===destinationIcao&&canonicalNumber(r.number)===flightNumber&&r.codeshareStatus!=="IsCodeshared"&&r.codeshareStatus!==2);
+ return own.length===1?{rows,self:own[0]}:null;
+}
 const serviceKey=m=>JSON.stringify([m?.flightNumber,m?.originIcao,m?.destinationIcao]);
 function positiveServices(rows,origin){
  const index=new Map();

@@ -10,6 +10,7 @@ import {snapshotWorkerReceipt,captureReviewedPreSupplementalRows,copyBoundedSour
 import {readProductionEnrollmentPacket,prepareProductionPreMaterial,discardedTransaction} from "./production.mjs";
 import {createPreFieldProofVerifier,PRE_SOURCE_SLOT_COUNTS,readPreProofBatchWithinWindow,readPreWitnessAdmissionWithinWindow,readOptionalPreSupplementalWithinWindow} from "./pre.mjs";
 import {suppliedHere} from "./derived-features.mjs";
+import {noteRecord} from "./extended-features.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,prospectiveExecutionProfileArgs} from "./policy.mjs";
 import {loadPacketBPolicy,buildCanonicalPreFragment,validateSelectedPreVector,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,researchDigest} from "./packet.mjs";
 const PRE=productionActors.PRE.group,LOGIN=productionActors.PRE.login,P7=productionActors.FRAGMENT_READER.login,QOWNER="phase5_cd_queue_function_owner_v39";
@@ -391,6 +392,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
      snapshot.observedReadbackSelectedSlots===snapshot.observedFeatureSlots&&
      utc(snapshot.observedAtUtc)>=utc(fragment.observedAtUtc),"POSTCOMMIT_READBACK");
    }catch{return hold("PRE_READBACK_UNVERIFIED_NO_REPLAY")}
+   noteRecord({key:claim.flightInstanceId+"|"+claim.horizon,releaseRowId:receipt.rowId,horizon:claim.horizon,researchExpiryUtc:receipt.researchExpiryUtc});
    const observedAt=utc(snapshot.observedAtUtc);
    const snapshotCoverage={readbackCutoffMarginMs:utc(claim.cutoffUtc)-observedAt,
     readbackExpiryMarginMs:utc(claim.sourceExpiresAtUtc)-observedAt,

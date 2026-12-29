@@ -13,11 +13,14 @@ import {ownerDatabaseUrl} from "./uv022-owner-report-reader.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_DATASET_"+c)};
 export const DATASET_SQL=Object.freeze({
  fragments:"SELECT convert_from(packet_bytes,'UTF8') AS body FROM phase7_private.pre_fragment_v39",
+ groups:"SELECT row_id::text AS row_id,group_id::text AS group_id FROM phase7_private.pre_fragment_v39",
+ extended:"SELECT release_row_id::text AS row_id,features FROM uv022_research.extended_feature WHERE research_expiry_utc>clock_timestamp()",
+ labelStatus:"SELECT group_id::text AS group_id,status FROM uv022_research.label_status WHERE research_expiry_utc>clock_timestamp()",
  bundles:"SELECT convert_from(payload_bytes,'UTF8') AS body FROM phase7_private.derived_release_bundle_v39"
 });
 
 /** One row per kept record. A bundle adds the label, and the record itself if its fragment is gone. */
-export function buildDataset({fragments,bundles}){
+export function buildDataset({fragments,bundles,groups=[],extended=[],labelStatus=[]}){
  const rows=new Map(),names=new Set();
  const add=r=>{
   need(typeof r?.releaseRowId==="string"&&["train","validation","test"].includes(r.split)&&r.featureBuckets,"RECORD_SHAPE");
@@ -44,7 +47,19 @@ export function buildDataset({fragments,bundles}){
   const sealed=r.split==="test";
   return {...r,features:Object.fromEntries(JSON.parse(r.features)),label:sealed?null:r.label,labelSealed:sealed};
  });
- const summary={records:out.length,byHorizon:{}};
+ // The extra inputs and the label notes, where those tables exist.
+ const more=new Map(extended.map(x=>[x.row_id,x.features])),group=new Map(groups.map(x=>[x.row_id,x.group_id])),why=new Map();
+ for(const bundle of bundles)for(const r of bundle.packet.rows)group.set(r.releaseRowId,bundle.packet.packetId);
+ for(const x of labelStatus)why.set(x.group_id,[...(why.get(x.group_id)??[]),x.status].sort());
+ const extendedNames=[...new Set(extended.flatMap(x=>Object.keys(x.features)))].sort();
+ for(const r of out){
+  r.extended=more.get(r.releaseRowId)??null;
+  r.labelStatus=r.labelSealed?null:why.get(group.get(r.releaseRowId))??null;
+ }
+ const summary={records:out.length,extendedInputs:extendedNames.length,
+  recordsWithExtended:out.filter(r=>r.extended).length,
+  extendedPresent:Object.fromEntries(extendedNames.map(n=>[n,out.filter(r=>!r.labelSealed&&r.extended?.[n]!==null&&r.extended?.[n]!==undefined).length])),
+  byHorizon:{}};
  for(const r of out){
   const h=summary.byHorizon[r.horizon]??={records:0,testRecords:0,developmentRecords:0,labelled:0,labelOnes:0,
    inputs:Object.fromEntries([...names].sort().map(n=>[n,{present:0,missing:0}]))};
@@ -59,7 +74,12 @@ export function buildDataset({fragments,bundles}){
 
 export async function readDataset(client){
  const parse=async sql=>(await client.query(sql)).rows.map(r=>JSON.parse(r.body));
- return buildDataset({fragments:await parse(DATASET_SQL.fragments),bundles:await parse(DATASET_SQL.bundles)});
+ const rows=async sql=>(await client.query(sql)).rows;
+ const has=async table=>(await client.query("SELECT to_regclass($1) IS NOT NULL AS x",[table])).rows[0].x===true;
+ return buildDataset({fragments:await parse(DATASET_SQL.fragments),bundles:await parse(DATASET_SQL.bundles),
+  groups:await rows(DATASET_SQL.groups),
+  extended:await has("uv022_research.extended_feature")?await rows(DATASET_SQL.extended):[],
+  labelStatus:await has("uv022_research.label_status")?await rows(DATASET_SQL.labelStatus):[]});
 }
 
 async function main(){

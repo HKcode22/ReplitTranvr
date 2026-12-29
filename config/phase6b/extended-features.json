@@ -1,0 +1,391 @@
+{
+ "schema": "travnr.uv022.extended-features.v1",
+ "version": 1,
+ "about": "Record inputs kept beside the signed records, never inside them. Coarse counts and steps from the departure board already bought, and public NOAA values. No flight, airline, airport, aircraft or time identity. Stored only when the owner approves this exact file.",
+ "features": [
+  {
+   "name": "block_quarter_hours",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 96,
+   "about": "planned flight length in 15-minute steps"
+  },
+  {
+   "name": "departure_revision_step",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": -96,
+   "max": 192,
+   "about": "revised minus scheduled departure in 5-minute steps"
+  },
+  {
+   "name": "arrival_revision_step",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": -96,
+   "max": 192,
+   "about": "revised minus scheduled arrival in 5-minute steps"
+  },
+  {
+   "name": "departure_hour_local",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 23,
+   "about": "local hour of scheduled departure"
+  },
+  {
+   "name": "departure_weekday_local",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 6,
+   "about": "local weekday, Sunday is 0"
+  },
+  {
+   "name": "departure_month_local",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 1,
+   "max": 12,
+   "about": "local month"
+  },
+  {
+   "name": "weekend_departure",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "local Saturday or Sunday"
+  },
+  {
+   "name": "night_departure",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "local hour from 22 to 5"
+  },
+  {
+   "name": "status_code",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 12,
+   "about": "reported status, in the order of the fixed status list"
+  },
+  {
+   "name": "shared_service_partners",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 20,
+   "about": "other services sold on the same departure and destination"
+  },
+  {
+   "name": "aircraft_assigned",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "an aircraft is named on the board"
+  },
+  {
+   "name": "aircraft_size_class",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 1,
+   "max": 3,
+   "about": "1 turboprop or regional, 2 single aisle, 3 twin aisle"
+  },
+  {
+   "name": "gate_assigned",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "a departure gate is shown"
+  },
+  {
+   "name": "terminal_assigned",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "a departure terminal is shown"
+  },
+  {
+   "name": "checkin_desk_assigned",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "a check-in desk is shown"
+  },
+  {
+   "name": "arrival_terminal_assigned",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "an arrival terminal is shown"
+  },
+  {
+   "name": "live_departure_data",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "the departure times are marked live"
+  },
+  {
+   "name": "departures_previous_hour",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 200,
+   "about": "departures scheduled in the hour before"
+  },
+  {
+   "name": "departures_next_hour",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 200,
+   "about": "departures scheduled in the hour after"
+  },
+  {
+   "name": "departures_same_quarter_hour",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "departures scheduled in the same 15 minutes"
+  },
+  {
+   "name": "board_departures",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1000,
+   "about": "departures on the requested window"
+  },
+  {
+   "name": "board_destinations",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 500,
+   "about": "different destinations on the window"
+  },
+  {
+   "name": "board_operators",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 200,
+   "about": "different airlines on the window"
+  },
+  {
+   "name": "board_revised_share_pct",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share of departures that carry a revised time"
+  },
+  {
+   "name": "board_late_share_pct",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "of those, share at least 15 minutes late"
+  },
+  {
+   "name": "board_delay_median_step",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": -96,
+   "max": 192,
+   "about": "median departure revision in 5-minute steps"
+  },
+  {
+   "name": "board_delay_max_step",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": -96,
+   "max": 192,
+   "about": "largest departure revision in 5-minute steps"
+  },
+  {
+   "name": "board_cancelled_share_pct",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share of departures shown cancelled"
+  },
+  {
+   "name": "board_delayed_status_share_pct",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share of departures with status Delayed"
+  },
+  {
+   "name": "earlier_late_share_pct",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "late share among departures scheduled before this one"
+  },
+  {
+   "name": "same_destination_departures",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "other departures to the same destination"
+  },
+  {
+   "name": "same_destination_late_share_pct",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "late share of those with a revised time"
+  },
+  {
+   "name": "same_operator_departures",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 500,
+   "about": "other departures of the same airline"
+  },
+  {
+   "name": "same_operator_late_share_pct",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "late share of those with a revised time"
+  },
+  {
+   "name": "same_operator_cancelled",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "other departures of the same airline shown cancelled"
+  },
+  {
+   "name": "same_terminal_departures_hour",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 200,
+   "about": "departures from the same terminal in the hour around"
+  },
+  {
+   "name": "wx_temperature_c",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": -90,
+   "max": 60,
+   "about": "air temperature"
+  },
+  {
+   "name": "wx_dewpoint_c",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": -90,
+   "max": 40,
+   "about": "dew point"
+  },
+  {
+   "name": "wx_wind_direction_deg",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": 0,
+   "max": 360,
+   "about": "wind direction, missing when variable"
+  },
+  {
+   "name": "wx_wind_speed_kt",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": 0,
+   "max": 250,
+   "about": "wind speed"
+  },
+  {
+   "name": "wx_wind_gust_kt",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": 0,
+   "max": 300,
+   "about": "gust, missing when none is reported"
+  },
+  {
+   "name": "wx_visibility_sm",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": 0,
+   "max": 100,
+   "about": "visibility in statute miles, 10 or 6 where the report only gives at least"
+  },
+  {
+   "name": "wx_altimeter_hpa",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": 800,
+   "max": 1100,
+   "about": "altimeter setting"
+  },
+  {
+   "name": "wx_ceiling_ft",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": 0,
+   "max": 100000,
+   "about": "lowest broken or overcast base"
+  },
+  {
+   "name": "wx_precipitation",
+   "source": "NOAA_METAR",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "rain, snow, drizzle or ice reported"
+  },
+  {
+   "name": "wx_thunderstorm",
+   "source": "NOAA_METAR",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "thunderstorm reported"
+  },
+  {
+   "name": "wx_low_visibility_weather",
+   "source": "NOAA_METAR",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "fog, mist, haze or smoke reported"
+  },
+  {
+   "name": "wx_report_age_minutes",
+   "source": "NOAA_METAR",
+   "type": "integer",
+   "min": 0,
+   "max": 360,
+   "about": "age of the report used"
+  }
+ ]
+}

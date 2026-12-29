@@ -1332,6 +1332,7 @@ jobs:
         id: receive_post_settlement
         shell: bash
         env:
+          UV022_NOTES_FILE: ${{ runner.temp }}/uv022-notes.jsonl
           V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
           P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
           P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
@@ -1359,6 +1360,14 @@ jobs:
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
           node scripts/uv022-outcome-inputs.mjs run scripts/uv022-branch-post-settlement-runtime.mjs --once
           echo 'UV022_SIGNED_POST_SETTLEMENT_NOT_PAID_POST_NOT_PHYSICAL_NOT_SCIENCE_GO'
+      - name: Keep this run's research notes
+        if: always()
+        shell: bash
+        env:
+          UV022_NOTES_FILE: ${{ runner.temp }}/uv022-notes.jsonl
+          UV022_NOTES_DB: ${{ secrets.UV022_NOTES_DB }}
+          UV022_EXTENDED_APPROVED_SHA256: ${{ vars.UV022_EXTENDED_APPROVED_SHA256 }}
+        run: node scripts/uv022-notes-publish.mjs
       - name: Report incomplete scientific review coverage after preserving verified peers
         if: ${{ steps.outcome_inputs.outputs.ready == 'true' && (!cancelled() && steps.verify_post_settlement_runtime.outcome == 'success' && (steps.issue_post_review.outputs.coverage_complete != 'true' || steps.publish_post_review.outputs.coverage_complete != 'true' || steps.receive_post_settlement.outcome != 'success')) }}
         shell: bash
@@ -1602,6 +1611,7 @@ jobs:
       - name: Execute existing native signed PRE tick with optional reviewed T24 witness
         shell: bash
         env:
+          UV022_NOTES_FILE: ${{ runner.temp }}/uv022-notes.jsonl
           P5_V39_T24_WITNESS_DATABASE_URL: ${{ vars.P6_PRIVATE_T24_EXECUTION_ENABLED == '1' && vars.P6_T24_CUSTODY_ENABLED == '1' && secrets.P6_T24_CUSTODY_APPROVED == '1' && secrets.P5_CD_GH_T24_PREPARE_APPROVED == '1' && secrets.P5_CD_GH_T24_WITNESS_APPROVED == '1' && secrets.P5_V39_T24_WITNESS_DATABASE_URL || '' }}
         run: |
           set -Eeuo pipefail
@@ -1609,6 +1619,14 @@ jobs:
           node scripts/uv022-session-loop.mjs -- scripts/uv022-branch-pre-runtime.mjs --once
           echo 'UV022_T6_T90_SIGNED_PRE_TICK_RETURNED_NO_PAID_GO_NO_PHASE7_SCIENCE_GO'
 
+      - name: Keep this run's research notes
+        if: always()
+        shell: bash
+        env:
+          UV022_NOTES_FILE: ${{ runner.temp }}/uv022-notes.jsonl
+          UV022_NOTES_DB: ${{ secrets.UV022_NOTES_DB }}
+          UV022_EXTENDED_APPROVED_SHA256: ${{ vars.UV022_EXTENDED_APPROVED_SHA256 }}
+        run: node scripts/uv022-notes-publish.mjs
   protected-branch-detached-pre-attestation:
     # Serialize manual and relay-triggered attestation; never cancel an active issuer/publisher.
     concurrency:

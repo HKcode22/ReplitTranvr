@@ -1,0 +1,88 @@
+// The extra research tables and their own narrow login. Run by the owner:
+//   UV022_OWNER_DATABASE_URL="$DATABASE_URL" node scripts/uv022-owner-research-tables.mjs          read only
+//   UV022_OWNER_DATABASE_URL="$DATABASE_URL" node scripts/uv022-owner-research-tables.mjs --apply
+// It adds one new schema and changes no existing table or row. The password is
+// made here, stored as a GitHub Actions secret, and never printed.
+// Undo: DROP SCHEMA uv022_research CASCADE; DROP OWNED BY uv022_notes_writer; DROP ROLE uv022_notes_writer;
+import {randomBytes} from "node:crypto";
+import {spawnSync} from "node:child_process";
+import {resolve} from "node:path";
+import {pathToFileURL} from "node:url";
+import {ownerDatabaseUrl,REPORT_ROLE} from "./uv022-owner-report-reader.mjs";
+
+export const NOTES_ROLE="uv022_notes_writer";
+export const NOTES_SECRET="UV022_NOTES_DB";
+const REPO="HKcode22/ReplitTranvr",ENVIRONMENT="phase6-protected-runtime";
+
+export function researchTableStatements(){
+ return [
+  "CREATE SCHEMA IF NOT EXISTS uv022_research",
+  "REVOKE ALL ON SCHEMA uv022_research FROM PUBLIC",
+  "CREATE TABLE IF NOT EXISTS uv022_research.feature_registry("+
+   "sha256 text PRIMARY KEY CHECK(sha256 ~ '^[a-f0-9]{64}$'),version integer NOT NULL,"+
+   "definition jsonb NOT NULL CHECK(jsonb_typeof(definition)='object'))",
+  // Keyed by the record's own random id. No flight, airport, airline or time.
+  "CREATE TABLE IF NOT EXISTS uv022_research.extended_feature("+
+   "release_row_id uuid PRIMARY KEY,horizon text NOT NULL CHECK(horizon IN ('T-24h','T-6h','T-90m')),"+
+   "registry_sha256 text NOT NULL REFERENCES uv022_research.feature_registry(sha256),"+
+   "research_expiry_utc timestamptz NOT NULL,features jsonb NOT NULL CHECK(jsonb_typeof(features)='object' AND octet_length(features::text)<=16384))",
+  // Why a record did or did not get a label.
+  "CREATE TABLE IF NOT EXISTS uv022_research.label_status("+
+   "group_id uuid NOT NULL,status text NOT NULL CHECK(status ~ '^[A-Z_]{1,64}$'),"+
+   "recorded_on date NOT NULL DEFAULT CURRENT_DATE,research_expiry_utc timestamptz NOT NULL,PRIMARY KEY(group_id,status))",
+  "REVOKE ALL ON ALL TABLES IN SCHEMA uv022_research FROM PUBLIC"
+ ];
+}
+export function notesWriterGrants(role=NOTES_ROLE){
+ if(!/^[a-z][a-z0-9_]{2,60}$/.test(role))throw new Error("UV022_RESEARCH_TABLES_ROLE");
+ return [
+  "GRANT USAGE ON SCHEMA uv022_research TO "+role,
+  "GRANT INSERT ON uv022_research.feature_registry,uv022_research.extended_feature,uv022_research.label_status TO "+role,
+  // Expired rows are removed by the same login; it cannot read what was kept.
+  "GRANT DELETE,SELECT(research_expiry_utc) ON uv022_research.extended_feature,uv022_research.label_status TO "+role
+ ];
+}
+const reportGrants=[
+ "GRANT USAGE ON SCHEMA uv022_research TO "+REPORT_ROLE,
+ "GRANT SELECT ON uv022_research.extended_feature,uv022_research.label_status TO "+REPORT_ROLE,
+ "GRANT SELECT(row_id,packet_bytes) ON phase7_private.pre_fragment_v39 TO "+REPORT_ROLE,
+ "GRANT SELECT(row_id,expires_at_utc) ON phase7_private.pre_source_link_v39 TO "+REPORT_ROLE
+];
+
+async function state(client){
+ const one=async sql=>(await client.query(sql)).rows[0]?.x??null;
+ return {featureTable:await one("SELECT to_regclass('uv022_research.extended_feature') IS NOT NULL AS x"),
+  labelTable:await one("SELECT to_regclass('uv022_research.label_status') IS NOT NULL AS x"),
+  writerLogin:await one("SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='"+NOTES_ROLE+"') AS x"),
+  reportLogin:await one("SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='"+REPORT_ROLE+"') AS x")};
+}
+
+async function main(){
+ const apply=process.argv.includes("--apply");
+ const owner=ownerDatabaseUrl(process.env.UV022_OWNER_DATABASE_URL);
+ if(apply&&spawnSync("gh",["auth","status"],{stdio:"ignore"}).status!==0)throw new Error("UV022_RESEARCH_TABLES_GH_NOT_SIGNED_IN");
+ const {default:pg}=await import("pg");
+ const client=new pg.Client({connectionString:owner,connectionTimeoutMillis:8000,query_timeout:30000,application_name:"uv022_research_tables"});
+ await client.connect();
+ try{
+  const before=await state(client);
+  if(!apply){console.log(JSON.stringify({status:"UV022_RESEARCH_TABLES_READ_ONLY",...before}));return}
+  await client.query("BEGIN");
+  for(const sql of researchTableStatements())await client.query(sql);
+  if(before.reportLogin)for(const sql of reportGrants)await client.query(sql);
+  if(!before.writerLogin){
+   const password=randomBytes(30).toString("base64url");
+   await client.query("CREATE ROLE "+NOTES_ROLE+" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD "+client.escapeLiteral(password));
+   for(const sql of notesWriterGrants())await client.query(sql);
+   const url=new URL(owner);url.username=NOTES_ROLE;url.password=password;
+   // Stored before the commit: if GitHub refuses it, no login is left behind.
+   const set=spawnSync("gh",["secret","set",NOTES_SECRET,"--repo",REPO,"--env",ENVIRONMENT],{input:url.toString(),stdio:["pipe","ignore","inherit"]});
+   if(set.status!==0)throw new Error("UV022_RESEARCH_TABLES_SECRET_NOT_STORED");
+  }
+  await client.query("COMMIT");
+  console.log(JSON.stringify({status:"UV022_RESEARCH_TABLES_READY",...await state(client)}));
+ }catch(error){await client.query("ROLLBACK").catch(()=>{});throw error}
+ finally{await client.end().catch(()=>{})}
+}
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)
+ main().catch(error=>{console.error(/^UV022_[A-Z0-9_]+$/.test(error?.message??"")?error.message:"UV022_RESEARCH_TABLES_FAILED "+(error?.code??""));process.exitCode=2});

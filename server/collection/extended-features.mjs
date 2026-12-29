@@ -1,0 +1,148 @@
+// More record inputs than the signed field rules hold, worked out from the
+// same stored departure board and the same dated weather report as the signed
+// record. They are kept in their own table, keyed by the record, so they can
+// never change or block a signed record. Nothing here is an identity or a time:
+// only counts, coarse steps, shares and public weather values.
+import {createHash} from "node:crypto";
+import {appendFileSync,readFileSync} from "node:fs";
+
+const REGISTRY_FILE=new URL("../../config/phase6b/extended-features.json",import.meta.url);
+const NAME=/^[a-z][a-z0-9_]{2,60}$/;
+const STATUS=["Unknown","Expected","EnRoute","CheckIn","Boarding","GateClosed","Departed","Delayed","Approaching","Arrived","Canceled","Diverted","CanceledUncertain"];
+const HOUR=3600000;
+
+export function loadExtendedRegistry(bytes=readFileSync(REGISTRY_FILE)){
+ const r=JSON.parse(bytes.toString("utf8"));
+ if(r.schema!=="travnr.uv022.extended-features.v1"||!Number.isSafeInteger(r.version)||!Array.isArray(r.features)||!r.features.length||
+  !r.features.every(f=>NAME.test(f.name)&&["AERODATABOX_BOARD","NOAA_METAR"].includes(f.source)&&["integer","number"].includes(f.type)&&Number.isFinite(f.min)&&Number.isFinite(f.max)&&f.min<=f.max)||
+  new Set(r.features.map(f=>f.name)).size!==r.features.length)throw Error("UV022_EXTENDED_REGISTRY");
+ return Object.freeze({sha256:createHash("sha256").update(bytes).digest("hex"),version:r.version,features:r.features});
+}
+
+const utc=x=>{const t=typeof x?.utc==="string"?Date.parse(x.utc.replace(" ","T")):NaN;return Number.isFinite(t)?t:null};
+// "2027-01-02 08:15+08:00": the airport's own clock, read as written.
+const local=x=>/^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):/.exec(typeof x?.local==="string"?x.local:"");
+const text=v=>typeof v==="string"&&v.trim()?v.trim():null;
+const cancelled=s=>typeof s==="string"&&/^cancell?ed( ?uncertain)?$/i.test(s.trim());
+const shared=r=>r.codeshareStatus==="IsCodeshared"||r.codeshareStatus===2;
+const share=(part,whole)=>whole?Math.round(100*part/whole):null;
+const step=ms=>Math.round(ms/300000);
+const operator=r=>text(r.airline?.icao)??text(r.airline?.iata);
+const destination=r=>text(r.arrival?.airport?.icao);
+const revision=r=>{const s=utc(r.departure?.scheduledTime),v=utc(r.departure?.revisedTime);return s===null||v===null?null:v-s};
+
+// Single aisle, twin aisle or smaller, from the model name. Unknown stays missing.
+export function sizeClass(model){
+ const m=text(model)?.toUpperCase();
+ if(!m)return null;
+ if(/\b(A3[345]0|A380|B?7[4678]7|767|777|787|MD-?11|IL-?96)/.test(m))return 3;
+ if(/(ATR|DASH|DHC|CRJ|ERJ|EMBRAER (1[34]5|17|19)|E1[3479][05]|SAAB|FOKKER|TWIN OTTER|BEECH|CESSNA)/.test(m))return 1;
+ if(/(A2[12]0|A3[12][019]|B?7[235]7|MAX|C919|C909|ARJ|MD-?[89])/.test(m))return 2;
+ return null;
+}
+
+/** Every board input for one flight. `rows` are the departures of the stored
+ * response; `self` is the flight's own row. */
+export function boardFeatures(rows,self){
+ const at=utc(self.departure?.scheduledTime);
+ if(at===null)return {};
+ const operated=rows.filter(r=>!shared(r)&&r.isCargo!==true&&r.isPrivate!==true&&utc(r.departure?.scheduledTime)!==null);
+ const others=operated.filter(r=>r!==self);
+ const when=r=>utc(r.departure.scheduledTime);
+ const between=(from,to)=>others.filter(r=>when(r)>=from&&when(r)<to).length;
+ const revised=list=>list.filter(r=>revision(r)!==null);
+ const late=list=>share(revised(list).filter(r=>revision(r)>=900000).length,revised(list).length);
+ const delays=revised(operated).map(revision).sort((a,b)=>a-b);
+ const median=delays.length?delays[Math.floor((delays.length-1)/2)]:null;
+ const sameDestination=destination(self)?others.filter(r=>destination(r)===destination(self)):null;
+ const sameOperator=operator(self)?others.filter(r=>operator(r)===operator(self)):null;
+ const terminal=text(self.departure?.terminal);
+ const l=local(self.departure.scheduledTime);
+ const weekday=l?new Date(Date.UTC(+l[1],+l[2]-1,+l[3])).getUTCDay():null;
+ const arrival=utc(self.arrival?.scheduledTime),arrivalRevised=utc(self.arrival?.revisedTime);
+ const status=STATUS.indexOf(self.status);
+ const present=v=>text(v)===null?0:1;
+ return {
+  block_quarter_hours:arrival===null||arrival<=at?null:Math.round((arrival-at)/900000),
+  departure_revision_step:revision(self)===null?null:step(revision(self)),
+  arrival_revision_step:arrival===null||arrivalRevised===null?null:step(arrivalRevised-arrival),
+  departure_hour_local:l?+l[4]:null,
+  departure_weekday_local:weekday,
+  departure_month_local:l?+l[2]:null,
+  weekend_departure:weekday===null?null:+(weekday===0||weekday===6),
+  night_departure:l?+(+l[4]>=22||+l[4]<6):null,
+  status_code:status<0?null:status,
+  shared_service_partners:rows.filter(r=>r!==self&&shared(r)&&utc(r.departure?.scheduledTime)===at&&destination(r)===destination(self)).length,
+  aircraft_assigned:+(present(self.aircraft?.reg)||present(self.aircraft?.modeS)),
+  aircraft_size_class:sizeClass(self.aircraft?.model),
+  gate_assigned:present(self.departure?.gate),
+  terminal_assigned:present(self.departure?.terminal),
+  checkin_desk_assigned:present(self.departure?.checkInDesk),
+  arrival_terminal_assigned:present(self.arrival?.terminal),
+  live_departure_data:Array.isArray(self.departure?.quality)?+self.departure.quality.includes("Live"):null,
+  departures_previous_hour:between(at-HOUR,at),
+  departures_next_hour:between(at+1,at+HOUR+1),
+  departures_same_quarter_hour:between(Math.floor(at/900000)*900000,Math.floor(at/900000)*900000+900000),
+  board_departures:operated.length,
+  board_destinations:new Set(operated.map(destination).filter(Boolean)).size,
+  board_operators:new Set(operated.map(operator).filter(Boolean)).size,
+  board_revised_share_pct:share(revised(operated).length,operated.length),
+  board_late_share_pct:late(others),
+  board_delay_median_step:median===null?null:step(median),
+  board_delay_max_step:delays.length?step(delays.at(-1)):null,
+  board_cancelled_share_pct:share(operated.filter(r=>cancelled(r.status)).length,operated.length),
+  board_delayed_status_share_pct:share(operated.filter(r=>r.status==="Delayed").length,operated.length),
+  earlier_late_share_pct:late(others.filter(r=>when(r)<at)),
+  same_destination_departures:sameDestination?sameDestination.length:null,
+  same_destination_late_share_pct:sameDestination?late(sameDestination):null,
+  same_operator_departures:sameOperator?sameOperator.length:null,
+  same_operator_late_share_pct:sameOperator?late(sameOperator):null,
+  same_operator_cancelled:sameOperator?sameOperator.filter(r=>cancelled(r.status)).length:null,
+  same_terminal_departures_hour:terminal?others.filter(r=>text(r.departure?.terminal)===terminal&&Math.abs(when(r)-at)<=HOUR/2).length:null
+ };
+}
+
+/** Public NOAA values at full precision, from the one report chosen for the record. */
+export function weatherFeatures(report,anchorMs){
+ if(!report)return {};
+ const n=v=>typeof v==="number"&&Number.isFinite(v)?v:null;
+ const codes=typeof report.wxString==="string"?report.wxString:"";
+ const ceiling=(Array.isArray(report.clouds)?report.clouds:[]).filter(c=>["BKN","OVC","VV","OVX"].includes(c?.cover)&&n(c.base)!==null).map(c=>c.base);
+ const vis=n(report.visib)??(/^[0-9]+(\.[0-9]+)?\+?$/.test(report.visib??"")?Number.parseFloat(report.visib):null);
+ return {wx_temperature_c:n(report.temp),wx_dewpoint_c:n(report.dewp),wx_wind_direction_deg:n(report.wdir),
+  wx_wind_speed_kt:n(report.wspd),wx_wind_gust_kt:n(report.wgst),wx_visibility_sm:vis,wx_altimeter_hpa:n(report.altim),
+  wx_ceiling_ft:ceiling.length?Math.min(...ceiling):null,
+  wx_precipitation:+/(RA|SN|DZ|PL|GR|GS|SG|IC|UP)/.test(codes),wx_thunderstorm:+/TS/.test(codes),
+  wx_low_visibility_weather:+/(FG|BR|HZ|FU)/.test(codes),
+  wx_report_age_minutes:n(report.obsTime)===null?null:Math.max(0,Math.round((anchorMs-report.obsTime*1000)/60000))};
+}
+
+/** Only registered names, only in range; everything else is missing. */
+export function boundedFeatures(values,registry){
+ return Object.fromEntries(registry.features.map(f=>{
+  const v=values[f.name];
+  return [f.name,typeof v==="number"&&Number.isFinite(v)&&(f.type!=="integer"||Number.isSafeInteger(v))&&v>=f.min&&v<=f.max?v+0:null];
+ }));
+}
+
+// Notes a job takes while it works, written to a file that a later, separate
+// step publishes. Off unless the job names the file. Never throws: a note must
+// never cost a record.
+const held=new Map();
+export const notesFile=(env=process.env)=>env.UV022_NOTES_FILE||null;
+export function rememberExtended(key,build){
+ if(!notesFile())return;
+ try{const registry=loadExtendedRegistry();held.set(key,{registry:registry.sha256,features:boundedFeatures(build(),registry)})}catch{/* left out */}
+}
+export function takeNote(entry,env=process.env){
+ const file=notesFile(env);
+ if(!file)return;
+ try{appendFileSync(file,JSON.stringify(entry)+"\n",{mode:0o600})}catch{/* left out */}
+}
+/** Called once a record is committed and read back. */
+export function noteRecord({key,releaseRowId,horizon,researchExpiryUtc},env=process.env){
+ const x=held.get(key);
+ if(x)takeNote({kind:"features",releaseRowId,horizon,researchExpiryUtc,registrySha256:x.registry,features:x.features},env);
+}
+export const noteLabelStatus=(groupId,status,researchExpiryUtc,env=process.env)=>
+ takeNote({kind:"label",groupId,status,researchExpiryUtc},env);

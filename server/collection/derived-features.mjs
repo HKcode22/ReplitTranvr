@@ -36,6 +36,19 @@ const git=(args,cwd)=>execFileSync("git",args,{cwd,stdio:["ignore","pipe","ignor
  */
 export function createWeatherAsOf({cwd=process.cwd(),remote="origin",branch=WEATHER_BRANCH,refreshMs=60000,now=Date.now}={}){
  let commits=[],fetched=-Infinity;
+ // The newest saved report file for one airport, as it stood at the anchor.
+ function snapshot(originIcao,anchor){
+  const commit=commits.find(c=>Number.isFinite(c.at)&&c.at<=anchor-SETTLE_MS);
+  if(!commit)return null;
+  try{
+   const show=file=>git(["show",commit.id+":"+file],cwd);
+   const entry=JSON.parse(show("index.json").toString("utf8")).entries
+    .find(e=>e.product==="metar"&&e.icaos.includes(originIcao));
+   if(!entry||!/^metar-[0-9]{3}\.json$/.test(entry.file))return null;
+   const bytes=show(entry.file);
+   return hash(bytes)===entry.sha256?{commit,entry,bytes}:null;
+  }catch{return null}
+ }
  return Object.freeze({
   // The only network step. Called before any database transaction opens.
   refresh(){
@@ -47,17 +60,22 @@ export function createWeatherAsOf({cwd=process.cwd(),remote="origin",branch=WEAT
     fetched=now();
    }catch{/* No reports yet, or unreachable: go on without weather, ask again. */}
   },
-  rows({memberKey,originIcao,selectedNativeTUtc,anchorUtc}){
-   const anchor=Date.parse(anchorUtc);
-   const commit=commits.find(c=>Number.isFinite(c.at)&&c.at<=anchor-SETTLE_MS);
-   if(!commit)return [];
+  // The one report the signed weather values come from, with all its fields.
+  report({originIcao,anchorUtc}){
+   const anchor=Date.parse(anchorUtc),found=snapshot(originIcao,anchor);
+   if(!found)return null;
    try{
-    const show=file=>git(["show",commit.id+":"+file],cwd);
-    const entry=JSON.parse(show("index.json").toString("utf8")).entries
-     .find(e=>e.product==="metar"&&e.icaos.includes(originIcao));
-    if(!entry||!/^metar-[0-9]{3}\.json$/.test(entry.file))return [];
-    const bytes=show(entry.file);
-    if(hash(bytes)!==entry.sha256)return [];
+    const rows=JSON.parse(found.bytes.toString("utf8")).filter(r=>r?.icaoId===originIcao&&["METAR","SPECI"].includes(r.metarType)&&
+     Number.isSafeInteger(r.obsTime)&&r.obsTime*1000<=anchor&&anchor-r.obsTime*1000<=21600000&&r.obsTime*1000<=Date.parse(found.entry.fetchedAtUtc));
+    const newest=Math.max(...rows.map(r=>r.obsTime)),matches=rows.filter(r=>r.obsTime===newest);
+    return matches.length===1&&Math.max(found.commit.at,Date.parse(found.entry.fetchedAtUtc))<=anchor?matches[0]:null;
+   }catch{return null}
+  },
+  rows({memberKey,originIcao,selectedNativeTUtc,anchorUtc}){
+   const found=snapshot(originIcao,Date.parse(anchorUtc));
+   if(!found)return [];
+   const {commit,entry,bytes}=found;
+   try{
     const durable=Math.max(commit.at,Date.parse(entry.fetchedAtUtc));
     return compileReviewedDurableNoaaMetar({memberKey,originIcao,selectedNativeTUtc,predictionIssueUtc:anchorUtc,
      fetchedAtUtc:entry.fetchedAtUtc,durableReadAtUtc:new Date(durable).toISOString(),responseBytes:bytes,
