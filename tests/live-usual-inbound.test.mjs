@@ -125,3 +125,33 @@ test('the pairs index is built at the end of a cycle from stored boards of final
   await feed2.runCycle();
   assert.deepEqual(await store2.list('uiindex/'), []);
 });
+
+// Dec 29: the usual-inbound shadow candidate (LIVE_UI_SHADOW_MODEL). Any packaged combined model can stand
+// in here; the test checks the wiring: one shadow score per 2 h point, kept apart, live run unchanged.
+test('a shadow candidate scores beside the run and leaves live scores and frozen records unchanged', async () => {
+  const cand = 'models/candidates/coct-2026-10';
+  const run = async env => {
+    const store = memoryStore();
+    const { adb } = fakeAdb();
+    const feed = createFeed({ adb, store, fetch: fakeFetch(), now: () => FAKE_NOW, readTrips: () => FAKE_WATCHLIST.trips, env });
+    const report = await feed.runCycle();
+    const read = async prefix => { const o = {}; for (const f of await store.list(prefix)) o[f] = await store.read(f); return o; };
+    return { report, scores: await read('scores/'), frozen: await read('frozen/'), shadow: await read('shadow/') };
+  };
+  const base = await run({ LIVE_USUAL_INBOUND: 'on' });
+  const on = await run({ LIVE_USUAL_INBOUND: 'on', LIVE_UI_SHADOW_MODEL: cand });
+  assert.deepEqual(Object.keys(base.shadow), []);
+  assert.deepEqual(on.scores, base.scores);
+  assert.deepEqual(on.frozen, base.frozen);
+  const files = Object.keys(on.shadow).filter(f => f.startsWith('shadow/ui2h/'));
+  assert.equal(files.length, 1);
+  const rec = JSON.parse(on.shadow[files[0]]);
+  assert.equal(rec.schema, 'travnr-shadow-ui-score-v1');
+  assert.equal(typeof rec.flightKey, 'string');
+  assert.ok(Array.isArray(rec.gaps));
+  if (!rec.gaps.length) for (const h of ['dot', 'cancel', 'material']) assert.ok(rec.p[h] >= 0 && rec.p[h] <= 1);
+  assert.deepEqual(Object.keys(rec.uiInputs).sort(), [...UI_FEATURES].sort());
+  // without the switch the model is never read
+  const off = await run({ LIVE_UI_SHADOW_MODEL: cand });
+  assert.deepEqual(Object.keys(off.shadow), []);
+});
