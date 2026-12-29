@@ -25,3 +25,12 @@ test("a small sample supports no accuracy claim",()=>{
 test("the contract changes when a column is added",()=>{
  assert.notEqual(inputContract([],["a"]).sha256,inputContract([],["a","b"]).sha256);
 });
+
+test("a model abstains on a missing input it did not learn, and on another contract",async()=>{
+ const {scoring,inputContract}=await import("../scripts/uv022-phase7b-inputs.mjs");
+ const row={features:{a:1},extended:{b:null}},contract=inputContract([row]);
+ const model={inputContractSha256:contract.sha256,trainedWithMissing:[]};
+ assert.deepEqual(scoring(row,contract,model),{score:false,why:["missing:extra.b"]});
+ assert.deepEqual(scoring(row,contract,{...model,trainedWithMissing:["extra.b"]}),{score:true,inputs:[1,null]});
+ assert.deepEqual(scoring(row,contract,{...model,inputContractSha256:"0"}).why,["different_input_contract"]);
+});

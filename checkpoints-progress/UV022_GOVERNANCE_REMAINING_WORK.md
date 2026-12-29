@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-29. **108 items, 53 done, 55 open: 5 to do before the first request, 50 later.**
+Updated 2026-12-29. **108 items, 54 done, 54 open: 5 to do before the first request, 49 later.**
 
 | Term | When (Pacific) |
 |---|---|
@@ -242,11 +242,15 @@ captured before its cutoff cannot be added later.
 - [ ] 104. The 50 proposed inputs: 11 are also collected as extra inputs (dictionary, last table), 1 is in
       signed records, and the rest are not built. Each of the rest needs arrivals (item 94), kept history
       (65), ADS-B (18) or repeated observations of one flight (57).
-- [ ] 105. Pilot's 163 model inputs as a source of candidates: for each one taken, its source, clock,
+      Dec 29: fourteen more now have an extra input (dictionary, candidate rows 06 to 37).
+- [x] 105. Pilot's 163 model inputs as a source of candidates: for each one taken, its source, clock,
       formula and rights before it is built (item 82 found none proven knowable before a cutoff).
       No fixed count is a target. **Cycle 3**
       Dec 29: every group has a disposition ([UV022_PILOT_REUSE_REVIEW.md](UV022_PILOT_REUSE_REVIEW.md),
       last table). Column-by-column source and clock for any new candidate is still to be done.
+      Dec 29: all 163 columns listed one by one, 27 with a UV022 counterpart, each counterpart with
+      its source, formula and rights class in UV022's own files
+      ([UV022_PILOT_163_DISPOSITION.md](UV022_PILOT_163_DISPOSITION.md)). Done.
 
 ## 5. Running without you
 
@@ -434,6 +438,9 @@ captured before its cutoff cannot be added later.
       Includes prior cancellation tendency and counts of gate and terminal changes.
       Dec 29: one input built: minutes since the provider last changed the flight's row. The
       others still need repeated observations of one flight.
+      Dec 29: built: changes since the flight's earlier reading (6-hour to 90-minute): departure and
+      arrival revision, status, gate, terminal, aircraft. Needs one new table (your command). Counts
+      over many readings and prior cancellation tendency are still open.
 - [ ] 58. Airport and route facts from independent reference data: size, position, distance, domestic or international. **Cycle 3**
       Dec 28: the provider's departure rows carry the destination's position and country
       (published schema; not yet seen in a real response). Departures and delays by destination
@@ -455,6 +462,8 @@ captured before its cutoff cannot be added later.
       Dec 29: airline and route history at the departure airport, and 30-day airport history, are
       built (`config/phase6b/extended-features-3.json`). The airline and route ones need one new
       table: your command. Carrier across airports and 60 days are still open.
+      Dec 29: airline history also over 1 and 3 days, and the same airline across every airport
+      read. Still open: 60 days, and network delay spreading.
 - [ ] 60. Fuller weather: gusts, direction, crosswind, ceiling, temperature, dew point, pressure, rain or snow, storms, report age, and both forecast categories kept long term. **Cycle 3**
       Dec 28: temperature, dew point, wind direction and speed, gust, visibility, pressure, ceiling,
       rain or snow, storm, fog and report age are collected beside the records. Open: crosswind and
@@ -553,6 +562,8 @@ captured before its cutoff cannot be added later.
 - [ ] 108. **Scoring with a missing input** (from your file): a trained model abstains when an input
       it requires is missing, and only a model trained with missing values may score without it.
       Nothing is filled. Built with the model. **After Cycle 2**
+      Dec 29: the rule is built and tested (`scoring` in `scripts/uv022-phase7b-inputs.mjs`); no
+      model exists to use it yet.
 - [ ] 102. The first real extra-input row stored and read back in production. The writer was shown working
       with everything rolled back (run 52502728474); no real row yet.
 - [ ] 78. Second key stored apart as `AERODATABOX_API_MARKET_KEY`, for UV022 and for the pilot's environment. The existing key is not touched. **Your and Mahid's step**

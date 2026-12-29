@@ -45,3 +45,13 @@ export function readiness(rows,registered=[]){
  return {inputColumns:contract.columns.length,inputContractSha256:contract.sha256,eligible,excluded,
   claim:short.length?"EXPLORATORY_ONLY":"MINIMUM_SAMPLE_MET",short};
 }
+
+/** Whether a fitted model may score one row. It abstains on a different input
+ * contract, or on a missing input it was not trained to see missing. */
+export function scoring(row,contract,model){
+ if(model.inputContractSha256!==contract.sha256)return {score:false,why:["different_input_contract"]};
+ const mayBeMissing=new Set(model.trainedWithMissing??[]);
+ const [inputs]=modelRows([{...row,split:"train",horizon:LABELLED_HORIZON,label:0}],contract).map(r=>r.inputs);
+ const why=contract.columns.filter((c,i)=>inputs[i]===null&&!mayBeMissing.has(c)).map(c=>"missing:"+c);
+ return why.length?{score:false,why}:{score:true,inputs};
+}

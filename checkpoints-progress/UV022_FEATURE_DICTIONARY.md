@@ -40,21 +40,21 @@ Rights: **R** one provider record (7 days unless the plan allows more), **D** co
 | `candidate_03` | Arrival revision minutes | proposed | AeroDataBox departure board | R | at the board response, before the cutoff | revised minus scheduled arrival Item 57. |
 | `candidate_04` | Departure revision count | proposed | repeated boards | D | each earlier response | times the departure time changed before the cutoff Item 57. |
 | `candidate_05` | Arrival revision count | proposed | repeated boards | D | each earlier response | times the arrival time changed before the cutoff Item 57. |
-| `candidate_06` | Departure revision trend | proposed | repeated boards | D | each earlier response | direction and size of the last changes Item 57. |
-| `candidate_07` | Arrival revision trend | proposed | repeated boards | D | each earlier response | direction and size of the last changes Item 57. |
-| `candidate_08` | Time since last revision | proposed | repeated boards | D | each earlier response | minutes from the last change to the cutoff Item 57. |
+| `candidate_06` | Departure revision trend | proposed | repeated boards | D | each earlier response | direction and size of the last changes Item 57. Dec 29: extra input `departure_revision_step_change` (one change between two readings, not a trend). |
+| `candidate_07` | Arrival revision trend | proposed | repeated boards | D | each earlier response | direction and size of the last changes Item 57. Dec 29: extra input `arrival_revision_step_change` (one change between two readings, not a trend). |
+| `candidate_08` | Time since last revision | proposed | repeated boards | D | each earlier response | minutes from the last change to the cutoff Item 57. Dec 29: extra input `earlier_reading_age_hours` (age of the earlier reading, not of the revision). |
 | `candidate_09` | Scheduled departure hour | proposed | AeroDataBox departure board | R | at the board response, before the cutoff | local hour of scheduled departure Item 56. |
 | `candidate_10` | Day of week | proposed | AeroDataBox departure board | R | at the board response, before the cutoff | local weekday Item 56. |
 | `candidate_11` | Month | proposed | AeroDataBox departure board | R | at the board response, before the cutoff | local month Item 56. |
 | `candidate_12` | Weekend indicator | proposed | AeroDataBox departure board | R | at the board response, before the cutoff | local Saturday or Sunday Item 56. |
-| `candidate_13` | Status transition count | proposed | repeated boards | D | each earlier response | status changes before the cutoff Item 57. |
+| `candidate_13` | Status transition count | proposed | repeated boards | D | each earlier response | status changes before the cutoff Item 57. Dec 29: extra input `status_changed` (changed or not, not a count). |
 | `candidate_14` | Time since status change | proposed | repeated boards | D | each earlier response | minutes since the last status change Item 57. |
 | `candidate_15` | Prior cancellation tendency | proposed | own outcomes, BTS for US | D | history published before the cutoff | share of earlier flights of this service cancelled Item 59. |
-| `candidate_16` | Codeshare indicator | proposed | AeroDataBox departure board | R | at the board response, before the cutoff | whether the service is sold by other airlines Item 56. |
-| `candidate_17` | Gate change count | proposed | repeated boards | D | each earlier response | gate changes before the cutoff Item 57. |
-| `candidate_18` | Terminal change count | proposed | repeated boards | D | each earlier response | terminal changes before the cutoff Item 57. |
+| `candidate_16` | Codeshare indicator | proposed | AeroDataBox departure board | R | at the board response, before the cutoff | whether the service is sold by other airlines Item 56. Dec 29: extra input `shared_service_partners`. |
+| `candidate_17` | Gate change count | proposed | repeated boards | D | each earlier response | gate changes before the cutoff Item 57. Dec 29: extra input `gate_changed` (changed or not, not a count). |
+| `candidate_18` | Terminal change count | proposed | repeated boards | D | each earlier response | terminal changes before the cutoff Item 57. Dec 29: extra input `terminal_changed` (changed or not, not a count). |
 | `candidate_19` | Aircraft assignment availability | proposed | AeroDataBox departure board | R | at the board response, before the cutoff | whether an aircraft is assigned Item 61. |
-| `candidate_20` | Aircraft assignment change count | proposed | repeated boards | D | each earlier response | aircraft changes before the cutoff Item 57. |
+| `candidate_20` | Aircraft assignment change count | proposed | repeated boards | D | each earlier response | aircraft changes before the cutoff Item 57. Dec 29: extra input `aircraft_changed` (changed or not, not a count). |
 | `candidate_21` | Origin delay median 1h | proposed | own outcomes, BTS for US | D | departures already happened | median departure delay over the last 1h (same as `prior_airport_departure_delay_median_minutes`) Item 59. |
 | `candidate_22` | Origin delay median 6h | proposed | own outcomes, BTS for US | D | departures already happened | median departure delay over the last 6h (same as `prior_airport_departure_delay_median_minutes`) Item 59. |
 | `candidate_23` | Origin delay median 24h | proposed | own outcomes, BTS for US | D | departures already happened | median departure delay over the last 24h (same as `prior_airport_departure_delay_median_minutes`) Item 59. |
@@ -66,12 +66,12 @@ Rights: **R** one provider record (7 days unless the plan allows more), **D** co
 | `candidate_29` | Route delay median 24h | proposed | own outcomes, BTS for US | D | departures already happened | median departure delay over the last 24h (same as `prior_route_departure_delay_median_minutes`) Item 59. |
 | `candidate_30` | Origin congestion 1h | in records | AeroDataBox departure board | R | at the board response, before the cutoff | departures around the flight at the origin (same as `airport_congestion_1h`) Item 59. |
 | `candidate_31` | Destination congestion 1h | proposed | destination arrivals board | R | before the cutoff | arrivals around the arrival time Item 59. |
-| `candidate_32` | Route cancellation rate | proposed | own outcomes, BTS for US | D | history published before the cutoff | share of earlier flights on the route cancelled Item 59. |
-| `candidate_33` | Airline delay rate 1d | proposed | own outcomes, BTS for US | D | history published before the cutoff | share delayed 15+ min over 1 day Item 59. |
-| `candidate_34` | Airline delay rate 3d | proposed | own outcomes, BTS for US | D | history published before the cutoff | share delayed 15+ min over 3 days Item 59. |
-| `candidate_35` | Airline cancellation rate 1d | proposed | own outcomes, BTS for US | D | history published before the cutoff | share cancelled over 1 day Item 59. |
-| `candidate_36` | Airline cancellation rate 3d | proposed | own outcomes, BTS for US | D | history published before the cutoff | share cancelled over 3 days Item 59. |
-| `candidate_37` | Carrier-airport delay rate | proposed | own outcomes, BTS for US | D | history published before the cutoff | share delayed for this airline at this airport Item 59. |
+| `candidate_32` | Route cancellation rate | proposed | own outcomes, BTS for US | D | history published before the cutoff | share of earlier flights on the route cancelled Item 59. Dec 29: extra input `route_history_cancelled_share_7d_pct` (7 days). |
+| `candidate_33` | Airline delay rate 1d | proposed | own outcomes, BTS for US | D | history published before the cutoff | share delayed 15+ min over 1 day Item 59. Dec 29: extra input `carrier_network_history_late_share_24h_pct` (share of revised departures, from boards read). |
+| `candidate_34` | Airline delay rate 3d | proposed | own outcomes, BTS for US | D | history published before the cutoff | share delayed 15+ min over 3 days Item 59. Dec 29: extra input `carrier_network_history_late_share_72h_pct` (share of revised departures, from boards read). |
+| `candidate_35` | Airline cancellation rate 1d | proposed | own outcomes, BTS for US | D | history published before the cutoff | share cancelled over 1 day Item 59. Dec 29: extra input `carrier_network_history_cancelled_share_24h_pct` (from boards read). |
+| `candidate_36` | Airline cancellation rate 3d | proposed | own outcomes, BTS for US | D | history published before the cutoff | share cancelled over 3 days Item 59. Dec 29: extra input `carrier_network_history_cancelled_share_72h_pct` (from boards read). |
+| `candidate_37` | Carrier-airport delay rate | proposed | own outcomes, BTS for US | D | history published before the cutoff | share delayed for this airline at this airport Item 59. Dec 29: extra input `airline_history_late_share_7d_pct` (7 days). |
 | `candidate_38` | Previous-leg delay | proposed | arrivals board, registry, own history | R | when the earlier leg was reported | delay of the same aircraft's previous flight Item 61. |
 | `candidate_39` | Previous-leg arrival status | proposed | arrivals board, registry, own history | R | when the earlier leg was reported | status of the same aircraft's previous arrival Item 61. |
 | `candidate_40` | Aircraft turnaround duration | proposed | arrivals board, registry, own history | R | when the earlier leg was reported | planned minutes on the ground (same as `prior_aircraft_turnaround_minutes`) Item 61. |
