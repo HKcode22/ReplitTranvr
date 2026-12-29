@@ -71,6 +71,9 @@ export function settings(env = process.env) {
     // Dec 28: read a target past the airport forecast's end as training did (weather.mjs tafAt).
     // LIVE_TAF_TRAINING_TAIL=0 switches back to Hamza's rule (such a target stays unknown).
     tafTrainingTail: env.LIVE_TAF_TRAINING_TAIL !== '0',
+    // Dec 29: save the inputs of refused horizon points (incomplete/<date>/) for side-by-side scoring later;
+    // LIVE_SAVE_INCOMPLETE_INPUTS=0 turns it off
+    saveIncompleteInputs: env.LIVE_SAVE_INCOMPLETE_INPUTS !== '0',
     // Dec 29: drop a later, not-yet-flown leg that overlaps the plane's day (a copy of yesterday's
     // rotation) instead of refusing the day (normalize.mjs); LIVE_ROTATION_DROP_STALE_FUTURE=0 restores the refusal
     rotationDropStaleFuture: env.LIVE_ROTATION_DROP_STALE_FUTURE !== '0',
@@ -1011,6 +1014,19 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           report.incompleteNotScored = (report.incompleteNotScored ?? 0) + 1;
           (report.incomplete ??= []).length < 50 && report.incomplete.push({ flight: `${a.f.carrier}${a.f.flightNumber} ${a.f.date}`, missing: sourceGaps });
           log(`incomplete: ${a.f.carrier}${a.f.flightNumber} ${a.f.date} missing ${sourceGaps.join('; ')}`);
+          // Dec 29: keep the inputs of a refused horizon point (first try only) so a model that does not
+          // read the missing inputs, such as the no-plane 2 h/6 h candidate, can be scored on it later
+          // and graded side by side. Nothing is scored or frozen here. LIVE_SAVE_INCOMPLETE_INPUTS=0 turns it off.
+          if (cfg.saveIncompleteInputs && due) {
+            const ip = `incomplete/${a.f.date}/${a.f.carrier}${a.f.flightNumber}-${a.f.origin}-${due}h.json`;
+            try {
+              if (!(await readJson(store, ip))) {
+                await writeJson(store, ip, { flight: `${a.f.carrier}${a.f.flightNumber}`, date: a.f.date, origin: a.f.origin,
+                  dest: a.f.dest, horizonHours: due, capturedAt, hoursLeft: leadAtCapture, missing: sourceGaps, input });
+                report.incompleteInputsSaved = (report.incompleteInputsSaved ?? 0) + 1;
+              }
+            } catch (e) { log('note: incomplete inputs not saved: ' + e.message); }
+          }
           continue;
         }
         report.scored++;
