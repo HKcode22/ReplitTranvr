@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { experimentSettings, nextWaitMs, estimateUnits, unitsSpent, classifyCycle, clearDeadLease, deadLease, acquireSupervisorLock,
   storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, objectStorageClient, backupOnce, auditBackupSnapshot, restoreIfEmpty, defaultBucketId } from '../server/live/experiment.mjs';
 import { planRetention, applyRetention } from '../server/live/retention.mjs';
-import { pickDepartures, watchlistTrip, mergeWatchlist, pruneDeparted, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
+import { pickDepartures, sameDayPickTime, watchlistTrip, mergeWatchlist, pruneDeparted, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
 import { readExperimentEvidence } from '../server/live/experiment-evidence.mjs';
 import { fsStore } from '../server/live/store.mjs';
 import { TOP30 } from '../server/live/national.mjs';
@@ -292,7 +292,8 @@ async function sameDayPick() {
       // Dec 29: only flights whose plane is already named. The 2 h model reads the plane's day (inbound
       // leg, turn time, plane facts); AeroDataBox names the plane for about 5-20% of flights 3 h out, and a
       // flight without it can only end as incomplete, never as a real 2 h score
-      const pool = dates.flatMap(date => pickDepartures(legs, { airport: apt, date, count: 1000, now,
+      const pickAt = sameDayPickTime(now, legs);
+      const pool = dates.flatMap(date => pickDepartures(legs, { airport: apt, date, count: 1000, now: pickAt,
         minLeadMinutes: SAMEDAY_LEAD[0], maxLeadMinutes: SAMEDAY_LEAD[1],
         supported: l => Boolean(l.reg) && outOfSupport(bundle, { carrier: l.carrier, origin: l.origin, dest: l.dest }).length === 0 &&
           (cfg.destScope !== 'top30' || TOP30.includes(l.dest)) }))

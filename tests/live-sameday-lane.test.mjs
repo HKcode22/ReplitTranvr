@@ -2,7 +2,7 @@
 // the watch list so the next day and the lane fit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickDepartures, pruneDeparted, mergeWatchlist, watchlistTrip } from '../server/live/sample.mjs';
+import { pickDepartures, pruneDeparted, mergeWatchlist, watchlistTrip, sameDayPickTime } from '../server/live/sample.mjs';
 
 const H = 3_600_000, M = 60_000;
 const now = Date.parse('2026-12-29T15:00:00Z');
@@ -33,4 +33,17 @@ test('the watch list holds up to 400 flights when asked', () => {
   assert.equal(mergeWatchlist(null, added, { keepAfter: now, max: 400 }).trips.length, 300);
   assert.throws(() => mergeWatchlist(null, added, { keepAfter: now }), /capacity/);
   assert.throws(() => mergeWatchlist(null, added, { keepAfter: now, max: 401 }), /invalid enrollment/);
+});
+
+test('a board pulled after the lane hour starts still yields picks', () => {
+  // Dec 29 -22: the lane pulled boards after it read the clock, so every fresh row looked like a future row
+  const start = now;
+  const fresh = [leg(8, 170), leg(9, 180)].map(l => ({ ...l, seenAt: start + 4_000, reg: 'N1' }));
+  const late = pickDepartures(fresh, { airport: 'ORD', date: '2026-12-29', count: 10, now: start, minLeadMinutes: 140, maxLeadMinutes: 200 });
+  assert.equal(late.length, 0);
+  const at = sameDayPickTime(start, fresh);
+  assert.equal(at, start + 4_000);
+  const got = pickDepartures(fresh, { airport: 'ORD', date: '2026-12-29', count: 10, now: at, minLeadMinutes: 140, maxLeadMinutes: 200 });
+  assert.deepEqual(got.map(l => l.flight), ['AA8', 'AA9']);
+  assert.equal(sameDayPickTime(start, [leg(1, 170)]), start);
 });
