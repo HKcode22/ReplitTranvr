@@ -331,7 +331,23 @@ export function consistentRotationRows(rows, target, cutoff, { requireTarget = t
 
 // The live registration endpoint must not silently drop malformed rows.
 // A partial rotation can conceal an overlapping assignment or the true predecessor.
-export function normalizeRotationResponse(raw, {seenAt, known = {}} = {}) {
+// Dec 29: AeroDataBox puts an estimated runwayTime on legs that have not flown yet (status Expected
+// or Scheduled, or EnRoute for the landing). legFromAdb reads any runwayTime as the movement, so a
+// plane's day always held a "future actual" (its own next leg included) and the whole rotation was
+// refused, which left every 2 h and 6 h score without plane inputs. With futureRunway 'estimate'
+// (default) a future time whose status does not claim the movement is kept as an estimate, as training
+// never saw it; a status that claims the movement with a future time is still refused.
+// futureRunway 'reject' is Hamza's original rule (LIVE_ROTATION_FUTURE_RUNWAY=reject).
+function estimateFutureRunway(row, seenAt) {
+  if (Number.isFinite(row.actDep) && row.actDep > seenAt && !DEPARTED.has(row.status)) {
+    row.estDep = row.estDep ?? row.actDep; row.actDep = null; row.taxiOutMin = null;
+  }
+  if (Number.isFinite(row.actArr) && row.actArr > seenAt && row.status !== 'Arrived') {
+    row.estArr = row.estArr ?? row.actArr; row.actArr = null;
+  }
+  return row;
+}
+export function normalizeRotationResponse(raw, {seenAt, known = {}, futureRunway = 'estimate'} = {}) {
   if(!Number.isSafeInteger(seenAt))return null;
   const list=Array.isArray(raw)?raw:[raw];
   if(!list.length||list.length>400)return null;
@@ -340,6 +356,7 @@ export function normalizeRotationResponse(raw, {seenAt, known = {}} = {}) {
     if(!item||typeof item!=='object'||Array.isArray(item))return null;
     let row;
     try{row=legFromAdb(item,{seenAt,known});}catch{return null;}
+    if(row&&futureRunway!=='reject')row=estimateFutureRunway(row,seenAt);
     if(!row||row.identityConflict||!isDomestic(row)||
        !Number.isSafeInteger(row.schedDep)||!Number.isSafeInteger(row.schedArr)||
        row.schedArr<=row.schedDep||!row.originTz||!row.destTz||

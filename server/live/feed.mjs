@@ -62,6 +62,8 @@ export function settings(env = process.env) {
     rollingRefreshMin: Number(env.LIVE_ROLLING_REFRESH_MINUTES || 120),
     // Dec 29: one extra arrival-board pull this many minutes after scheduled arrival, so a flight that
     // landed on time is graded without waiting for the 3 h pull (0 turns it off; the 3 h pull stays)
+    // Dec 29: 'estimate' keeps a not-yet-flown leg's estimated runway time as an estimate; 'reject' is the original rule
+    rotationFutureRunway: env.LIVE_ROTATION_FUTURE_RUNWAY === 'reject' ? 'reject' : 'estimate',
     earlyGradePullMin: Math.max(0, Number(env.LIVE_EARLY_GRADE_PULL_MINUTES ?? 60) || 0),
     maxAircraftLookups: Number(env.LIVE_MAX_AIRCRAFT_LOOKUPS || 10),
     // AeroDataBox plan limit on one history request, in days (Ultra 14, Basic/Pro 7, Mega 30).
@@ -816,8 +818,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         // plane: today's legs (2 and 6 h), last night, and its facts
         let planeLegs = null, planeLegsYesterday = null, aircraft = null;
         if (normalizedRegistration(leg.reg) === leg.reg && leg.reg && a.hoursLeft <= 8) {
-          planeLegs = await cachedReg(leg.reg, oDate, T, known, 30);
-          planeLegsYesterday = await cachedReg(leg.reg, addDays(oDate, -1), T, known, 24 * 60);
+          planeLegs = await cachedReg(leg.reg, oDate, T, known, 30, report);
+          planeLegsYesterday = await cachedReg(leg.reg, addDays(oDate, -1), T, known, 24 * 60, report);
           // the FAA registry gives the training plane facts for free; AeroDataBox only without it
           if (!faaReg) aircraft = await aircraftInfo(leg.reg);
           // Dec 27: the inbound plane's origin board (x_up_* inputs: how that airport's departures
@@ -1055,7 +1057,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     return report;
   }
 
-  async function cachedReg(reg, date, T, known, maxAgeMin) {
+  // Dec 29: report is passed in; the hold counter below referenced it out of scope, which threw
+  // "report is not defined" and dropped the flight's 2 h score whenever a plane answer was held
+  async function cachedReg(reg, date, T, known, maxAgeMin, report = null) {
     const p = `planes/${date}/${reg}.json`;
     const old = await readJson(store, p);
     if (old && Number.isFinite(old.pulledAt) && old.pulledAt > now()) return null;
@@ -1074,11 +1078,11 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const r = await adb.flightsByReg(reg, date);
     const receivedAt = now();
     if (!Number.isFinite(receivedAt) || receivedAt < startedAt) throw Error('Rotation source clock reversed or invalid');
-    const legs = normalizeRotationResponse(r,{seenAt:receivedAt,known});
+    const legs = normalizeRotationResponse(r,{seenAt:receivedAt,known,futureRunway:cfg.rotationFutureRunway});
     const qualified=Array.isArray(legs)&&legs.every(l=>l.reg===reg);
     const original = sourceReceiptFor(r,'reg',receivedAt);
     await writeJson(store, p, { pulledAt: receivedAt, registration:reg,date,responseRowsQualified:qualified,legs:qualified?legs:null, ...(original ? { latestOriginalResponse: original } : {}) });
-    if(!qualified)report.rotationPayloadHolds=(report.rotationPayloadHolds??0)+1;
+    if(!qualified&&report)report.rotationPayloadHolds=(report.rotationPayloadHolds??0)+1;
     return qualified?legs:null;
   }
   async function aircraftInfo(reg) {
