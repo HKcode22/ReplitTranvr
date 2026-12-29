@@ -197,7 +197,7 @@
  "candidates": [
   {
    "id": "candidate_01",
-   "name": "Scheduled flight duration",
+   "name": "Scheduled flight duration", "extra_input": "block_quarter_hours",
    "family": "schedule and time",
    "state": "proposed",
    "source": "AeroDataBox departure board",
@@ -209,7 +209,7 @@
   },
   {
    "id": "candidate_02",
-   "name": "Departure revision minutes",
+   "name": "Departure revision minutes", "extra_input": "departure_revision_step",
    "family": "schedule and time",
    "state": "proposed",
    "source": "AeroDataBox departure board",
@@ -221,7 +221,7 @@
   },
   {
    "id": "candidate_03",
-   "name": "Arrival revision minutes",
+   "name": "Arrival revision minutes", "extra_input": "arrival_revision_step",
    "family": "schedule and time",
    "state": "proposed",
    "source": "AeroDataBox departure board",
@@ -287,7 +287,7 @@
   },
   {
    "id": "candidate_09",
-   "name": "Scheduled departure hour",
+   "name": "Scheduled departure hour", "extra_input": "departure_hour_local",
    "family": "schedule and time",
    "state": "proposed",
    "source": "AeroDataBox departure board",
@@ -298,7 +298,7 @@
   },
   {
    "id": "candidate_10",
-   "name": "Day of week",
+   "name": "Day of week", "extra_input": "departure_weekday_local",
    "family": "schedule and time",
    "state": "proposed",
    "source": "AeroDataBox departure board",
@@ -309,7 +309,7 @@
   },
   {
    "id": "candidate_11",
-   "name": "Month",
+   "name": "Month", "extra_input": "departure_month_local",
    "family": "schedule and time",
    "state": "proposed",
    "source": "AeroDataBox departure board",
@@ -320,7 +320,7 @@
   },
   {
    "id": "candidate_12",
-   "name": "Weekend indicator",
+   "name": "Weekend indicator", "extra_input": "weekend_departure",
    "family": "schedule and time",
    "state": "proposed",
    "source": "AeroDataBox departure board",
@@ -364,7 +364,7 @@
   },
   {
    "id": "candidate_16",
-   "name": "Codeshare indicator",
+   "name": "Codeshare indicator", "extra_input": "shared_service_partners",
    "family": "flight operations",
    "state": "proposed",
    "source": "AeroDataBox departure board",
@@ -397,7 +397,7 @@
   },
   {
    "id": "candidate_19",
-   "name": "Aircraft assignment availability",
+   "name": "Aircraft assignment availability", "extra_input": "aircraft_assigned",
    "family": "flight operations",
    "state": "proposed",
    "source": "AeroDataBox departure board",
@@ -524,7 +524,7 @@
   },
   {
    "id": "candidate_30",
-   "name": "Origin congestion 1h",
+   "name": "Origin congestion 1h", "extra_input": "departures_previous_hour",
    "family": "airport and route history",
    "state": "in_records",
    "source": "AeroDataBox departure board",
@@ -691,7 +691,7 @@
   },
   {
    "id": "candidate_45",
-   "name": "Scheduled route distance",
+   "name": "Scheduled route distance", "extra_input": "route_distance_band_250km",
    "family": "network and inbound",
    "state": "proposed",
    "source": "airport reference data",

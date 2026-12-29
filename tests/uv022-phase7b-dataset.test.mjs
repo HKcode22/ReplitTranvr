@@ -36,3 +36,9 @@ test("two different copies of one record, or two labels, stop the export",()=>{
  assert.throws(()=>buildDataset({fragments:[fragment(a),fragment({...a,featureBuckets:{state_bin:2,wind_bin:null}})],bundles:[]}),/RECORD_CONFLICT/);
  assert.throws(()=>buildDataset({fragments:[fragment(a)],bundles:[bundle(a,1),bundle(a,0)]}),/LABEL_CONFLICT/);
 });
+test("an extra input that never arrived is counted as missing",()=>{
+ const a=row("a","train");
+ const {summary}=buildDataset({fragments:[fragment(a)],bundles:[],extended:[{row_id:"a",features:{seen:1}}],registered:["seen","never"]});
+ assert.deepEqual(summary.byHorizon["T-6h"].extraInputs,{never:{present:0,missing:1},seen:{present:1,missing:0}});
+ assert.equal(summary.extendedPresent.never,0);
+});

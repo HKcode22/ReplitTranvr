@@ -9,6 +9,7 @@ import {writeFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {resolve} from "node:path";
 import {ownerDatabaseUrl} from "./uv022-owner-report-reader.mjs";
+import {loadExtendedParts} from "../server/collection/extended-features.mjs";
 
 const need=(v,c)=>{if(!v)throw Error("UV022_DATASET_"+c)};
 export const DATASET_SQL=Object.freeze({
@@ -20,7 +21,9 @@ export const DATASET_SQL=Object.freeze({
 });
 
 /** One row per kept record. A bundle adds the label, and the record itself if its fragment is gone. */
-export function buildDataset({fragments,bundles,groups=[],extended=[],labelStatus=[]}){
+// `registered` names every extra input the registry files define, so one that
+// never arrived is counted as missing rather than left out of the report.
+export function buildDataset({fragments,bundles,groups=[],extended=[],labelStatus=[],registered=[]}){
  const rows=new Map(),names=new Set();
  const add=r=>{
   need(typeof r?.releaseRowId==="string"&&["train","validation","test"].includes(r.split)&&r.featureBuckets,"RECORD_SHAPE");
@@ -51,7 +54,7 @@ export function buildDataset({fragments,bundles,groups=[],extended=[],labelStatu
  const more=new Map(extended.map(x=>[x.row_id,x.features])),group=new Map(groups.map(x=>[x.row_id,x.group_id])),why=new Map();
  for(const bundle of bundles)for(const r of bundle.packet.rows)group.set(r.releaseRowId,bundle.packet.packetId);
  for(const x of labelStatus)why.set(x.group_id,[...(why.get(x.group_id)??[]),x.status].sort());
- const extendedNames=[...new Set(extended.flatMap(x=>Object.keys(x.features)))].sort();
+ const extendedNames=[...new Set([...registered,...extended.flatMap(x=>Object.keys(x.features))])].sort();
  for(const r of out){
   r.extended=more.get(r.releaseRowId)??null;
   r.labelStatus=r.labelSealed?null:why.get(group.get(r.releaseRowId))??null;
@@ -62,12 +65,14 @@ export function buildDataset({fragments,bundles,groups=[],extended=[],labelStatu
   byHorizon:{}};
  for(const r of out){
   const h=summary.byHorizon[r.horizon]??={records:0,testRecords:0,developmentRecords:0,labelled:0,labelOnes:0,
-   inputs:Object.fromEntries([...names].sort().map(n=>[n,{present:0,missing:0}]))};
+   inputs:Object.fromEntries([...names].sort().map(n=>[n,{present:0,missing:0}])),
+   extraInputs:Object.fromEntries(extendedNames.map(n=>[n,{present:0,missing:0}]))};
   h.records++;
   if(r.labelSealed){h.testRecords++;continue}
   h.developmentRecords++;
   if(r.label!==null){h.labelled++;h.labelOnes+=r.label}
   for(const n of names)h.inputs[n][r.features[n]===null||r.features[n]===undefined?"missing":"present"]++;
+  for(const n of extendedNames)h.extraInputs[n][r.extended?.[n]===null||r.extended?.[n]===undefined?"missing":"present"]++;
  }
  return {rows:out,summary};
 }
@@ -79,7 +84,8 @@ export async function readDataset(client){
  return buildDataset({fragments:await parse(DATASET_SQL.fragments),bundles:await parse(DATASET_SQL.bundles),
   groups:await rows(DATASET_SQL.groups),
   extended:await has("uv022_research.extended_feature")?await rows(DATASET_SQL.extended):[],
-  labelStatus:await has("uv022_research.label_status")?await rows(DATASET_SQL.labelStatus):[]});
+  labelStatus:await has("uv022_research.label_status")?await rows(DATASET_SQL.labelStatus):[],
+  registered:loadExtendedParts().flatMap(p=>p.features.map(f=>f.name))});
 }
 
 async function main(){

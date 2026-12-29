@@ -87,3 +87,37 @@ Rights: **R** one provider record (7 days unless the plan allows more), **D** co
 | `candidate_50` | Inbound position age | proposed | ADSB.lol | I | position before the cutoff | seconds since the last position (same as `prior_aircraft_adsb_position_age_seconds`) Item 62. |
 
 Weather detail, FAA restrictions and aircraft registry facts are further families (items 60, 61, 63); the pilot's names are in [UV022_PILOT_REUSE_REVIEW.md](UV022_PILOT_REUSE_REVIEW.md).
+
+## Proposed inputs now noted beside the records (2026-12-29)
+
+The states above describe the signed records. These 11 of the 50 proposals are also collected as
+extra inputs, outside the signed record:
+
+| Proposal | Extra input |
+|---|---|
+| Scheduled flight duration (`candidate_01`) | `block_quarter_hours` |
+| Departure revision minutes (`candidate_02`) | `departure_revision_step` |
+| Arrival revision minutes (`candidate_03`) | `arrival_revision_step` |
+| Scheduled departure hour (`candidate_09`) | `departure_hour_local` |
+| Day of week (`candidate_10`) | `departure_weekday_local` |
+| Month (`candidate_11`) | `departure_month_local` |
+| Weekend indicator (`candidate_12`) | `weekend_departure` |
+| Codeshare indicator (`candidate_16`) | `shared_service_partners` |
+| Aircraft assignment availability (`candidate_19`) | `aircraft_assigned` |
+| Origin congestion 1h (`candidate_30`) | `departures_previous_hour` |
+| Scheduled route distance (`candidate_45`) | `route_distance_band_250km` |
+
+## Disposition of the extra inputs by source (2026-12-29)
+
+Every extra input takes the disposition of the `source` written beside it in its registry file.
+All of them are deleted at the research end date. "Your approval" means you approved the file; it is
+not confirmation from the source.
+
+| Source | Inputs | Disposition |
+|---|---|---|
+| `AERODATABOX_BOARD` | worked out from one paid departure board | derived from provider content; kept to research end on your approval; rights not confirmed |
+| `AERODATABOX_HISTORY` | counts over several boards | aggregate of provider content; same basis |
+| `NOAA_METAR`, `NOAA_TAF` | weather report and forecast | independent public source |
+| `FAA_STATUS` | airport programmes | independent public source; its release order not read in full |
+| `REFERENCE` | airport facts and distance | airport facts are public domain; which two airports they are comes from the provider |
+

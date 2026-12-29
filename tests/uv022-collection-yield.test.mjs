@@ -65,3 +65,13 @@ test("an input that has quietly stopped arriving raises the alarm",async()=>{
  assert.equal(await readFeatureFill({query:async()=>{throw Error("denied")}}),null);
  assert.deepEqual(assessFeatureFill(null,features),[]);
 });
+
+test("records without their extra inputs raise the alarm",async()=>{
+ const {assessExtraFill,readExtraFill}=await import("../scripts/uv022-collection-yield.mjs");
+ const settings={minimumRecords:20,minimumShare:0.5};
+ assert.deepEqual(assessExtraFill({records:40,held:0},settings),[{problem:"EXTRA_INPUTS_NOT_STORED",held:0,of:40}]);
+ assert.deepEqual(assessExtraFill({records:40,held:30},settings),[]);
+ assert.deepEqual(assessExtraFill({records:5,held:0},settings),[]);
+ assert.deepEqual(assessExtraFill(null,settings),[{problem:"EXTRA_INPUTS_UNREADABLE"}]);
+ assert.equal(await readExtraFill({query:async()=>{throw Error("no table")}}),null);
+});

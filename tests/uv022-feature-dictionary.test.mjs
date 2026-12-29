@@ -29,3 +29,7 @@ test("the readable table lists every entry",()=>{
  const md=read("../checkpoints-progress/UV022_FEATURE_DICTIONARY.md");
  for(const x of all)assert.ok(md.includes("`"+x.id+"`"),x.id);
 });
+test("a proposed input marked as noted beside the record is in a registry file",()=>{
+ const registered=new Set(["","-2","-history","-reference","-faa"].flatMap(n=>JSON.parse(read("../config/phase6b/extended-features"+n+".json")).features.map(f=>f.name)));
+ for(const x of d.candidates)if(x.extra_input)assert.ok(registered.has(x.extra_input),x.name);
+});

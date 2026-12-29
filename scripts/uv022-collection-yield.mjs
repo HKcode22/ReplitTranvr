@@ -101,6 +101,27 @@ export async function readFeatureFill(client){
  }catch{return null}
 }
 
+// How many of those same records have their extra inputs stored beside them.
+// The job that stores them never fails a run, so only this count shows a
+// writer that has quietly stopped. null means the count could not be read.
+export async function readExtraFill(client){
+ try{
+  const row=(await client.query(
+   "SELECT count(*)::int records,count(*) FILTER (WHERE EXISTS(SELECT 1 FROM uv022_research.extended_feature x "+
+   "WHERE x.release_row_id::text=(convert_from(f.packet_bytes,'UTF8')::jsonb)->'rows'->0->>'releaseRowId'))::int held "+
+   "FROM phase7_private.pre_fragment_v39 f "+
+   "JOIN phase7_private.pre_source_link_v39 l ON l.row_id=f.row_id AND l.expires_at_utc>clock_timestamp()")).rows[0];
+  return row?{records:row.records,held:row.held}:null;
+ }catch{return null}
+}
+
+export function assessExtraFill(fill,{minimumRecords,minimumShare}={}){
+ if(!minimumShare)return [];
+ if(!fill)return [{problem:"EXTRA_INPUTS_UNREADABLE"}];
+ return fill.records>=minimumRecords&&fill.held<fill.records*minimumShare
+  ?[{problem:"EXTRA_INPUTS_NOT_STORED",held:fill.held,of:fill.records}]:[];
+}
+
 // An input the settings expect, held by too few of the records that have a place
 // for it. Judged only once there are enough records to mean something.
 export function assessFeatureFill(fill,{minimumRecords,minimumShare}={}){
@@ -149,6 +170,8 @@ export async function collectionYield({client,root,now,attestationOn=false}){
  const lost=assessYield(days),partial=assessPartialLoss(days,settings.minimumShare,{attestationOn}),now_=[];
  const features=await readFeatureFill(client);
  now_.push(...assessFeatureFill(features,settings.features));
+ const extra=await readExtraFill(client);
+ now_.push(...assessExtraFill(extra,settings.extraInputs));
  // A count that could not be read is unknown, which is not the same as fine.
  if(attestationOn)for(const d of days)if(d.attested===null&&d.byHorizon.some(h=>h.horizon==="T-6h"&&h.preserved>0))
   now_.push({problem:"VERIFIED_COUNT_UNREADABLE",day:d.day});
@@ -159,7 +182,7 @@ export async function collectionYield({client,root,now,attestationOn=false}){
   now_.push({problem:"DAY_NOT_PUBLISHED",day:date(soon)});
  return {status:lost.length?"A_FINISHED_DAY_KEPT_NOTHING":partial.length?"A_FINISHED_DAY_LOST_TOO_MUCH":now_.length?"SOMETHING_IS_WRONG_NOW":
    days.length?"YIELD_REPORTED":"NO_FINISHED_DAY_YET",
-  alarm:lost.length>0||partial.length>0||now_.length>0,pausedHorizons:loadPausedHorizons(),labels:await readLabelCounts(client,on.manifest_sha256),features,cycle:window.cycle,lost,partial,now:now_,days};
+  alarm:lost.length>0||partial.length>0||now_.length>0,pausedHorizons:loadPausedHorizons(),labels:await readLabelCounts(client,on.manifest_sha256),features,extraInputs:extra,cycle:window.cycle,lost,partial,now:now_,days};
 }
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){

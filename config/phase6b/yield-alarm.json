@@ -2,5 +2,6 @@
  "schema": "travnr.uv022.yield-alarm.v1",
  "about": "Smallest share of the previous step a finished day may keep before the daily report raises the alarm. Change here and release.",
  "minimumShare": { "requested": 0.9, "stored": 0.9, "preserved": 0.5, "attested": 0.5 },
- "features": { "minimumRecords": 20, "minimumShare": { "state_bin": 0.8, "arrival_lead_bin": 0.7, "congestion_bin": 0.8, "wind_bin": 0.5, "visibility_bin": 0.5 } }
+ "features": { "minimumRecords": 20, "minimumShare": { "state_bin": 0.8, "arrival_lead_bin": 0.7, "congestion_bin": 0.8, "wind_bin": 0.5, "visibility_bin": 0.5 } },
+ "extraInputs": { "minimumRecords": 20, "minimumShare": 0.5 }
 }
