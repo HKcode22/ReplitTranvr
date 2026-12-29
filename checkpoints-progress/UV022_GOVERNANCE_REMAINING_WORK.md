@@ -181,6 +181,12 @@ login secret and a reviewer key do not exist.
       a new database function (your yes, it is a production change) and matching code. Until then
       24-hour requests stay paused. The packet builder exists (`server/collection/t24-producer.mjs`,
       accepted by the collector's readers in tests); nothing runs it.
+      Dec 29: **why the path cannot be switched on by Jan 4.** A flight with a 24-hour record cannot
+      get its 6-hour record attested, so it gets no label. Three places assume no 24-hour
+      observation: the database read (V0131), `pre-attestation.mjs`, and the outcome association
+      (`missingT24ReviewSha256`). An unapplied, untested draft of the database half is in
+      `2026-12-29/DRAFT_t6_attestation_read_with_t24.sql`. **Your decision:** launch without
+      24-hour records (the current setting).
 
 - [x] 38. Practice run for a 90-minute record. Passed Dec 28 beside the 6-hour one
       (runs 52276451918 and after).
@@ -202,6 +208,8 @@ captured before its cutoff cannot be added later.
 - [ ] 18. ADSB.lol, 2 optional features (previous aircraft position), plus the airborne arrival
       estimate and the estimated take-off time as a second-grade label (Amendment E section C).
       *code exists; no job*
+      Dec 29: a previous aircraft's position exists only at the moment; days without the job cannot
+      be filled later from the live feed.
 - [ ] 47. History, 4 features: previous turnaround, usual delay for the route and for the
       airport, airport congestion. Needs a reviewed source of past observations.
       *reader code exists; no source, no job*
@@ -369,8 +377,11 @@ table at the end of this section.
 - [ ] 63. FAA ground stops and delay programs for US airports. **Cycle 3**
 
 ### History and existing data
+      Dec 29: BTS publishes past months, so nothing is lost by fetching it after the cycle.
 
 - [ ] 64. BTS flight history for US airports. It is published late, so it is never treated as known at an earlier cutoff. **Cycle 2 build, Cycle 3 records**
+      Dec 29: FAA airport status is live; a day not captured cannot be assumed recoverable. US
+      airports only (4 of the 20 drawable).
 - [ ] 65. Fill the empty `historical_feature_store`: warm-up, as-of selection, minimum support and publication times (f.8 section 12.2.1); nothing backdated. **Cycle 2**
       Dec 28: the signed store is still empty. The extra-inputs history is separate from it: only
       windows ended and read before the record, at least 20 departures for a share, nothing
