@@ -25,7 +25,7 @@ const LANE_PRIVATE="P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64";
 const PROOF_PRIVATE="P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64";
 // Each stage runs without the keys of the other.
 export const WITHHELD=Object.freeze({records:Object.freeze([PROOF_PRIVATE]),
- proofs:Object.freeze([LANE_PRIVATE,REVIEWER_KEY_NAMES.daily])});
+ proofs:Object.freeze([LANE_PRIVATE,REVIEWER_KEY_NAMES.daily,REVIEWER_KEY_NAMES.registry])});
 export const LATER_ROLES=Object.freeze({DAY_READER:"P6_PRIVATE_READER_DATABASE_URL",
  SOURCE_READ:"V39_P5_SOURCE_DATABASE_URL",REVIEW_PUBLISHER:"P6_PRIVATE_PUBLISHER_DATABASE_URL"});
 
@@ -66,7 +66,9 @@ export function loadLaterInputs(env,code,{read=readFileSync,builtAt,stage}){
   codeSha:trust.reviewedCodeSha,builderSha256,builderFrozenAtUtc:builtAt};
  if(stage==="records"){
   need(!env[PROOF_PRIVATE],"PROOF_KEY_IN_RECORDS_STAGE");
-  const dayKey=reviewerKey(env,REVIEWER_KEY_NAMES.daily),laneKey=reviewerKey(env,LANE_PRIVATE);
+  // The cycle pins its registry reviewer as the day reviewer (the package's
+  // dayReviewerFingerprintSha256), the key day publication signs indexes with.
+  const dayKey=reviewerKey(env,REVIEWER_KEY_NAMES.registry),laneKey=reviewerKey(env,LANE_PRIVATE);
   need(fingerprint(dayKey)===trust.dayReviewerFingerprintSha256,"DAY_KEY_DOES_NOT_MATCH_THE_CYCLE");
   need(fingerprint(laneKey)===signers.authorityFingerprintSha256,"LANE_KEY_DOES_NOT_MATCH");
   const stored=Buffer.from(env.P6_PHASE7_PRE_REFERENCE_LINK_POLICY_BASE64??"","base64");
@@ -75,7 +77,7 @@ export function loadLaterInputs(env,code,{read=readFileSync,builtAt,stage}){
    policySha256:fieldProofTrust.policySha256,facts});
   return Object.freeze({...inputs,dayKey,laneKey,linkPolicy});
  }
- need(stage==="proofs"&&!env[LANE_PRIVATE]&&!env[REVIEWER_KEY_NAMES.daily],"SIGNING_KEY_IN_PROOF_STAGE");
+ need(stage==="proofs"&&!env[LANE_PRIVATE]&&!env[REVIEWER_KEY_NAMES.daily]&&!env[REVIEWER_KEY_NAMES.registry],"SIGNING_KEY_IN_PROOF_STAGE");
  const proofKey=reviewerKey(env,PROOF_PRIVATE);
  need(fingerprint(proofKey)===fieldProofTrust.reviewerFingerprintSha256,"PROOF_KEY_DOES_NOT_MATCH");
  return Object.freeze({...inputs,proofKey,timingPolicyBytes:laterTimingPolicyBytes({facts,manifestSha256:trust.manifestSha256})});

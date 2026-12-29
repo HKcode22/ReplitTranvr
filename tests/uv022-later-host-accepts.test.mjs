@@ -28,6 +28,14 @@ test("the records job is given every signing key it reads",{skip:overlay},()=>{
  const yml=readFileSync(new URL("../.github/workflows/phase6-private-transport-two-login-readonly-manual.yml",import.meta.url),"utf8");
  const from=yml.indexOf("\n  protected-branch-later-records:"),after=yml.slice(from+3);
  const job=after.slice(0,after.search(/\n  [a-z0-9-]+:\n/));
- for(const name of ["P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64","P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64","P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64"])
+ for(const name of ["P6_NONPAID_REGISTRY_REVIEWER_PRIVATE_KEY_BASE64","P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64","P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64"])
   assert.ok(job.includes(name+": ${{ secrets."+name+" }}"),name);
+});
+
+// The test chain once used one made-up key for both names and hid that the job
+// loaded a key the cycle never pinned as its day reviewer.
+test("the records stage signs with the key the cycle package pins for the day",()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
+ assert.match(read("../server/collection/cycle-package.mjs"),/dayReviewerFingerprintSha256:keys\.registry\.fp/);
+ assert.match(read("../scripts/uv022-branch-later-runtime.mjs"),/const dayKey=reviewerKey\(env,REVIEWER_KEY_NAMES\.registry\)/);
 });
