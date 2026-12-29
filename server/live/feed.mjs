@@ -79,6 +79,8 @@ export function settings(env = process.env) {
     // 2 h point to shadow-ui/<date>/ beside the run. Read only from boards already stored; no provider call,
     // no change to any live score, frozen record or input. Off by default.
     usualInbound: env.LIVE_USUAL_INBOUND === 'on',
+    // days of the usual-inbound pairs index built per cycle (0..30), at the end of the cycle
+    usualInboundBuildDays: Math.max(0, Math.min(30, Math.floor(Number(env.LIVE_USUAL_INBOUND_BUILD_DAYS ?? 3)) || 0)),
     // Dec 29: drop a later, not-yet-flown leg that overlaps the plane's day (a copy of yesterday's
     // rotation) instead of refusing the day (normalize.mjs); LIVE_ROTATION_DROP_STALE_FUTURE=0 restores the refusal
     rotationDropStaleFuture: env.LIVE_ROTATION_DROP_STALE_FUTURE !== '0',
@@ -302,25 +304,33 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
 
   const boardPath = (date, iata, half) => `boards/${date}/${iata}-${half}.json`;
 
-  // Dec 29: per-day pairs for the usual-inbound inputs (usual-inbound.mjs dayPairs), built once from the
-  // stored boards of D-1 and D and cached in uiindex/<D>/pairs.json once D is at least two days old (its
-  // boards are final). A younger day is built in memory and not cached. Reads only; no provider call.
-  async function uiPairDays(oDate, todayLocal) {
+  // Dec 29: per-day pairs for the usual-inbound inputs (usual-inbound.mjs dayPairs), cached in
+  // uiindex/<D>/pairs.json. Built at the END of a cycle (uiIndexTick), a few days per cycle, from the stored
+  // boards of D-1 and D once D's boards are final (03:00 Pacific on D+1), so it never delays a scoring
+  // point. A 2 h point reads only cached days and records how many it had. Reads only; no provider call.
+  const uiPairPath = D => `uiindex/${D}/pairs.json`;
+  async function uiIndexTick(T, report) {
+    const todayPT = localDate(T, 'America/Los_Angeles');
+    let built = 0;
+    for (let k = 1; k <= UI_PAIR_DAYS + 1 && built < cfg.usualInboundBuildDays; k++) {
+      const D = addDays(todayPT, -k);
+      if (T < zonedToUtc(addDays(D, 1), 180, 'America/Los_Angeles')) continue;
+      if (await readJson(store, uiPairPath(D))) continue;
+      const files = [];
+      for (const d of [addDays(D, -1), D]) files.push(...(await store.list(`boards/${d}/`)));
+      if (!files.some(f => f.startsWith(`boards/${D}/`))) continue;
+      const rows = [];
+      for (const f of files) { const r = await readJson(store, f); for (const l of r?.legs ?? []) rows.push(preMergeLeg(l)); }
+      await writeJson(store, uiPairPath(D), { ...dayPairs(mergeVisibleLegs(rows, T), D), builtAt: T, boardFiles: files.length });
+      built++;
+    }
+    if (built) report.usualInboundIndexDaysBuilt = built;
+  }
+  async function uiPairDays(oDate) {
     const out = new Map();
     for (let k = 1; k <= UI_PAIR_DAYS; k++) {
-      const D = addDays(oDate, -k), p = `uiindex/${D}/pairs.json`;
-      let day = await readJson(store, p);
-      if (!day) {
-        const rows = [];
-        for (const d of [addDays(D, -1), D]) for (const f of await store.list(`boards/${d}/`)) {
-          const r = await readJson(store, f);
-          for (const l of r?.legs ?? []) rows.push(preMergeLeg(l));
-        }
-        if (!rows.length) continue;
-        day = dayPairs(mergeVisibleLegs(rows, now()), D);
-        if (D <= addDays(todayLocal, -2)) await writeJson(store, p, day);
-      }
-      out.set(D, day);
+      const D = addDays(oDate, -k), day = await readJson(store, uiPairPath(D));
+      if (day) out.set(D, day);
     }
     return out;
   }
@@ -1036,7 +1046,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         // later side-by-side scoring; never read by the live score below. A failure here is logged only.
         if (cfg.usualInbound && due === 2) {
           try {
-            const pairDays = await uiPairDays(oDate, localDate(capturedAt, leg.originTz ?? 'UTC'));
+            const pairDays = await uiPairDays(oDate);
             const ui = usualInboundInputs({ target: leg, T: capturedAt, legs: network, pairDays });
             const up = `shadow-ui/${a.f.date}/${a.f.carrier}${a.f.flightNumber}-${a.f.origin}-2h.json`;
             if (!(await readJson(store, up))) {
@@ -1141,6 +1151,10 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const qualified = await gradeAll(T, report, { deferCensor: true });
     await finalPulls(T, known, report, qualified);
     await gradeAll(T, report);
+    // Dec 29: usual-inbound pairs index, after scoring and grading (LIVE_USUAL_INBOUND=on only)
+    if (cfg.usualInbound) {
+      try { await uiIndexTick(T, report); } catch (e) { log('note: usual-inbound index: ' + e.message); }
+    }
     await writeJson(store, 'status/last-cycle.json', report);
     log(`cycle: ${report.watched} watched, ${report.scored} scored, ${report.frozen} frozen, ${report.alerts} alerts, ${report.graded} graded, ${report.errors.length} errors`);
     return report;

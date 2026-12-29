@@ -92,3 +92,36 @@ test('the switch is off by default and turning it on changes no live score or fr
   assert.equal(rec.schema, 'travnr-shadow-ui-v1'); assert.equal(rec.horizonHours, 2);
   assert.deepEqual(Object.keys(rec.inputs).sort(), [...UI_FEATURES].sort());
 });
+
+test('the pairs index is built at the end of a cycle from stored boards of final days only', async () => {
+  const store = memoryStore();
+  const mk = (D, digits, origin, dest, hh, reg) => {
+    const sd = Date.parse(`${D}T${hh}:00:00Z`);
+    return { key: `WN${digits}|${origin}|${D}`, flight: `WN${digits}`, carrier: 'WN', origin, dest, originTz: 'UTC',
+      schedDep: sd, schedArr: sd + H, actDep: sd + 5 * M, reg, cancelled: false, seenAt: sd + 6 * H };
+  };
+  const D = '2026-12-15';
+  await store.write(`boards/${D}/STL-0.json`, JSON.stringify({ legs: [mk(D, '100', 'MDW', 'STL', '14', 'N1'), mk(D, '1234', 'STL', 'DEN', '16', 'N1')] }));
+  // yesterday (Dec 21) is final at FAKE_NOW (after 03:00 Pacific on Dec 22)
+  await store.write('boards/2026-12-21/STL-0.json', JSON.stringify({ legs: [mk('2026-12-21', '100', 'MDW', 'STL', '14', 'N2'), mk('2026-12-21', '1234', 'STL', 'DEN', '16', 'N2')] }));
+  const { adb } = fakeAdb();
+  const feed = createFeed({ adb, store, fetch: fakeFetch(), now: () => FAKE_NOW, readTrips: () => FAKE_WATCHLIST.trips,
+    env: { LIVE_USUAL_INBOUND: 'on', LIVE_USUAL_INBOUND_BUILD_DAYS: '30' } });
+  await feed.runCycle();
+  const idx = JSON.parse(await store.read(`uiindex/${D}/pairs.json`));
+  assert.deepEqual(idx.pairs, [['WN1234|STL', 'WN100|MDW']]);
+  assert.equal(JSON.parse(await store.read('uiindex/2026-12-21/pairs.json')).pairs.length, 1);
+  // before 03:00 Pacific on Dec 22, Dec 21's boards are not final: not cached
+  const early = memoryStore();
+  await early.write('boards/2026-12-21/STL-0.json', JSON.stringify({ legs: [mk('2026-12-21', '100', 'MDW', 'STL', '14', 'N2'), mk('2026-12-21', '1234', 'STL', 'DEN', '16', 'N2')] }));
+  const feedEarly = createFeed({ adb: fakeAdb().adb, store: early, fetch: fakeFetch(), now: () => Date.parse('2026-12-22T09:00:00Z'),
+    readTrips: () => FAKE_WATCHLIST.trips, env: { LIVE_USUAL_INBOUND: 'on', LIVE_USUAL_INBOUND_BUILD_DAYS: '30' } });
+  await feedEarly.runCycle();
+  assert.equal(await early.read('uiindex/2026-12-21/pairs.json'), null);
+  // off: nothing written
+  const store2 = memoryStore();
+  await store2.write(`boards/${D}/STL-0.json`, JSON.stringify({ legs: [mk(D, '100', 'MDW', 'STL', '14', 'N1')] }));
+  const feed2 = createFeed({ adb: fakeAdb().adb, store: store2, fetch: fakeFetch(), now: () => FAKE_NOW, readTrips: () => FAKE_WATCHLIST.trips, env: {} });
+  await feed2.runCycle();
+  assert.deepEqual(await store2.list('uiindex/'), []);
+});
