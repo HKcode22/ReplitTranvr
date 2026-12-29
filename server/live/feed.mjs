@@ -60,6 +60,9 @@ export function settings(env = process.env) {
   return {
     boardRefreshMin: Number(env.LIVE_BOARD_REFRESH_MINUTES || 30),
     rollingRefreshMin: Number(env.LIVE_ROLLING_REFRESH_MINUTES || 120),
+    // Dec 29: one extra arrival-board pull this many minutes after scheduled arrival, so a flight that
+    // landed on time is graded without waiting for the 3 h pull (0 turns it off; the 3 h pull stays)
+    earlyGradePullMin: Math.max(0, Number(env.LIVE_EARLY_GRADE_PULL_MINUTES ?? 60) || 0),
     maxAircraftLookups: Number(env.LIVE_MAX_AIRCRAFT_LOOKUPS || 10),
     // AeroDataBox plan limit on one history request, in days (Ultra 14, Basic/Pro 7, Mega 30).
     historyMaxDays: Number(env.AERODATABOX_HISTORY_MAX_DAYS || 14),
@@ -670,7 +673,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       const pending = await readJson(store, 'grading/pending.json', {});
       const finalDue = Object.entries(pending).some(([k,v]) =>
         qualified.has(k) && Number.isFinite(v?.schedArr) && !v.finalPulled && !v.conflict &&
-        T - v.schedArr >= 3 * HOUR);
+        (T - v.schedArr >= 3 * HOUR || earlyPullDue(v, T)));
       if (finalDue) await finalPulls(T, known, report, qualified);
       await gradeAll(T, report);
       // Persist the FINAL grade/error counts, not a pre-grading snapshot.
@@ -1154,13 +1157,19 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     return piece;
   }
 
+  // Dec 29: the early pull happens once, between earlyGradePullMin after scheduled arrival and the 3 h pull
+  function earlyPullDue(v, T) {
+    return cfg.earlyGradePullMin > 0 && cfg.earlyGradePullMin * MIN < 3 * HOUR && !v.earlyPulled && !v.finalPulled &&
+      T - v.schedArr >= cfg.earlyGradePullMin * MIN && T - v.schedArr < 3 * HOUR;
+  }
   async function finalPulls(T, known, report, qualified) {
     const pending = await readJson(store, 'grading/pending.json', {});
     for (const [k, v] of Object.entries(pending)) {
       // Persisted pending cache alone is not authority to initiate a request.
       if (!qualified.has(k) || !v || v.conflict || !Number.isFinite(v.schedArr) ||
-          typeof v.dest !== 'string' || !/^[A-Z]{3}$/.test(v.dest) ||
-          T - v.schedArr < 3 * HOUR || v.finalPulled) continue;
+          typeof v.dest !== 'string' || !/^[A-Z]{3}$/.test(v.dest) || v.finalPulled) continue;
+      const early = earlyPullDue(v, T);
+      if (!early && T - v.schedArr < 3 * HOUR) continue;
       try {
         // Paid postflight board retrieval is not exempt from the original
         // US-domestic source scope. Old persisted pending data and legacy
@@ -1174,7 +1183,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         const tz = destination.tz;
         const date = localDate(v.schedArr, tz), half = halfOf(localMinutes(v.schedArr, tz));
         await pullBoard(v.dest, date, half, known, true);
-        v.finalPulled = T;
+        if (early) v.earlyPulled = T; else v.finalPulled = T;
       } catch (e) { report.errors.push(`final pull ${k}: ${e.message}`); }
     }
     await writeJson(store, 'grading/pending.json', pending);
