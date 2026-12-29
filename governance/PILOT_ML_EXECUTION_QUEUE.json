@@ -12,13 +12,13 @@
       "id": "A1",
       "priority": "P0",
       "status": "E04_E05_NATIVE_SUCCESS_DIAGNOSTIC_ONLY",
-      "next": "E10 4 fits verified, MLP rejected with evidence; E09 58 existing receipts verified across two audits. Next justified feature/transfer hypothesis; no duplicate negative study."
+      "next": "E04 sampled schedule-bank/network concentration matched ablation, 8 intended fits, source role and roster guarded; exact CI pending."
     },
     {
       "id": "A2",
       "priority": "P0",
       "status": "HOLD_EXTERNAL_MATRIX",
-      "next": "Candidate comparison strict grade binding, dedupe, mixed artifact guard implemented; successor CI pending. Original matrices and independently verified source clock/grade provenance remain HOLD."
+      "next": "E11 grade binding/dedup/mixed artifact comparison verified 1083/1083; original matrices, chain and independent grade provenance outstanding."
     },
     {
       "id": "A3",
@@ -48,13 +48,13 @@
       "id": "A7",
       "priority": "P0",
       "status": "PARTNER_COMMISSIONING_HOLD",
-      "next": "Pending receipt drain and new-write ordering verified in 1080/1080 CI. Cross-file/outbound, locks, retention, no-key and actual partner remain HOLD."
+      "next": "Agency durable recovery verified; new HTTP resource bounds and revalidate key after body before mutation/replay, CI pending. Hosting, retention, outbox and actual partner remain open."
     },
     {
       "id": "A8",
       "priority": "P0",
       "status": "ACTIVE",
-      "next": "Exact 991fd92f five green workflows, 1081/1081, 649 checkpoints; successor E11 pending."
+      "next": "Exact 5e2684e2 four CI green, 1083/1083 tests, 650 checkpoints. New bank and HTTP engineering pending."
     }
   ],
   "research": [
@@ -520,10 +520,35 @@
     "promotionAllowed": false
   },
   "planStatusPolicy": {
-    "updated": "2026-12-29T02:03:01.000Z",
+    "updated": "2026-12-29T02:13:51.000Z",
     "scope": "Evidence-based checked milestones; open ADVANCED, IN PROGRESS, HOLD, ONGOING. Never convert scoped research success into P0 release closure.",
     "executionPlan": "governance/COMBINED_PRODUCT/EXECUTION_PLAN.md",
     "productDirection": "governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md",
-    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T02-03-01-000Z-991fd92f9863.md"
+    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T02-13-51-000Z-5e2684e27b5e.md"
+  },
+  "nextIndependentExperiment": {
+    "id": "E04-SCHEDULE-BANK",
+    "status": "IMPLEMENTED_CI_PENDING",
+    "workflow": "pilot-e04-schedule-banks.yml",
+    "plannedModelFits": 8,
+    "actualVerifiedFits": 0,
+    "trainingMonths": "2025-01..2025-12",
+    "calibrationMonth": "2026-01",
+    "exposedDevelopmentMonths": [
+      "2026-02",
+      "2026-03"
+    ],
+    "variants": [
+      "STATIC",
+      "STATIC_BANK",
+      "FAA",
+      "FAA_BANK"
+    ],
+    "priorRosterArtifactId": 18061402008,
+    "sampledSchedulesNotCensus": true,
+    "scheduleAsOfVerified": false,
+    "actualCongestionMeasured": false,
+    "noProtectedLabels": true,
+    "promotionAllowed": false
   }
 }

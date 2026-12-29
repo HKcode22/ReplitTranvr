@@ -332,3 +332,36 @@ test('new request cannot overtake broken pending effects; after repair drains be
  assert.equal(store.requestReceipts.length,2);assert.ok(store.requestReceipts.every(r=>r.response!==null));
  assert.deepEqual(readPrivateJson(p.queuePath,()=>null).deliveries.map(q=>q.event.type),['booking.created','booking.updated']);
 });
+
+
+test('oversized booking body refuses before mutation with explicit 413',async()=>{
+ const p=setup(),k=createApiKey(p.keysPath,{agencyId:'travelplex',now:NOW});
+ await withServer(p,async base=>{
+  const r=await fetch(base+'/v1/bookings',{method:'POST',headers:{authorization:'Bearer '+k.key,'content-type':'application/json'},body:'x'.repeat(65537)});
+  assert.equal(r.status,413);assert.deepEqual(await r.json(),{error:'TOO_LARGE'});
+ });
+ assert.equal(readBookings(p.bookingsPath).length,0);
+});
+test('revoked key during streaming body cannot commit booking or replay',async()=>{
+ const {request}=await import('node:http');
+ const p=setup(),k=createApiKey(p.keysPath,{agencyId:'travelplex',now:NOW});
+ const server=createBookingApi({env:{PILOT_INTEGRATION_ID_KEY:ID_KEY},paths:p,now:()=>NOW});
+ let received;
+ const headersSeen=new Promise(ok=>{received=ok});
+ // The API begins authentication and awaits the remaining body before this
+ // listener runs; no sleeps or timing race are needed.
+ server.on('request',()=>received());
+ await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+ try{
+  const body=JSON.stringify(sample());
+  const result=new Promise((ok,fail)=>{
+   const req=request({hostname:'127.0.0.1',port:server.address().port,path:'/v1/bookings',method:'POST',headers:{
+    authorization:'Bearer '+k.key,'content-type':'application/json','content-length':Buffer.byteLength(body),'idempotency-key':'revoke-stream-1'}},res=>{
+    const chunks=[];res.on('data',v=>chunks.push(v));res.on('end',()=>ok({status:res.statusCode,body:JSON.parse(Buffer.concat(chunks))}));
+   });req.on('error',fail);req.write(body.slice(0,1));
+   headersSeen.then(()=>{revokeApiKey(p.keysPath,k.id,NOW);req.end(body.slice(1));},fail);
+  });
+  assert.deepEqual(await result,{status:401,body:{error:'UNAUTHORIZED'}});
+  assert.equal(readBookings(p.bookingsPath).length,0);
+ }finally{await new Promise(ok=>server.close(ok))}
+});

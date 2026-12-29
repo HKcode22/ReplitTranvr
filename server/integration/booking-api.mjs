@@ -39,10 +39,16 @@ function send(res, status, body, extra = {}) {
 
 function readBody(req) {
   return new Promise((ok, fail) => {
-    const chunks = []; let size = 0;
-    req.on('data', c => { size += c.length; if (size > BODY_LIMIT) { fail(new BookingInputError('TOO_LARGE')); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => ok(Buffer.concat(chunks)));
-    req.on('error', () => fail(new BookingInputError('READ')));
+    const chunks = []; let size = 0, settled=false;
+    const cleanup=()=>{clearTimeout(timer);req.off('data',onData);req.off('end',onEnd);req.off('aborted',onAbort);req.off('error',onError);};
+    const reject=code=>{if(settled)return;settled=true;cleanup();req.pause();fail(new BookingInputError(code));};
+    const onData=c=>{size+=c.length;if(size>BODY_LIMIT)reject('TOO_LARGE');else chunks.push(c);};
+    const onEnd=()=>{if(settled)return;settled=true;cleanup();ok(Buffer.concat(chunks));};
+    const onAbort=()=>reject('READ'),onError=()=>reject('READ');
+    const timer=setTimeout(()=>reject('BODY_TIMEOUT'),10000);timer.unref();
+    req.on('data',onData);req.once('end',onEnd);req.once('aborted',onAbort);req.once('error',onError);
+    const declared=req.headers['content-length'];
+    if(declared!==undefined&&Number(declared)>BODY_LIMIT)reject('TOO_LARGE');
   });
 }
 function parseJson(buf) {
@@ -94,7 +100,7 @@ export function createBookingApi({ env = process.env, paths = integrationPaths(e
   if (typeof idKey !== 'string' || idKey.length < 32) throw Error('Set PILOT_INTEGRATION_ID_KEY (32+ random characters) in Secrets');
   const allow = rateLimiter();
 
-  return createServer(async (req, res) => {
+  return createServer({headersTimeout:15000,requestTimeout:20000,keepAliveTimeout:5000,maxHeaderSize:8192},async (req, res) => {
     try {
       const url = new URL(req.url, 'http://local');
       if (req.method === 'GET' && url.pathname === '/v1/health') return send(res, 200, { ok: true });
@@ -120,6 +126,10 @@ export function createBookingApi({ env = process.env, paths = integrationPaths(e
       const idem = req.headers['idempotency-key'];
       if (idem !== undefined && !/^[A-Za-z0-9._:-]{8,80}$/.test(idem)) return send(res, 400, { error: 'IDEMPOTENCY_KEY' });
       const raw = await readBody(req);
+      // Auth can be revoked while the client is streaming its request body.
+      const current=verifyApiKey(paths.keysPath,auth[1]);
+      if(!current||current.keyId!==who.keyId||current.agencyId!==who.agencyId)return send(res,401,{error:'UNAUTHORIZED'},{'www-authenticate':'Bearer'});
+      if(!current.scopes.includes('bookings:write'))return send(res,403,{error:'FORBIDDEN'});
       // The HMAC key scopes replay to the authenticated key and agency;
       // exact bytes and route bind the request. All effect recovery is local.
       const replayKey = idem ? createHmac('sha256', idKey).update(JSON.stringify([who.agencyId,who.keyId,idem])).digest('hex') : null;
@@ -159,7 +169,11 @@ export function createBookingApi({ env = process.env, paths = integrationPaths(e
       return send(res,reply.status,reply.body,reply.replayed?{'idempotent-replay':'true'}:{});
 
     } catch (e) {
-      if (e instanceof BookingInputError) return send(res, e.code === 'TOO_LARGE' ? 413 : 400, { error: e.code });
+      if (e instanceof BookingInputError) {
+        if(res.destroyed||req.aborted)return;
+        const closed=['TOO_LARGE','BODY_TIMEOUT','READ'].includes(e.code);
+        return send(res,e.code==='TOO_LARGE'?413:e.code==='BODY_TIMEOUT'?408:400,{error:e.code},closed?{'connection':'close'}:{});
+      }
       if (String(e?.message).startsWith('BOOKING_RECEIPT_CAPACITY')) return send(res, 503, {error:'RECEIPT_CAPACITY_HOLD'});
       if (String(e?.message).startsWith('BOOKING_INDEX_BUSY')) return send(res, 503, { error: 'BUSY' }, { 'retry-after': '2' });
       console.error('[booking-api] internal error');
