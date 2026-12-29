@@ -475,6 +475,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         const r = await boardMeta(a, yesterday, half);
         if (!(r?.pulledAt >= finalAfter(yesterday, tz))) await pull(a, yesterday, half, true);
       }
+      // Dec 29: today's boards are otherwise pulled only as the day before's "tomorrow", so after a restart
+      // same-day flights lacked the national schedule of their own day (z_car_day_vs_typ); pull once if missing
+      for (const half of [0, 1]) if (!(await boardMeta(a, today, half))) await pull(a, today, half, false);
       for (const half of [0, 1]) if (!(await boardMeta(a, tomorrow, half))) await pull(a, tomorrow, half, false);
     }
     // backfill, newest first, bounded per cycle
@@ -499,6 +502,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   // rows; the model code needs the list to as well, and to equal the committed list when there is one.
   let faaMemo = null;
   let weatherMemo = {};
+  const WEATHER_LAST_GOOD = 'weather/last-good.json';
   // Dec 28: the checked registry is kept as a compact file (faa/registry-checked.json) and reused by
   // every cycle; the FAA file is fetched and checked again only when that copy is missing or stale.
   const FAA_CACHE = 'faa/registry-checked.json';
@@ -730,8 +734,12 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const freshWeather = await fetchWeather([...airports].map(i => known[i]?.icao ?? 'K' + i), { fetch, receivedAt: now, requestDeadlineMs: 20000 }).catch(e => { report.errors.push('weather: ' + e.message); return null; });
     const failedWx = freshWeather === null ? Object.keys(weatherMemo).length : Object.values(freshWeather).filter(w => w.metarsOk === false || w.tafsOk === false).length;
     if (failedWx) log(`weather: a request failed for ${failedWx} airport(s); using each one's last good copy where it is recent enough`);
+    // Dec 29: each cycle runs in a new process, so the last good copy is kept in the store too; before,
+    // one failed weather request left wxo/wxd unknown for every flight scored in that cycle
+    if (!Object.keys(weatherMemo).length) weatherMemo = (await readJson(store, WEATHER_LAST_GOOD, {})) ?? {};
     const weather = mergeWeather(weatherMemo, freshWeather, now());
     weatherMemo = weather;
+    try { await writeJson(store, WEATHER_LAST_GOOD, weather); } catch (e) { log('weather: last good copy not saved: ' + e.message); }
     stage(`free sources done for ${active.length} watched flights`);
 
     // 3. per flight
