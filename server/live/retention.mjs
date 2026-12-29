@@ -57,6 +57,11 @@ export function planRetention(rootDir, { now = Date.now(), days = DEFAULT_RETENT
     if (!e.isDirectory() || !DATE_DIR.test(e.name)) continue;
     add(join(root, 'logindex', e.name), 'logindex', Date.parse(e.name + 'T00:00:00Z') - 2 * DAY);
   }
+  // Dec 29: inputs of refused horizon points (feed.mjs) are built from the same boards, so the same window
+  for (const e of ls(join(root, 'incomplete'))) {
+    if (!e.isDirectory() || !DATE_DIR.test(e.name)) continue;
+    add(join(root, 'incomplete', e.name), 'incomplete', Date.parse(e.name + 'T00:00:00Z') - 2 * DAY);
+  }
   // Dec 27: national daily summaries hold per-plane daily counts built from AeroDataBox boards;
   // they follow the same window (kept past 6 days only on a plan with Extended caching).
   for (const e of ls(join(root, 'national'))) {
