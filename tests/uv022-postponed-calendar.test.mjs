@@ -13,3 +13,20 @@ test("the postponed calendar makes no request before 4 January Pacific, T-24h in
  assert.ok(first-(24*60+15)*60000>=Date.parse("2027-01-04T08:00:00.000Z"));
  assert.equal(geometry.days.filter(d=>d.pairId!==null).length,10);
 });
+
+// The complete-main job copies only listed files. A calendar file that is not
+// listed fails that job after the release has started.
+test("every file the cycle settings name is carried into the complete-main job",{skip:import.meta.url.includes("/.uv022-main/")},()=>{
+ const named=[settings.geometry,settings.nextGeometry,settings.frame,settings.seed,settings.seedWitness,...Object.values(settings.next??{}),
+  "config/phase6b/cycle-02/frame-readback-x.json","config/phase6b/cycle-02/seed-witness-x.json"].filter(Boolean);
+ for(const file of [".github/workflows/uv022-offline.yml","scripts/uv022-integration-plan.sh"]){
+  const text=readFileSync(new URL("../"+file,import.meta.url),"utf8");
+  const line=text.split("\n").find(l=>l.includes("config/phase6b/cycle-02/stage-settings.json|"));
+  const listed=line.trim().replace(/\)\s.*$|\)$/,"").split("|").map(p=>new RegExp("^"+p.replace(/\./g,"\\.").replace(/\*/g,".*")+"$"));
+  const trees=text.split("\n").filter(l=>l.includes("ls-tree -r")).join(" ");
+  for(const name of named){
+   assert.ok(listed.some(r=>r.test(name)),file+" does not copy "+name);
+   assert.ok(trees.split(/\s+/).some(t=>name===t||name.startsWith(t+"/")),file+" does not list "+name);
+  }
+ }
+});
