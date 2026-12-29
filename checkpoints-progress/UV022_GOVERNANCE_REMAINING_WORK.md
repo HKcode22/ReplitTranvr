@@ -185,6 +185,9 @@ captured before its cutoff cannot be added later.
       *reader code exists; no source, no job*
       Dec 28: airport congestion is now filled from the departure board; the other three wait for a
       source of past observations (why, in the feature inventory).
+      Dec 28, checked in the provider's specification: its airport delay statistics endpoint could
+      supply airport and route delay without our own history, at 6 units a call (a board call is 2).
+      It is a new request, so your signed plan and budget would have to name it.
 - [x] 48. Confirm the signed Cycle 2 field rules allow these 10 to be kept. If not, new rules
       must be reviewed and signed before the features can be stored. Checked Dec 27: all allowed.
 
@@ -297,6 +300,8 @@ table at the end of this section.
 
 - [x] 52. Count report: fields the provider offers, fields collected, fields stored, the 16 planned inputs, the 10 allowed long term, those actually filled, model columns, labels and record details, and every missing one with its reason. Taken from the database rules, the code and the protected readback; no record details or copies counted as information. **Release** Done Dec 28: [UV022_FEATURE_INVENTORY.md](UV022_FEATURE_INVENTORY.md).
 - [x] 53. Inventory of provider endpoints and response fields from its published API specification. **Cycle 2** Done Dec 28: board record properties and unused ones are in the inventory.
+      Not requested by any job: flight history, flight plans, aircraft details, airport delay and
+      route statistics (the last two groups cost 6 units a call).
 - [x] 54. Feature dictionary: definition, source, when it is knowable, rights and state for every built and proposed input, including the 50 provider-based candidates in your file. **Cycle 2**
       Dec 28: [UV022_FEATURE_DICTIONARY.md](UV022_FEATURE_DICTIONARY.md): the 16, the label and the 50.
 - [x] 55. Comparison with the original design on main (database guide and atlas, historical feature store, as-of selection, audit script, Phase 7B, f.8) and CURRENT_GOVERNANCE: what was adopted, deferred or lost in the restart. **Release** Done Dec 28: inventory, "Compared with main"; the narrow record predates the restart, and nothing on main fed the history table.
@@ -307,13 +312,21 @@ table at the end of this section.
       Dec 28: collected beside the signed records from Cycle 2 (hour, weekday, month, weekend,
       planned length), once you approve the file. Open for putting them in the signed records.
 - [ ] 57. Change history: size, count and trend of time revisions, time since the last, status, gate, terminal and aircraft changes. Needs repeated observations. **Cycle 3**
+      Includes prior cancellation tendency and counts of gate and terminal changes.
 - [ ] 58. Airport and route facts from independent reference data: size, position, distance, domestic or international. **Cycle 3**
 - [ ] 59. Delay and cancellation rates by carrier, airport and route over 1 to 60 days, delay spreading and network effects. **Cycle 2 build, Cycle 3 records**
+      Also the 1, 6 and 24 hour airport and route windows of the original design. Dec 28: only the
+      part inside one board is filled (previous hour and three hours, extra inputs).
 - [ ] 60. Fuller weather: gusts, direction, crosswind, ceiling, temperature, dew point, pressure, rain or snow, storms, report age, and both forecast categories kept long term. **Cycle 3**
       Dec 28: temperature, dew point, wind direction and speed, gust, visibility, pressure, ceiling,
       rain or snow, storm, fog and report age are collected beside the records. Open: crosswind and
       the two forecast categories.
 - [ ] 61. Aircraft: registry facts, tail history, use, previous-flight delay and turnaround. Needs arrival boards, which cost units. **Cycle 3**
+      Dec 28, **correction**: arrivals cost no extra units. One board request is 2 units whether it
+      returns departures, arrivals or both (provider specification 1.15.4.0 and pricing page); ours
+      asks for departures only. Arrivals would give incoming delays and could fill the signed
+      `turnaround_bin`. The direction is written into your signed 31-day plan, so changing it means
+      rebuilding the Cycle 2 package, your signature and a switch off and on. **Your decision.**
 - [ ] 62. Inbound aircraft: position, speed, height, distance left, arrival slack. **Cycle 3**
 - [ ] 63. FAA ground stops and delay programs for US airports. **Cycle 3**
 
@@ -326,6 +339,9 @@ table at the end of this section.
       (`config/phase6b/extended-features.json`), proven on a disposable database: stored, read back
       and expired, 32 filled on one made-up record (run 52419851041). Production needs your two
       commands (tables, approval).
+      Dec 28, later: 23 more from the same board (`config/phase6b/extended-features-2.json`):
+      predicted times, runway, gate and belt presence, clock offset, delays just before at the same
+      gate, destination and airport. Approved separately. *written; unit tested*
 
 ### Keeping data and rights
 
@@ -407,6 +423,27 @@ table at the end of this section.
 | Final release report: SHA, checks, budget, what is on and off, limits, recovery, Cycle 3 backlog | 33 |
 
 No new gate system, no clean restart, no merge of the pilot branch or into main: kept.
+
+## 10. Your file uv022-4.txt, point by point
+
+Read in full (5,546 lines). No new numbered items; each point sits under one above.
+
+| What your file asks | Item | Where it stands (Dec 28) |
+|---|---|---|
+| Fix the three failed protected jobs | 33, 35 | Module loading and feature alarm fixed and released. Records and attestation: two further defects found and fixed (wrong day key, a permission lookup); result of the rerun goes under item 35 |
+| More than 16 features, and more from AeroDataBox | 66, 72 | 10 signed plus 48 approved plus 23 awaiting your approval. Not yet stored in production: the tables are not installed |
+| Arrivals, inbound aircraft, turnaround | 61 | Free in units, needs your signed plan changed |
+| Weather: full values, gusts, ceiling, storms | 60 | Built; crosswind and forecast categories open |
+| Historical rates, empty history store | 47, 59, 65 | Open |
+| BTS, FAA, ADS-B, airport reference data | 58, 63, 64, 18, 69 | Open. ADS-B code exists with no job |
+| Replace the fixed 16 names with a registry | 72, 73 | Extra inputs come from registry files; the signed 16 are still fixed in code |
+| Relax Packet B, keep more under an extended plan | 67, 68, 70 | Open; needs a plan that allows it and your decision. Cycle 2 keeps your 7-day plan |
+| API.Market support, second key, both branches' units | 76, 77, 78, 83 | Gateway written; quota reader, key and agreement open |
+| Real departure delay, cancellations, diversions | 6, 84 | Schedule change is the only label; it is not actual delay |
+| 24-hour horizon | 14, 15, 16 | Paused; a limited launch |
+| Phase 7B reads everything | 86 | Built; no production records yet |
+| Report built, filled, tested, installed and accepted apart | 33, 52 | For the final release record |
+| Finish, keep Dec 30, no new system | all | Kept |
 
 Where the pasted advice is wrong or overstated:
 
