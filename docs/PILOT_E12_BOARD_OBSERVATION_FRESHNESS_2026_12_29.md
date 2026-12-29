@@ -1,0 +1,21 @@
+# E12 — saved departures-board per-flight observation recency safety
+
+**December 29, 2026 Pacific. Branch: `pilot`. Source-only coding implemented; exact successor CI pending.** Scope: private advisor alternatives created from saved departures-board files. No new provider calls, paid authorization, genuine GDS queries, client/ticket records or model changes.
+
+## Reproducible bug in existing production code
+
+The live feed's `pullBoard` stores a new `pulledAt` after fetching a board but produces its rows with `mergeVisibleLegs([...(old?.legs ?? []),...legs], receivedAt)`. Rows absent from the new response may remain in that saved board, with their original `seenAt` unchanged. The old `boardAlternatives` accepted any saved board with `pulledAt <= now` and its merged legs as long as `seenAt <= pulledAt`, without a **maximum source age**. A board recently fetched could therefore make an old observed flight look like a current, still-eligible nonstop. The original UI printed the container `boardReadAt`, not the individual row's `seenAt`. Merely labeling it "schedule only" does not repair temporal coherence.
+
+## Implemented fail-closed local guard
+
+- `server/live/board-alternatives.mjs`: fixed `BOARD_MAX_OBSERVATION_AGE_MINUTES=120` (normal board refresh is 30 minutes). Exclude board envelopes older than 120 minutes, separately exclude merged legs whose `seenAt` is absent, invalid, future relative to board/current clock, or older than 120 minutes. The absence of any current envelope produces `NO_RECENT_ORIGIN_BOARD`; lack of any re-observed leg produces `NO_RECENT_SOURCE_LEGS`. Other previous route, schedule, terminal status, cancelled/uncertain, prior-departure and same-flight refusal conditions stay in force.
+- Every surviving option now has both `details[].boardReadAt` (enclosing board) and `details[].legObservedAt` (actual source-row observation). The private advisor UI reports `legObservedAt` wherever supplied and renders explicit "too old or not source-timestamped" guidance on stale evidence, directing the human advisor to verify flights and seat availability in their authorized GDS. Current board data still NEVER establishes fare, seats, airline issued schedule, waiver, ticket membership or booking permission.
+- `tests/advisor-board-alternatives.test.mjs`: new adversarial tests inject a recent wrapper with a 3-hour-old merged leg and fresh leg, a leg with no clock, a future source clock, a wholly 3-hour-old board, recovery through a genuinely newer source observation, and the browser stale-data message. The existing real private HTTP test is extended to prove an old leg copied into a new board file does not appear in options. No actual network to any airline/GDS/provider.
+
+The two-hour receiver-clock limit is a conservative local **board presentation policy**, not scientific proof of a historical prediction-time `as-issued` source receipt and not evidence that no flight exists. The source-only fallback is to have the human advisor search their approved provider. Expired rows remain preserved in the original log/files for permitted scientific audit; the change only stops suggesting them as current rebooking candidates.
+
+## Evidence and acceptance boundary
+
+Verify original exact-head full offline tests, model governance and blind guard after pushing. Keep the task unchecked until those CI runs succeed. Earlier [E12 private agency revision freshness](PILOT_E12_AGENCY_REVISION_FRESHNESS_2026_12_29.md) remains separate and intact: the two independent guards now cover both booking revisions and saved-board source-row recency. No production customer GO: real airline issue/received clocks, provider rights, current ticket/waiver/seat evidence, partner-authorized opt-in and prospective model evaluation remain OPEN.
+
+**Release: LIVE_CUSTOMER_HOLD.**

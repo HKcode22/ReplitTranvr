@@ -114,10 +114,14 @@ async function fillFromBoard(){
   $('options').value=JSON.stringify(opts,null,1);invalidateReview();
   const read=j.boardReadAt?when(j.boardReadAt):'never';
   const notes=added.map(o=>{const d=detail.get(o.id);return d&&(d.estimatedDepartureLocal||d.boardStatus!=='Expected'&&d.boardStatus!=='Scheduled')?`${d.flight}: board shows ${d.boardStatus}${d.estimatedDepartureLocal?', estimated '+d.estimatedDepartureLocal:''}`:null;}).filter(Boolean);
-  const ages=added.map(o=>detail.get(o.id)).filter(d=>d&&Number.isFinite(d.boardReadAt)).map(d=>`${d.flight}: saved ${when(d.boardReadAt)}`);
+  const ages=added.map(o=>detail.get(o.id)).filter(d=>d&&Number.isFinite(d.legObservedAt??d.boardReadAt))
+    .map(d=>`${d.flight}: saved ${when(d.legObservedAt??d.boardReadAt)}`);
   $('option-message').textContent=added.length
    ?`Added ${added.length} later nonstop${added.length>1?'s':''} from the departures board (latest saved read ${read}). Schedule only: no fares or seats. Confirm each in Travelport or Sabre, then run the check.${notes.length?' '+notes.join('; ')+'.':''}${ages.length?' Per-option source times: '+ages.join('; ')+'.':''}`
-   :j.reason==='NO_SAVED_ORIGIN_BOARD'?`No departures board is saved for ${selected.origin} yet. Search the GDS, including connections.`:`No later nonstop on the saved departures board (read ${read}). Search the GDS, including connections.`;
+   :j.reason==='NO_SAVED_ORIGIN_BOARD'?`No departures board is saved for ${selected.origin} yet. Search the GDS, including connections.`:
+    j.reason==='NO_RECENT_ORIGIN_BOARD'||j.reason==='NO_RECENT_SOURCE_LEGS'?
+      'Saved board or individual flight observations are too old or not source-timestamped for current alternatives. Refresh the authorized source independently; search the GDS, including connections.':
+      `No later nonstop on the recently observed departures board (read ${read}). Search the GDS, including connections.`;
  }catch{if(request===boardEpoch&&sameReview(selected,current))$('option-message').textContent='Departures board unavailable. Enter alternatives from the GDS.';}
  finally{if(request===boardEpoch)$('fill-board').disabled=false;}
 }

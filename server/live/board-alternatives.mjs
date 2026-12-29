@@ -10,6 +10,11 @@ import { localDate, localMinutes, addDays, HOUR, MIN } from './util.mjs';
 
 export const BOARD_OPTION_PREFIX = 'BOARD-';
 export const BOARD_SOURCE = 'DEPARTURES_BOARD_SCHEDULE_NOT_VERIFIED';
+// Live board refresh is normally 30 minutes. An observation older than two
+// hours is historical research/custody, NOT a current advisor alternative.
+// Check BOTH enclosing board pulledAt AND the individual merged leg seenAt.
+// A newer wrapper does not refresh an old merged leg or its original source.
+export const BOARD_MAX_OBSERVATION_AGE_MINUTES = 120;
 const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 // Legacy/malformed normalized rows can disagree with their status flags.
 // Explicit terminal or uncertain statuses must never become alternatives.
@@ -44,10 +49,16 @@ export function boardPathsFor(alert) {
  */
 export function boardAlternatives(alert, boards, { now = Date.now(), limit = 6, minLeadMinutes = 45, windowHours = 24 } = {}) {
   const empty = reason => ({ source: BOARD_SOURCE, options: [], details: [], boardReadAt: null, reason,
+    maxSourceAgeMinutes: BOARD_MAX_OBSERVATION_AGE_MINUTES,
     nonstopOnly: true, inventoryVerified: false, priceVerified: false, bookingActionAuthorized: false });
-  if (!alert || !validInstant(alert.schedDep) || typeof alert.origin !== 'string' || typeof alert.dest !== 'string') return empty('ALERT_INVALID');
-  const records = (Array.isArray(boards) ? boards : []).filter(r => r && validInstant(r.pulledAt) && r.pulledAt <= now && Array.isArray(r.legs));
-  if (!records.length) return empty('NO_SAVED_ORIGIN_BOARD');
+  if (!alert || !validInstant(alert.schedDep) || !validInstant(now) ||
+      typeof alert.origin !== 'string' || typeof alert.dest !== 'string') return empty('ALERT_INVALID');
+  const saved = (Array.isArray(boards) ? boards : []).filter(r =>
+    r && validInstant(r.pulledAt) && r.pulledAt <= now && Array.isArray(r.legs));
+  if (!saved.length) return empty('NO_SAVED_ORIGIN_BOARD');
+  const maxAge = BOARD_MAX_OBSERVATION_AGE_MINUTES * MIN;
+  const records = saved.filter(r => now - r.pulledAt <= maxAge);
+  if (!records.length) return empty('NO_RECENT_ORIGIN_BOARD');
   const boardReadAt = records.reduce((m, r) => (r.pulledAt > m ? r.pulledAt : m), -Infinity);
   const alertKey = typeof alert.id === 'string' ? alert.id.split(':').slice(2).join(':') : '';
   const earliest = now + minLeadMinutes * MIN, latest = alert.schedDep + windowHours * HOUR;
@@ -56,7 +67,12 @@ export function boardAlternatives(alert, boards, { now = Date.now(), limit = 6, 
   // genuinely newer board is observed (no fallback to an older version).
   const byKey = new Map();
   for (const r of records.sort((a, b) => a.pulledAt - b.pulledAt)) for (const l of r.legs) {
-    if (!l || typeof l.key !== 'string' || !l.key || (l.seenAt != null && (!validInstant(l.seenAt) || l.seenAt > r.pulledAt))) continue;
+    // The feed carries old legs forward when it merges a fresh board with a
+    // previous cache. Only a genuinely re-observed leg is usable; its own
+    // clock must be present, not future, and independently within the TTL.
+    if (!l || typeof l.key !== 'string' || !l.key ||
+        !validInstant(l.seenAt) || l.seenAt > r.pulledAt ||
+        l.seenAt > now || now - l.seenAt > maxAge) continue;
     const prior = byKey.get(l.key), sig = boardSignature(l);
     if (!prior || r.pulledAt > prior.readAt) byKey.set(l.key,{leg:l,readAt:r.pulledAt,sig,conflict:false});
     else if (r.pulledAt === prior.readAt && sig !== prior.sig) prior.conflict = true;
@@ -86,9 +102,11 @@ export function boardAlternatives(alert, boards, { now = Date.now(), limit = 6, 
     details.push({ id, flight: `${l.marketing}${l.digits}`, sameAirline: sameMarketing(l),
       boardStatus: String(l.status ?? 'Unknown'),
       estimatedDepartureLocal: validInstant(l.estDep) && l.estDep !== l.schedDep ? hhmm(localMinutes(l.estDep, l.originTz)) : null,
-      boardReadAt: readAt });
+      boardReadAt: readAt, legObservedAt: l.seenAt });
   });
-  return { source: BOARD_SOURCE, options, details, boardReadAt, reason: options.length ? null : 'NO_LATER_NONSTOP_ON_SAVED_BOARD',
+  return { source: BOARD_SOURCE, options, details, boardReadAt,
+    reason: options.length ? null : byKey.size ? 'NO_LATER_NONSTOP_ON_SAVED_BOARD' : 'NO_RECENT_SOURCE_LEGS',
+    maxSourceAgeMinutes: BOARD_MAX_OBSERVATION_AGE_MINUTES,
     nonstopOnly: true, inventoryVerified: false, priceVerified: false, bookingActionAuthorized: false };
 }
 

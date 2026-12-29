@@ -127,7 +127,11 @@ test('advisor server serves board options read-only and labels them in the rules
   headline:'Historical research model scores only—not validated live flight probabilities: test.',horizonHours:2,scoredAt:now-10*M,frozenHorizons:[],
   reasons:[],missingInputs:[],rulesCheck:{tripId:trip.id,scheduleBinding:binding,check:{affectedFlight:0,disruption:{kind:'predicted_disruption',status:'predicted',cause:'unknown'}}}};
  writeFileSync(join(live,'alerts/current.json'),JSON.stringify({[id]:card}));
- const legs=[leg('1234',dep,{key:`WN1234|STL|${date}`}),leg('1006',dep+2*H,{key:`WN1006|STL|${date}`,seenAt:now-5*M})];
+ // A fresh board wrapper may contain a flight copied from a much older
+ // fetch. That row is NOT current merely because the wrapper was refreshed.
+ const legs=[leg('1234',dep,{key:`WN1234|STL|${date}`}),
+  leg('1006',dep+2*H,{key:`WN1006|STL|${date}`,seenAt:now-5*M}),
+  leg('1007',dep+3*H,{key:`WN1007|STL|${date}`,seenAt:now-3*H})];
  for(const d of new Set([new Date(dep).toISOString().slice(0,10)])){mkdirSync(join(live,'boards',d),{recursive:true});
   writeFileSync(join(live,'boards',d,'STL-0.json'),JSON.stringify({airport:'STL',date:d,half:0,pulledAt:now-5*M,legs}));}
  const port=20000+Math.floor(Math.random()*20000),token='t'.repeat(30);
@@ -231,4 +235,45 @@ test('terminal or uncertain status overrides contradictory flags; future-within-
  const good=boardAlternatives(alert,[{pulledAt:T0-3*M,legs:[...bad,badClock,valid]}],{now:T0});
  assert.deepEqual(good.options.map(o=>o.segments[0].flightNumber),['1006']);
  assert.equal(good.bookingActionAuthorized,false);
+});
+
+test('a newer saved board wrapper cannot relabel an old merged flight observation as current',()=>{
+ const recent=leg('1007',T0+5*H,{seenAt:T0-5*M});
+ const old=leg('1006',T0+3*H,{seenAt:T0-3*H});
+ const missing=leg('1009',T0+4*H,{seenAt:null});
+ const future=leg('1010',T0+6*H,{seenAt:T0+M});
+ const wrapped={pulledAt:T0-2*M,legs:[old,missing,future,recent]};
+ const out=boardAlternatives(alert,[wrapped],{now:T0});
+ assert.deepEqual(out.options.map(o=>o.segments[0].flightNumber),['1007']);
+ assert.equal(out.details[0].boardReadAt,T0-2*M);
+ assert.equal(out.details[0].legObservedAt,T0-5*M);
+ assert.equal(out.maxSourceAgeMinutes,120);
+ assert.equal(out.bookingActionAuthorized,false);
+ assert.deepEqual([...matchingBoardOptionIds([{...out.options[0],id:'BOARD-NEW'}],out)],['BOARD-NEW']);
+ const staleOnly=boardAlternatives(alert,[{...wrapped,legs:[old,missing,future]}],{now:T0});
+ assert.deepEqual(staleOnly.options,[]);
+ assert.equal(staleOnly.reason,'NO_RECENT_SOURCE_LEGS');
+ assert.equal(boardAlternatives(alert,[{pulledAt:T0-3*H,legs:[recent]}],{now:T0}).reason,'NO_RECENT_ORIGIN_BOARD');
+ assert.equal(boardAlternatives(alert,[{pulledAt:T0+M,legs:[recent]}],{now:T0}).reason,'NO_SAVED_ORIGIN_BOARD');
+ assert.deepEqual(boardAlternatives(alert,[{pulledAt:T0-3*H,legs:[recent]}],{now:T0}).details,[]);
+});
+
+test('recent newer real leg source can recover an expired cached observation, not vice versa',()=>{
+ const old=leg('1006',T0+3*H,{seenAt:T0-3*H});
+ const now=leg('1006',T0+3*H,{seenAt:T0-2*M});
+ const oldWrapper={pulledAt:T0-4*M,legs:[old]};
+ const newWrapper={pulledAt:T0-2*M,legs:[now]};
+ const newest=boardAlternatives(alert,[newWrapper,oldWrapper],{now:T0});
+ assert.deepEqual(newest.options.map(o=>o.segments[0].flightNumber),['1006']);
+ assert.equal(newest.details[0].legObservedAt,T0-2*M);
+ assert.equal(boardAlternatives(alert,[oldWrapper],{now:T0}).reason,'NO_RECENT_SOURCE_LEGS');
+});
+
+test('advisor reports stale board observations explicitly instead of suggesting a nonstop',async()=>{
+ const b=browser({board:{ok:true,status:200,json:async()=>({options:[],details:[],
+  boardReadAt:null,reason:'NO_RECENT_SOURCE_LEGS',inventoryVerified:false,bookingActionAuthorized:false})}});
+ await b.api.load();b.api.openCheck('a');await b.api.fillFromBoard();
+ assert.deepEqual(JSON.parse(b.get('options').value),[]);
+ assert.match(b.get('option-message').textContent,/observations are too old or not source-timestamped/);
+ assert.match(b.get('option-message').textContent,/search the GDS/i);
 });
