@@ -73,10 +73,10 @@ values: `block_quarter_hours`, `departure_revision_step`, `arrival_revision_step
 one flight in more detail than the signed bands do. The provider's terms say nothing about model
 training, and this note is an engineering reading, not legal advice.
 
-## Second list, approved separately (23 inputs)
+## Second list, approved separately (25 inputs)
 
 Registry: `config/phase6b/extended-features-2.json`, version 2, SHA-256
-`e60c7596e846b9e7773cc796ad6ed82b85c0442ce1970a457407fad5eae0479a`. Storing these starts only when the repository variable `UV022_EXTENDED_APPROVED_SHA256_2`
+`efd9bfe89f2e06f1ffce703585b73991ba054413bd56ea501a589d7767d3f329`. Storing these starts only when the repository variable `UV022_EXTENDED_APPROVED_SHA256_2`
 holds that value. The first approval above is unchanged and works without this one.
 
 All come from the same departure board already bought. No request is added. The gate is used only
@@ -105,6 +105,8 @@ to find the departure before this one; no gate, time or identity is stored.
 - `same_terminal_late_share_pct`: late share of other departures from the same terminal
 - `board_live_share_pct`: share of departures whose times are marked live
 - `board_predicted_late_share_pct`: share of departures with a predicted time at least 15 minutes late
+- `same_country_departures`: other departures to the destination's country
+- `same_country_late_share_pct`: late share of those with a revised time
 
 Several describe one flight closely (`predicted_departure_step`, `predicted_arrival_step`,
 `arrival_hour_local`, `clock_offset_change_hours`). The rights note above applies to them with the

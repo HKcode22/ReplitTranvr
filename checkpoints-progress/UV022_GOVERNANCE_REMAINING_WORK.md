@@ -314,6 +314,10 @@ table at the end of this section.
 - [ ] 57. Change history: size, count and trend of time revisions, time since the last, status, gate, terminal and aircraft changes. Needs repeated observations. **Cycle 3**
       Includes prior cancellation tendency and counts of gate and terminal changes.
 - [ ] 58. Airport and route facts from independent reference data: size, position, distance, domestic or international. **Cycle 3**
+      Dec 28: the provider's departure rows carry the destination's position and country
+      (published schema; not yet seen in a real response). Departures and delays by destination
+      country are kept as extra inputs. Distance and airport size still need a reference file;
+      OurAirports is public domain and downloading it needs your yes.
 - [ ] 59. Delay and cancellation rates by carrier, airport and route over 1 to 60 days, delay spreading and network effects. **Cycle 2 build, Cycle 3 records**
       Also the 1, 6 and 24 hour airport and route windows of the original design. Dec 28: only the
       part inside one board is filled (previous hour and three hours, extra inputs).
@@ -339,7 +343,7 @@ table at the end of this section.
       (`config/phase6b/extended-features.json`), proven on a disposable database: stored, read back
       and expired, 32 filled on one made-up record (run 52419851041). Production needs your two
       commands (tables, approval).
-      Dec 28, later: 23 more from the same board (`config/phase6b/extended-features-2.json`):
+      Dec 28, later: 25 more from the same board (`config/phase6b/extended-features-2.json`):
       predicted times, runway, gate and belt presence, clock offset, delays just before at the same
       gate, destination and airport. Approved separately. *written; unit tested*
 
@@ -431,7 +435,7 @@ Read in full (5,546 lines). No new numbered items; each point sits under one abo
 | What your file asks | Item | Where it stands (Dec 28) |
 |---|---|---|
 | Fix the three failed protected jobs | 33, 35 | Module loading and feature alarm fixed and released. Records and attestation: two further defects found and fixed (wrong day key, a permission lookup); result of the rerun goes under item 35 |
-| More than 16 features, and more from AeroDataBox | 66, 72 | 10 signed plus 48 approved plus 23 awaiting your approval. Not yet stored in production: the tables are not installed |
+| More than 16 features, and more from AeroDataBox | 66, 72 | 10 signed plus 48 approved plus 25 awaiting your approval. Not yet stored in production: the tables are not installed |
 | Arrivals, inbound aircraft, turnaround | 61 | Free in units, needs your signed plan changed |
 | Weather: full values, gusts, ceiling, storms | 60 | Built; crosswind and forecast categories open |
 | Historical rates, empty history store | 47, 59, 65 | Open |

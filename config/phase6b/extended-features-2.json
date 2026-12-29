@@ -186,6 +186,22 @@
    "min": 0,
    "max": 100,
    "about": "share of departures with a predicted time at least 15 minutes late"
+  },
+  {
+   "name": "same_country_departures",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 2000,
+   "about": "other departures to the destination's country"
+  },
+  {
+   "name": "same_country_late_share_pct",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "late share of those with a revised time"
   }
  ]
 }

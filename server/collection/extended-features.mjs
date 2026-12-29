@@ -98,6 +98,8 @@ export function boardFeatures(rows,self,originIcao=null){
  const arrivalLocal=local(self.arrival?.scheduledTime);
  const home=region(originIcao),away=region(destination(self));
  const stepOrNull=v=>v===null?null:step(v);
+ const country=r=>text(r.arrival?.airport?.countryCode);
+ const sameCountry=country(self)?others.filter(r=>country(r)===country(self)):null;
  const forecast=operated.filter(r=>predicted(r)!==null);
  const marked=operated.map(r=>live(r.departure)).filter(v=>v!==null);
  return {
@@ -124,6 +126,8 @@ export function boardFeatures(rows,self,originIcao=null){
   same_terminal_late_share_pct:sameTerminal?late(sameTerminal):null,
   board_live_share_pct:share(marked.filter(Boolean).length,marked.length),
   board_predicted_late_share_pct:share(forecast.filter(r=>predicted(r)>=900000).length,forecast.length),
+  same_country_departures:sameCountry?sameCountry.length:null,
+  same_country_late_share_pct:sameCountry?late(sameCountry):null,
   block_quarter_hours:arrival===null||arrival<=at?null:Math.round((arrival-at)/900000),
   departure_revision_step:revision(self)===null?null:step(revision(self)),
   arrival_revision_step:arrival===null||arrivalRevised===null?null:step(arrivalRevised-arrival),
