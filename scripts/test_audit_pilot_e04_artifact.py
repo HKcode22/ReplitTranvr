@@ -2,7 +2,7 @@ import unittest
 import tempfile
 from pathlib import Path
 from zipfile import ZipFile
-from audit_pilot_e04_artifact import audit_zip, audit_capacity, ensure, NAMES, MONTHS, HUBS, TARGETS, VARIANTS
+from audit_pilot_e04_artifact import audit_zip, audit_capacity, audit_subgroups, ensure, NAMES, MONTHS, HUBS, TARGETS, VARIANTS
 
 class E04PinnedEvidenceTests(unittest.TestCase):
     def test_refuse_missing_artifact_without_network(self):
@@ -37,6 +37,36 @@ class E04PinnedEvidenceTests(unittest.TestCase):
             audit_capacity(tampered,100)
         with self.assertRaisesRegex(ValueError,'review budget is not historical-only'):
             audit_capacity({'capacity':{**cap,'noAutomaticModelPromotion':False}},100)
+    def test_subgroup_conservation_and_sparse_cell_refusal(self):
+        def cell(n,e):
+            return {'known':n,'events':e,'status':'SPARSE','metrics':None}
+        variant_metric={'brier':0.09,'logLoss':0.3,'averagePrecision':0.2,
+                        'rocAuc':0.7,'ece':0.03}
+        descriptive={'known':100,'events':30,'status':'DESCRIPTIVE',
+                     'metrics':{k:variant_metric for k in (*VARIANTS,'TRAIN_PREVALENCE')}}
+        items={
+         'month':{'2026-02':cell(50,15),'2026-03':cell(50,15)},
+         'origin':{key:cell(n,e) for key,n,e in zip(
+           ['STL','ORD','ATL','DEN','DFW','LAX'],
+           [20,18,16,16,15,15],[6,6,5,5,4,4])},
+         'carrier':{'AA':descriptive},
+        }
+        good={'errorSlices':items}
+        summary=audit_subgroups(good,100,30)
+        self.assertEqual(summary['origin']['knownRows'],100)
+        self.assertEqual(len(summary['origin']['sparseGroups']),6)
+        self.assertFalse(summary['carrier']['usableForModelPromotion'])
+        from copy import deepcopy
+        bad=deepcopy(good);bad['errorSlices']['month']['2026-02']['known']=51
+        with self.assertRaisesRegex(ValueError,'population/event conservation'):
+            audit_subgroups(bad,100,30)
+        bad=deepcopy(good);bad['errorSlices']['origin']['STL']['status']='DESCRIPTIVE'
+        with self.assertRaisesRegex(ValueError,'sparse subgroup status'):
+            audit_subgroups(bad,100,30)
+        bad=deepcopy(good);bad['errorSlices']['carrier']['AA']['metrics']['JOINT']['ece']=1.01
+        with self.assertRaisesRegex(ValueError,'out-of-range subgroup metric'):
+            audit_subgroups(bad,100,30)
+
     def test_required_report_scope_is_frozen(self):
         self.assertEqual(len(MONTHS),15)
         self.assertEqual(len(HUBS),6)

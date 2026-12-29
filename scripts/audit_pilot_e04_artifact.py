@@ -64,6 +64,60 @@ def audit_capacity(detail, known_development):
                          'models':verified}
     return result
 
+def audit_subgroups(detail, development_rows, development_events):
+    """Verify original descriptive slice conservation and sparse-cell refusal.
+
+    Month, origin and carrier are three separate complete partitions of the
+    SAME selected exposed-development cohort. Their counts must each conserve
+    known rows/events, but subgroup metrics are never an independent holdout.
+    """
+    groups=detail.get('errorSlices')
+    ensure(isinstance(groups,dict) and set(groups)=={'month','origin','carrier'},
+           'subgroup category inventory missing')
+    summaries={}
+    metric_variants=set(VARIANTS)|{'TRAIN_PREVALENCE'}
+    keys={'brier','logLoss','averagePrecision','rocAuc','ece'}
+    for family, table in groups.items():
+        ensure(isinstance(table,dict) and bool(table),'missing subgroup records')
+        if family=='month':
+            ensure(set(table)=={'2026-02','2026-03'},'exposed month subgroup changed')
+        elif family=='origin':
+            ensure(set(table)==HUBS,'six-origin subgroup support changed')
+        else:
+            ensure(all(re.fullmatch('[A-Z0-9]{2,3}',str(k)) for k in table),
+                   'carrier subgroup identifier invalid')
+        observed_rows=0
+        observed_events=0
+        sparse=[]
+        for group, record in table.items():
+            ensure(isinstance(record,dict),'subgroup receipt not object')
+            n,e=record.get('known'),record.get('events')
+            ensure(count(n) and n>0 and count(e) and e<=n,'subgroup row/event mismatch')
+            observed_rows+=n
+            observed_events+=e
+            status='DESCRIPTIVE' if min(e,n-e)>=20 else 'SPARSE'
+            ensure(record.get('status')==status,'sparse subgroup status mismatch')
+            m=record.get('metrics')
+            if status=='SPARSE':
+                ensure(m is None,'sparse subgroup must not publish numeric metrics')
+                sparse.append(group)
+                continue
+            ensure(isinstance(m,dict) and set(m)==metric_variants,
+                   'subgroup metric candidate roster changed')
+            for model,scores in m.items():
+                ensure(isinstance(scores,dict) and set(scores)==keys,
+                       'subgroup metric schema changed')
+                for key,value in scores.items():
+                    ensure(type(value) in (float,int) and math.isfinite(value)
+                           and value>=0 and (key=='logLoss' or value<=1),
+                           'nonfinite or out-of-range subgroup metric')
+        ensure(observed_rows==development_rows and observed_events==development_events,
+               'subgroup population/event conservation '+family)
+        summaries[family]={'groups':len(table),'knownRows':observed_rows,
+                           'knownEvents':observed_events,'sparseGroups':sorted(sparse),
+                           'usableForModelPromotion':False}
+    return summaries
+
 def audit_zip(path,expected_sha):
     ensure(re.fullmatch('[a-f0-9]{64}',expected_sha or '') is not None,'pinned SHA required')
     path=Path(path)
@@ -149,6 +203,7 @@ def audit_zip(path,expected_sha):
         ensure(set(top.get('targets',{}))==set(TARGETS),'target report omission')
         metrics={}
         review_capacity={}
+        subgroup_receipts={}
         for target in TARGETS:
             detail=load(f'{target}/report.json')
             partial=load(f'{target}/partial-fit-receipts.json')
@@ -192,13 +247,16 @@ def audit_zip(path,expected_sha):
             ensure(all(scores[v]['calibrated']['positives']==
                        scores['STATIC']['calibrated']['positives'] for v in VARIANTS),
                    'models compared different outcomes')
+            subgroup_receipts[target]=audit_subgroups(detail,known['development'],
+                scores['STATIC']['calibrated']['positives'])
             review_capacity[target]=audit_capacity(detail,known['development'])
             ensure(all(review_capacity[target][share]['knownPositiveEvents']==
                        scores['STATIC']['calibrated']['positives'] for share in ('0.05','0.1','0.2')),
                    'review budget event denominator differs from model metric roster')
         return {'status':'PINNED_E04_EIGHT_MODEL_ARTIFACT_VERIFIED',
                 'artifactSha256':expected_sha,'models':metrics,
-                'reviewCapacity':review_capacity, 'modelPromotionAllowed':False,
+                'reviewCapacity':review_capacity,'subgroupReceipts':subgroup_receipts,
+                'modelPromotionAllowed':False,
                 'totalSampledHubRows':top['selectedSixHubSchedules'],
                 'nationalEligibleRows':top['nationalEligibleScheduleRows'],
                 'nationalSampleRows':top['sampledNationalSchedules'],

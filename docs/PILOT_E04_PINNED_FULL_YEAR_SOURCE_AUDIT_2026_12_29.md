@@ -55,6 +55,25 @@ The archived 59-date paired-day descriptive Brier intervals for JOINT minus STAT
 
 **Pinned reviewer-capacity CI closure:** [CI 52537769926](https://github.com/HKcode22/ReplitTranvr/actions/runs/52537769926) PASS on `33dd82bd6018a854025b85f5ef77437afd3b0b78`, including the new tampering tests; exact offline 52537769943, ML governance 52537769887 and blind gate 52537770055 PASS. The capacity audit is complete for this archived selected cohort, not for future partner cases.
 
+## Exposed-development subgroup denominators and sparse-group holds
+
+This is **only** the previously verified original sampled cohort: 51,878 selected scheduled flights over February–March 2026, not a full six-hub source census. For **each** target, the groups `month`, `origin` and `carrier` are different **complete partitions of the same rows**. Their independent group totals must each sum to 51,878 known rows and **1,124 known cancellation** or **5,584 known Material60** events. The source-free pinned ZIP verifier now rejects any missing group, omitted positive, duplicated/incorrect denominator, altered metric set, nonfinite metric or numerical claim where a group has fewer than 20 events or fewer than 20 nonevents.
+
+| Origin | Scheduled exposed rows | Cancel events | JOINT minus FAA cancellation Brier | Material60 events | JOINT minus FAA Material60 Brier |
+|---|---:|---:|---:|---:|---:|
+| ATL | 10,615 | 254 | −0.000450 | 963 | −0.001884 |
+| DEN | 10,582 | 120 | −0.000094 | 960 | −0.001812 |
+| DFW | 10,119 | 217 | −0.000346 | 1,203 | −0.002183 |
+| LAX | 6,400 | 85 | **+0.000033** | 514 | −0.000577 |
+| ORD | 11,977 | 410 | **+0.000080** | 1,744 | −0.001489 |
+| STL | 2,185 | 38 | −0.000570 | 200 | −0.004705 |
+
+A positive JOINT-minus-FAA Brier delta is worse for JOINT on that subgroup; even if the aggregate historical Brier/AUC improves, **LAX and ORD cancellation do not show Brier improvement**. This is a descriptive retrospective diagnostic, not a high-confidence site recommendation or a protected selection criterion.
+
+**Sparse carrier cells:** cancellation AS 601 known / 6 events, B6 427 / 16, G4 4 / 0; Material60 G4 4 / 0. Their original model report correctly returns `SPARSE` with `metrics:null` instead of fabricated subgroup AUC or calibrated score. The new verifier enforces exactly that refusal and checks all descriptive candidate metrics for static/FAA/METAR/JOINT/train-prevalence. Actual carriers outside the sampled population and future original live cohorts remain unsupported.
+
+No user-level or flight-identifying predictions were exported in this source-free audit. **Full original BTS all-eligible hub-origin denominator work is separate and still pending**, as are true T−24/T−6/T−90 source issue/receipt clocks, independent prospective evaluation, and TravelPlex partner GO.
+
 ## Operational next steps
 
 The sampled-frame audit and selected-cohort label checks are complete and can be checked off narrowly. Keep separate open tasks for a **full eligible six-hub population/unique identity census**, authentic issue/receive timestamps and rights, actual original live airline status/inbound assignment, independent prospective evaluation, and TravelPlex authorized human-advisor acceptance. Do not rerun the full-source expensive study just to regenerate completed historical numbers; use the pinned source-free artifact readback first. No paid AeroDataBox or customer bookings were accessed in this evidence audit.
