@@ -172,6 +172,12 @@ export async function checkWriter(client){
    labels:[{groupId:id,status:"WRITER_CHECK",researchExpiryUtc:when}],
    boards:[{airport:"ZZZZ",windowStartUtc:when,windowEndUtc:when,observedAtUtc:when,departures:1,revised:0,late:0,cancelled:0}]});
   await client.query("SELECT 1 FROM uv022_research.board_summary LIMIT 1");
+  // The history tables are skipped silently when absent, so name them here.
+  // The licensed table is left out: it stays off until a plan allows it.
+  const found=await client.query("SELECT t,coalesce(has_table_privilege(to_regclass(t),'INSERT'),false) ok FROM unnest($1::text[]) t",
+   [["uv022_research.board_group_summary","uv022_research.flight_observation"]]);
+  const missing=found.rows.filter(r=>!r.ok).map(r=>r.t);
+  if(missing.length)return {status:"UV022_NOTES_WRITER_TABLES_MISSING",missing};
  }finally{await client.query("ROLLBACK")}
  return {status:"UV022_NOTES_WRITER_OK_ROLLED_BACK"};
 }

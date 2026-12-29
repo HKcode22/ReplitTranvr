@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-29. **108 items, 54 done, 54 open: 5 to do before the first request, 49 later.**
+Updated 2026-12-29. **129 items, 68 done, 61 open: 6 to do before the first request, 55 later.**
 
 | Term | When (Pacific) |
 |---|---|
@@ -13,14 +13,15 @@ Updated 2026-12-29. **108 items, 54 done, 54 open: 5 to do before the first requ
 
 **Before launch** in each section means it can be finished before the first paid request.
 **Later** needs real flights, Cycle 3, a different plan or an outside decision; it is kept so it is
-not forgotten and does not hold the launch. Open before launch: 2, 3, 79, 83, 91. Production has collected nothing
+not forgotten and does not hold the launch. Open before launch: 2, 3, 79, 83, 91, 115. Production has collected nothing
 yet. Checks that only real flights can make are also in
 [UV022_AFTER_DEPLOYMENT_CHECKS.md](UV022_AFTER_DEPLOYMENT_CHECKS.md).
 
 Tick an item only when its proof exists. **written**: code and unit tests. **tested**: run against a
 real database in CI. **live**: run in production and read back. **missing**: not built.
 
-A new item is added for a shown defect or on your direction. Items 91 to 106 were added on Dec 29
+A new item is added for a shown defect or on your direction. Items 109 to 129 were added on
+Dec 29 after a new audit of the code, the backup clock and the plan. Items 91 to 106 were added on Dec 29
 on your direction, after a second reading of `uv022-4.txt`. They replace the former section 12
 (`U4.01` to `U4.52`, commit `cc89758d`); where each went is in the table near the end.
 
@@ -31,6 +32,7 @@ on your direction, after a second reading of `uv022-4.txt`. They replace the for
 - [x] 1. Cron-job.org clock jobs extended to Jan 17 08:00 UTC by you and read back (Dec 27).
       Extend again before then. These jobs do nearly all the waking; GitHub's own schedule
       rarely fires.
+      Dec 29: no manual step now; the leases renew themselves (items 39 and 114).
 - [ ] 2. Airport draw, due Jan 3 16:00 Pacific under the new calendar (it was Dec 30). Runs on its
       own; read back that it happened.
 - [ ] 3. Day 1 prepared and published before its first request, with room to fix a failure. With
@@ -204,6 +206,17 @@ captured before its cutoff cannot be added later.
       addition, 2026-12-28"; stored, read back and expired on a test database (run 52419851041).
 - [x] 103. Approval values for all five registry files are set in the repository variables (read back
       Dec 29). Changing a file voids its approval.
+- [x] 117. **The provider's departure estimate is kept as one word.** The outcome response also says
+      what the provider expected or saw for departure: late by 15 minutes or more or not, departed or
+      still pending, or absent. It is a second target if the main label is too rare, reported apart and
+      never merged into it. Release 678d4ac8. *written; no real outcome yet*
+- [x] 118. **Each record keeps its identity tier and a wide origin region**, for reporting. An earlier
+      release kept the drawn airport, which broke Packet B's rule of no airport identity; it was
+      withdrawn in 678d4ac8 before any record existed. *written*
+- [x] 119. **How old the board reading was at the cutoff** (f.8 section 13, "state age"). It cannot be
+      rebuilt after the source is deleted. Extra input `reading_minutes_before_cutoff`; the changed
+      input list is approved again after its release. *written*
+
 ### Later
 
 - [ ] 94. **More from AeroDataBox than the departure board gives now: arrivals and aircraft
@@ -289,6 +302,26 @@ captured before its cutoff cannot be added later.
       to running job 24 s median, 88 s at 95%, 244 s worst (50 runs). Wakes are 6 min apart
       (10 worst); jobs stay alive 12 min and check every 30 s.
 
+- [x] 109. **The final day's outcomes are asked for.** Source access ended at the last service
+      window, so the last day's labels would have been refused. It now ends 72 hours later
+      (2027-02-21 06:00 UTC), release 678d4ac8, variable read back. *live setting*
+- [x] 110. **A moved `main` no longer stops UV022.** The backup clock held every route when `main`
+      moved; it now holds only the routes that run `main` (relay PR 54). *live*
+- [x] 111. **A release branch left ahead of its pin raises an alert.** Collection waits for the two to
+      match, so a commit without a release would stop it quietly. After a grace period the wake run
+      fails and you get GitHub's email. Armed (`TRAVNR_STALL_ALERT_ARMED=1`). *live*
+- [x] 113. **A stopped cycle can be switched back on.** Stage mode `disable` after Day 1 could not be
+      undone: switching on refused after the Day 1 deadline. The same cycle can now be switched on
+      again until its last window starts, with the same signature and checks
+      (`tests/uv022-cycle-resume.test.mjs`). *written*
+- [x] 114. **Every date limit covers the whole cycle**, read back Dec 29: last window Feb 18 (UTC),
+      outcomes and source access to Feb 21 06:00, clock leases renew themselves up to Feb 21 08:00,
+      rolling policy to Mar 10. *live settings*
+- [ ] 115. **Two GitHub access tokens must outlive the cycle** (to Feb 21 or later): the one in the two
+      cron-job.org jobs' `Authorization` header, and the relay secret `TRAVNR_TARGET_ACTIONS_TOKEN`.
+      If either expires, waking stops. Their dates can only be seen by you, at
+      github.com/settings/personal-access-tokens. **Your step, before launch**
+
 ### Later
 
 - [ ] 22. Balance and yield also checked right after each paid request. *written*
@@ -296,12 +329,14 @@ captured before its cutoff cannot be added later.
       Also covers paid units that produce no usable record, and repeated buying of the same board.
 - [ ] 26. The daily day-preparation, request, enrollment, proof and PRE jobs shown running in
       sequence on the real schedule with no manual command. *each tested; sequence not live*
-- [ ] 39. Fix the relay's own lease renewal (it compares more fields than its audit does), so the
+- [x] 39. Fix the relay's own lease renewal (it compares more fields than its audit does), so the
       cron jobs renew without your API key. Needs a relay change and its pins. *missing*
       Dec 28: relay fixed (PR 52). You set the secret at 13:48 UTC and dry run 52322003855 still
       shows one mismatch: clock jobs 8890475 and 8890476 at cron-job.org hold a different token.
       **Your step, by Jan 10** (leases end Jan 17): on cron-job.org, in both jobs, set the header
       `Authorization` to `Bearer ` followed by the same token you put in the secret.
+      Dec 29: done, no step left. A read-only check says both clock jobs can be renewed with nothing
+      differing (run 52557143406), and the daily renewal passes (run 52574571612).
 - [x] 42. The daily report reads with its own read-only database login instead of the owner's.
       Needs a new production role, so your approval. *missing*
       Dec 28: script and workflow built and practised. Needs your one command.
@@ -310,6 +345,15 @@ captured before its cutoff cannot be added later.
 - [ ] 101. The daily report raises the alarm when records lack their extra inputs, so a stopped writer
       fails a run instead of staying quiet. Built Dec 29 (`config/phase6b/yield-alarm.json`,
       `extraInputs`). Tick when a production report has counted them. *written*
+
+- [ ] 112. **The backup clock keeps its schedules on.** GitHub switches off scheduled jobs in a public
+      repository after 60 days without activity, which would have stopped lease renewal between
+      cycles. The relay now re-enables its three scheduled jobs daily (relay PR 55, merged Dec 29).
+      Tick after its first scheduled run. *merged*
+- [ ] 116. **The daily report raises the alarm when a finished day asked for no outcomes or matched
+      none** while records were being kept: the labels would be lost silently. Three error names, set
+      in `config/phase6b/yield-alarm.json` (`labels`). Tick when a production report has counted
+      them. *written*
 
 ## 6. Rules fixed before any result is seen
 
@@ -330,6 +374,11 @@ captured before its cutoff cannot be added later.
 - [x] 45. Accepted arrangement recorded Dec 28
       (`config/phase6b/reviews/review-and-safety-arrangement.md`): separate keys, all yours; review
       texts drafted by AI and adopted under your delegation; no independent signature.
+
+- [x] 120. **Analysis plan and missing-label methods written before any outcome**
+      ([UV022_CYCLE2_PREDECLARED_ANALYSIS.md](UV022_CYCLE2_PREDECLARED_ANALYSIS.md)): the label and
+      its backup, splits, smallest samples, models in order, metrics, and what may be done with
+      unlabelled records.
 
 ## 7. Safety and records
 
@@ -355,9 +404,14 @@ captured before its cutoff cannot be added later.
 - [x] 50. A check that data actually landed, separate from a successful wake: the collection
       report counts requested and stored per day, flags overdue requests and emails on failure.
       The older unused `freshness.mjs` is left in place.
-- [ ] 91. **Your acceptance of the release that collects.** Read `2026-12-29/CHECKPOINT-312-release-record.md`
-      and the newest register entry, then say you accept it, including what is off: 24-hour records,
+- [ ] 91. **Your acceptance of the release that collects.** Read
+      [UV022_CYCLE2_RELEASE_ACCEPTANCE.md](UV022_CYCLE2_RELEASE_ACCEPTANCE.md), then say you accept it, including what is off: 24-hour records,
       ADS-B, real departure delay. Needed by Jan 4. **Your step**
+
+- [x] 121. Release register brought up to date (seven releases entered Dec 29).
+- [x] 122. **One release acceptance report** with the eleven points your file asks for
+      ([UV022_CYCLE2_RELEASE_ACCEPTANCE.md](UV022_CYCLE2_RELEASE_ACCEPTANCE.md)). Accepting it is
+      item 91.
 
 ### Later
 
@@ -376,7 +430,22 @@ captured before its cutoff cannot be added later.
 ### Later
 
 - [ ] 34. Package, stage, turnover, preservation row and switch-on for later cycles from one
-      standing authorization.
+      standing authorization. Split Dec 29 into items 123 to 128; tick when those are done.
+- [x] 123. **Cycle 3 dates and day plans built by rule** (`scripts/uv022-cycle-successor.mjs`): start a
+      fixed six days after the previous cycle, the airport frame read before the seed exists, then a
+      public randomness round as the seed, so nobody chooses it. Tested end to end on a copy of the
+      repository. *tested offline*
+- [x] 124. **One standing approval instead of a signature per cycle.** Switch-on accepts it only for a
+      cycle built by rule, within its unit cap and quota floor, with unchanged generator code and
+      rights review. Cycle 2 is unchanged. *tested offline*
+- [ ] 125. Cycle 3's files generated, checked against the live airport frame and released, before
+      Cycle 2's last window (Feb 18). Its first window is about Feb 24.
+- [ ] 126. Cycle 3's protected values, role plan and date limits (clock lease ceiling, rolling policy,
+      source access end, epoch deletion manifest) moved in a release. No signature.
+- [ ] 127. **Your step, once:** sign the standing approval, after the Cycle 3 code is final and before
+      Feb 18. It covers three cycles for a year. One command; I give it when the code is final.
+- [ ] 128. Switching from one cycle to the next with nobody starting it: turnover, calendar, cost,
+      preservation and switch-on run in order on their own, rehearsed first. *missing*
 - [ ] 106. Phase 7B beyond the export: eligibility rules for a row, the model input contract, training and
       held-out evaluation. Needs real labelled rows. **After Cycle 2**
       Dec 29: eligibility rules and the model input contract are built and unit tested
@@ -384,6 +453,10 @@ captured before its cutoff cannot be added later.
       a model, test rows stay sealed, a missing value stays missing, and the export says
       "exploratory only" below 2,000 training and 500 validation labels. Training and evaluation are
       not built. *written*
+
+- [ ] 129. Fixed before the first model is fitted (f.8 section 13.6): holdout settings for unseen
+      regions, rolling development folds inside days 1 to 25, age buckets for the staleness curve.
+      Bootstrap, metrics and missing values are already in the analysis plan. **After Cycle 2**
 
 ## 9. Your directions of Dec 28 and 29: counts, inputs, Packet B, rights, plans, team
 
@@ -642,7 +715,8 @@ deployment.
 V3.9 current execution, the f.8 plan's section headings, gates and data sections, the frozen
 feature review and field parity audit, canonical Amendment E, the failure-family catalogue,
 Phase 6B, Phase 7B, precedence rules, most of Phase 5B, tier summaries, parts of Packet A,
-Packet B and C+D. The long recovery, repair, causal and simplification registers (history of
+Packet B, C+D (all of it, Dec 29), the closure file, the failure-family list, part of the
+regression-scenario index, and f.8 sections 7, 12 and 13 (Dec 29). The long recovery, repair, causal and simplification registers (history of
 past fixes), the source library and the implementation log were not read line by line, so this
 list can still be missing something. The `server` and `scripts` files were swept for code that no
 workflow can reach; that found items 49 and 50.
