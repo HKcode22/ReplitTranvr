@@ -2,9 +2,9 @@
 
 Updated 2026-12-29. **UV022 is not ready.** On your direction no paid Cycle 2 request may be made
 before Monday 2027-01-04 Pacific. The old calendar (first service Jan 2 UTC) was switched off on
-Dec 29 with nothing drawn, published or paid (runs 52497668105, then read back). **Cycle 2 is off**
-until the replacement calendar (first service Jan 6 UTC) is loaded and switched on. You signed it
-on Dec 29 and it verifies; loading is in progress.
+Dec 29 with nothing drawn, published or paid (runs 52497668105, then read back). **Cycle 2 is on**
+with the replacement calendar (first service Jan 6 UTC, you signed it; switch-on run 52510346998,
+read back). The first airport draw is due January 3 at 4 PM Pacific.
 Dec 30 stays the engineering target. Production has collected nothing yet.
 A rehearsal on real flights with a throwaway database passed on Dec 28 (run 52249415780).
 
@@ -36,7 +36,7 @@ Order of work, by what is lost if it is late:
 | Deadline | Items |
 |---|---|
 | Needed for the Dec 30 release | 6 (needs a production row), 33 (release record). 35's keys are reset and its jobs pass |
-| Before the new calendar can run (section 11) | your signature, then load and switch on; by Jan 3 16:00 Pacific |
+| Before the new calendar can run (section 11) | done Dec 29: signed, loaded, switched on |
 | Only real production runs can tick them | 2, 3, 9, 10, 13, 22, 26, 86 |
 | Engineering during Cycle 2 | 14, 15, 16, 17, 18, 47, 49, 59, 64, 65, 69, 84 |
 | Before Cycle 3 | 34, 56, 57, 58, 60, 61, 62, 63, 67, 68, 72, 73, 76, 77 |
@@ -340,6 +340,9 @@ table at the end of this section.
       (published schema; not yet seen in a real response). Departures and delays by destination
       country are kept as extra inputs. Distance and airport size still need a reference file;
       OurAirports is public domain and downloading it needs your yes.
+      Dec 29: built and approved: distance, domestic or international, and both airports' size,
+      runways and elevation, as extra inputs (`config/phase6b/extended-features-reference.json`).
+      *Tick after a production record holds them.*
 - [ ] 59. Delay and cancellation rates by carrier, airport and route over 1 to 60 days, delay spreading and network effects. **Cycle 2 build, Cycle 3 records**
       Also the 1, 6 and 24 hour airport and route windows of the original design. Dec 28: only the
       part inside one board is filled (previous hour and three hours, extra inputs).
@@ -469,11 +472,11 @@ Read in full (5,546 lines). No new numbered items; each point sits under one abo
 | What your file asks | Item | Where it stands (Dec 28) |
 |---|---|---|
 | Fix the three failed protected jobs | 33, 35 | Module loading and feature alarm fixed and released. Records and attestation: fixed, and both pass on release 35ad9292 with nothing due yet (wrong day key, a permission lookup); result of the rerun goes under item 35 |
-| More than 16 features, and more from AeroDataBox | 66, 72 | 10 signed plus 48 approved plus 39 and 9 history awaiting your approval. Not yet stored in production: the tables are not installed |
+| More than 16 features, and more from AeroDataBox | 66, 72 | 10 signed, plus the board, weather, history and airport lists you have approved. The tables are installed and the writer is proven; no production record yet |
 | Arrivals, inbound aircraft, turnaround | 61 | Free in units, needs your signed plan changed |
 | Weather: full values, gusts, ceiling, storms | 60 | Built, with forecasts and a rough crosswind |
-| Historical rates, empty history store | 47, 59, 65 | Airport history from our own boards built, awaiting approval; signed store open |
-| BTS, FAA, ADS-B, airport reference data | 58, 63, 64, 18, 69 | Open. ADS-B code exists with no job |
+| Historical rates, empty history store | 47, 59, 65 | Airport history from our own boards built and approved; signed store open |
+| BTS, FAA, ADS-B, airport reference data | 58, 63, 64, 18, 69 | Airport reference data built and approved (Dec 29). BTS, FAA and ADS-B open; ADS-B code exists with no job |
 | Replace the fixed 16 names with a registry | 72, 73 | Extra inputs come from registry files; the signed 16 are still fixed in code |
 | Relax Packet B, keep more under an extended plan | 67, 68, 70 | Open; needs a plan that allows it and your decision. Cycle 2 keeps your 7-day plan |
 | API.Market support, second key, both branches' units | 76, 77, 78, 83 | Gateway written; quota reader, key and agreement open |
@@ -501,13 +504,14 @@ No new numbered items.
 | Switch the old calendar off safely and read it back | 3 | Done. Nothing had been drawn or held |
 | Regenerate the dates with the original solver, not by adding days | 3 | Done: 31 days from Jan 6 UTC, same pairs and splits; all 20 paired airports still eligible |
 | Keep the witnessed seed, nothing re-drawn | 25 | Done: the same seed, bound to the new dates |
-| Sign, load and switch on the new calendar | 2, 3, 35 | Signed by you, verified, 31 day plans rebuilt (Dec 29). Loading, preservation row and switch-on follow |
+| Sign, load and switch on the new calendar | 2, 3, 35 | Done Dec 29: signed by you, 31 day plans rebuilt, loaded, package installed, preservation row matched, switched on (run 52510346998) |
 | Prove the research writer really writes | 6, 72 | Done: every table written and rolled back with the installed login (run 52502728474) |
 | Failed extra-input writes must show | 33 | Done: an error on the run; the record itself is never affected |
 | Cancelled, diverted, unknown, not yet due kept apart | 6 | Code done, including diverted and cancellation-uncertain; tick when production holds a row |
 | Finish 24-hour records before collection | 14, 15, 16 | Cannot be finished safely by Jan 4: it would cost labels (item 16). Your decision on a launch without it |
-| Weather, history, ADS-B, airport reference, FAA and BTS | 18, 47, 58, 59, 60, 63, 64, 69 | As in section 10 |
-| Final exact-release acceptance | 33, 52 | After the calendar is switched on |
+| Weather, history, ADS-B, airport reference, FAA and BTS | 18, 47, 58, 59, 60, 63, 64, 69 | As in section 10. Airport reference: ten inputs from OurAirports, approved by you Dec 29 |
+| Source access must cover the new calendar | 3 | Done Dec 29: it ended Feb 14, four days early. Moved to Feb 18, and the release check now refuses that |
+| Final exact-release acceptance | 33, 52 | The calendar is on. The record is still to be written |
 
 ## Done
 
