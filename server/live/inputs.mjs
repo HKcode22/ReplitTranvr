@@ -666,7 +666,7 @@ export function buildInput(ctx) {
   const arrT = arrivalKnown ? target.schedArr : null;
   const wxo = metarAt(wxO?.metars, T), wxd = metarAt(wxD?.metars, T);
   // Dec 28: ctx.tafTrainingTail reads a target past the forecast's end as training did (weather.mjs tafAt)
-  const tafOpt = { trainingTail: ctx.tafTrainingTail === true };
+  const tafOpt = { trainingTail: ctx.tafTrainingTail === true, emptyVisibAbsent: ctx.tafEmptyVisibAbsent === true };
   const wxfo = tafAt(wxO?.tafs, T, target.schedDep, tafOpt), wxfd = arrivalKnown ? tafAt(wxD?.tafs, T, arrT, tafOpt) : tafAt([], T, target.schedDep, tafOpt);
   for (const [k, w] of Object.entries({ wxo, wxd, wxfo, wxfd })) if (!w.known) missing.push(k);
   const strip = w => {

@@ -22,8 +22,11 @@ export function parseVisibility(v) {
 
 // Malformed explicitly supplied model fields are not clear-weather evidence.
 // Null/omitted fields remain permissible for legitimate partial reports.
-const groupShapeQualified=g=>Boolean(g&&typeof g==='object'&&!Array.isArray(g)&&
-  (g.visib==null||parseVisibility(g.visib)!==null)&&
+// Dec 29 (emptyVisibAbsent): aviationweather.gov sends visib "" on a TAF group that gives no
+// visibility (e.g. TEMPO BKN025). Training (IEM CSV) read that as no value (NaN) and scored the
+// group from its clouds; with the option on, live reads "" the same way instead of refusing it.
+const groupShapeQualified=(g,emptyVisibAbsent=false)=>Boolean(g&&typeof g==='object'&&!Array.isArray(g)&&
+  (g.visib==null||(emptyVisibAbsent&&g.visib==='')||parseVisibility(g.visib)!==null)&&
   (g.clouds==null||(Array.isArray(g.clouds)&&g.clouds.every(c=>
     c&&typeof c==='object'&&!Array.isArray(c)&&typeof c.cover==='string'&&
     (c.base==null||(Number.isFinite(c.base)&&c.base>=0)))))&&
@@ -93,7 +96,7 @@ export function metarAt(metars, T) {
 }
 
 /** TAF issued at or before T (within 12 hours), read at target time X. tafs: aviationweather JSON for one station. */
-export function tafAt(tafs, T, X, { trainingTail = false } = {}) {
+export function tafAt(tafs, T, X, { trainingTail = false, emptyVisibAbsent = false } = {}) {
   const unseen = { ...UNKNOWN_FCST, known: false };
   const eligible=(Array.isArray(tafs)?tafs:[]).filter(t=>receivedBy(t,T))
     .map(t=>({it:Date.parse(t.issueTime),t}))
@@ -125,7 +128,7 @@ export function tafAt(tafs, T, X, { trainingTail = false } = {}) {
   // overlay and a VFR/IFR BASE carried on as if the transition did not
   // exist. A forecast can be timely and correctly bounded yet semantically
   // unsupported. Refuse it instead of inventing a stable prevailing state.
-  if(atX.some(g=>!groupShapeQualified(g)))
+  if(atX.some(g=>!groupShapeQualified(g,emptyVisibAbsent)))
     return {...unseen,issueTime:issue.it,malformedWeatherGroup:true};
   const isSupportedOverlay=g=>['TEMPO','PROB','PROB30','PROB40'].includes(g.fcstChange);
   if (atX.some(g=>!isBase(g)&&!isSupportedOverlay(g)))
@@ -138,7 +141,7 @@ export function tafAt(tafs, T, X, { trainingTail = false } = {}) {
   if(trainingTail&&!atX.length&&groups.every(g=>g.to!==null&&g.to<=X)){
     const tail=groups.filter(g=>isBase(g)&&g.from!==null&&g.from<=X).sort((a,b)=>b.from-a.from);
     if(!tail.length)return {...unseen,issueTime:issue.it};
-    if(!groupShapeQualified(tail[0]))return {...unseen,issueTime:issue.it,malformedWeatherGroup:true};
+    if(!groupShapeQualified(tail[0],emptyVisibAbsent))return {...unseen,issueTime:issue.it,malformedWeatherGroup:true};
     if(new Set(tail.filter(g=>g.from===tail[0].from).map(g=>
       JSON.stringify([g.visib,g.clouds,g.wxString,g.wspd,g.wgst]))).size>1)
       return {...unseen,issueTime:issue.it,sourceConflict:true};
