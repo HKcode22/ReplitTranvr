@@ -20,6 +20,21 @@ The original saved-board browser `fillFromBoard()` deduplicated candidate altern
 
 Fixed the browser's merge signature to match the full server segment schedule identity. This preserves typed `OPTION-*` drafts, adds the new distinct `BOARD-*` observation without overwriting user input, and still deduplicates exact repeated rows or second clicks. New source-free browser regression injects one same marketed number/date with **different departure time**, another with **different destination**, then the actual saved-board schedule and a repeated fetch. All three distinct options must remain with null/unverified fare/seats for the saved-board entry. This is only a **draft distinction**, not authorization to book multiple versions of the same service or a claim about airline-issued current schedule.
 
+## Exact verified completed code and integrated CI
+
+The initial [E12 source-readback implementation 68e4bae](https://github.com/HKcode22/ReplitTranvr/commit/68e4bae3709c85ddc9e5aabd7e1bf7346a7faf25) had SUCCESS [full offline 52552216859](https://github.com/HKcode22/ReplitTranvr/actions/runs/52552216859), [ML governance 52552216946](https://github.com/HKcode22/ReplitTranvr/actions/runs/52552216946), [blind guard 52552216850](https://github.com/HKcode22/ReplitTranvr/actions/runs/52552216850), [V3.1 shadow 52552216864](https://github.com/HKcode22/ReplitTranvr/actions/runs/52552216864) and [public preview 52552216868](https://github.com/HKcode22/ReplitTranvr/actions/runs/52552216868); its separate combined integration run was pending during the first status review. The later complete exact-head [E12 schedule-version successor `2126ba3b78c863c1b2b79488eadd57ac6f65790a`](https://github.com/HKcode22/ReplitTranvr/commit/2126ba3b78c863c1b2b79488eadd57ac6f65790a) includes **both safety fixes** and passed **all six** independently triggered workflows:
+
+| Exact successor workflow | Result |
+|---|---|
+| [Full source-free offline regression 52552932134](https://github.com/HKcode22/ReplitTranvr/actions/runs/52552932134) | SUCCESS |
+| [Combined Raya/Mahid synthetic advisor 52552932226](https://github.com/HKcode22/ReplitTranvr/actions/runs/52552932226) | SUCCESS |
+| [ML governance 52552932171](https://github.com/HKcode22/ReplitTranvr/actions/runs/52552932171) | SUCCESS |
+| [Blind model-promotion guard 52552932473](https://github.com/HKcode22/ReplitTranvr/actions/runs/52552932473) | SUCCESS |
+| [V3.1 shadow readiness 52552932132](https://github.com/HKcode22/ReplitTranvr/actions/runs/52552932132) | SUCCESS |
+| [Public preview smoke test 52552932140](https://github.com/HKcode22/ReplitTranvr/actions/runs/52552932140) | SUCCESS |
+
+Both canonical plans now check off **only** per-leg cached-source observation recency and alternative schedule-version-preserving browser merge. A successful simulated advisor handoff is **not** a genuine approved TravelPlex partner acceptance or independent customer capability. No passenger notification, ticket change, newly acquired paid provider original or serving-model promotion happened.
+
 ## Evidence and acceptance boundary
 
 Verify original exact-head full offline tests, model governance and blind guard after pushing. Keep the task unchecked until those CI runs succeed. Earlier [E12 private agency revision freshness](PILOT_E12_AGENCY_REVISION_FRESHNESS_2026_12_29.md) remains separate and intact: the two independent guards now cover both booking revisions and saved-board source-row recency. No production customer GO: real airline issue/received clocks, provider rights, current ticket/waiver/seat evidence, partner-authorized opt-in and prospective model evaluation remain OPEN.
