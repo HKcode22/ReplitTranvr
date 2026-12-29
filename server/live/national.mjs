@@ -4,7 +4,7 @@
 // departure and arrival boards (AeroDataBox, 2 units per airport per half day) at the 30
 // busiest US airports, once a day after each day ends, plus tomorrow's schedule, and keeps
 // one small daily summary per date. Most US flights depart or arrive at one of these airports.
-import { addDays, localDate, HOUR } from './util.mjs';
+import { addDays, localDate, zonedToUtc, HOUR } from './util.mjs';
 import { outcomeOf, legSeenBy } from './normalize.mjs';
 
 /** The 30 busiest US airports by passengers (FAA large hubs). */
@@ -14,6 +14,16 @@ export const TOP30 = Object.freeze(['ATL', 'DFW', 'DEN', 'ORD', 'LAX', 'JFK', 'L
 const TOP = new Set(TOP30);
 
 /** Local date on which a leg's outcome is surely known (landing + 3 h), as in build_extra_hist.py kdi. */
+// Dec 29: a day's boards count as final this many minutes after the next local midnight. A summary
+// files outcomes known by scheduled arrival + 3 h (outcomeDay), so its last legs are due by 21:00 local
+// and 02:00 leaves 5 h for late landings. The original 04:00 kept yesterday's national record unknown
+// until 12:00 UTC (4 AM on the west coast), so every 2 h, 6 h and 24 h point before then lacked it.
+// LIVE_NATIONAL_FINAL_MINUTES=240 restores the original rule.
+export const NATIONAL_FINAL_MINUTES_DEFAULT = 120;
+export function finalPullAfter(date, tz, minutes = NATIONAL_FINAL_MINUTES_DEFAULT) {
+  return zonedToUtc(addDays(date, 1), minutes, tz);
+}
+
 export function outcomeDay(l) {
   if (!Number.isFinite(l?.schedDep) || !Number.isFinite(l?.schedArr) || l.schedArr <= l.schedDep) return null;
   return localDate(l.schedArr + 3 * HOUR, l.originTz ?? 'UTC');
