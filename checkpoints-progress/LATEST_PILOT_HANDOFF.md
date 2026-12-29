@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec 29 Pacific — receipt capacity verified.** Exact offline CI 52512470502 passed; both plans checked the scoped operator status task. Receipt retention and partner readiness remain open. [Checkpoint](2026-12-29/2026-12-29T11-45-00-000Z-f2c573804ceb.md). LIVE_CUSTOMER_HOLD.
+
 **Dec 29 Pacific — E02 metric label correction.** The earlier checkpoint table labeled raw actually contains January-calibrated metrics, as confirmed by the experiment source and CI output. Raw metrics were not independently read here; retrospective results and HOLD remain. [Correction checkpoint](2026-12-29/2026-12-29T11-38-58-809Z-e793fc7a2575.md).
 
 **Dec 29 Pacific — booking receipt capacity visibility implemented.** Operator status reports aggregate pending/used/remaining counts without exposing bookings; focused tests 21/21 pass. Prior unkeyed recovery exact-head offline CI passed. New exact-head CI pending; receipt retention remains open. [Checkpoint](2026-12-29/2026-12-29T11-37-31-553Z-21f83bbda1f7.md). LIVE_CUSTOMER_HOLD.
