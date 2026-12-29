@@ -18,7 +18,11 @@ export function compareRoleRefresh(oldBytes,newBytes,evidence,expectedCode,accep
  // S275: the ONLY permitted difference besides the code SHA is the SOURCE rights end moving from
  // the abandoned Cycle 1 end to Cycle 2's end (exact values pinned in baseline.rightsRebase).
  const r=accepted.rightsRebase,oldEnd=old.sourceLimits?.rightsNotAfterUtc,newEnd=fresh.sourceLimits?.rightsNotAfterUtc;
- need(newEnd===oldEnd||(r&&oldEnd===r.from&&newEnd===r.to),"RIGHTS_REBASE_SCOPE");
+ // A later cycle may also end access at its own last service end, read from its
+ // committed calendar. Access that ends before the cycle does is refused.
+ const cycleEnd=accepted.cycleSourceEnds?.[fresh.sourceLimits?.manifestSha256];
+ need(cycleEnd===undefined||Date.parse(newEnd)>=Date.parse(cycleEnd),"SOURCE_ACCESS_ENDS_BEFORE_THE_CYCLE");
+ need(newEnd===oldEnd||(r&&oldEnd===r.from&&newEnd===r.to)||(cycleEnd!==undefined&&newEnd===cycleEnd),"RIGHTS_REBASE_SCOPE");
  // A new cycle moves the manifest digest, and nothing else: only to a manifest
  // that a committed cycle settings file names.
  const manifest=fresh.sourceLimits?.manifestSha256,oldManifest=old.sourceLimits?.manifestSha256;
@@ -42,6 +46,19 @@ export function committedCycleManifests(root){
  return readdirSync(base).filter(n=>/^cycle-\d{2}$/.test(n)).map(n=>join(base,n,"stage-settings.json")).filter(p=>existsSync(p))
   .map(p=>JSON.parse(readFileSync(p,"utf8")).signedManifestSha256).filter(x=>/^[a-f0-9]{64}$/.test(x??""));
 }
+/** Each committed cycle's last service end, by its signed manifest. */
+export function committedCycleSourceEnds(root){
+ const base=join(root,"config/phase6b"),ends={};
+ for(const name of readdirSync(base).filter(n=>/^cycle-\d{2}$/.test(n))){
+  const path=join(base,name,"stage-settings.json");
+  if(!existsSync(path))continue;
+  const settings=JSON.parse(readFileSync(path,"utf8"));
+  if(!/^[a-f0-9]{64}$/.test(settings.signedManifestSha256??""))continue;
+  const days=JSON.parse(readFileSync(join(root,settings.geometry),"utf8")).days;
+  ends[settings.signedManifestSha256]=days.map(d=>d.conservativeEndUtc).sort().at(-1);
+ }
+ return ends;
+}
 function readPrivate(path){
  let fd;
  try{
@@ -56,6 +73,6 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   const [old,fresh,evidence,code]=process.argv.slice(2);
   const root=resolve(new URL("..",import.meta.url).pathname);
   console.log(JSON.stringify(compareRoleRefresh(readPrivate(old),readPrivate(fresh),JSON.parse(readPrivate(evidence)),code,
-   {...baseline,cycleManifests:committedCycleManifests(root),sourceAccessSeconds:committedSourceAccessSeconds(root)})));
+   {...baseline,cycleManifests:committedCycleManifests(root),cycleSourceEnds:committedCycleSourceEnds(root),sourceAccessSeconds:committedSourceAccessSeconds(root)})));
  }catch(e){console.error(/^UV022_ROLE_REFRESH_[A-Z_]+$/.test(e?.message??"")?e.message:"UV022_ROLE_REFRESH_HOLD");process.exitCode=2}
 }

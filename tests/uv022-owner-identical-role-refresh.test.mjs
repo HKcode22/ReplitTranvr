@@ -3,7 +3,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
-import {compareRoleRefresh,committedCycleManifests} from "../scripts/uv022-owner-identical-role-refresh.mjs";
+import {compareRoleRefresh,committedCycleManifests,committedCycleSourceEnds} from "../scripts/uv022-owner-identical-role-refresh.mjs";
 const code="a".repeat(40),next="b".repeat(40),now=Date.parse("2026-12-25T00:00:00Z");
 const mk=()=>{
  const roles=Object.fromEntries(["WITNESS",...Array.from({length:14},(_,i)=>"ROLE"+i)].map(name=>[name,{actor:name,functions:[{bodySha256:"d".repeat(64)}]}]));
@@ -48,6 +48,22 @@ test("a cycle change may move only the manifest digest, only to a committed cycl
  assert.throws(()=>run(fresh,{...accepted,cycleManifests:[]}),/MATERIAL_CONTRACT_DRIFT/);
  assert.throws(()=>run({...fresh,sourceLimits:{...fresh.sourceLimits,manifestSha256:"3".repeat(64)}}),/MATERIAL_CONTRACT_DRIFT/);
  assert.ok(committedCycleManifests(new URL("..",import.meta.url).pathname).includes(JSON.parse(readFileSync(new URL("../config/phase6b/cycle-02/stage-settings.json",import.meta.url))).signedManifestSha256));
+});
+
+test("source access must reach the cycle's own last service end, and may move only there",()=>{
+ const x=mk(),manifest="2".repeat(64),end="2027-02-18T06:00:00.000Z";
+ const old=JSON.parse(x.raw);old.sourceLimits.manifestSha256="1".repeat(64);
+ const raw=Buffer.from(JSON.stringify(old)),oldEnd=old.sourceLimits.rightsNotAfterUtc;
+ const accepted={code,planSha256:createHash("sha256").update(raw).digest("hex"),cycleManifests:[manifest],cycleSourceEnds:{[manifest]:end}};
+ const run=(rightsNotAfterUtc,acc=accepted)=>compareRoleRefresh(raw,Buffer.from(JSON.stringify({...x.fresh,sourceLimits:{...x.fresh.sourceLimits,manifestSha256:manifest,rightsNotAfterUtc}})),{...x.e,sourceAccessNotAfter:rightsNotAfterUtc},next,acc,now);
+ assert.equal(run(end).roles,15);
+ assert.throws(()=>run(oldEnd),Date.parse(oldEnd)<Date.parse(end)?/SOURCE_ACCESS_ENDS_BEFORE_THE_CYCLE/:/RIGHTS_REBASE_SCOPE/);
+ assert.throws(()=>run("2027-02-19T06:00:00.000Z"),/RIGHTS_REBASE_SCOPE/);
+ assert.throws(()=>run(end,{...accepted,cycleSourceEnds:{}}),/RIGHTS_REBASE_SCOPE/);
+ const ends=committedCycleSourceEnds(new URL("..",import.meta.url).pathname);
+ const two=JSON.parse(readFileSync(new URL("../config/phase6b/cycle-02/stage-settings.json",import.meta.url)));
+ const days=JSON.parse(readFileSync(new URL("../"+two.geometry,import.meta.url))).days;
+ assert.equal(ends[two.signedManifestSha256],days.at(-1).conservativeEndUtc);
 });
 
 test("the source access period may change only to the committed setting",()=>{
