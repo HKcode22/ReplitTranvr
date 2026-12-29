@@ -493,7 +493,7 @@ No new numbered items.
 | Regenerate the dates with the original solver, not by adding days | 3 | Done: 31 days from Jan 6 UTC, same pairs and splits; all 20 paired airports still eligible |
 | Keep the witnessed seed, nothing re-drawn | 25 | Done: the same seed, bound to the new dates |
 | Sign, load and switch on the new calendar | 2, 3, 35 | Signing command built; needs your signature. Loading, day plans, preservation row and switch-on follow |
-| Prove the research writer really writes | 6, 72 | Rolled-back write check built; first run failed on a fault in the check, fixed, to be rerun |
+| Prove the research writer really writes | 6, 72 | Done: every table written and rolled back with the installed login (run 52502728474) |
 | Failed extra-input writes must show | 33 | Done: an error on the run; the record itself is never affected |
 | Cancelled, diverted, unknown, not yet due kept apart | 6 | Code done, including diverted and cancellation-uncertain; tick when production holds a row |
 | Finish 24-hour records before collection | 14, 15, 16 | Not started. Largest remaining piece |
