@@ -53,6 +53,8 @@ All are retrospectively *known-positive events captured*, not projected customer
 
 The archived 59-date paired-day descriptive Brier intervals for JOINT minus STATIC were cancellation −0.001579 (95% interval −0.003759 to −0.000018) and Material60 −0.011368 (−0.019054 to −0.005655), with 320 bootstrap replicates. They are *retrospective descriptive paired estimates*, not independently matured future assessment, and should not be used as a release policy.
 
+**Pinned reviewer-capacity CI closure:** [CI 52537769926](https://github.com/HKcode22/ReplitTranvr/actions/runs/52537769926) PASS on `33dd82bd6018a854025b85f5ef77437afd3b0b78`, including the new tampering tests; exact offline 52537769943, ML governance 52537769887 and blind gate 52537770055 PASS. The capacity audit is complete for this archived selected cohort, not for future partner cases.
+
 ## Operational next steps
 
 The sampled-frame audit and selected-cohort label checks are complete and can be checked off narrowly. Keep separate open tasks for a **full eligible six-hub population/unique identity census**, authentic issue/receive timestamps and rights, actual original live airline status/inbound assignment, independent prospective evaluation, and TravelPlex authorized human-advisor acceptance. Do not rerun the full-source expensive study just to regenerate completed historical numbers; use the pinned source-free artifact readback first. No paid AeroDataBox or customer bookings were accessed in this evidence audit.
