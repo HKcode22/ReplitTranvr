@@ -47,6 +47,24 @@ The prior 15-month E04 rich-source experiment selected **392,054** six-hub rows 
 
 **Scopes still not certified:** genuine as-issued/received schedule and NOAA/FAA/airline status clocks, full all-provider flight coverage, protected original outcome access, live customers, independent prospective observations, and any model promotion.
 
+## Original versus sampled six-origin coverage by airport — descriptive only
+
+The source-original 15-month census and the independently retained E04 sampled BTS monthly source receipts were cross-compared on *the same months*. This is coverage of published BTS flight **identity records**, not accuracy or completeness of a live airline schedule source.
+
+| Origin | Original distinct BTS schedule identities | Retained E04 sampled six-hub rows | Sample/original |
+|---|---:|---:|---:|
+| ATL | 388,721 | 80,410 | 20.69% |
+| DEN | 392,305 | 81,068 | 20.66% |
+| DFW | 388,110 | 80,608 | 20.77% |
+| LAX | 235,062 | 48,886 | 20.80% |
+| ORD | 409,070 | 84,646 | 20.69% |
+| STL | 78,769 | 16,436 | 20.87% |
+| **Total** | **1,892,037** | **392,054** | **20.72%** |
+
+Across individual source months, the retained six-origin sample/original ratio ranges from approximately **18.92%** (July 2025) to **23.63%** (February 2025). Similar aggregate per-origin fractions do **not** establish identical airline, route, airport-day, seasonal or outcome distributions, nor independent prospective model adequacy. The source-specific original denominator replaces the old unknown full-BTS-hub denominator; the prior eight models are still fitted/evaluated on the smaller selected sample.
+
+[Original BTS source census CI](https://github.com/HKcode22/ReplitTranvr/actions/runs/52539224579), [source-free preserved receipt readback](https://github.com/HKcode22/ReplitTranvr/actions/runs/52542509311) and [corrected full offline checkpoint verifier](https://github.com/HKcode22/ReplitTranvr/actions/runs/52543074850) all PASS. None of these authorize original live source clocks/rights, full all-provider schedules or serving model promotion.
+
 ## Existing E04 research evidence (not changed)
 
 - [Original E04 completed run](https://github.com/HKcode22/ReplitTranvr/actions/runs/52517593943), [corrected sampled-source run](https://github.com/HKcode22/ReplitTranvr/actions/runs/52518563368), source artifact `18148758218` (ZIP SHA `c177f38e66fd2769c671f8d29c438d6e8eda75884b596fcdbe6b78be18fd8c63`).
