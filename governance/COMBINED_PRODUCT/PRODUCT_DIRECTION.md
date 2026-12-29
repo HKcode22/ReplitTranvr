@@ -57,6 +57,8 @@ P1: more features/models, broader coverage, reliability and speed; not extra gat
 
 ### Verified scoped product milestones and active work — Dec 29, 2026 02:55 PST
 
+- [ ] **IN PROGRESS — E12** refuse ambiguous fall-back departure/arrival wall clocks rather than guess the UTC instant; regression covers both folds and unambiguous adjacent times. Exact successor CI and prior-store compatibility assessment pending; no customer release. [Checkpoint](../../checkpoints-progress/2026-12-29/2026-12-29T11-44-00-000Z-f8cb2beac746.md).
+
 Use the same checklist convention as [execution plan](EXECUTION_PLAN.md): checked means exact scoped evidence, not completed P0 or commercial readiness. Unchecked items show ADVANCED, IN PROGRESS or HOLD. Preserve acceptance criteria and update evidence with each checkpoint.
 
 - [x] Combined-team agency API foundation, private scoped keys, codeshare/timezone and schedule revision fields merged and verified by predecessor offline/same-booking CI. [checkpoint 645](../../checkpoints-progress/2026-12-29/2026-12-29T00-48-48-000Z-8dbeab1ed1bb.md) · [CI 52420238793](https://github.com/HKcode22/ReplitTranvr/actions/runs/52420238793).

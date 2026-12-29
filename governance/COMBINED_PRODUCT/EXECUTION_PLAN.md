@@ -65,6 +65,8 @@ P0 = necessary for supported-scope product or adjudicating material risk. P1 = t
 
 ### Live execution status — Dec 29, 2026 02:55 PST
 
+- [ ] **IN PROGRESS — E12** refuse ambiguous fall-back departure/arrival wall clocks rather than guess the UTC instant; regression covers both folds and unambiguous adjacent times. Exact successor CI and prior-store compatibility assessment pending; no customer release. [Checkpoint](../../checkpoints-progress/2026-12-29/2026-12-29T11-44-00-000Z-f8cb2beac746.md).
+
 **Checklist convention:** `[x]` = the exact scoped task has verified evidence; `[ ]` remains open. **ADVANCED** = verified partial progress; **IN PROGRESS** = implemented/running or currently being advanced, with pending verification; **HOLD** = named unresolved dependency; **ONGOING** = recurring obligation. A scoped research PASS or a negative-result study does not close P0, establish real source clocks, or authorize release. Update the original item and this evidence ledger in every substantive checkpoint; never change criteria to manufacture closure.
 
 - [x] E04 historical six-hub FAA/METAR source ablation: eight actual fits, matched cohort and native replay. [CI 52305517831](https://github.com/HKcode22/ReplitTranvr/actions/runs/52305517831).

@@ -5,7 +5,7 @@
 // the agency's CRM already has them and matches on its own ids.
 import { createHmac, createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { zonedToUtc, localParts, clockToMinutes, addDays } from '../live/util.mjs';
+import { localParts, addDays } from '../live/util.mjs';
 import { readPrivateJson, updatePrivateJson, writePrivateJson, canonicalUtc, plainObject } from './private-file.mjs';
 import { validAgencyId } from './api-keys.mjs';
 import { readMailboxTrips } from '../booking/mailbox/intake.mjs';
@@ -46,14 +46,31 @@ function validZone(tz) {
 const flightDigits = v => v.replace(/^0+(?=\d)/, '');
 const dayAfter = (date, n) => addDays(date, n);
 
-/** Local wall clock -> UTC instant, refusing a time that does not exist (spring-forward gap). */
+/** Refuse nonexistent and ambiguous wall clocks rather than invent a flight instant.
+ * For supported modern US airport zones, offsets on either side of the local day
+ * cover the transition; verify each candidate by an exact local round-trip.
+ */
 function wallToUtc(date, clock, tz) {
-  const minutes = clockToMinutes(clock);
-  const t = zonedToUtc(date, minutes, tz);
-  const p = localParts(t, tz);
-  const back = `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
-  if (back !== date || p.hour * 60 + p.minute !== minutes) bad('LOCAL_TIME_DOES_NOT_EXIST');
-  return new Date(t).toISOString();
+  const wall = Date.parse(`${date}T${clock}:00Z`);
+  const offsets = new Set();
+  for (const delta of [-36, -24, -12, 0, 12, 24, 36]) {
+    const probe = wall + delta * 3_600_000;
+    const p = localParts(probe, tz);
+    const local = new Date(0);
+    local.setUTCFullYear(p.year, p.month - 1, p.day);
+    local.setUTCHours(p.hour, p.minute, p.second, 0);
+    offsets.add(local.getTime() - probe);
+  }
+  const candidates = [...offsets].map(offset => wall - offset).filter(t => {
+    const p = localParts(t, tz);
+    const local = new Date(0);
+    local.setUTCFullYear(p.year, p.month - 1, p.day);
+    local.setUTCHours(p.hour, p.minute, p.second, 0);
+    return local.getTime() === wall;
+  });
+  if (!candidates.length) bad('LOCAL_TIME_DOES_NOT_EXIST');
+  if (candidates.length !== 1) bad('LOCAL_TIME_AMBIGUOUS');
+  return new Date(candidates[0]).toISOString();
 }
 
 export function checkSegment(f) {

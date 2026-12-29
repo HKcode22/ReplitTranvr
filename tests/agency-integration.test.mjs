@@ -453,3 +453,15 @@ test('booking receipt capacity reports only aggregate pending and remaining coun
  rmdirSync(p.watchlistPath);recoverPendingBookingRequests(p,{now:()=>NOW});
  assert.deepEqual(bookingReceiptCapacity(p.bookingsPath),{limit:128,used:1,pending:0,completed:1,remaining:127,atCapacity:false});
 });
+
+test('agency intake refuses ambiguous fall-back departure or arrival clocks', () => {
+  const base = {carrier:'AA',flightNumber:'100',date:'2027-11-07',origin:'JFK',dest:'LAX',
+    departureLocal:'01:30',arrivalLocal:'09:00',originTimeZone:'America/New_York',
+    destTimeZone:'America/Los_Angeles',arrivalDate:'2027-11-07'};
+  const check = segment => checkBookingInput({bookingId:'DST-FOLD',segments:[segment]}).segments[0];
+  assert.throws(() => check(base), {code:'LOCAL_TIME_AMBIGUOUS'});
+  const arrival = {...base, date:'2027-11-06',departureLocal:'22:00',arrivalLocal:'01:30'};
+  assert.throws(() => check(arrival), {code:'LOCAL_TIME_AMBIGUOUS'});
+  assert.equal(check({...base,departureLocal:'00:30'}).departureUtc,'2027-11-07T04:30:00.000Z');
+  assert.equal(check({...base,departureLocal:'02:30'}).departureUtc,'2027-11-07T07:30:00.000Z');
+});
