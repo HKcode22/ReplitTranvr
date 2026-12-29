@@ -1,6 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
 **Dec 29 Pacific — E12 fall-back clock ambiguity repair implemented.** New intake refuses duplicated DST wall times for departure/arrival; focused regression added, successor CI pending. Existing ambiguous records, if any, fail closed and need reviewed correction. No provider calls or promotion; LIVE_CUSTOMER_HOLD. [Checkpoint](2026-12-29/2026-12-29T11-44-00-000Z-f8cb2beac746.md).
+**Dec 29 Pacific — operator watching count corrected.** Confirmed bookings and exact private watchlist projections now have separate counts. Synthetic CLI test and 23 focused integration tests passed; exact commit CI pending. [Checkpoint](2026-12-29/2026-12-29T11-44-01-138Z-f20092d9aa76.md). LIVE_CUSTOMER_HOLD.
 
 **Dec 29 Pacific — receipt capacity verified.** Exact offline CI 52512470502 passed; both plans checked the scoped operator status task. Receipt retention and partner readiness remain open. [Checkpoint](2026-12-29/2026-12-29T11-45-00-000Z-f2c573804ceb.md). LIVE_CUSTOMER_HOLD.
 

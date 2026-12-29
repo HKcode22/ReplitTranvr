@@ -2,6 +2,7 @@
 // feed watchlist hand-off and signed outbound webhooks. Invented data only; no
 // network except a loopback test server; no real agency, traveler or CRM.
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -464,4 +465,11 @@ test('agency intake refuses ambiguous fall-back departure or arrival clocks', ()
   assert.throws(() => check(arrival), {code:'LOCAL_TIME_AMBIGUOUS'});
   assert.equal(check({...base,departureLocal:'00:30'}).departureUtc,'2027-11-07T04:30:00.000Z');
   assert.equal(check({...base,departureLocal:'02:30'}).departureUtc,'2027-11-07T07:30:00.000Z');
+});
+test('operator status distinguishes confirmed booking from projected watchlist',()=>{
+ const p=setup();upsertBooking(p.bookingsPath,{agencyId:'travelplex',idKey:ID_KEY,input:sample(),now:NOW});
+ const run=()=>JSON.parse(execFileSync(process.execPath,['scripts/agency-integration.mjs','status'],{env:{...process.env,PILOT_INTEGRATION_DIR:p.keysPath.replace(/\/api-keys\.json$/,'')},encoding:'utf8'}));
+ assert.equal(run().confirmedBookings,1);assert.equal(run().watching,0);
+ writeWatchlist(p.watchlistPath,{bookingsPath:p.bookingsPath,today:NOW});
+ assert.equal(run().watching,1);
 });

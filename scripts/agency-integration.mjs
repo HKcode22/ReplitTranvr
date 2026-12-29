@@ -16,7 +16,7 @@
 import { createApiKey, listApiKeys, revokeApiKey } from '../server/integration/api-keys.mjs';
 import { addEndpoint, listEndpoints, disableEndpoint, alertEvents, queueEvent, deliverDue, releaseHeld, EVENT_TYPES } from '../server/integration/webhooks.mjs';
 import { createBookingApi, integrationPaths, recoverPendingBookingRequests } from '../server/integration/booking-api.mjs';
-import { readBookings, writeWatchlist, bookingReceiptCapacity } from '../server/integration/bookings.mjs';
+import { readBookings, writeWatchlist, bookingReceiptCapacity, bookingMonitoring } from '../server/integration/bookings.mjs';
 import { writePrivateJson, readPrivateJson } from '../server/integration/private-file.mjs';
 import { fsStore } from '../server/live/store.mjs';
 
@@ -63,7 +63,7 @@ async function main() {
       const by = s => q.filter(d => d.status === s).length;
       const b = readBookings(paths.bookingsPath);
       return out({ apiKeys: listApiKeys(paths.keysPath).filter(k => !k.revokedUtc).length, bookings: b.length,
-        watching: b.filter(x => x.status === 'confirmed').length, bookingReceipts: bookingReceiptCapacity(paths.bookingsPath), endpoints: listEndpoints(paths.hooksPath).filter(e => !e.disabledUtc).length,
+        confirmedBookings: b.filter(x => x.status === 'confirmed').length, watching: b.filter(x => bookingMonitoring(x, {...paths}).projected).length, bookingReceipts: bookingReceiptCapacity(paths.bookingsPath), endpoints: listEndpoints(paths.hooksPath).filter(e => !e.disabledUtc).length,
         deliveries: { pending: by('pending'), held: by('held'), delivered: by('delivered'), failed: by('failed') } });
     }
     default:
