@@ -28,7 +28,7 @@ export function sortNotes(text,{parts,approved}){
     // Used to find the airport's history, never stored with the record.
     ...(history&&/^[A-Z]{4}$/.test(n.origin??"")&&clock(n.anchorUtc)?{origin:n.origin,anchorUtc:n.anchorUtc}:{})});
   }else if(n.kind==="board"&&/^[A-Z]{4}$/.test(n.airport??"")&&[n.windowStartUtc,n.windowEndUtc,n.observedAtUtc].every(clock)&&
-    [n.departures,n.revised,n.late,n.cancelled].every(whole)&&n.late<=n.revised&&n.revised<=n.departures&&n.cancelled<=n.departures){
+    [n.departures,n.revised,n.late,n.cancelled].every(whole)&&n.departures>0&&n.late<=n.revised&&n.revised<=n.departures&&n.cancelled<=n.departures){
    if(history)boards.set(n.airport+"|"+n.windowStartUtc+"|"+n.observedAtUtc,n);
   }else if(n.kind==="label"&&uuid(n.groupId)&&/^[A-Z_]{1,64}$/.test(n.status??"")&&clock(n.researchExpiryUtc))
    labels.set(n.groupId+"|"+n.status,{groupId:n.groupId,status:n.status,researchExpiryUtc:n.researchExpiryUtc});
@@ -84,18 +84,45 @@ export async function storeNotes(client,notes){
  return {features,labels,expired,...history};
 }
 
+/** Proves the writer login can write every table. Everything is rolled back. */
+export async function checkWriter(client){
+ const id="00000000-0000-4000-8000-000000000000",sha="0".repeat(64),when="2099-01-01T00:00:00.000Z";
+ await client.query("BEGIN");
+ try{
+  await client.query("SET LOCAL statement_timeout='12000ms'");
+  await storeNotes(client,{registry:{sha256:sha,version:"writer-check",features:[{name:"writer_check",source:HISTORY_SOURCE}]},
+   features:[{releaseRowId:id,horizon:"T-6h",researchExpiryUtc:when,features:{}}],
+   labels:[{groupId:id,status:"WRITER_CHECK",researchExpiryUtc:when}],
+   boards:[{airport:"ZZZZ",windowStartUtc:when,windowEndUtc:when,observedAtUtc:when,departures:1,revised:0,late:0,cancelled:0}]});
+  await client.query("SELECT 1 FROM uv022_research.board_summary LIMIT 1");
+ }finally{await client.query("ROLLBACK")}
+ return {status:"UV022_NOTES_WRITER_OK_ROLLED_BACK"};
+}
+
+export async function writerClient(url){
+ const {default:pg}=await import("pg");
+ const client=new pg.Client({connectionString:ownerDatabaseUrl(url),connectionTimeoutMillis:8000,query_timeout:20000,application_name:"uv022_notes"});
+ await client.connect();
+ return client;
+}
+
+// An annotation shows on the run without failing the job that kept the record.
+const alarm=text=>console.log("::error title=UV022 research notes::"+text);
+
 async function main(){
  const e=process.env,file=e.UV022_NOTES_FILE;
  if(!file||!existsSync(file)){console.log(JSON.stringify({status:"UV022_NOTES_NONE"}));return}
- if(!e.UV022_NOTES_DB){console.log(JSON.stringify({status:"UV022_NOTES_TABLES_NOT_INSTALLED"}));return}
+ if(!e.UV022_NOTES_DB){alarm("Notes were taken but no writer login is configured.");console.log(JSON.stringify({status:"UV022_NOTES_TABLES_NOT_INSTALLED"}));return}
  const notes=sortNotes(readFileSync(file,"utf8"),{parts:loadExtendedParts(),
   approved:[e.UV022_EXTENDED_APPROVED_SHA256,e.UV022_EXTENDED_APPROVED_SHA256_2,e.UV022_HISTORY_APPROVED_SHA256]});
- const {default:pg}=await import("pg");
- const client=new pg.Client({connectionString:ownerDatabaseUrl(e.UV022_NOTES_DB),connectionTimeoutMillis:8000,query_timeout:20000,application_name:"uv022_notes"});
- await client.connect();
- try{console.log(JSON.stringify({status:"UV022_NOTES_STORED",...await storeNotes(client,notes),refused:notes.refused,notApproved:notes.notApproved}))}
- finally{await client.end()}
+ const client=await writerClient(e.UV022_NOTES_DB);
+ try{
+  const out=await storeNotes(client,notes);
+  if(out.historyFailed)alarm("Airport history was not stored: "+out.historyFailed);
+  if(notes.notApproved||notes.refused)alarm("Notes left out: "+notes.notApproved+" not approved, "+notes.refused+" unreadable.");
+  console.log(JSON.stringify({status:"UV022_NOTES_STORED",...out,refused:notes.refused,notApproved:notes.notApproved}));
+ }finally{await client.end()}
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)
  // Reported, never failed: losing a note must not fail the job that kept the record.
- main().catch(e=>{console.log("::warning::UV022_NOTES_FAILED "+(/^[0-9A-Z]{5}$/.test(e?.code??"")?e.code:""))});
+ main().catch(e=>{alarm("UV022_NOTES_FAILED "+(/^[0-9A-Z]{5}$/.test(e?.code??"")?e.code:""))});

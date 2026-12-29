@@ -385,7 +385,11 @@ export async function readDetachedAssociationEvidence({reader,expectedLogin,poli
  // a first/last winner or discard independently exact retained peers.
  need(post.privateDrafts.length<=192,"ASSOCIATION_EVIDENCE_POST_SCOPE");
  // The same outcome per record, kept so a missing label can be explained.
- for(const id of eligible.keys())noteLabelStatus(id,post.privateDrafts.find(d=>d?.packetId===id)?.status??"NO_OUTCOME_DRAFT",policy.contract.researchExpiryUtc);
+ for(const id of eligible.keys()){
+  const draft=post.privateDrafts.find(d=>d?.packetId===id);
+  noteLabelStatus(id,draft?.status??"NO_OUTCOME_DRAFT",policy.contract.researchExpiryUtc);
+  if(draft?.reportedState)noteLabelStatus(id,draft.reportedState,policy.contract.researchExpiryUtc);
+ }
  for(const draft of post.privateDrafts){
   const x=eligible.get(draft?.packetId);
   if(!x)fail("ASSOCIATION_EVIDENCE_POST_SCOPE");

@@ -619,7 +619,7 @@ try{
  // notes, read back by the export, and removed when they expire.
  {
   const {researchTableStatements,notesWriterGrants,NOTES_ROLE}=await import("../scripts/uv022-owner-research-tables.mjs");
-  const {sortNotes,storeNotes}=await import("../scripts/uv022-notes-publish.mjs");
+  const {sortNotes,storeNotes,checkWriter}=await import("../scripts/uv022-notes-publish.mjs");
   const {loadExtendedParts,joinRegistries}=await import("../server/collection/extended-features.mjs");
   const {readDataset}=await import("../scripts/uv022-phase7b-dataset.mjs");
   for(const sql of researchTableStatements())await q(sql);
@@ -632,6 +632,11 @@ try{
   assert.equal(notes.refused,0);
   const writer=new pg.Client({...config,user:NOTES_ROLE,password});await writer.connect();
   try{
+   // The commissioning check writes every table with this login and keeps nothing.
+   const everything=()=>q("SELECT (SELECT count(*) FROM uv022_research.extended_feature)+(SELECT count(*) FROM uv022_research.label_status)+(SELECT count(*) FROM uv022_research.board_summary)+(SELECT count(*) FROM uv022_research.feature_registry) AS n");
+   const beforeCheck=(await everything()).rows[0].n;
+   assert.equal((await checkWriter(writer)).status,"UV022_NOTES_WRITER_OK_ROLLED_BACK");
+   assert.equal((await everything()).rows[0].n,beforeCheck,"the writer check left a row");
    const stored=await storeNotes(writer,notes);
    assert.equal(stored.features,rowsKept.length,"a kept record has no extra inputs");
    await assert.rejects(writer.query("SELECT features FROM uv022_research.extended_feature"),/permission denied/);

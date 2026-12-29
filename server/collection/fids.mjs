@@ -122,6 +122,10 @@ function conditionalRoute(row,origin){
  return {key:JSON.stringify([flight,origin,destination]),fromRequest};
 }
 const cancelledStatus=x=>typeof x==="string"&&/^cancell?ed( ?uncertain)?$/i.test(x.trim());
+// f.8 section 4.3: diverted and cancellation-uncertain are states of their own.
+// They are recorded beside the outcome and never change it.
+export const reportedState=status=>{const s=typeof status==="string"?status.trim().toLowerCase().replace(/ /g,""):"";
+ return s==="diverted"?"PROVIDER_REPORTS_DIVERTED":s==="canceleduncertain"||s==="cancelleduncertain"?"PROVIDER_REPORTS_CANCELLATION_UNCERTAIN":null};
 const knownOutOfScope=row=>row?.isCargo===true||row?.isPrivate===true||row?.isGeneralAviation===true||row?.isCharter===true;
 function readFidsDepartures(body,frame,receipt,members){
  body=copyBoundedSourceBytes(body,frames.has(frame)?frame.maxBodyBytes:0);
@@ -257,18 +261,18 @@ export function draftConditionalPostMembers(body,frame,receipt,members){
   const key=serviceKey(m),matched=index.get(key)??[];
   if(matched.length===0)return hold("NO_POST_MEMBER");
   if(matched.length!==1||serviceClaims.get(key)!==1)return hold("HOLD_POST_MEMBER_AMBIGUOUS");
-  const row=matched[0].row;
+  const row=matched[0].row,state=reportedState(row.status),also=state?{reportedState:state}:{};
   if(!absentId(row.id)||knownOutOfScope(row))return hold("HOLD_POST_IDENTITY_OR_SCOPE");
   // Amendment E: cancellation is a separate outcome. A cancelled service
   // keeps its old scheduled time, so it must never become "not revised".
-  if(cancelledStatus(row.status))return hold("CANCELLATION_SEPARATE_OUTCOME");
+  if(cancelledStatus(row.status))return {...hold("CANCELLATION_SEPARATE_OUTCOME"),...also};
   // The comparator is scheduledTime, NEVER revisedTime, runwayTime or
   // physical gate-out.
   const scheduled=explicitUtc(row.departure?.scheduledTime?.utc);
   if(scheduled===null)return hold("UNKNOWN_POST_SCHEDULE");
   const delta=scheduled-m.asOfScheduledDepartureMs;
   if(!integer(delta))return hold("UNKNOWN_POST_SCHEDULE");
-  return {packetId:m.packetId,status:"OBSERVED_CONDITIONAL_TARGET_DRAFT",
+  return {...also,packetId:m.packetId,status:"OBSERVED_CONDITIONAL_TARGET_DRAFT",
    outcomeDraft:{packetId:m.packetId,targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:Math.abs(delta)>=900000?1:0},
    // Exact signed difference is temporary reviewer evidence, NOT durable.
    privateDeltaMs:delta,physicalGateOutVerified:false};

@@ -28,7 +28,7 @@ on:
       # Used only with confirm=UV022_CYCLE_STAGE_NO_PROVIDER.
       stage_mode:
         type: choice
-        options: [preview, check-logins, calendar, cost, readback-calendar, readback, check-turnover, turnover, turnover-restore, check-preservation, preservation, check-enable, enable, disable, frame-readback]
+        options: [preview, check-logins, calendar, cost, readback-calendar, readback, check-turnover, turnover, turnover-restore, check-preservation, preservation, check-enable, enable, disable, frame-readback, check-research-writer]
         default: preview
         required: false
       stage_settings:
@@ -2200,6 +2200,7 @@ jobs:
           UV022_OWNER_DATABASE_URL: ${{ contains(fromJSON('["check-turnover","turnover","turnover-restore","check-preservation","preservation","check-enable","enable","disable"]'), inputs.stage_mode) && secrets.V39_PRODUCTION_DATABASE_OWNER_URL || '' }}
           P6_PHASE7_PRE_POLICY_BASE64: ${{ contains(fromJSON('["check-preservation","preservation","check-enable","enable"]'), inputs.stage_mode) && secrets.P6_PHASE7_PRE_POLICY_BASE64 || '' }}
           P6_PHASE7_PRE_CYCLE_REVIEW_BASE64: ${{ contains(fromJSON('["check-preservation","preservation","check-enable","enable"]'), inputs.stage_mode) && secrets.P6_PHASE7_PRE_CYCLE_REVIEW_BASE64 || '' }}
+          UV022_NOTES_DB: ${{ inputs.stage_mode == 'check-research-writer' && secrets.UV022_NOTES_DB || '' }}
         run: |
           set -Eeuo pipefail
           set +x

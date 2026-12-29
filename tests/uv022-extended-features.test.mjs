@@ -142,3 +142,11 @@ test("every registry file is carried into the complete-main check",{skip:import.
   for(const file of files)assert.ok(text.includes(file+" ")&&text.includes("|"+file+"|"),path+" drops "+file);
  }
 });
+
+test("diverted and cancellation-uncertain are states of their own, beside the outcome",async()=>{
+ const {reportedState}=await import("../server/collection/fids.mjs");
+ assert.equal(reportedState("Diverted"),"PROVIDER_REPORTS_DIVERTED");
+ assert.equal(reportedState("CanceledUncertain"),"PROVIDER_REPORTS_CANCELLATION_UNCERTAIN");
+ assert.equal(reportedState("Canceled Uncertain"),"PROVIDER_REPORTS_CANCELLATION_UNCERTAIN");
+ for(const other of ["Canceled","Departed","",null,undefined])assert.equal(reportedState(other),null);
+});
