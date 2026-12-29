@@ -54,7 +54,7 @@
       "id": "A8",
       "priority": "P0",
       "status": "ACTIVE",
-      "next": "E09 exact replay PASS; E02 running, 4 intended new fits; E08 running, 8 intended; 668 reports."
+      "next": "PR1150 exact 1112/1112 and 669 reports; E02/E08 running; E07 calibration replay implemented; 670 reports."
     }
   ],
   "research": [
@@ -611,11 +611,11 @@
     "promotionAllowed": false
   },
   "planStatusPolicy": {
-    "updated": "2026-12-29T10:43:00.000Z",
+    "updated": "2026-12-29T10:50:00.000Z",
     "scope": "Evidence-based checked milestones; open ADVANCED, IN PROGRESS, HOLD, ONGOING. Never convert scoped research success into P0 release closure.",
     "executionPlan": "governance/COMBINED_PRODUCT/EXECUTION_PLAN.md",
     "productDirection": "governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md",
-    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T10-43-00-000Z-9c124fbd6a0d.md"
+    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T10-50-00-000Z-4c136bac0191.md"
   },
   "nextIndependentExperiment": {
     "id": "E08-COHERENT-RICH",
@@ -665,6 +665,15 @@
       "artifactSha256": "0ecd6e385e6ccd8e07e6ef4cbc07df2ebcfa459286828f3b8012d7e63e83c8eb",
       "actualVerifiedFits": 0,
       "repeatedWeightReceipts": 16
+    },
+    {
+      "id": "E07-NATURAL-FAA-REGIME-CALIBRATION",
+      "workflow": "pilot-e07-faa-regime-calibration.yml",
+      "status": "IMPLEMENTED_PENDING_CI",
+      "plannedModelFits": 0,
+      "reusedNativeReferences": 2,
+      "referenceArtifactId": 18061402008,
+      "promotionAllowed": false
     }
   ]
 }
