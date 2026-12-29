@@ -56,7 +56,7 @@ RELEASE89_JOBS
 | Airport draw, day preparation, board requests | 24-hour requests and records (items 14 to 16, 93) |
 | 6-hour and 90-minute records, proofs, attestation | ADS-B positions (share-alike licence; item 18) |
 | Outcome requests, matching and labelled bundles (6-hour records) | BTS data (terms not read; not collected) |
-| 145 extra inputs in six approved lists | Real gate-departure delay as a label (no lawful source yet; item 84) |
+| 146 extra inputs in six approved lists | Real gate-departure delay as a label (no lawful source yet; item 84) |
 | Weather (NOAA), airport reference (OurAirports), FAA status for US airports | Licensed store for exact values (needs a plan that allows it; item 107) |
 | Deletion of expired source data | Arrivals board and aircraft position (signed plan asks for departures; item 94) |
 | Daily yield report and alarms | Model training (Phase 7B needs labelled rows) |
@@ -82,7 +82,7 @@ One real flight has not yet been followed from payment to a dataset row (item 10
 | Group | Count | State |
 |---|---|---|
 | Inputs in the signed record | 10 allowed, 6 filled | installed; the six were on 7 of 7 rehearsal records |
-| Extra inputs beside the record | 145 defined | installed; a rehearsal filled at most 82 of the 112 then listed; the writer has no production row yet |
+| Extra inputs beside the record | 146 defined | installed; a rehearsal filled at most 82 of the 112 then listed; the writer has no production row yet |
 | Label: departure time revised by 15 minutes or more | 1 | tested |
 
 Definitions: [UV022_FEATURE_DICTIONARY.md](UV022_FEATURE_DICTIONARY.md). What survives for training:

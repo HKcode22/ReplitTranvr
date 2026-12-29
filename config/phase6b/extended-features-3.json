@@ -4,6 +4,14 @@
  "about": "Third list: airline, route and carrier-wide history, 30-day airport history, the age of the provider's row, and changes since this flight's earlier reading. No flight, airline, airport or time identity is kept with a record. Stored only when this exact file is approved.",
  "features": [
   {
+   "name": "reading_minutes_before_cutoff",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1440,
+   "about": "minutes between receiving the board and the prediction cutoff"
+  },
+  {
    "name": "provider_update_age_minutes",
    "source": "AERODATABOX_BOARD",
    "type": "integer",

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {loadExtendedRegistry,loadExtendedParts,joinRegistries,summarizeBoard,historyFeatures,runwayWindFeatures,forecastFeatures,boardFeatures,weatherFeatures,boundedFeatures,sizeClass,loadAirportReference,referenceFeatures} from "../server/collection/extended-features.mjs";
+import {loadExtendedRegistry,loadExtendedParts,joinRegistries,summarizeBoard,historyFeatures,runwayWindFeatures,forecastFeatures,boardFeatures,weatherFeatures,boundedFeatures,sizeClass,loadAirportReference,referenceFeatures,readingAgeFeatures} from "../server/collection/extended-features.mjs";
 import {parseFaaStatus,faaFeatures,faaCode,refreshFaa} from "../server/collection/faa-status.mjs";
 import {sortNotes} from "../scripts/uv022-notes-publish.mjs";
 import {researchTableStatements,notesWriterGrants} from "../scripts/uv022-owner-research-tables.mjs";
@@ -227,4 +227,11 @@ test("the provider's departure estimate at assessment is kept as one word, never
  assert.equal(providerEstimate(row("2027-01-06 11:00Z","Departed"),NaN),"PROVIDER_ESTIMATE_ABSENT");
  // Every word must fit the table's rule.
  for(const word of ["PROVIDER_DEPARTED_LATE","PROVIDER_PENDING_NOT_LATE","PROVIDER_ESTIMATE_ABSENT"])assert.match(word,/^[A-Z_]{1,64}$/);
+});
+
+test("how old the reading was at the cutoff is kept, and never negative",()=>{
+ const cutoff=Date.parse("2027-01-09T18:00:00Z");
+ assert.deepEqual(readingAgeFeatures(cutoff,cutoff-9*60000),{reading_minutes_before_cutoff:9});
+ assert.deepEqual(readingAgeFeatures(cutoff,cutoff+60000),{});
+ assert.deepEqual(readingAgeFeatures(NaN,cutoff),{});
 });

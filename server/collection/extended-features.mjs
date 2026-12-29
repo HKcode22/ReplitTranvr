@@ -292,6 +292,10 @@ export function updateAgeFeatures(row,observedAtMs){
  const at=utc(row?.lastUpdatedUtc===undefined?null:{utc:row.lastUpdatedUtc});
  return at===null||!Number.isFinite(observedAtMs)||at>observedAtMs?{}:{provider_update_age_minutes:Math.round((observedAtMs-at)/60000)};
 }
+/** How old the reading already was at the cutoff (f.8 section 13, state age). */
+export function readingAgeFeatures(cutoffMs,observedAtMs){
+ return Number.isFinite(cutoffMs)&&Number.isFinite(observedAtMs)&&observedAtMs<=cutoffMs?{reading_minutes_before_cutoff:Math.round((cutoffMs-observedAtMs)/60000)}:{};
+}
 /** What a later reading of the same flight is compared with: a digest of the
  * flight and of its gate, terminal and aircraft model. Deleted after two days. */
 export function flightMarks(flightInstanceId,row){
