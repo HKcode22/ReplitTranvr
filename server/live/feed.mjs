@@ -76,6 +76,9 @@ export function settings(env = process.env) {
     // Dec 29: V3 inbound inputs that training itself leaves empty are not gaps (inputs.mjs v3InboundGaps);
     // LIVE_V3_INBOUND_TRAINING_NAN=0 restores the original check (any empty value is a gap)
     v3InboundTrainingNaN: env.LIVE_V3_INBOUND_TRAINING_NAN !== '0',
+    // Dec 29: no same-date inbound predecessor means x_up_* = 0, as in training (inputs.mjs);
+    // LIVE_X_UP_TRAINING_ZERO=0 restores the original check (it counted as missing)
+    xUpTrainingZero: env.LIVE_X_UP_TRAINING_ZERO !== '0',
     // Dec 27 (Karim): no fill-ins. 'strict' refuses to score a flight with any input missing.
     // The supervised live experiment is always strict; LIVE_INPUT_POLICY=strict turns it on elsewhere.
     strictInputs: env.LIVE_INPUT_POLICY === 'strict' || env.LIVE_EXPERIMENT_START_DAY !== undefined,
@@ -971,7 +974,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         } : null;
         const { input, missing, sourceTimes } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
           planeLegs: matchedToday, planeLegsYesterday: matchedYesterday,
-          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national, tafTrainingTail: cfg.tafTrainingTail, nwsTrainingRows: cfg.nwsTrainingRows, v3InboundTrainingNaN: cfg.v3InboundTrainingNaN,
+          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national, tafTrainingTail: cfg.tafTrainingTail, nwsTrainingRows: cfg.nwsTrainingRows, v3InboundTrainingNaN: cfg.v3InboundTrainingNaN, xUpTrainingZero: cfg.xUpTrainingZero,
           registry: faaReg ?? null });
         // For the board-selected path, re-read only the four existing relevant
         // local board originals. No extra provider request. This witnesses
