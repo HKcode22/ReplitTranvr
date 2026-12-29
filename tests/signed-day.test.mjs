@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {runBoundedProductionSourcePacingPages,advanceProductionSourceScanCursor,readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,sameCanonicalSignedReviewValue,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createStoredProductionEnrollmentInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput,partitionDetachedReviewPageByReadbackClock,projectAuthenticatedDetachedPostRouteRows,P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,prepareP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementMetadata,readProductionP6AdvanceEpochRetirementMetadata} from "../server/collection/signed-day.mjs";
 import {runCollectorLanes} from "../server/collection/worker.mjs";
+import {buildT24Packet,buildT24Shard} from "../server/collection/t24-producer.mjs";
+import {readProductionEnrollmentPacket} from "../server/collection/production.mjs";
 import {bindProtectedPreReviewRole} from "../server/collection/protected-runtime.mjs";
 import {cfg as packetPolicyFixture} from "./packet-fixture.mjs";
 import {conditionalReviewTimingPreimage} from "../scripts/uv022-conditional-review-timing-preview.mjs";
@@ -69,6 +71,45 @@ test("F015/F042/F048: missing claimed day never falls back, unclaimed missing di
 
 const queryKeyPair=generateKeyPairSync("ed25519"),queryFingerprint=hash(queryKeyPair.publicKey.export({type:"spki",format:"der"}));
 const sourceTrust={...trust,queryReviewerFingerprintSha256:queryFingerprint,queryReviewerPublicKeyPem:queryKeyPair.publicKey.export({type:"spki",format:"pem"}).toString()};
+test("UV022 T-24h: the packet and signed list the producer builds are the ones the collector reads",async()=>{
+ const source=sourceFixture(),route=JSON.parse(source.selected.payload_bytes.toString()).entries[0],day=18;
+ route.notBeforeUtc=iso(T-2000);route.hardLatestUtc=iso(T-1000);
+ const later=generateKeyPairSync("ed25519"),fp=hash(later.publicKey.export({type:"spki",format:"der"})),frame=hash("uv022 frame"),config=hash("uv022 config");
+ const selectedTConfig={milestone:"departure.scheduledTime.utc",version:"fixture",artifactHash:hash("uv022 time"),semanticsEvidenceSha256:hash("uv022 time"),verifiedProviderNativeSchedule:true};
+ const conditionalScope={protocolSha256:hash("uv022 protocol"),externalContentUseReviewSha256:hash("uv022 contents")};
+ const policy={schema:"v39.phase6.delegated-daily-source-review-policy.v1",delegatedDailyPacketProductionApproved:true,approvedCodeSha:trust.reviewedCodeSha,manifestSha256:trust.manifestSha256,calendarSha256:trust.calendarSha256,rightsSha256:trust.rightsSha256,releaseSha256:trust.releaseSha256,frameSha256:frame,configSha256:config,nativePreFeatureReview:{approved:true,rightsSha256:trust.rightsSha256,externalContentUseReviewSha256:hash("uv022 native review")},conditionalPreFeatureReview:{schema:"v39.phase5.conditional-pre-feature-review-policy.v1",approved:true,rightsSha256:trust.rightsSha256,...conditionalScope},nativeLaterReview:{approved:true,nativeT24ReviewApproved:true,independentT24WitnessProtocolReviewed:true,reviewedWitnessOnlyRole:"phase5_fids_t24_witness_prod_20261107",frameSha256:frame,configSha256:config,laterReviewerFingerprintSha256:fp,selectedTConfig,conditionalT24Scope:conditionalScope,maximumPrivateRetentionHours:1,validFromUtc:iso(T-3600000),validUntilUtc:iso(T+3600000)}};
+ const policyBytes=Buffer.from(JSON.stringify(policy)),policySha256=hash(policyBytes);
+ const facts={frameSha256:frame,configSha256:config,runAndRetentionEvidenceSha256:hash("uv022 retention"),selectedTConfig,maximumPopulationStalenessSeconds:86400,
+  contentUseSha256:conditionalScope.externalContentUseReviewSha256,conditionalProtocolSha256:conditionalScope.protocolSha256,standaloneProtocolSha256:hash("uv022 standalone"),
+  leadSeconds:{"T-24h":300,"T-6h":300,"T-90m":300},laterReviewerFingerprintSha256:fp};
+ const stable=hash("uv022 service"),selectedT=iso(T+1000000+86400000);
+ const candidate={manifestSha256:trust.manifestSha256,queryDigestSha256:source.config.queryDigestSha256,expectedSourcePopulationQueryId:"12345678-1234-4234-9234-123456789abc",
+  expectedSourceResponseSha256:hash("uv022 response"),runDayIndex:day,slot:"HUB",horizon:"T-24h",airportIcao:"WSSS",flightInstanceId:"leg:g5a:"+stable,
+  expectedGithubSourceRunId:"12345678",expectedReviewedReleaseSha256:trust.releaseSha256,expectedReviewedSourceRightsSha256:trust.rightsSha256,
+  expectedProviderContractSha256:hash("uv022 contract"),expectedEarlyDrawSha256:hash("uv022 draw"),candidateIdentityTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",
+  candidateProtocolSha256:conditionalScope.protocolSha256,candidateStableServiceKeySha256:stable,candidateOperatorFlightNumber:"AA 1",candidateDestinationIcao:"KJFK",
+  selectedTNativeUtc:selectedT,sourceAvailableAtUtc:iso(T-2000),sourceBoundAtUtc:iso(T-1500)};
+ const build={candidate,facts,codeSha:trust.reviewedCodeSha,builderSha256:hash("uv022 builder"),builderFrozenAtUtc:iso(T-3600000),witnessDocumentSha256:hash("uv022 witness review")};
+ assert.throws(()=>buildT24Packet({...build,witnessDocumentSha256:undefined}),/UV022_T24_WITNESS_REVIEW_NOT_APPROVED/);
+ assert.throws(()=>buildT24Packet({...build,candidate:{...candidate,horizon:"T-6h"}}),/UV022_T24_CANDIDATE_SCOPE/);
+ const item=buildT24Packet(build);
+ assert.equal(item.prePermit.reviewedStandaloneLaterNoT24,undefined,"a witnessed flight never says it was not observed");
+ const scope={approvedCodeSha:trust.reviewedCodeSha,manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,conditionalPreScope:conditionalScope};
+ const enrolled=await readProductionEnrollmentPacket({bytes:item.bytes,packetSha256:hash(item.bytes)},scope,async()=>true);
+ assert.equal(enrolled.key,candidate.flightInstanceId+"|T-24h");
+ const shard=(changes={})=>buildT24Shard({items:[item],facts,sourceRoute:route,runDayIndex:day,shardIndex:2,trust,policySha256,
+  reviewedAtUtc:iso(T-1000),validUntilUtc:iso(T+1200000),retentionNotAfterUtc:iso(T+1800000),sourceExpiresAtUtc:iso(T+1800000),
+  reviewerKeyPem:later.privateKey.export({type:"pkcs8",format:"pem"}),...changes});
+ assert.throws(()=>shard({reviewerKeyPem:generateKeyPairSync("ed25519").privateKey.export({type:"pkcs8",format:"pem"})}),/UV022_T24_REVIEWER_KEY/);
+ assert.throws(()=>shard({reviewedAtUtc:iso(T+200000),validUntilUtc:iso(T+1200000)}),/UV022_T24_MEMBER_CLOCK/);
+ const built=shard();
+ const meta=(logical_path,kind,payload_bytes,review_wire_bytes,committed)=>({logical_path,kind,payload_bytes,review_wire_bytes,run_day_index:day,shard_index:2,content_sha256:hash(payload_bytes),reviewed_code_sha:trust.reviewedCodeSha,manifest_sha256:trust.manifestSha256,rights_sha256:trust.rightsSha256,external_review_sha256:built.wireSha256,externally_reviewed_at_utc:new Date(T-1000),retention_not_after_utc:new Date(T+1800000),committed_at_utc:new Date(committed)});
+ const rows=[meta(built.registry.path,"T24_PRE_DAY_REGISTRY",built.registry.bytes,built.wire,T-500),meta(built.packets[0].path,"T24_PRE_PACKET",built.packets[0].bytes,null,T-600)];
+ const head=row(1,null,[route],{valid:T+2400000,expiry:T+3600000}),f=fixture({head,packets:[source.registry,source.packet,...rows]});
+ const read=await readProductionSignedT24Roster({pool:f.pool,trust:sourceTrust,runDayIndex:day,scope,t24Policy:{policyBytes,policySha256,reviewerPublicKeyPem:later.publicKey.export({type:"spki",format:"pem"}).toString()}});
+ assert.equal(read.selected,1,JSON.stringify(read));assert.equal(read.rejected,0);assert.equal(read.heldShards,0);
+});
+
 function sourceFixture(){
  const day=18,start=T+10000,end=start+60000,cutoff=start+900000,service=cutoff+86400000,query=H("9"),registryPath="data-collection/phase5/frozen/source_fixture_day18.json",packetPath="data-collection/phase5/frozen/sourceq_fixture_day18.json";
  const scope={githubRunId:"12345678",providerContractSha256:H("7"),rangeEvidenceSha256:H("8"),maxRangeMinutes:240,limits:{timeoutMs:5000,maxBodyBytes:100000,maxRows:100,sourceAccessSeconds:72000,rightsNotAfterUtc:iso(T+172800000)}};
