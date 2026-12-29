@@ -90,6 +90,9 @@ test("the forecast for the departure time keeps temporary weather apart",()=>{
  assert.deepEqual([early.taf_wind_speed_kt,early.taf_ceiling_ft,early.taf_precipitation,early.taf_temporary_thunderstorm,early.taf_temporary_visibility_sm,early.taf_issue_age_hours],[19,1500,1,0,null,1]);
  assert.deepEqual([later.taf_wind_speed_kt,later.taf_wind_gust_kt,later.taf_visibility_sm,later.taf_ceiling_ft,later.taf_precipitation,later.taf_low_visibility_weather,
   later.taf_temporary_thunderstorm,later.taf_temporary_visibility_sm,later.taf_temporary_ceiling_ft],[16,23,4,null,0,1,1,2,800]);
+ const gradual={...taf,fcsts:[group(0,6,null,{clouds:[{cover:"BKN",base:2000}]}),group(6,30,"BECMG",{wdir:null,wspd:25,wgst:null,visib:null})]};
+ const after=forecastFeatures(gradual,(base+8*H)*1000,base*1000);
+ assert.deepEqual([after.taf_wind_speed_kt,after.taf_ceiling_ft,after.taf_visibility_sm],[25,2000,6]);
  assert.deepEqual(forecastFeatures(taf,(base+40*H)*1000,base*1000),{});
  assert.deepEqual(forecastFeatures(null,0,0),{});
  assert.ok(Object.keys(later).every(k=>parts[1].features.some(x=>x.name===k&&x.source==="NOAA_TAF")));

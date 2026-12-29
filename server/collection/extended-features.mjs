@@ -209,7 +209,8 @@ export function forecastFeatures(forecast,atMs,anchorMs){
  let prevailing=null;
  for(const g of groups){
   if(!(g?.timeFrom<=at))continue;
-  if((g.fcstChange===null||g.fcstChange==="FM")&&at<g.timeTo)prevailing={...g};
+  // A lasting group holds until another replaces it, whatever end it states.
+  if(g.fcstChange===null||g.fcstChange==="FM")prevailing={...g};
   // A gradual change replaces only what it names.
   else if(g.fcstChange==="BECMG"&&prevailing)prevailing={...prevailing,
    ...Object.fromEntries(Object.entries(g).filter(([,v])=>v!==null&&!(Array.isArray(v)&&!v.length)))};
