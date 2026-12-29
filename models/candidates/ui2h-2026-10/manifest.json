@@ -1,0 +1,45 @@
+{
+ "version": "travnr-combined-ui2h-2026-10",
+ "created": "2026-12-29",
+ "candidate": true,
+ "shadowOnly": true,
+ "liveTrainedThrough": "2026-10-31",
+ "label": {
+  "dot": "arrived 15+ min late, cancelled or diverted",
+  "cancel": "cancelled",
+  "material": "cancelled or departed 60+ min late"
+ },
+ "trainedOn": "v3 2 h recipe without the 41 inputs that need the flight's plane, plus 17 usual-inbound inputs (scripts/build_usual_inbound_features.py): BTS Nov 2025 to Sep 2026; isotonic calibration on Oct 2026",
+ "inputs": "the live 2 h input minus the plane inputs, plus z_ui* usual-inbound inputs (server/live/usual-inbound.mjs, z_ prefix)",
+ "horizons": [
+  {
+   "hours": 2,
+   "heads": {
+    "dot": [
+     {
+      "kind": "lgbm",
+      "model": "h2_dot_ui.model.json",
+      "meta": "h2_dot_ui.meta.json",
+      "trainingRun": "ui"
+     }
+    ],
+    "cancel": [
+     {
+      "kind": "lgbm",
+      "model": "h2_cancel_ui.model.json",
+      "meta": "h2_cancel_ui.meta.json",
+      "trainingRun": "ui"
+     }
+    ],
+    "material": [
+     {
+      "kind": "lgbm",
+      "model": "h2_material_ui.model.json",
+      "meta": "h2_material_ui.meta.json",
+      "trainingRun": "ui"
+     }
+    ]
+   }
+  }
+ ]
+}
