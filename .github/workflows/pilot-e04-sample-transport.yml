@@ -1,0 +1,52 @@
+name: Pilot E04 — six-hub source sampling transport and support audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/audit_pilot_e04_sample_transport.py'
+      - 'scripts/test_audit_pilot_e04_sample_transport.py'
+      - '.github/workflows/pilot-e04-sample-transport.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  original-source-population-transport:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Pin prior real 15-month model-source archive; never redownload provider originals
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --silent --show-error --location --retry 2 \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/HKcode22/ReplitTranvr/actions/artifacts/18148758218/zip" \
+            --output e04-rich-source.zip
+          sha256sum e04-rich-source.zip
+      - name: Exact 90-stratum receipt preservation and synthetic tamper regression
+        env:
+          E04_RICH_ZIP: e04-rich-source.zip
+        run: |
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_audit_pilot_e04_sample_transport.py' -v
+          python scripts/audit_pilot_e04_sample_transport.py \
+            e04-rich-source.zip \
+            reports/PILOT_E04_ORIGINAL_BTS_SIX_HUB_CENSUS_15M_2026_12_29.json \
+            --output sample-transport-report.json
+          python - <<'PY'
+          import json
+          r=json.load(open('sample-transport-report.json'))
+          print(json.dumps({k:v for k,v in r.items() if k!='perStratum'},indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e04-source-sample-transport-audit
+          path: sample-transport-report.json
+          retention-days: 30
