@@ -13,6 +13,15 @@ const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 6
  * (airport local), evenly spaced by scheduled time, skipping cancelled, already departed and out-of-support flights.
  * supported(leg) -> boolean says whether the model has enough history for the carrier, airports and route.
  */
+// Dec 29: the same-day lane pulls fresh boards after its hour starts, so their rows carry a seenAt later
+// than the lane's start time. pickDepartures drops rows seen after its clock (no future rows), so the lane
+// picks at the latest moment it saw a board, never earlier than its start
+export function sameDayPickTime(start, legs) {
+  let t = start;
+  for (const l of legs) if (Number.isFinite(l?.seenAt) && l.seenAt > t) t = l.seenAt;
+  return t;
+}
+
 export function pickDepartures(legs, { airport, date, count, now, supported = () => true, minLeadMinutes = 24 * 60 + 20, maxLeadMinutes = Infinity }) {
   // A marketing lookup key may point to multiple operating identities.
   // Count all visible candidates BEFORE eligibility filtering; a canceled or
