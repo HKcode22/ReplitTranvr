@@ -10,10 +10,10 @@
 // Listens on 127.0.0.1 unless BOOKING_API_HOST says otherwise; put it behind an
 // https deployment before any agency uses it. Errors are short codes, never echoes.
 import { createServer } from 'node:http';
-import { createHash, createHmac } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { withBookingIndexWrite } from '../booking/booking-index-transaction.mjs';
 import { verifyApiKey } from './api-keys.mjs';
-import { upsertBooking, findBooking, publicBooking, writeWatchlist, BookingInputError, readBookingRequest, commitBookingRequest, completeBookingRequest, pendingBookingRequests, bookingMonitoring } from './bookings.mjs';
+import { findBooking, publicBooking, writeWatchlist, BookingInputError, readBookingRequest, commitBookingRequest, completeBookingRequest, pendingBookingRequests, bookingMonitoring } from './bookings.mjs';
 import { bookingEvent, queueEvent } from './webhooks.mjs';
 import { resolve } from 'node:path';
 
@@ -135,10 +135,10 @@ export function createBookingApi({ env = process.env, paths = integrationPaths(e
       if(!current.scopes.includes('bookings:write'))return send(res,403,{error:'FORBIDDEN'});
       // The HMAC key scopes replay to the authenticated key and agency;
       // exact bytes and route bind the request. All effect recovery is local.
-      const replayKey = idem ? createHmac('sha256', idKey).update(JSON.stringify([who.agencyId,who.keyId,idem])).digest('hex') : null;
+      const replayKey = idem ? createHmac('sha256', idKey).update(JSON.stringify([who.agencyId,who.keyId,idem])).digest('hex') : randomBytes(32).toString('hex');
       const fingerprint = createHash('sha256').update(JSON.stringify([req.method, bookingId, Boolean(m[2])])).update('\0').update(raw).digest('hex');
       const reply = withBookingIndexWrite(paths.requestLockPath ?? paths.bookingsPath+'.requests', () => {
-        let receipt = replayKey ? readBookingRequest(paths.bookingsPath,replayKey,who.agencyId) : null;
+        let receipt = idem ? readBookingRequest(paths.bookingsPath,replayKey,who.agencyId) : null;
         const replayed = Boolean(receipt);
         if (receipt && receipt.fingerprint !== fingerprint) return {status:409,body:{error:'IDEMPOTENCY_CONFLICT'}};
         if (receipt?.response) return {...receipt.response,replayed:true};
@@ -160,11 +160,9 @@ export function createBookingApi({ env = process.env, paths = integrationPaths(e
             if (held) input.source = held.source;
           } else input = parseJson(raw);
           const args = {agencyId:who.agencyId,idKey,input,now:now()};
-          if (replayKey) {
-            receipt = commitBookingRequest(paths.bookingsPath,args,{key:replayKey,fingerprint});
-            if (receipt.fingerprint !== fingerprint) return {status:409,body:{error:'IDEMPOTENCY_CONFLICT'}};
-            result = receipt.result;
-          } else result = upsertBooking(paths.bookingsPath,args);
+          receipt = commitBookingRequest(paths.bookingsPath,args,{key:replayKey,fingerprint});
+          if (receipt.fingerprint !== fingerprint) return {status:409,body:{error:'IDEMPOTENCY_CONFLICT'}};
+          result = receipt.result;
         } else result = receipt.result;
         const response=receipt?finishReceipt(paths,receipt,now):finishResult(paths,result,now(),now);
         return {...response,replayed};

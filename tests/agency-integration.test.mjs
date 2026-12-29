@@ -422,3 +422,20 @@ test('opt-in agency advisor bridge binds projected operating itinerary, refuses 
  up({bookingId:x.bookingId,status:'cancelled',revision:3});
  assert.equal(resolveAdvisorTrip(id,options),null);
 });
+
+test('unkeyed booking mutation records pending effects and recovers before later requests',async()=>{
+ const p=setup(),k=createApiKey(p.keysPath,{agencyId:'travelplex',now:NOW});
+ addEndpoint(p.hooksPath,{agencyId:'travelplex',url:'https://hooks.example.com/travnr',now:NOW});
+ const {mkdirSync,rmdirSync}=await import('node:fs');mkdirSync(p.watchlistPath);
+ const post=(base,input)=>fetch(base+'/v1/bookings',{method:'POST',headers:{authorization:'Bearer '+k.key,'content-type':'application/json'},body:JSON.stringify(input)});
+ await withServer(p,async base=>{
+  assert.equal((await post(base,sample())).status,500);
+  const saved=readPrivateJson(p.bookingsPath,()=>null);assert.equal(saved.requestReceipts.length,1);assert.equal(saved.requestReceipts[0].response,null);
+  const revised={...sample(),revision:2,segments:[sample().segments[0]]};
+  assert.equal((await post(base,revised)).status,503);assert.equal(readBookings(p.bookingsPath)[0].revision,1);
+  rmdirSync(p.watchlistPath);
+  const r=await post(base,revised);assert.equal(r.status,200);assert.equal(r.headers.get('idempotent-replay'),null);
+ });
+ const saved=readPrivateJson(p.bookingsPath,()=>null);assert.equal(saved.requestReceipts.length,2);assert.ok(saved.requestReceipts.every(r=>r.response));
+ assert.deepEqual(readPrivateJson(p.queuePath,()=>null).deliveries.map(q=>q.event.type),['booking.created','booking.updated']);
+});
