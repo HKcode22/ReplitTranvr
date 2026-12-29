@@ -24,7 +24,8 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   console.error("UV022_SESSION_LOOP_USAGE");process.exit(2);
  }
  const r=await runSession({timing:loadDispatchTiming(),active:collectionActive(Date.now(),plannedRequestTimes()),
-  tick:()=>spawnSync(process.execPath,args.slice(1),{stdio:"inherit"}).status??2});
+  // Each tick loads modules the way this process was started.
+  tick:()=>spawnSync(process.execPath,[...process.execArgv,...args.slice(1)],{stdio:"inherit"}).status??2});
  console.log(JSON.stringify({status:"UV022_SESSION_DONE",ticks:r.ticks,failed:r.failed}));
  process.exitCode=r.exitCode;
 }

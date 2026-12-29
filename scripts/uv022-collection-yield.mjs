@@ -84,14 +84,18 @@ export async function readLabelCounts(client,manifestSha256){
   labelBundlesStored:await one("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39",[])};
 }
 
-// How many kept records hold each input. A record with an input missing is still
-// kept, so only this shows a source that has quietly stopped. null means the
-// counts could not be read.
+// How many recently kept records hold each input. A record with an input missing
+// is still kept, so only this shows a source that has quietly stopped. Recent
+// means its temporary source link is still alive: records from an earlier cycle
+// or an earlier rule version must not count against today's sources. null means
+// the counts could not be read.
 export async function readFeatureFill(client){
  try{
   const rows=(await client.query(
    "SELECT e.key feature,count(*)::int records,count(*) FILTER (WHERE jsonb_typeof(e.value)<>'null')::int held "+
-   "FROM phase7_private.pre_fragment_v39 f CROSS JOIN LATERAL jsonb_each((convert_from(f.packet_bytes,'UTF8')::jsonb)->'rows'->0->'featureBuckets') e "+
+   "FROM phase7_private.pre_fragment_v39 f "+
+   "JOIN phase7_private.pre_source_link_v39 l ON l.row_id=f.row_id AND l.expires_at_utc>clock_timestamp() "+
+   "CROSS JOIN LATERAL jsonb_each((convert_from(f.packet_bytes,'UTF8')::jsonb)->'rows'->0->'featureBuckets') e "+
    "GROUP BY e.key ORDER BY e.key")).rows;
   return Object.fromEntries(rows.map(r=>[r.feature,{records:r.records,held:r.held}]));
  }catch{return null}

@@ -34,6 +34,7 @@ const keyName="P6_PHASE7_PRE_ATTESTATION_PRIVATE_KEY_BASE64",limit=96,max=419430
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const hash=x=>createHash("sha256").update(x).digest("hex");
 import {DETACHED_PRE_WALK} from "../server/collection/detached-pre-walk.mjs";
+import {safeCode} from "../server/collection/later-producer.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_PRE_ATTEST_EXEC_"+c)};
 const exact=(x,k)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join("|")===k.slice().sort().join("|");
 // Batch keys are exact; unverifiedStages is the only optional key (S196).
@@ -131,5 +132,5 @@ async function run(mode){
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const mode=process.argv[2]==="--issue"?"ISSUE":process.argv[2]==="--publish"?"PUBLISH":null;
  if(process.argv.length!==3||!mode){console.error("UV022_PRE_ATTEST_EXEC_USAGE");process.exitCode=2}
- else run(mode).catch(()=>{console.error("UV022_PRE_ATTEST_EXEC_HELD_NO_PROVIDER_NO_REPLAY");process.exitCode=2});
+ else run(mode).catch(error=>{console.error("UV022_PRE_ATTEST_EXEC_HELD_NO_PROVIDER_NO_REPLAY",mode,safeCode(error));process.exitCode=2});
 }

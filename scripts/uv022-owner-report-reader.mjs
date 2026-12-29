@@ -24,7 +24,9 @@ export function reportReaderGrants(role=REPORT_ROLE){
   "GRANT SELECT(population_query_id,response_hash) ON clean.fids_query_response TO "+role,
   "GRANT SELECT(packet_id) ON phase7_private.derived_release_bundle_v39 TO "+role,
   // Coarse kept values only, to count which inputs the records hold.
-  "GRANT SELECT(packet_bytes) ON phase7_private.pre_fragment_v39 TO "+role];
+  "GRANT SELECT(row_id,packet_bytes) ON phase7_private.pre_fragment_v39 TO "+role,
+  // Which records are recent. Never which flight: no snapshot column.
+  "GRANT SELECT(row_id,expires_at_utc) ON phase7_private.pre_source_link_v39 TO "+role];
 }
 
 // The same database address rule the stage job applies. Kept here so that this

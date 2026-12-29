@@ -672,7 +672,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           set +x
-          node scripts/uv022-session-loop.mjs -- scripts/uv022-branch-later-runtime.mjs --once
+          node --import tsx scripts/uv022-session-loop.mjs -- scripts/uv022-branch-later-runtime.mjs --once
           echo 'UV022_LATER_RECORDS_SESSION_RETURNED_NO_PROVIDER_NO_PAID_GO'
 
   # Public NOAA reports for the airports of the coming windows, saved with their
