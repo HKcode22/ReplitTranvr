@@ -158,3 +158,30 @@ the first day of a cycle, and an airport's history only covers the windows that 
 bought before their window show forecasts; the last input above says how much came from boards
 bought afterwards. Counts without this approval are not kept, and the provider deletes its source
 after 7 days, so windows passed before the approval are lost.
+
+## Airport facts from independent reference data (10), a fourth file
+
+Registry: `config/phase6b/extended-features-reference.json`, version 1, SHA-256
+`5b129440a137673714855f8cd71ac1c2b1dcc861c8ca9bec43b29588429158e2`. Storing them starts only when the repository variable
+`UV022_REFERENCE_APPROVED_SHA256` holds that value. The registry names the airport table it uses
+by its own SHA-256, so a changed table needs a new approval.
+
+- `route_distance_band_250km`: great-circle distance between the two airports in 250 km steps
+- `route_domestic`: both airports are in the same country
+- `origin_size_class`: OurAirports size of the departure airport: 1 small, 2 medium, 3 large
+- `destination_size_class`: OurAirports size of the arrival airport
+- `origin_runways`: open runways at the departure airport
+- `destination_runways`: open runways at the arrival airport
+- `origin_longest_runway_1000ft`: longest runway at the departure airport, whole thousands of feet
+- `destination_longest_runway_1000ft`: longest runway at the arrival airport, whole thousands of feet
+- `origin_elevation_band_1000ft`: departure airport elevation, whole thousands of feet
+- `destination_elevation_band_1000ft`: arrival airport elevation, whole thousands of feet
+
+The table is `config/phase6b/reference/airports.json`, built on 2026-12-29 from OurAirports
+`airports.csv` and `runways.csv`, which OurAirports releases to the public domain without any
+warranty. It holds large and medium airports and small ones with scheduled service.
+
+No airport code, name or position is stored with a record. What should be weighed before
+approving: the two airports are chosen from the provider's board, and size, runway count, longest
+runway, elevation and distance taken together can narrow down which airports they were. The
+other three approvals do not depend on this one.

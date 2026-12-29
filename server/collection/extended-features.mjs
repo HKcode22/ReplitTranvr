@@ -9,18 +9,20 @@ import {appendFileSync,readFileSync} from "node:fs";
 const REGISTRY_FILE=new URL("../../config/phase6b/extended-features.json",import.meta.url);
 // Each file is approved on its own, so adding a list never voids an approval.
 const REGISTRY_FILES=[REGISTRY_FILE,new URL("../../config/phase6b/extended-features-2.json",import.meta.url),
- new URL("../../config/phase6b/extended-features-history.json",import.meta.url)];
+ new URL("../../config/phase6b/extended-features-history.json",import.meta.url),
+ new URL("../../config/phase6b/extended-features-reference.json",import.meta.url)];
 const NAME=/^[a-z][a-z0-9_]{2,60}$/;
 const STATUS=["Unknown","Expected","EnRoute","CheckIn","Boarding","GateClosed","Departed","Delayed","Approaching","Arrived","Canceled","Diverted","CanceledUncertain"];
 const HOUR=3600000;
 export const HISTORY_SOURCE="AERODATABOX_BOARD_HISTORY";
+export const REFERENCE_SOURCE="AIRPORT_REFERENCE";
 // A share of fewer departures than this says little, so it stays missing.
 export const HISTORY_MINIMUM=20;
 
 export function loadExtendedRegistry(bytes=readFileSync(REGISTRY_FILE)){
  const r=JSON.parse(bytes.toString("utf8"));
  if(r.schema!=="travnr.uv022.extended-features.v1"||!Number.isSafeInteger(r.version)||!Array.isArray(r.features)||!r.features.length||
-  !r.features.every(f=>NAME.test(f.name)&&["AERODATABOX_BOARD","NOAA_METAR","NOAA_TAF",HISTORY_SOURCE].includes(f.source)&&["integer","number"].includes(f.type)&&Number.isFinite(f.min)&&Number.isFinite(f.max)&&f.min<=f.max)||
+  !r.features.every(f=>NAME.test(f.name)&&["AERODATABOX_BOARD","NOAA_METAR","NOAA_TAF",HISTORY_SOURCE,REFERENCE_SOURCE].includes(f.source)&&["integer","number"].includes(f.type)&&Number.isFinite(f.min)&&Number.isFinite(f.max)&&f.min<=f.max)||
   new Set(r.features.map(f=>f.name)).size!==r.features.length)throw Error("UV022_EXTENDED_REGISTRY");
  return Object.freeze({sha256:createHash("sha256").update(bytes).digest("hex"),version:r.version,features:r.features});
 }
@@ -233,6 +235,33 @@ export function boundedFeatures(values,registry){
   const v=values[f.name];
   return [f.name,typeof v==="number"&&Number.isFinite(v)&&(f.type!=="integer"||Number.isSafeInteger(v))&&v>=f.min&&v<=f.max?v+0:null];
  }));
+}
+
+// The airport table is part of what was approved: the registry names its digest,
+// so a changed table stops being used until the registry is approved again.
+let airportTable;
+export function loadAirportReference(root=new URL("../../",import.meta.url)){
+ const registry=JSON.parse(readFileSync(new URL("config/phase6b/extended-features-reference.json",root),"utf8"));
+ const bytes=readFileSync(new URL(registry.reference.file,root));
+ if(createHash("sha256").update(bytes).digest("hex")!==registry.reference.sha256)throw Error("UV022_AIRPORT_REFERENCE_CHANGED");
+ return JSON.parse(bytes.toString("utf8")).airports;
+}
+
+/** Fixed facts about the two airports of a flight, in coarse steps. */
+export function referenceFeatures(originIcao,destinationIcao,table){
+ const read=code=>{const a=table?.[code];return a?{size:a[0],lat:a[1],lon:a[2],elevation:a[3],country:a[4],runways:a[5],longest:a[6]}:null};
+ const from=read(originIcao),to=read(destinationIcao);
+ const thousands=v=>typeof v==="number"?Math.floor(v/1000):null;
+ const side=(name,a)=>a?{[name+"_size_class"]:a.size,[name+"_runways"]:a.runways,
+  [name+"_longest_runway_1000ft"]:thousands(a.longest),[name+"_elevation_band_1000ft"]:thousands(a.elevation)}:{};
+ const rad=d=>d*Math.PI/180;
+ const km=from&&to?12742*Math.asin(Math.sqrt(Math.sin(rad(to.lat-from.lat)/2)**2+
+  Math.cos(rad(from.lat))*Math.cos(rad(to.lat))*Math.sin(rad(to.lon-from.lon)/2)**2)):null;
+ return {...side("origin",from),...side("destination",to),
+  ...(km===null?{}:{route_distance_band_250km:Math.floor(km/250),route_domestic:+(from.country===to.country)})};
+}
+export function airportFeatures(originIcao,destinationIcao){
+ try{return referenceFeatures(originIcao,destinationIcao,airportTable??=loadAirportReference());}catch{return {};}
 }
 
 // Notes a job takes while it works, written to a file that a later, separate

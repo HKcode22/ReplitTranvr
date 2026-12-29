@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {loadExtendedRegistry,loadExtendedParts,joinRegistries,summarizeBoard,historyFeatures,runwayWindFeatures,forecastFeatures,boardFeatures,weatherFeatures,boundedFeatures,sizeClass} from "../server/collection/extended-features.mjs";
+import {loadExtendedRegistry,loadExtendedParts,joinRegistries,summarizeBoard,historyFeatures,runwayWindFeatures,forecastFeatures,boardFeatures,weatherFeatures,boundedFeatures,sizeClass,loadAirportReference,referenceFeatures} from "../server/collection/extended-features.mjs";
 import {sortNotes} from "../scripts/uv022-notes-publish.mjs";
 import {researchTableStatements,notesWriterGrants} from "../scripts/uv022-owner-research-tables.mjs";
 
@@ -149,4 +149,22 @@ test("diverted and cancellation-uncertain are states of their own, beside the ou
  assert.equal(reportedState("CanceledUncertain"),"PROVIDER_REPORTS_CANCELLATION_UNCERTAIN");
  assert.equal(reportedState("Canceled Uncertain"),"PROVIDER_REPORTS_CANCELLATION_UNCERTAIN");
  for(const other of ["Canceled","Departed","",null,undefined])assert.equal(reportedState(other),null);
+});
+
+test("airport facts come from the committed table, in coarse steps and with no identity",()=>{
+ const table=loadAirportReference();
+ const got=referenceFeatures("KBUF","KTEB",table);
+ assert.equal(got.route_domestic,1);
+ assert.equal(got.route_distance_band_250km,1);
+ assert.deepEqual([got.origin_size_class,got.destination_size_class],[3,2]);
+ assert.equal(got.origin_longest_runway_1000ft,8);
+ assert.equal(referenceFeatures("OMAA","SPJC",table).route_domestic,0);
+ // An unknown airport leaves only what is known about the other one.
+ const half=referenceFeatures("KBUF","ZZZZ",table);
+ assert.equal(half.route_distance_band_250km,undefined);
+ assert.equal(half.origin_runways,2);
+ const registry=joinRegistries(loadExtendedParts());
+ const bounded=boundedFeatures(got,registry);
+ for(const name of Object.keys(got))assert.equal(bounded[name],got[name],name);
+ assert.ok(Object.values(got).every(Number.isSafeInteger));
 });
