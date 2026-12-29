@@ -1,0 +1,65 @@
+name: Pilot ML — E02 unaffected 2025-only nested scale
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e02-2025-scale.yml'
+      - 'scripts/pilot_e02_2025_scale.py'
+      - 'scripts/test_pilot_e02_2025_scale.py'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pilot-e02-2025-scale
+  cancel-in-progress: false
+jobs:
+  scale:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test nested population and protected scope
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e02_2025_scale.py -v
+      - name: Retrieve exact E07 reference
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18036763141/zip" > e07-reference.zip
+      - name: Rebuild role-safe original cohort and train four additional models
+        run: PYTHONPATH=scripts python scripts/pilot_e02_2025_scale.py e07-reference.zip e02-results
+      - name: Verify actual receipts and no evaluation selection
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('e02-results/report.json'))
+          assert r['actualModelFitCount']==4 and r['reusedNativeReferences']==2
+          assert r['sizes']==[100000,500000,1000000] and r['allOriginalCsvHashesMatched'] and r['nestedOutcomeBlindSelection']
+          assert r['sourceMonths']==[f'2025-{m:02d}' for m in range(1,13)]+['2026-01','2026-02','2026-03']
+          assert not any(r[k] for k in ('protectedMonthsOpened','independentHoldoutEvaluated','developmentUsedForSelection','promotionAllowed','customerReady'))
+          for t in r['targets'].values():
+              assert t['actualModelFitCount']==2 and t['reusedReference']['nativeRawMetricsReproduced']
+              assert {f['scheduledFitRows'] for f in t['fits']}=={100000,500000}
+              assert all(f['nativeReloadParity'] for f in t['fits'])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-e02-2025-safe-scale
+          path: |
+            e02-results/*.json
+            e02-results/*/*.json
+            e02-results/*/*.txt
+          retention-days: 30
+          if-no-files-found: warn

@@ -42,7 +42,7 @@
       "id": "A6",
       "priority": "P0",
       "status": "OWNER_RUNTIME",
-      "next": "Existing Mahid same-day selection unchanged; aggregate observed lead-eligible/support/registration/cap/enrollment accounting implemented, pending exact CI. No additional provider calls or retention changes."
+      "next": "Observed-board selection and offline diagnostic verified, 1108/1108; no actual runtime log or all-scheduled claim."
     },
     {
       "id": "A7",
@@ -54,7 +54,7 @@
       "id": "A8",
       "priority": "P0",
       "status": "ACTIVE",
-      "next": "Exact 57121298 1101/1101, six software CI green, 662 reports; E08 source/training running, selection census successor pending."
+      "next": "Exact e5698662 1108/1108, 666 reports; E08/E09 running; E02 safe nested study triggered, four intended fits."
     }
   ],
   "research": [
@@ -611,11 +611,11 @@
     "promotionAllowed": false
   },
   "planStatusPolicy": {
-    "updated": "2026-12-29T10:36:00.000Z",
+    "updated": "2026-12-29T10:41:00.000Z",
     "scope": "Evidence-based checked milestones; open ADVANCED, IN PROGRESS, HOLD, ONGOING. Never convert scoped research success into P0 release closure.",
     "executionPlan": "governance/COMBINED_PRODUCT/EXECUTION_PLAN.md",
     "productDirection": "governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md",
-    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T10-36-00-000Z-dc1bb3e1396a.md"
+    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T10-41-00-000Z-e569866250b7.md"
   },
   "nextIndependentExperiment": {
     "id": "E08-COHERENT-RICH",
@@ -642,5 +642,24 @@
     "promotionAllowed": false,
     "runId": 52498279263,
     "jobId": 162413349707
-  }
+  },
+  "parallelIndependentExperiments": [
+    {
+      "id": "E02-SAFE-2025-SCALE",
+      "workflow": "pilot-e02-2025-scale.yml",
+      "plannedModelFits": 4,
+      "actualVerifiedFits": 0,
+      "reusedNativeReferences": 2,
+      "referenceArtifactId": 18036763141,
+      "status": "IMPLEMENTED_PENDING_EXACT_CI",
+      "promotionAllowed": false
+    },
+    {
+      "id": "E09-PAIRED-DISPLACEMENT",
+      "runId": 52502646195,
+      "status": "RUNNING_REPLAY",
+      "plannedModelFits": 0,
+      "promotionAllowed": false
+    }
+  ]
 }
