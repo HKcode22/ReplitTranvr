@@ -5,7 +5,7 @@
 import {existsSync,readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {resolve} from "node:path";
-import {loadExtendedParts,joinRegistries,boundedFeatures} from "../server/collection/extended-features.mjs";
+import {loadExtendedParts,joinRegistries,boundedFeatures,historyFeatures,HISTORY_SOURCE} from "../server/collection/extended-features.mjs";
 import {ownerDatabaseUrl} from "./uv022-owner-report-reader.mjs";
 
 const uuid=x=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x);
@@ -17,22 +17,57 @@ export function approvedRegistry(parts,approved){return joinRegistries(parts.fil
 
 export function sortNotes(text,{parts,approved}){
  const written=joinRegistries(parts),registry=approvedRegistry(parts,approved);
- const features=new Map(),labels=new Map();let refused=0,notApproved=0;
+ const features=new Map(),labels=new Map(),boards=new Map();let refused=0,notApproved=0;
+ const history=Boolean(registry?.features.some(f=>f.source===HISTORY_SOURCE));
+ const whole=x=>Number.isSafeInteger(x)&&x>=0&&x<=10000;
  for(const line of text.split("\n").filter(Boolean)){
   let n;try{n=JSON.parse(line)}catch{refused++;continue}
   if(n.kind==="features"&&uuid(n.releaseRowId)&&["T-24h","T-6h","T-90m"].includes(n.horizon)&&clock(n.researchExpiryUtc)&&n.features){
    if(!registry||n.registrySha256!==written.sha256){notApproved++;continue}
-   features.set(n.releaseRowId,{releaseRowId:n.releaseRowId,horizon:n.horizon,researchExpiryUtc:n.researchExpiryUtc,features:boundedFeatures(n.features,registry)});
+   features.set(n.releaseRowId,{releaseRowId:n.releaseRowId,horizon:n.horizon,researchExpiryUtc:n.researchExpiryUtc,features:boundedFeatures(n.features,registry),
+    // Used to find the airport's history, never stored with the record.
+    ...(history&&/^[A-Z]{4}$/.test(n.origin??"")&&clock(n.anchorUtc)?{origin:n.origin,anchorUtc:n.anchorUtc}:{})});
+  }else if(n.kind==="board"&&/^[A-Z]{4}$/.test(n.airport??"")&&[n.windowStartUtc,n.windowEndUtc,n.observedAtUtc].every(clock)&&
+    [n.departures,n.revised,n.late,n.cancelled].every(whole)&&n.late<=n.revised&&n.revised<=n.departures&&n.cancelled<=n.departures){
+   if(history)boards.set(n.airport+"|"+n.windowStartUtc+"|"+n.observedAtUtc,n);
   }else if(n.kind==="label"&&uuid(n.groupId)&&/^[A-Z_]{1,64}$/.test(n.status??"")&&clock(n.researchExpiryUtc))
    labels.set(n.groupId+"|"+n.status,{groupId:n.groupId,status:n.status,researchExpiryUtc:n.researchExpiryUtc});
   else refused++;
  }
- return {features:[...features.values()],labels:[...labels.values()],refused,notApproved,registry};
+ return {features:[...features.values()],labels:[...labels.values()],boards:[...boards.values()],refused,notApproved,registry};
+}
+
+// Airport counts are kept and read here. A fault leaves the history inputs
+// missing and never loses the other notes.
+async function airportHistory(client,notes){
+ const out={boards:0,historyFilled:0};
+ if(!notes.registry?.features.some(f=>f.source===HISTORY_SOURCE))return out;
+ try{
+  // Rows last as long as the research they serve; nothing is invented.
+  const known=[...notes.features,...notes.labels].map(x=>x.researchExpiryUtc).sort((a,b)=>Date.parse(a)-Date.parse(b)).at(-1)??
+   (await client.query("SELECT greatest((SELECT max(research_expiry_utc) FROM uv022_research.extended_feature),(SELECT max(research_expiry_utc) FROM uv022_research.label_status)) AS x")).rows[0]?.x;
+  if(known)for(const b of notes.boards??[])out.boards+=(await client.query(
+   "INSERT INTO uv022_research.board_summary(airport_icao,window_start_utc,window_end_utc,observed_at_utc,departures,revised,late,cancelled,research_expiry_utc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING",
+   [b.airport,b.windowStartUtc,b.windowEndUtc,b.observedAtUtc,b.departures,b.revised,b.late,b.cancelled,known])).rowCount;
+  for(const f of notes.features.filter(x=>x.origin)){
+   const {rows}=await client.query(
+    "SELECT DISTINCT ON (window_start_utc) window_start_utc,window_end_utc,observed_at_utc,departures,revised,late,cancelled FROM uv022_research.board_summary "+
+    "WHERE airport_icao=$1 AND window_end_utc<=$2::timestamptz AND observed_at_utc<=$2::timestamptz AND window_end_utc>$2::timestamptz-interval '7 days' "+
+    "ORDER BY window_start_utc,observed_at_utc DESC",[f.origin,f.anchorUtc]);
+   const found=historyFeatures(rows.map(r=>({windowEndUtc:new Date(r.window_end_utc).toISOString(),observedAtUtc:new Date(r.observed_at_utc).toISOString(),
+    departures:r.departures,revised:r.revised,late:r.late,cancelled:r.cancelled})),Date.parse(f.anchorUtc));
+   if(!Object.keys(found).length)continue;
+   f.features=boundedFeatures({...f.features,...found},notes.registry);out.historyFilled++;
+  }
+  await client.query("DELETE FROM uv022_research.board_summary WHERE research_expiry_utc<=clock_timestamp()");
+ }catch(e){out.historyFailed=/^[0-9A-Z]{5}$/.test(e?.code??"")?e.code:"UNKNOWN"}
+ return out;
 }
 
 export async function storeNotes(client,notes){
  const {registry}=notes;
  let features=0,labels=0;
+ const history=await airportHistory(client,notes);
  if(notes.features.length){
   await client.query("INSERT INTO uv022_research.feature_registry(sha256,version,definition) VALUES($1,$2,$3::jsonb) ON CONFLICT DO NOTHING",
    [registry.sha256,registry.version,JSON.stringify({features:registry.features})]);
@@ -46,7 +81,7 @@ export async function storeNotes(client,notes){
  let expired=0;
  for(const table of ["extended_feature","label_status"])
   expired+=(await client.query("DELETE FROM uv022_research."+table+" WHERE research_expiry_utc<=clock_timestamp()")).rowCount;
- return {features,labels,expired};
+ return {features,labels,expired,...history};
 }
 
 async function main(){
@@ -54,7 +89,7 @@ async function main(){
  if(!file||!existsSync(file)){console.log(JSON.stringify({status:"UV022_NOTES_NONE"}));return}
  if(!e.UV022_NOTES_DB){console.log(JSON.stringify({status:"UV022_NOTES_TABLES_NOT_INSTALLED"}));return}
  const notes=sortNotes(readFileSync(file,"utf8"),{parts:loadExtendedParts(),
-  approved:[e.UV022_EXTENDED_APPROVED_SHA256,e.UV022_EXTENDED_APPROVED_SHA256_2]});
+  approved:[e.UV022_EXTENDED_APPROVED_SHA256,e.UV022_EXTENDED_APPROVED_SHA256_2,e.UV022_HISTORY_APPROVED_SHA256]});
  const {default:pg}=await import("pg");
  const client=new pg.Client({connectionString:ownerDatabaseUrl(e.UV022_NOTES_DB),connectionTimeoutMillis:8000,query_timeout:20000,application_name:"uv022_notes"});
  await client.connect();

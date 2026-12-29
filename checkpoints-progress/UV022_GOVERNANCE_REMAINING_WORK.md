@@ -321,6 +321,11 @@ table at the end of this section.
 - [ ] 59. Delay and cancellation rates by carrier, airport and route over 1 to 60 days, delay spreading and network effects. **Cycle 2 build, Cycle 3 records**
       Also the 1, 6 and 24 hour airport and route windows of the original design. Dec 28: only the
       part inside one board is filled (previous hour and three hours, extra inputs).
+      Dec 28, later: airport history over 6 hours, 24 hours and 7 days is built from boards already
+      bought, including the after-departure boards of the outcome requests
+      (`config/phase6b/extended-features-history.json`, its own approval, table `board_summary`).
+      Open: the 1-hour window, route and carrier-airport rates, anything beyond 7 days.
+      *written; unit tested*
 - [ ] 60. Fuller weather: gusts, direction, crosswind, ceiling, temperature, dew point, pressure, rain or snow, storms, report age, and both forecast categories kept long term. **Cycle 3**
       Dec 28: temperature, dew point, wind direction and speed, gust, visibility, pressure, ceiling,
       rain or snow, storm, fog and report age are collected beside the records. Open: crosswind and
@@ -338,6 +343,9 @@ table at the end of this section.
 
 - [ ] 64. BTS flight history for US airports. It is published late, so it is never treated as known at an earlier cutoff. **Cycle 2 build, Cycle 3 records**
 - [ ] 65. Fill the empty `historical_feature_store`: warm-up, as-of selection, minimum support and publication times (f.8 section 12.2.1); nothing backdated. **Cycle 2**
+      Dec 28: the signed store is still empty. The extra-inputs history is separate from it: only
+      windows ended and read before the record, at least 20 departures for a share, nothing
+      backdated. Airport counts are kept from the day you approve the file.
 - [x] 66. Get more out of responses already paid for before buying more requests. **Cycle 2**
       Done Dec 28: 36 more inputs from the same departure board and 12 from the weather report
       (`config/phase6b/extended-features.json`), proven on a disposable database: stored, read back

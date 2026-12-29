@@ -1369,6 +1369,7 @@ jobs:
           UV022_NOTES_DB: ${{ secrets.UV022_NOTES_DB }}
           UV022_EXTENDED_APPROVED_SHA256: ${{ vars.UV022_EXTENDED_APPROVED_SHA256 }}
           UV022_EXTENDED_APPROVED_SHA256_2: ${{ vars.UV022_EXTENDED_APPROVED_SHA256_2 }}
+          UV022_HISTORY_APPROVED_SHA256: ${{ vars.UV022_HISTORY_APPROVED_SHA256 }}
         run: node scripts/uv022-notes-publish.mjs
       - name: Report incomplete scientific review coverage after preserving verified peers
         if: ${{ steps.outcome_inputs.outputs.ready == 'true' && (!cancelled() && steps.verify_post_settlement_runtime.outcome == 'success' && (steps.issue_post_review.outputs.coverage_complete != 'true' || steps.publish_post_review.outputs.coverage_complete != 'true' || steps.receive_post_settlement.outcome != 'success')) }}
@@ -1629,6 +1630,7 @@ jobs:
           UV022_NOTES_DB: ${{ secrets.UV022_NOTES_DB }}
           UV022_EXTENDED_APPROVED_SHA256: ${{ vars.UV022_EXTENDED_APPROVED_SHA256 }}
           UV022_EXTENDED_APPROVED_SHA256_2: ${{ vars.UV022_EXTENDED_APPROVED_SHA256_2 }}
+          UV022_HISTORY_APPROVED_SHA256: ${{ vars.UV022_HISTORY_APPROVED_SHA256 }}
         run: node scripts/uv022-notes-publish.mjs
   protected-branch-detached-pre-attestation:
     # Serialize manual and relay-triggered attestation; never cancel an active issuer/publisher.

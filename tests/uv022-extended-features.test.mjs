@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {loadExtendedRegistry,loadExtendedParts,joinRegistries,boardFeatures,weatherFeatures,boundedFeatures,sizeClass} from "../server/collection/extended-features.mjs";
+import {loadExtendedRegistry,loadExtendedParts,joinRegistries,summarizeBoard,historyFeatures,boardFeatures,weatherFeatures,boundedFeatures,sizeClass} from "../server/collection/extended-features.mjs";
 import {sortNotes} from "../scripts/uv022-notes-publish.mjs";
 import {researchTableStatements,notesWriterGrants} from "../scripts/uv022-owner-research-tables.mjs";
 
@@ -54,7 +54,7 @@ test("each list is approved on its own, and only approved inputs are stored",()=
  assert.equal(one.registry.sha256,registry.sha256);
  assert.ok(!("arrival_hour_local" in one.features[0].features));
  assert.equal(both.features[0].features.arrival_hour_local,15);
- assert.equal(both.registry.features.length,parts[0].features.length+parts[1].features.length);
+ assert.equal(both.registry.features.length,parts.reduce((n,p)=>n+p.features.length,0));
 });
 test("the second list comes from the same board, and no more requests",()=>{
  const f=boardFeatures(rows,self,"WSSS");
@@ -71,9 +71,33 @@ test("the second list comes from the same board, and no more requests",()=>{
  assert.deepEqual([byCountry.same_country_departures,byCountry.same_country_late_share_pct],[2,50]);
  const out=boundedFeatures({...f},all);
  assert.ok(parts[1].features.every(x=>x.name in f),"a registered input is never worked out");
+ assert.ok(parts[2].features.every(x=>!(x.name in f)),"history needs earlier windows, not this board");
  assert.ok(all.features.every(x=>!/flight_number|callsign|tail|registration|icao|iata|_id$/.test(x.name))&&Object.keys(out).length===all.features.length);
+});
+test("airport history counts only windows that had ended and been read",()=>{
+ const H=3600000,anchor=Date.parse("2027-01-05T12:00:00Z");
+ const board=(endHoursAgo,readHoursAfterEnd,late,n=40)=>({...summarizeBoard(Array.from({length:n},(_,i)=>row("08","15","OMAA","SIA",{departure:{revisedTime:at("08",i<late?"45":"15")}})),
+  {airport:"WSSS",windowStartMs:anchor-(endHoursAgo+2)*H,windowEndMs:anchor-endHoursAgo*H,observedAtMs:anchor-(endHoursAgo-readHoursAfterEnd)*H})});
+ assert.deepEqual([board(1,0.5,10).departures,board(1,0.5,10).revised,board(1,0.5,10).late],[40,40,10]);
+ const out=historyFeatures([board(2,1,10),board(20,-8,30),board(100,1,0),board(200,1,40),board(-3,-9,40),board(1,2,40)],anchor);
+ assert.deepEqual([out.airport_history_windows_24h,out.airport_history_departures_24h,out.airport_history_late_share_6h_pct,out.airport_history_late_share_24h_pct,
+  out.airport_history_late_share_7d_pct,out.airport_history_departures_7d,out.airport_history_after_window_share_pct],[2,80,25,50,33,120,67]);
+ // Too few departures for a share, and nothing at all without an earlier window.
+ assert.equal(historyFeatures([board(2,1,5,10)],anchor).airport_history_late_share_24h_pct,null);
+ assert.deepEqual(historyFeatures([],anchor),{});
+ assert.equal(summarizeBoard([],{airport:"WSSS",windowStartMs:0,windowEndMs:H,observedAtMs:H}),null);
+ assert.ok(Object.keys(out).every(k=>parts[2].features.some(x=>x.name===k))&&parts[2].features.every(x=>x.name in out));
+});
+test("airport counts are kept only when the history file is approved",()=>{
+ const board={kind:"board",airport:"WSSS",windowStartUtc:"2027-01-05T08:00:00.000Z",windowEndUtc:"2027-01-05T10:00:00.000Z",observedAtUtc:"2027-01-05T10:05:00.000Z",departures:40,revised:30,late:5,cancelled:1};
+ const note={kind:"features",releaseRowId:"11111111-1111-4111-8111-111111111111",horizon:"T-6h",researchExpiryUtc:"2027-06-30T00:00:00.000Z",registrySha256:all.sha256,features:{},origin:"WSSS",anchorUtc:"2027-01-05T12:00:00.000Z"};
+ const text=[board,note,{...board,late:99}].map(x=>JSON.stringify(x)).join("\n");
+ const without=sortNotes(text,{parts,approved:[parts[0].sha256]}),withIt=sortNotes(text,{parts,approved:[parts[0].sha256,parts[2].sha256]});
+ assert.deepEqual([without.boards.length,without.features[0].origin,without.refused],[0,undefined,1]);
+ assert.deepEqual([withIt.boards.length,withIt.features[0].origin],[1,"WSSS"]);
 });
 test("the new tables are a separate schema and the writer cannot read them back",()=>{
  assert.ok(researchTableStatements().every(s=>s.includes("uv022_research")));
- assert.ok(!notesWriterGrants().join(";").includes("GRANT SELECT ON"));
+ // The writer reads airport counts, and no record's inputs or labels.
+ assert.ok(notesWriterGrants().filter(s=>/GRANT[^;]*\bSELECT\b(?!\()/.test(s)).every(s=>s.includes(" ON uv022_research.board_summary TO ")));
 });

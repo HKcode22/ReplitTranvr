@@ -10,7 +10,7 @@ import {classifySource} from "./policy.mjs";
 import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers,compileFidsPost,draftConditionalPostMembers,departuresInHourAround,departureBoardFor} from "./fids.mjs";
 import {selectBoundPreFeatures} from "./pre.mjs";
 import {boardCongestionRows,recordWeather} from "./derived-features.mjs";
-import {rememberExtended,boardFeatures,weatherFeatures} from "./extended-features.mjs";
+import {rememberExtended,boardFeatures,weatherFeatures,noteBoard} from "./extended-features.mjs";
 import {loadPausedHorizons,HORIZONS} from "./paused-horizons.mjs";
 import {snapshotReviewedPostRouteRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {authorizeRestrictedRoleClientReuse,isDirectRestrictedRoleClient,productionActors,restrictedSessionDatabaseMatches} from "./roles.mjs";
@@ -826,9 +826,10 @@ function selectPermitReviewCandidates(p,{limit,afterFlightInstanceId},a,rows,at)
   // More inputs from the same bytes, noted only; they never reach the signed record.
   rememberExtended(k.flightInstanceId+"|"+k.horizon,()=>{
    const board=departureBoardFor(body,p.frame,receipt,{scheduledMs:utc(k.selectedNativeTUtc),destinationIcao:m.arr_airport_icao,flightNumber:m.flight_number});
+   if(board)noteBoard(board.rows,{airport:m.dep_airport_icao,windowStartMs:p.from,windowEndMs:p.to,observedAtMs:available});
    const report=recordWeather()?.report({originIcao:m.dep_airport_icao,anchorUtc:availableAtUtc})??null;
    return {...(board?boardFeatures(board.rows,board.self,m.dep_airport_icao):{}),...weatherFeatures(report,available)};
-  });
+  },{origin:m.dep_airport_icao,anchorUtc:availableAtUtc});
   return preparedBaseMaterial(scope,draft,at,pre.lease,p.frame.dispatchStartMs,{bodySha256:a.decoded_original_body_sha256,availableAtUtc},supplemental);
  }
  function preparedBaseMaterial(scope,draft,observed,lease,plannedRequestMs,sourceEvidence,supplemental=[]){
@@ -1278,6 +1279,8 @@ async function readDetachedPost(pool,p,scope,expected,draftMembers=null,minimumO
   if(body.length!==e.bodyLengthBytes||body.toString("base64")!==e.bodyBase64||digest(body)!==e.bodySha256)fail("DETACHED_POST_BODY");
   const rebuilt=compileFidsPost(body,{...p,postCustody},a.id,dbMs(a.fids_retrieval_utc));
   if(rebuilt.responseHash!==a.response_hash||rebuilt.envelope.canonicalEnvelopeSha256!==env.canonicalEnvelopeSha256)fail("DETACHED_POST_ENVELOPE");
+  // What the airport's departures showed afterwards, counted for later records.
+  noteBoard(rebuilt.envelope.departures,{airport:p.airportIcao,windowStartMs:p.from,windowEndMs:p.to,observedAtMs:dbMs(a.fids_retrieval_utc)});
   const expiry=Math.min(scope.retention,scope.rightsEnd,at+82800000);
   const rows=await c.query("SELECT "+Object.keys(memberColumns).slice(0,16).join(",")+",batch_id,response_hash,source_type,provider_content_expired_at_utc,available_at,available_at=(SELECT available_at FROM clean.fids_query_response WHERE population_query_id=$1) AS exact_parent_clock FROM clean.flight_population WHERE population_query_id=$1 AND clock_timestamp()<$2::timestamptz",[a.id,new Date(expiry).toISOString()]);
   const members=new Map(rebuilt.rows.map(x=>[x.population_role+"|"+x.analytic_identity_id,x]));

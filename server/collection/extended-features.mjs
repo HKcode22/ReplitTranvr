@@ -8,15 +8,19 @@ import {appendFileSync,readFileSync} from "node:fs";
 
 const REGISTRY_FILE=new URL("../../config/phase6b/extended-features.json",import.meta.url);
 // Each file is approved on its own, so adding a list never voids an approval.
-const REGISTRY_FILES=[REGISTRY_FILE,new URL("../../config/phase6b/extended-features-2.json",import.meta.url)];
+const REGISTRY_FILES=[REGISTRY_FILE,new URL("../../config/phase6b/extended-features-2.json",import.meta.url),
+ new URL("../../config/phase6b/extended-features-history.json",import.meta.url)];
 const NAME=/^[a-z][a-z0-9_]{2,60}$/;
 const STATUS=["Unknown","Expected","EnRoute","CheckIn","Boarding","GateClosed","Departed","Delayed","Approaching","Arrived","Canceled","Diverted","CanceledUncertain"];
 const HOUR=3600000;
+export const HISTORY_SOURCE="AERODATABOX_BOARD_HISTORY";
+// A share of fewer departures than this says little, so it stays missing.
+export const HISTORY_MINIMUM=20;
 
 export function loadExtendedRegistry(bytes=readFileSync(REGISTRY_FILE)){
  const r=JSON.parse(bytes.toString("utf8"));
  if(r.schema!=="travnr.uv022.extended-features.v1"||!Number.isSafeInteger(r.version)||!Array.isArray(r.features)||!r.features.length||
-  !r.features.every(f=>NAME.test(f.name)&&["AERODATABOX_BOARD","NOAA_METAR"].includes(f.source)&&["integer","number"].includes(f.type)&&Number.isFinite(f.min)&&Number.isFinite(f.max)&&f.min<=f.max)||
+  !r.features.every(f=>NAME.test(f.name)&&["AERODATABOX_BOARD","NOAA_METAR",HISTORY_SOURCE].includes(f.source)&&["integer","number"].includes(f.type)&&Number.isFinite(f.min)&&Number.isFinite(f.max)&&f.min<=f.max)||
   new Set(r.features.map(f=>f.name)).size!==r.features.length)throw Error("UV022_EXTENDED_REGISTRY");
  return Object.freeze({sha256:createHash("sha256").update(bytes).digest("hex"),version:r.version,features:r.features});
 }
@@ -193,11 +197,34 @@ export function boundedFeatures(values,registry){
 // Notes a job takes while it works, written to a file that a later, separate
 // step publishes. Off unless the job names the file. Never throws: a note must
 // never cost a record.
+/** One airport's counts for one board window: what history is built from. */
+export function summarizeBoard(rows,{airport,windowStartMs,windowEndMs,observedAtMs}){
+ const list=Array.isArray(rows)?rows.filter(r=>r&&typeof r==="object"&&!shared(r)):[];
+ if(!/^[A-Z]{4}$/.test(airport??"")||![windowStartMs,windowEndMs,observedAtMs].every(Number.isFinite)||windowEndMs<=windowStartMs||!list.length)return null;
+ const delays=list.filter(r=>!cancelled(r.status)).map(revision).filter(v=>v!==null);
+ return {airport,windowStartUtc:new Date(windowStartMs).toISOString(),windowEndUtc:new Date(windowEndMs).toISOString(),observedAtUtc:new Date(observedAtMs).toISOString(),
+  departures:list.length,revised:delays.length,late:delays.filter(v=>v>=900000).length,cancelled:list.filter(r=>cancelled(r.status)).length};
+}
+/** `boards` are earlier windows of one airport, one observation each. */
+export function historyFeatures(boards,anchorMs){
+ const within=hours=>boards.filter(b=>Date.parse(b.windowEndUtc)<=anchorMs&&Date.parse(b.observedAtUtc)<=anchorMs&&Date.parse(b.windowEndUtc)>anchorMs-hours*HOUR);
+ const sum=(list,name)=>list.reduce((n,b)=>n+b[name],0);
+ const part=(list,name,of)=>sum(list,of)>=HISTORY_MINIMUM?share(sum(list,name),sum(list,of)):null;
+ const six=within(6),day=within(24),week=within(168);
+ if(!week.length)return {};
+ return {airport_history_windows_24h:day.length,airport_history_departures_24h:sum(day,"departures"),
+  airport_history_late_share_6h_pct:part(six,"late","revised"),airport_history_late_share_24h_pct:part(day,"late","revised"),
+  airport_history_late_share_7d_pct:part(week,"late","revised"),
+  airport_history_cancelled_share_24h_pct:part(day,"cancelled","departures"),airport_history_cancelled_share_7d_pct:part(week,"cancelled","departures"),
+  airport_history_departures_7d:sum(week,"departures"),
+  airport_history_after_window_share_pct:share(sum(week.filter(b=>Date.parse(b.observedAtUtc)>=Date.parse(b.windowEndUtc)),"departures"),sum(week,"departures"))};
+}
+
 const held=new Map();
 export const notesFile=(env=process.env)=>env.UV022_NOTES_FILE||null;
-export function rememberExtended(key,build){
+export function rememberExtended(key,build,about=null){
  if(!notesFile())return;
- try{const registry=joinRegistries(loadExtendedParts());held.set(key,{registry:registry.sha256,features:boundedFeatures(build(),registry)})}catch{/* left out */}
+ try{const registry=joinRegistries(loadExtendedParts());held.set(key,{registry:registry.sha256,features:boundedFeatures(build(),registry),about})}catch{/* left out */}
 }
 export function takeNote(entry,env=process.env){
  const file=notesFile(env);
@@ -207,7 +234,12 @@ export function takeNote(entry,env=process.env){
 /** Called once a record is committed and read back. */
 export function noteRecord({key,releaseRowId,horizon,researchExpiryUtc},env=process.env){
  const x=held.get(key);
- if(x)takeNote({kind:"features",releaseRowId,horizon,researchExpiryUtc,registrySha256:x.registry,features:x.features},env);
+ if(x)takeNote({kind:"features",releaseRowId,horizon,researchExpiryUtc,registrySha256:x.registry,features:x.features,...(x.about??{})},env);
+}
+/** Counts from a board already bought. Stored only if the history file is approved. */
+export function noteBoard(rows,window,env=process.env){
+ if(!notesFile(env))return;
+ try{const board=summarizeBoard(rows,window);if(board)takeNote({kind:"board",...board},env)}catch{/* left out */}
 }
 export const noteLabelStatus=(groupId,status,researchExpiryUtc,env=process.env)=>
  takeNote({kind:"label",groupId,status,researchExpiryUtc},env);

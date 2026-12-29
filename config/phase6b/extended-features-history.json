@@ -1,0 +1,79 @@
+{
+ "schema": "travnr.uv022.extended-features.v1",
+ "version": 1,
+ "about": "Airport history. Approving this file lets the job keep, for each departure board already bought, the airport code, the window and four counts, and work out these inputs from earlier windows. No flight, airline or route. No extra request.",
+ "features": [
+  {
+   "name": "airport_history_windows_24h",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 300,
+   "about": "earlier board windows of the same airport that ended in the last 24 hours"
+  },
+  {
+   "name": "airport_history_departures_24h",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 50000,
+   "about": "departures on those windows"
+  },
+  {
+   "name": "airport_history_late_share_6h_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share at least 15 minutes late on windows ended in the last 6 hours"
+  },
+  {
+   "name": "airport_history_late_share_24h_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "the same for the last 24 hours"
+  },
+  {
+   "name": "airport_history_late_share_7d_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "the same for the last 7 days"
+  },
+  {
+   "name": "airport_history_cancelled_share_24h_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share shown cancelled in the last 24 hours"
+  },
+  {
+   "name": "airport_history_cancelled_share_7d_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "the same for the last 7 days"
+  },
+  {
+   "name": "airport_history_departures_7d",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 500000,
+   "about": "departures on windows ended in the last 7 days"
+  },
+  {
+   "name": "airport_history_after_window_share_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "of the 7-day departures, share read from a board bought after its window ended"
+  }
+ ]
+}

@@ -112,3 +112,30 @@ Several describe one flight closely (`predicted_departure_step`, `predicted_arri
 `arrival_hour_local`, `clock_offset_change_hours`). The rights note above applies to them with the
 same or greater force. `same_code_region_as_origin` is a rough rule on airport codes, not reference
 data.
+
+## Airport history, approved separately (9 inputs)
+
+Registry: `config/phase6b/extended-features-history.json`, version 1, SHA-256
+`51e569f423c1dccc44bba53ce4794b8c613a7b288c18f587ac11cf4a1a6a41f4`. It starts only when the repository variable `UV022_HISTORY_APPROVED_SHA256` holds that value.
+
+This one is different from the two above, because it keeps something that names an airport. For each
+departure board already bought, `uv022_research.board_summary` keeps the airport code, the window,
+when the board was read, and four counts (departures, with a revised time, at least 15 minutes late,
+cancelled). No flight, airline, destination or aircraft. Rows expire with the research they serve.
+The airport code is used to work out the inputs below and is not stored with any record.
+
+- `airport_history_windows_24h`: earlier board windows of the same airport that ended in the last 24 hours
+- `airport_history_departures_24h`: departures on those windows
+- `airport_history_late_share_6h_pct`: share at least 15 minutes late on windows ended in the last 6 hours
+- `airport_history_late_share_24h_pct`: the same for the last 24 hours
+- `airport_history_late_share_7d_pct`: the same for the last 7 days
+- `airport_history_cancelled_share_24h_pct`: share shown cancelled in the last 24 hours
+- `airport_history_cancelled_share_7d_pct`: the same for the last 7 days
+- `airport_history_departures_7d`: departures on windows ended in the last 7 days
+- `airport_history_after_window_share_pct`: of the 7-day departures, share read from a board bought after its window ended
+
+A share needs at least 20 departures, otherwise it is missing. There is nothing to look back on for
+the first day of a cycle, and an airport's history only covers the windows that were bought. Boards
+bought before their window show forecasts; the last input above says how much came from boards
+bought afterwards. Counts without this approval are not kept, and the provider deletes its source
+after 7 days, so windows passed before the approval are lost.

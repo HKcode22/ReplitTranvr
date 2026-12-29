@@ -643,6 +643,18 @@ try{
    for(const value of sources)assert.ok(!JSON.stringify(data.rows.map(r=>r.extended)).includes(value),"a source value is in the extra inputs");
    await q("UPDATE uv022_research.extended_feature SET research_expiry_utc=clock_timestamp()-interval '1 second'");
    assert.equal((await storeNotes(writer,{features:[],labels:[],registry})).expired,rowsKept.length);
+   // Airport history against the real table: the record path noted its board,
+   // and an earlier window of the same airport fills the history inputs.
+   assert.ok(stored.boards>=1&&stored.historyFailed===undefined,"airport counts not kept: "+JSON.stringify(stored));
+   const one=notes.features.find(f=>f.origin);
+   assert.ok(one,"a record note names no airport to look back on");
+   const before=hours=>new Date(Date.parse(one.anchorUtc)-hours*3600000).toISOString(),rowId="22222222-2222-4222-8222-222222222222";
+   const again=await storeNotes(writer,{features:[{...one,releaseRowId:rowId}],labels:[],registry,
+    boards:[{airport:one.origin,windowStartUtc:before(4),windowEndUtc:before(2),observedAtUtc:before(1),departures:40,revised:30,late:6,cancelled:2}]});
+   assert.deepEqual([again.boards,again.historyFilled,again.historyFailed],[1,1,undefined]);
+   const kept=(await q("SELECT features FROM uv022_research.extended_feature WHERE release_row_id=$1",[rowId])).rows[0].features;
+   assert.deepEqual([kept.airport_history_late_share_24h_pct,kept.airport_history_departures_24h],[20,40]);
+   assert.ok(!JSON.stringify(kept).includes(one.origin),"the airport is stored with the record");
   }finally{await writer.end()}
   step("PASS_EXTENDED_INPUTS_STORED_READ_AND_EXPIRED");
  }

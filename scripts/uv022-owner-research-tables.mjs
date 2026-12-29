@@ -26,6 +26,13 @@ export function researchTableStatements(){
    "release_row_id uuid PRIMARY KEY,horizon text NOT NULL CHECK(horizon IN ('T-24h','T-6h','T-90m')),"+
    "registry_sha256 text NOT NULL REFERENCES uv022_research.feature_registry(sha256),"+
    "research_expiry_utc timestamptz NOT NULL,features jsonb NOT NULL CHECK(jsonb_typeof(features)='object' AND octet_length(features::text)<=16384))",
+  // Airport counts per board window. No flight, airline or route.
+  "CREATE TABLE IF NOT EXISTS uv022_research.board_summary("+
+   "airport_icao text NOT NULL CHECK(airport_icao ~ '^[A-Z]{4}$'),window_start_utc timestamptz NOT NULL,window_end_utc timestamptz NOT NULL,"+
+   "observed_at_utc timestamptz NOT NULL,departures integer NOT NULL CHECK(departures>0),revised integer NOT NULL,late integer NOT NULL,"+
+   "cancelled integer NOT NULL,research_expiry_utc timestamptz NOT NULL,"+
+   "CHECK(late BETWEEN 0 AND revised AND revised BETWEEN 0 AND departures AND cancelled BETWEEN 0 AND departures),"+
+   "PRIMARY KEY(airport_icao,window_start_utc,observed_at_utc))",
   // Why a record did or did not get a label.
   "CREATE TABLE IF NOT EXISTS uv022_research.label_status("+
    "group_id uuid NOT NULL,status text NOT NULL CHECK(status ~ '^[A-Z_]{1,64}$'),"+
@@ -39,7 +46,9 @@ export function notesWriterGrants(role=NOTES_ROLE){
   "GRANT USAGE ON SCHEMA uv022_research TO "+role,
   "GRANT INSERT ON uv022_research.feature_registry,uv022_research.extended_feature,uv022_research.label_status TO "+role,
   // Expired rows are removed by the same login; it cannot read what was kept.
-  "GRANT DELETE,SELECT(research_expiry_utc) ON uv022_research.extended_feature,uv022_research.label_status TO "+role
+  "GRANT DELETE,SELECT(research_expiry_utc) ON uv022_research.extended_feature,uv022_research.label_status TO "+role,
+  // Airport counts are read back to work out history; they hold no record.
+  "GRANT INSERT,DELETE,SELECT ON uv022_research.board_summary TO "+role
  ];
 }
 const reportGrants=[
@@ -73,12 +82,13 @@ async function main(){
   if(!before.writerLogin){
    const password=randomBytes(30).toString("base64url");
    await client.query("CREATE ROLE "+NOTES_ROLE+" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD "+client.escapeLiteral(password));
-   for(const sql of notesWriterGrants())await client.query(sql);
    const url=new URL(owner);url.username=NOTES_ROLE;url.password=password;
    // Stored before the commit: if GitHub refuses it, no login is left behind.
    const set=spawnSync("gh",["secret","set",NOTES_SECRET,"--repo",REPO,"--env",ENVIRONMENT],{input:url.toString(),stdio:["pipe","ignore","inherit"]});
    if(set.status!==0)throw new Error("UV022_RESEARCH_TABLES_SECRET_NOT_STORED");
   }
+  // Also on a later run, so a new table reaches the login that already exists.
+  for(const sql of notesWriterGrants())await client.query(sql);
   await client.query("COMMIT");
   console.log(JSON.stringify({status:"UV022_RESEARCH_TABLES_READY",...await state(client)}));
  }catch(error){await client.query("ROLLBACK").catch(()=>{});throw error}
