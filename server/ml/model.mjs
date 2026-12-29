@@ -239,7 +239,7 @@ export const SOURCE_SCHEDULE_ONLY_COLUMNS=new Set([
 ]);
 export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
  includeResearchFeatures=false,selectionMode='COMPOSITE_LABELED',
- auditThrough=null,sealedOutcomeFrom=null}={}) {
+ auditThrough=null,sealedOutcomeFrom=null,originHubCensus=null}={}) {
   if(!['COMPOSITE_LABELED','SCHEDULE_ONLY_ALL_OUTCOMES'].includes(selectionMode))
     throw Error('Unknown historical sampling/eligibility mode');
   // Family research samples schedules BEFORE using outcome availability,
@@ -257,6 +257,19 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
   if(!Number.isSafeInteger(maxRows)||maxRows<1)
     throw Error('maxRows must be a positive safe integer');
   if(!Number.isFinite(sampleFraction)||sampleFraction<=0||sampleFraction>1)throw new Error('sampleFraction must be a finite number in (0, 1]');
+  // E04 optional outcome-blind full original-source hub identity census,
+  // counted BEFORE national reservoir sampling, never serialized as raw IDs.
+  if(originHubCensus!==null&&(
+    !scheduleOnly||!originHubCensus||!Array.isArray(originHubCensus.hubs)||
+    originHubCensus.hubs.length<1||originHubCensus.hubs.length>25||
+    new Set(originHubCensus.hubs).size!==originHubCensus.hubs.length||
+    originHubCensus.hubs.some(h=>typeof h!=='string'||!/^[A-Z]{3}$/.test(h))||
+    !Number.isSafeInteger(originHubCensus.maxDistinct)||
+    originHubCensus.maxDistinct<1||originHubCensus.maxDistinct>1000000))
+    throw Error('Invalid bounded schedule-only origin census configuration');
+  const originHubTotals=originHubCensus===null?null:Object.fromEntries(
+    originHubCensus.hubs.map(h=>[h,{eligibleOriginalRows:0,distinctOriginalIdentities:0,repeatedOriginalRows:0}]));
+  const originHubSeen=originHubCensus===null?null:new Set();
   const rng=seeded(20261216), rows=[]; let seen=0, parsed=0, excluded=0, unlabeled=0, missingFlightNumber=0,malformedRows=0,labelConflicts=0,wrongSourceMonth=0;
   const sourceOutcomeByMonth={};
   const manifests=[];
@@ -345,6 +358,19 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
       // identity, NOT 'event label known'. No April target prevalence/coverage
       // is reported or used to select a row.
       quality.eligible++;
+      if(originHubTotals!==null){
+        const hub=row.tokens.find(t=>t.startsWith('origin:'))?.slice(7);
+        if(Object.hasOwn(originHubTotals,hub)){
+          const b=originHubTotals[hub];
+          b.eligibleOriginalRows++;
+          if(originHubSeen.has(row.identity))b.repeatedOriginalRows++;
+          else {
+            originHubSeen.add(row.identity);b.distinctOriginalIdentities++;
+            if(originHubSeen.size>originHubCensus.maxDistinct)
+              throw Error('Original origin census identity bound exceeded; HOLD, not partial');
+          }
+        }
+      }
       if(row.tokens.includes('distancebin:missing'))quality.missingDistance++;
       // Uniform deterministic reservoir across ALL provided dates/files;
       // a cap does not silently favor the earliest month.
@@ -383,6 +409,16 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
   return {rows:[...dedup.values()].filter(Boolean).filter(r=>!sourceRepeats.has(r.identity)),
      audit:{parsed,excluded,unlabeled,missingFlightNumber,malformedRows,labelConflicts,wrongSourceMonth,
       selectionMode,
+      originHubCensus:originHubTotals===null?null:{
+        scope:'ALL_ORIGINAL_ELIGIBLE_SCHEDULE_IDENTITIES_BEFORE_RESERVOIR',
+        countedBeforeSampling:true,sourceOutcomeSelectionPerformed:false,
+        originHubs:[...originHubCensus.hubs],maxDistinct:originHubCensus.maxDistinct,
+        byHub:originHubTotals,
+        eligibleOriginalHubRows:Object.values(originHubTotals).reduce((n,b)=>n+b.eligibleOriginalRows,0),
+        distinctOriginalHubIdentities:originHubSeen.size,
+        repeatedOriginalHubRows:Object.values(originHubTotals).reduce((n,b)=>n+b.repeatedOriginalRows,0),
+        sourceAsOfReceiptVerified:false,allProviderSourcesCovered:false
+      },
       sourceOutcomeAudit:auditThrough===null?null:{
         scope:'UNSAMPLED_RAW_VALID_SCHEDULE_IDENTITIES_DEVELOPMENT_ONLY',
         auditedThrough:auditThrough,

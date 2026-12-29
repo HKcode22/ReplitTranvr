@@ -1,0 +1,58 @@
+name: Pilot E04 — full original BTS six-hub identity census
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - 'server/ml/model.mjs'
+      - 'scripts/e04-origin-census-month.mjs'
+      - 'scripts/pilot_e04_origin_census.py'
+      - 'scripts/test_pilot_e04_origin_census.py'
+      - 'tests/pilot-e04-origin-census.test.mjs'
+      - '.github/workflows/pilot-e04-origin-census.yml'
+concurrency:
+  group: pilot-e04-original-bts-origin-census
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  synthetic-census:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Source-free origin-identity accounting and adverse tests
+        run: |
+          node --check server/ml/model.mjs
+          node --check scripts/e04-origin-census-month.mjs
+          node --test tests/pilot-e04-origin-census.test.mjs
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e04_origin_census.py -v
+  official-bts-origin-census:
+    needs: synthetic-census
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Scan only 15 pinned original public BTS source months, zero training
+        run: |
+          python scripts/pilot_e04_origin_census.py e04-original-hub-census
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-e04-full-original-bts-six-hub-origin-census
+          path: e04-original-hub-census/report.json
+          if-no-files-found: warn
+          retention-days: 30
