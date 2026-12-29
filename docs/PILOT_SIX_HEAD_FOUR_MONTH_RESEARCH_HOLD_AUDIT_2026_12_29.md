@@ -39,6 +39,8 @@ Qualification is based on **training-only schedule-support maps**, not a trained
 - `scripts/test_audit_pilot_four_month_family_artifact.py`: source-free negative tests reject absent/mismatched artifact, falsified baseline admission or future customer authority, and NaN model weights.
 - `.github/workflows/pilot-four-month-six-head-artifact-hold.yml`: uses only pre-existing GitHub Actions artifact `18153440276`; no original source download, fitted model, customer data, paid AeroDataBox or mutation to model-serving runtime. Successful hosted audit will produce a small source-free HOLD receipt.
 
+**Pinned evidence audit verified after implementation:** [GitHub workflow 52541473937](https://github.com/HKcode22/ReplitTranvr/actions/runs/52541473937) passed at `739affa87a807f213f12a85eac03e7e4d927dc86`, with output artifact `18153711611` downloaded and inspected. [Full offline 52541472699](https://github.com/HKcode22/ReplitTranvr/actions/runs/52541472699), [governance 52541472665](https://github.com/HKcode22/ReplitTranvr/actions/runs/52541472665) and [independent blind gate 52541472733](https://github.com/HKcode22/ReplitTranvr/actions/runs/52541472733) also succeeded. The receipt explicitly states `PINNED_SIX_HEAD_RESEARCH_HOLD_CERTIFIED`, `headsBeatingConstant:2`, `headsFailingConstant:4`, `customerReady:false` and `promotionAllowed:false`. Original protected month labels were not newly inspected. The **research audit** is complete; the **model** still fails its admission gate.
+
 ## What remains OPEN
 
 - E01 April 2024 role reconciliation independently documented and authorized; **do not open sealed labels**.
