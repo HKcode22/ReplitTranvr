@@ -54,7 +54,7 @@
       "id": "A8",
       "priority": "P0",
       "status": "ACTIVE",
-      "next": "Exact e5698662 1108/1108, 666 reports; E08/E09 running; E02 safe nested study triggered, four intended fits."
+      "next": "E09 exact replay PASS; E02 running, 4 intended new fits; E08 running, 8 intended; 668 reports."
     }
   ],
   "research": [
@@ -611,11 +611,11 @@
     "promotionAllowed": false
   },
   "planStatusPolicy": {
-    "updated": "2026-12-29T10:41:00.000Z",
+    "updated": "2026-12-29T10:43:00.000Z",
     "scope": "Evidence-based checked milestones; open ADVANCED, IN PROGRESS, HOLD, ONGOING. Never convert scoped research success into P0 release closure.",
     "executionPlan": "governance/COMBINED_PRODUCT/EXECUTION_PLAN.md",
     "productDirection": "governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md",
-    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T10-41-00-000Z-e569866250b7.md"
+    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T10-43-00-000Z-9c124fbd6a0d.md"
   },
   "nextIndependentExperiment": {
     "id": "E08-COHERENT-RICH",
@@ -651,15 +651,20 @@
       "actualVerifiedFits": 0,
       "reusedNativeReferences": 2,
       "referenceArtifactId": 18036763141,
-      "status": "IMPLEMENTED_PENDING_EXACT_CI",
-      "promotionAllowed": false
+      "status": "RUNNING",
+      "promotionAllowed": false,
+      "runId": 52503557323
     },
     {
       "id": "E09-PAIRED-DISPLACEMENT",
       "runId": 52502646195,
-      "status": "RUNNING_REPLAY",
+      "status": "SUCCESS_SCOPED_EXPOSED_REPLAY",
       "plannedModelFits": 0,
-      "promotionAllowed": false
+      "promotionAllowed": false,
+      "artifactId": 18135509774,
+      "artifactSha256": "0ecd6e385e6ccd8e07e6ef4cbc07df2ebcfa459286828f3b8012d7e63e83c8eb",
+      "actualVerifiedFits": 0,
+      "repeatedWeightReceipts": 16
     }
   ]
 }
