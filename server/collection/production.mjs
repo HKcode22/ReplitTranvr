@@ -12,7 +12,7 @@ import {selectBoundPreFeatures} from "./pre.mjs";
 import {boardCongestionRows,recordWeather} from "./derived-features.mjs";
 import {refreshFaa,faaFeatures} from "./faa-status.mjs";
 import {licensedObservation} from "./retention-policy.mjs";
-import {rememberExtended,boardFeatures,weatherFeatures,runwayWindFeatures,forecastFeatures,airportFeatures,noteBoard} from "./extended-features.mjs";
+import {rememberExtended,boardFeatures,weatherFeatures,runwayWindFeatures,forecastFeatures,airportFeatures,noteBoard,updateAgeFeatures} from "./extended-features.mjs";
 import {loadPausedHorizons,HORIZONS} from "./paused-horizons.mjs";
 import {snapshotReviewedPostRouteRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {authorizeRestrictedRoleClientReuse,isDirectRestrictedRoleClient,productionActors,restrictedSessionDatabaseMatches} from "./roles.mjs";
@@ -828,16 +828,20 @@ function selectPermitReviewCandidates(p,{limit,afterFlightInstanceId},a,rows,at)
   // More inputs from the same bytes, noted only; they never reach the signed record.
   refreshFaa();
   let selfRow=null;
+  // Used only to look up history; never stored with the record.
+  const lookup={origin:m.dep_airport_icao,destination:m.arr_airport_icao,anchorUtc:availableAtUtc};
   rememberExtended(k.flightInstanceId+"|"+k.horizon,()=>{
    const board=departureBoardFor(body,p.frame,receipt,{scheduledMs:utc(k.selectedNativeTUtc),destinationIcao:m.arr_airport_icao,flightNumber:m.flight_number});
    if(board)noteBoard(board.rows,{airport:m.dep_airport_icao,windowStartMs:p.from,windowEndMs:p.to,observedAtMs:available});
    selfRow=board?.self??null;
+   if(selfRow?.airline?.icao)lookup.airline=selfRow.airline.icao;
    const report=recordWeather()?.report({originIcao:m.dep_airport_icao,anchorUtc:availableAtUtc})??null;
    const forecast=recordWeather()?.forecast({originIcao:m.dep_airport_icao,anchorUtc:availableAtUtc})??null;
    return {...(board?boardFeatures(board.rows,board.self,m.dep_airport_icao):{}),...weatherFeatures(report,available),
     ...runwayWindFeatures(report,board?.self.departure?.runway),...forecastFeatures(forecast,utc(k.selectedNativeTUtc),available),
-    ...airportFeatures(m.dep_airport_icao,m.arr_airport_icao),...faaFeatures(m.dep_airport_icao,m.arr_airport_icao,available)};
-  },{origin:m.dep_airport_icao,anchorUtc:availableAtUtc},
+    ...airportFeatures(m.dep_airport_icao,m.arr_airport_icao),...faaFeatures(m.dep_airport_icao,m.arr_airport_icao,available),
+    ...(board?updateAgeFeatures(board.self,available):{})};
+  },lookup,
   ()=>licensedObservation(selfRow,{originIcao:m.dep_airport_icao,destinationIcao:m.arr_airport_icao}));
   return preparedBaseMaterial(scope,draft,at,pre.lease,p.frame.dispatchStartMs,{bodySha256:a.decoded_original_body_sha256,availableAtUtc},supplemental);
  }

@@ -33,6 +33,14 @@ export function researchTableStatements(){
    "cancelled integer NOT NULL,research_expiry_utc timestamptz NOT NULL,"+
    "CHECK(late BETWEEN 0 AND revised AND revised BETWEEN 0 AND departures AND cancelled BETWEEN 0 AND departures),"+
    "PRIMARY KEY(airport_icao,window_start_utc,observed_at_utc))",
+  // The same counts for each airline and each destination on a board.
+  "CREATE TABLE IF NOT EXISTS uv022_research.board_group_summary("+
+   "airport_icao text NOT NULL CHECK(airport_icao ~ '^[A-Z]{4}$'),group_kind text NOT NULL CHECK(group_kind IN ('AIRLINE','DESTINATION')),"+
+   "group_code text NOT NULL CHECK(group_code ~ '^[A-Z0-9]{3,4}$'),window_start_utc timestamptz NOT NULL,window_end_utc timestamptz NOT NULL,"+
+   "observed_at_utc timestamptz NOT NULL,departures integer NOT NULL CHECK(departures>0),revised integer NOT NULL,late integer NOT NULL,"+
+   "cancelled integer NOT NULL,research_expiry_utc timestamptz NOT NULL,"+
+   "CHECK(late BETWEEN 0 AND revised AND revised BETWEEN 0 AND departures AND cancelled BETWEEN 0 AND departures),"+
+   "PRIMARY KEY(airport_icao,group_kind,group_code,window_start_utc,observed_at_utc))",
   // Why a record did or did not get a label.
   "CREATE TABLE IF NOT EXISTS uv022_research.label_status("+
    "group_id uuid NOT NULL,status text NOT NULL CHECK(status ~ '^[A-Z_]{1,64}$'),"+
@@ -56,7 +64,8 @@ export function notesWriterGrants(role=NOTES_ROLE){
   "GRANT INSERT ON uv022_research.licensed_observation TO "+role,
   "GRANT DELETE,SELECT(research_expiry_utc) ON uv022_research.licensed_observation TO "+role,
   // Airport counts are read back to work out history; they hold no record.
-  "GRANT INSERT,DELETE,SELECT ON uv022_research.board_summary TO "+role
+  "GRANT INSERT,DELETE,SELECT ON uv022_research.board_summary TO "+role,
+  "GRANT INSERT,DELETE,SELECT ON uv022_research.board_group_summary TO "+role
  ];
 }
 const reportGrants=[

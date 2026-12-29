@@ -12,7 +12,8 @@ const REGISTRY_FILE=new URL("../../config/phase6b/extended-features.json",import
 const REGISTRY_FILES=[REGISTRY_FILE,new URL("../../config/phase6b/extended-features-2.json",import.meta.url),
  new URL("../../config/phase6b/extended-features-history.json",import.meta.url),
  new URL("../../config/phase6b/extended-features-reference.json",import.meta.url),
- new URL("../../config/phase6b/extended-features-faa.json",import.meta.url)];
+ new URL("../../config/phase6b/extended-features-faa.json",import.meta.url),
+ new URL("../../config/phase6b/extended-features-3.json",import.meta.url)];
 const NAME=/^[a-z][a-z0-9_]{2,60}$/;
 const STATUS=["Unknown","Expected","EnRoute","CheckIn","Boarding","GateClosed","Departed","Delayed","Approaching","Arrived","Canceled","Diverted","CanceledUncertain"];
 const HOUR=3600000;
@@ -273,18 +274,39 @@ export function airportFeatures(originIcao,destinationIcao){
 export function summarizeBoard(rows,{airport,windowStartMs,windowEndMs,observedAtMs}){
  const list=Array.isArray(rows)?rows.filter(r=>r&&typeof r==="object"&&!shared(r)):[];
  if(!/^[A-Z]{4}$/.test(airport??"")||![windowStartMs,windowEndMs,observedAtMs].every(Number.isFinite)||windowEndMs<=windowStartMs||!list.length)return null;
+// Counts for each airline and each destination on the board.
+ const grouped=(kind,key)=>Object.entries(list.reduce((all,r)=>{const code=key(r);if(code)(all[code]??=[]).push(r);return all},{}))
+  .map(([code,own])=>{const late=own.filter(r=>!cancelled(r.status)).map(revision).filter(v=>v!==null);
+   return {kind,code,departures:own.length,revised:late.length,late:late.filter(v=>v>=900000).length,cancelled:own.filter(r=>cancelled(r.status)).length}});
+ const groups=[...grouped("AIRLINE",r=>/^[A-Z0-9]{3}$/.test(r.airline?.icao??"")?r.airline.icao:null),
+  ...grouped("DESTINATION",r=>/^[A-Z]{4}$/.test(r.arrival?.airport?.icao??"")?r.arrival.airport.icao:null)];
  const delays=list.filter(r=>!cancelled(r.status)).map(revision).filter(v=>v!==null);
- return {airport,windowStartUtc:new Date(windowStartMs).toISOString(),windowEndUtc:new Date(windowEndMs).toISOString(),observedAtUtc:new Date(observedAtMs).toISOString(),
+ return {groups,airport,windowStartUtc:new Date(windowStartMs).toISOString(),windowEndUtc:new Date(windowEndMs).toISOString(),observedAtUtc:new Date(observedAtMs).toISOString(),
   departures:list.length,revised:delays.length,late:delays.filter(v=>v>=900000).length,cancelled:list.filter(r=>cancelled(r.status)).length};
+}
+/** Minutes since the provider last changed this row. */
+export function updateAgeFeatures(row,observedAtMs){
+ const at=utc(row?.lastUpdatedUtc===undefined?null:{utc:row.lastUpdatedUtc});
+ return at===null||!Number.isFinite(observedAtMs)||at>observedAtMs?{}:{provider_update_age_minutes:Math.round((observedAtMs-at)/60000)};
+}
+/** One airline's or one destination's earlier windows at this airport. */
+export function groupHistoryFeatures(prefix,boards,anchorMs){
+ const week=boards.filter(b=>Date.parse(b.windowEndUtc)<=anchorMs&&Date.parse(b.observedAtUtc)<=anchorMs&&Date.parse(b.windowEndUtc)>anchorMs-168*HOUR);
+ if(!week.length)return {};
+ const sum=name=>week.reduce((n,b)=>n+b[name],0),part=(name,of)=>sum(of)>=HISTORY_MINIMUM?share(sum(name),sum(of)):null;
+ return {[prefix+"_history_departures_7d"]:sum("departures"),[prefix+"_history_late_share_7d_pct"]:part("late","revised"),
+  [prefix+"_history_cancelled_share_7d_pct"]:part("cancelled","departures")};
 }
 /** `boards` are earlier windows of one airport, one observation each. */
 export function historyFeatures(boards,anchorMs){
  const within=hours=>boards.filter(b=>Date.parse(b.windowEndUtc)<=anchorMs&&Date.parse(b.observedAtUtc)<=anchorMs&&Date.parse(b.windowEndUtc)>anchorMs-hours*HOUR);
  const sum=(list,name)=>list.reduce((n,b)=>n+b[name],0);
  const part=(list,name,of)=>sum(list,of)>=HISTORY_MINIMUM?share(sum(list,name),sum(list,of)):null;
- const six=within(6),day=within(24),week=within(168);
- if(!week.length)return {};
- return {airport_history_windows_24h:day.length,airport_history_departures_24h:sum(day,"departures"),
+ const six=within(6),day=within(24),week=within(168),month=within(720);
+ if(!month.length)return {};
+ const long={airport_history_departures_30d:sum(month,"departures"),airport_history_late_share_30d_pct:part(month,"late","revised")};
+ if(!week.length)return long;
+ return {...long,airport_history_windows_24h:day.length,airport_history_departures_24h:sum(day,"departures"),
   airport_history_late_share_6h_pct:part(six,"late","revised"),airport_history_late_share_24h_pct:part(day,"late","revised"),
   airport_history_late_share_7d_pct:part(week,"late","revised"),
   airport_history_cancelled_share_24h_pct:part(day,"cancelled","departures"),airport_history_cancelled_share_7d_pct:part(week,"cancelled","departures"),

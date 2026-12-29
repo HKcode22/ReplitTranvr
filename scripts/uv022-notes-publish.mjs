@@ -5,7 +5,7 @@
 import {existsSync,readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {resolve} from "node:path";
-import {loadExtendedParts,joinRegistries,boundedFeatures,historyFeatures,HISTORY_SOURCE} from "../server/collection/extended-features.mjs";
+import {loadExtendedParts,joinRegistries,boundedFeatures,historyFeatures,groupHistoryFeatures,HISTORY_SOURCE} from "../server/collection/extended-features.mjs";
 import {ownerDatabaseUrl} from "./uv022-owner-report-reader.mjs";
 import {loadPolicy,licensedAllowed,planKeepsContents} from "../server/collection/retention-policy.mjs";
 
@@ -32,7 +32,8 @@ export function sortNotes(text,{parts,approved,policy=loadPolicy(),licensedAppro
    if(!registry||n.registrySha256!==written.sha256){notApproved++;continue}
    features.set(n.releaseRowId,{releaseRowId:n.releaseRowId,horizon:n.horizon,researchExpiryUtc:n.researchExpiryUtc,features:boundedFeatures(n.features,registry),
     // Used to find the airport's history, never stored with the record.
-    ...(history&&/^[A-Z]{4}$/.test(n.origin??"")&&clock(n.anchorUtc)?{origin:n.origin,anchorUtc:n.anchorUtc}:{})});
+    ...(history&&/^[A-Z]{4}$/.test(n.origin??"")&&clock(n.anchorUtc)?{origin:n.origin,anchorUtc:n.anchorUtc,
+     ...(/^[A-Z0-9]{3}$/.test(n.airline??"")?{airline:n.airline}:{}),...(/^[A-Z]{4}$/.test(n.destination??"")?{destination:n.destination}:{})}:{})});
   }else if(n.kind==="board"&&/^[A-Z]{4}$/.test(n.airport??"")&&[n.windowStartUtc,n.windowEndUtc,n.observedAtUtc].every(clock)&&
     [n.departures,n.revised,n.late,n.cancelled].every(whole)&&n.departures>0&&n.late<=n.revised&&n.revised<=n.departures&&n.cancelled<=n.departures){
    if(history)boards.set(n.airport+"|"+n.windowStartUtc+"|"+n.observedAtUtc,n);
@@ -55,10 +56,25 @@ async function airportHistory(client,notes){
   if(known)for(const b of notes.boards??[])out.boards+=(await client.query(
    "INSERT INTO uv022_research.board_summary(airport_icao,window_start_utc,window_end_utc,observed_at_utc,departures,revised,late,cancelled,research_expiry_utc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING",
    [b.airport,b.windowStartUtc,b.windowEndUtc,b.observedAtUtc,b.departures,b.revised,b.late,b.cancelled,known])).rowCount;
+  // Airline and route counts need their own table; without it those inputs stay missing.
+  const groups=(await client.query("SELECT to_regclass('uv022_research.board_group_summary') IS NOT NULL AS x")).rows?.[0]?.x===true;
+  if(known&&groups)for(const b of notes.boards??[])for(const g of b.groups??[])await client.query(
+   "INSERT INTO uv022_research.board_group_summary(airport_icao,group_kind,group_code,window_start_utc,window_end_utc,observed_at_utc,departures,revised,late,cancelled,research_expiry_utc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING",
+   [b.airport,g.kind,g.code,b.windowStartUtc,b.windowEndUtc,b.observedAtUtc,g.departures,g.revised,g.late,g.cancelled,known]);
   for(const f of notes.features.filter(x=>x.origin)){
+   if(groups)for(const [prefix,kind,code] of [["airline","AIRLINE",f.airline],["route","DESTINATION",f.destination]]){
+    if(!code)continue;
+    const own=(await client.query(
+     "SELECT DISTINCT ON (window_start_utc) window_start_utc,window_end_utc,observed_at_utc,departures,revised,late,cancelled FROM uv022_research.board_group_summary "+
+     "WHERE airport_icao=$1 AND group_kind=$2 AND group_code=$3 AND window_end_utc<=$4::timestamptz AND observed_at_utc<=$4::timestamptz AND window_end_utc>$4::timestamptz-interval '7 days' "+
+     "ORDER BY window_start_utc,observed_at_utc DESC",[f.origin,kind,code,f.anchorUtc])).rows;
+    const more=groupHistoryFeatures(prefix,own.map(r=>({windowEndUtc:new Date(r.window_end_utc).toISOString(),observedAtUtc:new Date(r.observed_at_utc).toISOString(),
+     departures:r.departures,revised:r.revised,late:r.late,cancelled:r.cancelled})),Date.parse(f.anchorUtc));
+    if(Object.keys(more).length)f.features=boundedFeatures({...f.features,...more},notes.registry);
+   }
    const {rows}=await client.query(
     "SELECT DISTINCT ON (window_start_utc) window_start_utc,window_end_utc,observed_at_utc,departures,revised,late,cancelled FROM uv022_research.board_summary "+
-    "WHERE airport_icao=$1 AND window_end_utc<=$2::timestamptz AND observed_at_utc<=$2::timestamptz AND window_end_utc>$2::timestamptz-interval '7 days' "+
+    "WHERE airport_icao=$1 AND window_end_utc<=$2::timestamptz AND observed_at_utc<=$2::timestamptz AND window_end_utc>$2::timestamptz-interval '30 days' "+
     "ORDER BY window_start_utc,observed_at_utc DESC",[f.origin,f.anchorUtc]);
    const found=historyFeatures(rows.map(r=>({windowEndUtc:new Date(r.window_end_utc).toISOString(),observedAtUtc:new Date(r.observed_at_utc).toISOString(),
     departures:r.departures,revised:r.revised,late:r.late,cancelled:r.cancelled})),Date.parse(f.anchorUtc));
@@ -66,6 +82,7 @@ async function airportHistory(client,notes){
    f.features=boundedFeatures({...f.features,...found},notes.registry);out.historyFilled++;
   }
   await client.query("DELETE FROM uv022_research.board_summary WHERE research_expiry_utc<=clock_timestamp()");
+  if(groups)await client.query("DELETE FROM uv022_research.board_group_summary WHERE research_expiry_utc<=clock_timestamp()");
  }catch(e){out.historyFailed=/^[0-9A-Z]{5}$/.test(e?.code??"")?e.code:"UNKNOWN"}
  return out;
 }
@@ -141,7 +158,7 @@ async function main(){
  if(!e.UV022_NOTES_DB){alarm("Notes were taken but no writer login is configured.");console.log(JSON.stringify({status:"UV022_NOTES_TABLES_NOT_INSTALLED"}));return}
  const notes=sortNotes(readFileSync(file,"utf8"),{parts:loadExtendedParts(),
   licensedApproval:e.UV022_LICENSED_APPROVED_SHA256,
-  approved:[e.UV022_EXTENDED_APPROVED_SHA256,e.UV022_EXTENDED_APPROVED_SHA256_2,e.UV022_HISTORY_APPROVED_SHA256,e.UV022_REFERENCE_APPROVED_SHA256,e.UV022_FAA_APPROVED_SHA256]});
+  approved:[e.UV022_EXTENDED_APPROVED_SHA256,e.UV022_EXTENDED_APPROVED_SHA256_2,e.UV022_HISTORY_APPROVED_SHA256,e.UV022_REFERENCE_APPROVED_SHA256,e.UV022_FAA_APPROVED_SHA256,e.UV022_EXTENDED_APPROVED_SHA256_3]});
  const client=await writerClient(e.UV022_NOTES_DB);
  try{
   const out=await storeNotes(client,notes);

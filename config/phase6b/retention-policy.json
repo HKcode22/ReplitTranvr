@@ -39,6 +39,7 @@
     "uv022_research.feature_registry": "AUDIT",
     "uv022_research.extended_feature": "PROVIDER_COARSE",
     "uv022_research.board_summary": "DERIVED_STATISTIC",
+    "uv022_research.board_group_summary": "DERIVED_STATISTIC",
     "uv022_research.label_status": "PROVIDER_COARSE",
     "uv022_research.licensed_observation": "PROVIDER_CONTENTS"
   }

@@ -668,6 +668,7 @@ try{
    // Airport history against the real table: the record path noted its board,
    // and an earlier window of the same airport fills the history inputs.
    assert.ok(stored.boards>=1&&stored.historyFailed===undefined,"airport counts not kept: "+JSON.stringify(stored));
+   assert.ok(Number((await q("SELECT count(*) AS n FROM uv022_research.board_group_summary")).rows[0].n)>0,"no airline or route counts kept");
    const one=notes.features.find(f=>f.origin);
    assert.ok(one,"a record note names no airport to look back on");
    const before=hours=>new Date(Date.parse(one.anchorUtc)-hours*3600000).toISOString(),rowId="22222222-2222-4222-8222-222222222222";

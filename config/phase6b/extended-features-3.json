@@ -1,0 +1,79 @@
+{
+ "schema": "travnr.uv022.extended-features.v1",
+ "version": 1,
+ "about": "Third list: airline and route history at the departure airport, 30-day airport history and the age of the provider's row. Counts over many departures; no flight, airline, airport or time identity is kept with a record. Stored only when this exact file is approved.",
+ "features": [
+  {
+   "name": "provider_update_age_minutes",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 20160,
+   "about": "minutes since the provider last changed this flight's row, when read"
+  },
+  {
+   "name": "airline_history_departures_7d",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100000,
+   "about": "departures of this airline at the departure airport seen in the last 7 days"
+  },
+  {
+   "name": "airline_history_late_share_7d_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share of revised departures at least 15 minutes late, this airline at the departure airport, 7 days"
+  },
+  {
+   "name": "airline_history_cancelled_share_7d_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share cancelled, this airline at the departure airport, 7 days"
+  },
+  {
+   "name": "route_history_departures_7d",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100000,
+   "about": "departures of this airport to this destination seen in the last 7 days"
+  },
+  {
+   "name": "route_history_late_share_7d_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share of revised departures at least 15 minutes late, this airport to this destination, 7 days"
+  },
+  {
+   "name": "route_history_cancelled_share_7d_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share cancelled, this airport to this destination, 7 days"
+  },
+  {
+   "name": "airport_history_departures_30d",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 500000,
+   "about": "departures seen in the last 30 days"
+  },
+  {
+   "name": "airport_history_late_share_30d_pct",
+   "source": "AERODATABOX_BOARD_HISTORY",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "late share over 30 days"
+  }
+ ]
+}
