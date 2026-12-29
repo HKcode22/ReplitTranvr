@@ -121,15 +121,3 @@ not confirmation from the source.
 | `FAA_STATUS` | airport programmes | independent public source; its release order not read in full |
 | `REFERENCE` | airport facts and distance | airport facts are public domain; which two airports they are comes from the provider |
 
-## Sampling fields kept beside each record (2026-12-29)
-
-These are the project's own design choices, not flight facts. They exist so the export can report coverage by
-airport class and split, and so a model can be tested on airports it was not trained on. Do not use
-`sample_airport_code` or `sample_run_day_index` as model inputs: the first lets a model memorise airports and the
-second lets it learn which days are in the test set.
-
-| Field | Meaning |
-| --- | --- |
-| `sample_run_day_index` | Run day 1 to 31. Days 1 to 20 train, 21 to 25 validation, 26 to 31 test. |
-| `sample_slot_code` | 0 HUB, 1 MID_A, 2 MID_B, 3 REGIONAL. Region follows from the committed calendar. |
-| `sample_airport_code` | The drawn airport's four-letter ICAO code read as a base-26 number; `airportOfCode` turns it back. |

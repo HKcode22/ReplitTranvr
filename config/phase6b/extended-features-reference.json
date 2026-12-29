@@ -86,6 +86,14 @@
    "min": -2,
    "max": 15,
    "about": "arrival airport elevation, whole thousands of feet"
+  },
+  {
+   "name": "origin_world_region",
+   "source": "AIRPORT_REFERENCE",
+   "type": "integer",
+   "min": 0,
+   "max": 2,
+   "about": "departure airport's wide region by longitude: 0 Americas, 1 Europe, Africa and Middle East, 2 Asia and Pacific"
   }
  ]
 }

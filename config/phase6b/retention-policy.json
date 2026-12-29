@@ -30,7 +30,6 @@
     "AERODATABOX_BOARD_HISTORY": { "class": "DERIVED_STATISTIC", "collected": true },
     "NOAA_METAR": { "class": "INDEPENDENT", "collected": true, "terms": "US government work" },
     "NOAA_TAF": { "class": "INDEPENDENT", "collected": true, "terms": "US government work" },
-    "SAMPLING_PLAN": {"class": "INDEPENDENT", "collected": true, "terms": "our own sampling design"},
     "AIRPORT_REFERENCE": { "class": "INDEPENDENT", "collected": true, "terms": "OurAirports, public domain" },
     "FAA_STATUS": { "class": "INDEPENDENT", "collected": true, "terms": "see reviews/independent-source-terms-2.md" },
     "BTS": { "class": "INDEPENDENT", "collected": false, "terms": "not read" },

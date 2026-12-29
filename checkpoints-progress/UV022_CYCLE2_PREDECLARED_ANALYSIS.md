@@ -33,10 +33,10 @@ allowed only as a new dated section at the end, saying what had already been see
 | validation | 21 to 25 | choose features, models, thresholds; calibrate |
 | test | 26 to 31 | sealed; opened once, after the model and threshold are fixed |
 
-Splits are by study day. Rows are never shuffled between them. All horizons of one flight stay on one day.
+Splits are by study day, which each record carries. Rows are never shuffled between them. All horizons of one flight stay on one day.
 Losses keep their day: a failed day is reported as missing and is never replaced by a later day.
 
-## 3. Counts to report, per day, slot, horizon and split
+## 3. Counts to report, per day, slot, horizon and split (slot from the daily report)
 
 planned requests, requests sent, responses stored, members in each response, records enrolled, records
 preserved on time, records labelled, and records without a label by recorded reason.
@@ -57,7 +57,7 @@ Report both rows and distinct flights: two horizons of one flight are not two in
 | --- | --- |
 | fit and tune a classifier | 2,000 labelled training rows and 500 validation rows, with at least 100 training positives |
 | report test performance | at least 100 positives and 100 negatives in test (Vergouwe et al. 2005 suggests this floor for validating a model) |
-| compare subgroups (slot, region, day) | at least 30 positives in each group compared |
+| compare subgroups (airport class, region, day) | at least 30 positives in each group compared |
 
 Below a row, the result is labelled "exploratory only". The honest outputs are then the base rate with its
 interval, and data quality tables.
@@ -65,7 +65,7 @@ interval, and data quality tables.
 ## 5. Models and metrics, in the order tried
 
 1. Base rate from training days.
-2. Rate by slot and local hour, smoothed toward the base rate.
+2. Rate by airport class and local hour, smoothed toward the base rate.
 3. Logistic regression with missing indicators and median imputation.
 4. Gradient boosted trees (XGBoost), same inputs.
 
@@ -75,8 +75,10 @@ Metrics: Brier score (lower is better), log loss, precision-recall AUC, reliabil
 calibration error with 15 bins. Accuracy is not reported alone: with a rare label it looks high for a model
 that does nothing. Uncertainty comes from a bootstrap that resamples whole study days, 1,000 times.
 
-A second check holds out whole airports (within training days) to see whether the model works somewhere it
-has not seen. `sample_airport_code`, `sample_run_day_index` and `sample_slot_code` are never model inputs.
+A second check holds out whole regions (`origin_world_region`, within training days) to see whether the model
+works somewhere it has not seen. Records hold no airport identity, so single airports cannot be held out.
+Coverage by airport and slot is counted from the daily report, not from the records; airport class in the
+records is `origin_size_class`.
 
 ## 6. When a label is missing
 

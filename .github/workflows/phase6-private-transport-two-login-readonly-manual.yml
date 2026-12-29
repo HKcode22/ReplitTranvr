@@ -1375,7 +1375,6 @@ jobs:
           UV022_REFERENCE_APPROVED_SHA256: ${{ vars.UV022_REFERENCE_APPROVED_SHA256 }}
           UV022_FAA_APPROVED_SHA256: ${{ vars.UV022_FAA_APPROVED_SHA256 }}
           UV022_EXTENDED_APPROVED_SHA256_3: ${{ vars.UV022_EXTENDED_APPROVED_SHA256_3 }}
-          UV022_CONTEXT_APPROVED_SHA256: ${{ vars.UV022_CONTEXT_APPROVED_SHA256 }}
           UV022_LICENSED_APPROVED_SHA256: ${{ vars.UV022_LICENSED_APPROVED_SHA256 }}
         run: node scripts/uv022-notes-publish.mjs
       - name: Report incomplete scientific review coverage after preserving verified peers
@@ -1643,7 +1642,6 @@ jobs:
           UV022_REFERENCE_APPROVED_SHA256: ${{ vars.UV022_REFERENCE_APPROVED_SHA256 }}
           UV022_FAA_APPROVED_SHA256: ${{ vars.UV022_FAA_APPROVED_SHA256 }}
           UV022_EXTENDED_APPROVED_SHA256_3: ${{ vars.UV022_EXTENDED_APPROVED_SHA256_3 }}
-          UV022_CONTEXT_APPROVED_SHA256: ${{ vars.UV022_CONTEXT_APPROVED_SHA256 }}
           UV022_LICENSED_APPROVED_SHA256: ${{ vars.UV022_LICENSED_APPROVED_SHA256 }}
         run: node scripts/uv022-notes-publish.mjs
   protected-branch-detached-pre-attestation:
