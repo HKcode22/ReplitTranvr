@@ -98,7 +98,7 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
    witnessKeyPem=made["cycle-seed-witness"];signerKeyPem=made["cycle-calendar-signer"];
    console.error("New keys written to "+resolve(fresh)+". Keep that folder.");
   }else{
-   const keys=findKeys(args.length>1?args.slice(1):[homedir(),process.cwd()]);
+   const keys=findKeys(args.length>1?args.slice(1):[homedir(),process.cwd(),"/tmp"]);
    const earlier=JSON.parse(readFileSync(resolve(root,settings.seedWitness),"utf8")).witness;
    witnessKeyPem=keys.get(earlier.witnessFingerprintSha256);signerKeyPem=keys.get(settings.calendarSignerFingerprintSha256);
    need(witnessKeyPem,"SEED_WITNESS_KEY_NOT_FOUND_"+earlier.witnessFingerprintSha256.slice(0,8));

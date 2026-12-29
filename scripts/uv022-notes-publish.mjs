@@ -90,7 +90,7 @@ export async function checkWriter(client){
  await client.query("BEGIN");
  try{
   await client.query("SET LOCAL statement_timeout='12000ms'");
-  await storeNotes(client,{registry:{sha256:sha,version:"writer-check",features:[{name:"writer_check",source:HISTORY_SOURCE}]},
+  await storeNotes(client,{registry:{sha256:sha,version:1,features:[{name:"writer_check",source:HISTORY_SOURCE}]},
    features:[{releaseRowId:id,horizon:"T-6h",researchExpiryUtc:when,features:{}}],
    labels:[{groupId:id,status:"WRITER_CHECK",researchExpiryUtc:when}],
    boards:[{airport:"ZZZZ",windowStartUtc:when,windowEndUtc:when,observedAtUtc:when,departures:1,revised:0,late:0,cancelled:0}]});
