@@ -2,7 +2,7 @@ import unittest
 import tempfile
 from pathlib import Path
 from zipfile import ZipFile
-from audit_pilot_e04_artifact import audit_zip, ensure, NAMES, MONTHS, HUBS, TARGETS, VARIANTS
+from audit_pilot_e04_artifact import audit_zip, audit_capacity, ensure, NAMES, MONTHS, HUBS, TARGETS, VARIANTS
 
 class E04PinnedEvidenceTests(unittest.TestCase):
     def test_refuse_missing_artifact_without_network(self):
@@ -18,6 +18,25 @@ class E04PinnedEvidenceTests(unittest.TestCase):
             import hashlib
             with self.assertRaisesRegex(ValueError,'missing, duplicate or unexpected'):
                 audit_zip(p,hashlib.sha256(p.read_bytes()).hexdigest())
+    def test_fixed_reviewer_slots_and_known_events_must_conserve(self):
+        models={name:{'caughtKnownEvents':3,'knownFalseReviews':7,
+                      'unknownOutcomeReviews':0,'missedKnownEvents':2}
+                for name in (*VARIANTS,'TRAIN_PREVALENCE')}
+        cap={'selectedUsingLabels':False,'unverifiedSourceClocks':True,
+             'noAutomaticModelPromotion':True,
+             'capacities':{k:{'reviewSlots':10,'knownPositiveEvents':5,
+                              'scheduledFlights':100,'fraction':float(k),
+                              'models':models}
+                           for k in ('0.05','0.1','0.2')}}
+        good={'capacity':cap}
+        self.assertEqual(audit_capacity(good,100)['0.1']['models']['JOINT']['caught'],3)
+        changed={**models,'JOINT':{**models['JOINT'],'knownFalseReviews':6}}
+        tampered={**good,'capacity':{**cap,'capacities':{
+            **cap['capacities'],'0.1':{**cap['capacities']['0.1'],'models':changed}}}}
+        with self.assertRaisesRegex(ValueError,'review slots/event conservation'):
+            audit_capacity(tampered,100)
+        with self.assertRaisesRegex(ValueError,'review budget is not historical-only'):
+            audit_capacity({'capacity':{**cap,'noAutomaticModelPromotion':False}},100)
     def test_required_report_scope_is_frozen(self):
         self.assertEqual(len(MONTHS),15)
         self.assertEqual(len(HUBS),6)

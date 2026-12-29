@@ -26,6 +26,44 @@ def ensure(condition,message):
 def digest(data): return hashlib.sha256(data).hexdigest()
 def count(x): return type(x) is int and x>=0
 
+def audit_capacity(detail, known_development):
+    """Conserve fixed reviewer slots and event denominators; NEVER choose serving models."""
+    cap = detail.get('capacity', {})
+    ensure(cap.get('selectedUsingLabels') is False and
+           cap.get('unverifiedSourceClocks') is True and
+           cap.get('noAutomaticModelPromotion') is True,
+           'review budget is not historical-only')
+    buckets = cap.get('capacities')
+    ensure(isinstance(buckets, dict) and set(buckets) == {'0.05', '0.1', '0.2'},
+           'review capacity grid changed')
+    result = {}
+    variants = set(VARIANTS) | {'TRAIN_PREVALENCE'}
+    for share in ('0.05', '0.1', '0.2'):
+        d = buckets[share]
+        budget, events = d.get('reviewSlots'), d.get('knownPositiveEvents')
+        ensure(count(budget) and 0 < budget <= known_development and
+               count(events) and events <= known_development and
+               d.get('scheduledFlights') == known_development and
+               abs(d.get('fraction', -1) - float(share)) < 1e-12,
+               'review denominator or selected capacity mismatch')
+        models = d.get('models')
+        ensure(isinstance(models, dict) and set(models) == variants,
+               'review model roster changed')
+        verified = {}
+        for name, receipt in models.items():
+            got, false, unknown, missed = (
+                receipt.get('caughtKnownEvents'), receipt.get('knownFalseReviews'),
+                receipt.get('unknownOutcomeReviews'), receipt.get('missedKnownEvents'))
+            ensure(all(count(x) for x in (got, false, unknown, missed)) and
+                   got + false + unknown == budget and
+                   got + missed == events,
+                   'review slots/event conservation: '+name)
+            verified[name] = {'caught':got,'knownFalseReviews':false,
+                              'unknownOutcomeReviews':unknown}
+        result[share] = {'reviewSlots':budget,'knownPositiveEvents':events,
+                         'models':verified}
+    return result
+
 def audit_zip(path,expected_sha):
     ensure(re.fullmatch('[a-f0-9]{64}',expected_sha or '') is not None,'pinned SHA required')
     path=Path(path)
@@ -110,6 +148,7 @@ def audit_zip(path,expected_sha):
                'target nesting, unknowns or per-month label totals')
         ensure(set(top.get('targets',{}))==set(TARGETS),'target report omission')
         metrics={}
+        review_capacity={}
         for target in TARGETS:
             detail=load(f'{target}/report.json')
             partial=load(f'{target}/partial-fit-receipts.json')
@@ -153,13 +192,13 @@ def audit_zip(path,expected_sha):
             ensure(all(scores[v]['calibrated']['positives']==
                        scores['STATIC']['calibrated']['positives'] for v in VARIANTS),
                    'models compared different outcomes')
-            capacity=detail.get('capacity',{})
-            ensure(capacity.get('selectedUsingLabels') is False and
-                   capacity.get('unverifiedSourceClocks') is True and
-                   capacity.get('noAutomaticModelPromotion') is True,
-                   'review utility not marked retrospective')
+            review_capacity[target]=audit_capacity(detail,known['development'])
+            ensure(all(review_capacity[target][share]['knownPositiveEvents']==
+                       scores['STATIC']['calibrated']['positives'] for share in ('0.05','0.1','0.2')),
+                   'review budget event denominator differs from model metric roster')
         return {'status':'PINNED_E04_EIGHT_MODEL_ARTIFACT_VERIFIED',
                 'artifactSha256':expected_sha,'models':metrics,
+                'reviewCapacity':review_capacity, 'modelPromotionAllowed':False,
                 'totalSampledHubRows':top['selectedSixHubSchedules'],
                 'nationalEligibleRows':top['nationalEligibleScheduleRows'],
                 'nationalSampleRows':top['sampledNationalSchedules'],

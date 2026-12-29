@@ -39,6 +39,20 @@ Source coverage within the **training subset**: 96,531/314,050 origin FAA matche
 
 These are matched retrospective historical development metrics, **not** evidence that the joint models can serve at genuine T−24/T−6/T−90 with as-issued source availability. No promoted model, customer-ready status, independent unseen outcomes, actual TravelPlex acceptance or privacy/rights commissioning is established.
 
+## Fixed all-scheduled reviewer capacity: AUC is not a serving decision
+
+The saved per-target capacity receipts were separately inspected for 59 exposed development dates and the *same 51,878 scheduled flights* (including unknowns if any). Review totals and known positive denominators must remain identical across models; the new source-free `audit_capacity` checks the 5/10/20% grid and captured/false/unknown/missed conservation before accepting the artifact.
+
+| Review share | Fixed review slots | Cancellation STATIC | Cancellation FAA | Cancellation JOINT | Material60 STATIC | Material60 FAA | Material60 JOINT |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 5% | 2,625 | 124 | **198** | 195 | 508 | 732 | **743** |
+| 10% | 5,215 | 217 | **344** | 341 | 979 | 1,303 | **1,331** |
+| 20% | 10,400 | 385 | **533** | 526 | 1,796 | 2,196 | **2,239** |
+
+All are retrospectively *known-positive events captured*, not projected customer outcomes, and reviewer-slot percentages are derived from all selected scheduled flights, not observed positives. The historical JOINT model has better cancellation AUC/Brier than FAA-only, yet FAA-only catches 3 more cancellation events at 10% capacity on the same sampled development cohort. This is a **metric/capacity disagreement**, not evidence of prospective superiority or authority to promote either model. For Material60, JOINT captured more than FAA-only at all three budgets. False reviews at 10%: cancellation FAA 4,871 / JOINT 4,874; Material60 FAA 3,912 / JOINT 3,884. Unknown-outcome reviews in this particular selected historical cohort were zero; future missing outcomes must remain unknown rather than negatives.
+
+The archived 59-date paired-day descriptive Brier intervals for JOINT minus STATIC were cancellation −0.001579 (95% interval −0.003759 to −0.000018) and Material60 −0.011368 (−0.019054 to −0.005655), with 320 bootstrap replicates. They are *retrospective descriptive paired estimates*, not independently matured future assessment, and should not be used as a release policy.
+
 ## Operational next steps
 
 The sampled-frame audit and selected-cohort label checks are complete and can be checked off narrowly. Keep separate open tasks for a **full eligible six-hub population/unique identity census**, authentic issue/receive timestamps and rights, actual original live airline status/inbound assignment, independent prospective evaluation, and TravelPlex authorized human-advisor acceptance. Do not rerun the full-source expensive study just to regenerate completed historical numbers; use the pinned source-free artifact readback first. No paid AeroDataBox or customer bookings were accessed in this evidence audit.
