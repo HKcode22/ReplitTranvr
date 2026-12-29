@@ -20,7 +20,9 @@ describe("UV022 cycle staging",()=>{
   expect(packet.unknownOrdinaryAirportDays).toBe(21);
   expect(packet.budget.cycleRestCeilingUnits).toBeLessThanOrEqual(50000);
   expect(new Set(stage.input.calendarDays.map((d:any)=>d.frozenDrawSeed)).size).toBe(31);
-  expect(stage.input.calendarDays[0].budgetDayId).toBe("p5-f8-20270102-01");
+  // The first day comes from the calendar the settings name, so a moved cycle moves this.
+  const first=JSON.parse(readFileSync(resolve(root,stage.settings.geometry),"utf8")).days[0].conservativeStartUtc;
+  expect(stage.input.calendarDays[0].budgetDayId).toBe("p5-f8-"+first.slice(0,10).replaceAll("-","")+"-01");
  });
 
  it("is deterministic: the same committed files give the same two digests",()=>{
