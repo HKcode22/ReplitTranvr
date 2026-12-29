@@ -1,0 +1,57 @@
+name: Pilot ML — E03 equal-size held-airport transfer
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e03-airport-transfer.yml'
+      - 'scripts/pilot_e03_airport_transfer.py'
+      - 'scripts/test_pilot_e03_airport_transfer.py'
+permissions:
+  contents: read
+concurrency:
+  group: pilot-e03-airport-transfer
+  cancel-in-progress: false
+jobs:
+  transfer:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify label-independent equal-size held-origin selection
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e03_airport_transfer.py -v
+      - name: Reconstruct original public schedules and fit matched four models
+        run: PYTHONPATH=scripts python scripts/pilot_e03_airport_transfer.py transfer-results
+      - name: Verify exact scope and receipts
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('transfer-results/report.json'))
+          assert r['heldOriginsExcludedFromFitAndCalibration'] and r['trainingSchedulesPerVariant']==240000
+          assert r['calibrationSchedules']==20000 and r['developmentSchedules']==32000
+          assert r['sourceMonths']==[f'2025-{m:02d}' for m in range(1,13)]+['2026-01','2026-02','2026-03']
+          assert r['actualModelFitCount']==4 and all(len(t['fits'])==2 and all(f['nativeReloadParity'] for f in t['fits']) for t in r['targets'].values())
+          assert not any(r[k] for k in ('protectedMonthsOpened','independentHoldoutEvaluated','developmentUsedForSelection','scheduleAsOfVerified','customerReady','promotionAllowed'))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-e03-airport-transfer
+          path: |
+            transfer-results/*.json
+            transfer-results/*/*.json
+            transfer-results/*/*.txt
+          retention-days: 30
+          if-no-files-found: warn

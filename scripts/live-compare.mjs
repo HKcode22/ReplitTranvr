@@ -16,6 +16,7 @@ import { loadCombined, scoreCombined } from '../server/ml/combined/combined-mode
 import { readRun } from './live-explain.mjs';
 import { modelArtifactIdentity, conflictingFrozenHashes } from '../server/live/grading.mjs';
 import { isDeepStrictEqual } from 'node:util';
+import { canonical, sha256 } from '../server/live/util.mjs';
 
 export const HEADS = ['dot', 'cancel', 'material'];
 export const MIN_ROWS = 150; // graded score rows on unseen flights before any promotion
@@ -39,6 +40,37 @@ export function topHit(ps, ys, share = 0.1) {
   const k = Math.max(1, Math.round(ps.length * share));
   const order = ps.map((p, i) => [p, i]).sort((a, b) => b[0] - a[0]).slice(0, k);
   return order.reduce((s, [, i]) => s + ys[i], 0) / k;
+}
+
+/** Validate the complete exported chain against its separately read head.
+ * No mutation, repair, trusted timestamp or independent custody claim. */
+export function verifyExportedScoreChain(scores,head) {
+  const fail=reason=>({ok:false,reason,records:scores.length,independentCustodyVerified:false});
+  if(!head||!Number.isSafeInteger(head.count)||head.count<1||typeof head.hash!=='string')
+    return fail('HEAD_MISSING_OR_INVALID');
+  const rows=new Map(),next=new Map();
+  for(const r of scores){
+    if(!r||typeof r.hash!=='string'||!/^[a-f0-9]{64}$/.test(r.hash)||typeof r.prevHash!=='string')
+      return fail('INVALID_RECORD');
+    const {hash,...body}=r;
+    if(sha256(canonical(body))!==hash)return fail('HASH_MISMATCH');
+    if(rows.has(hash)){
+      if(!isDeepStrictEqual(rows.get(hash),r))return fail('CONFLICTING_HASH');
+      continue;
+    }
+    if(next.has(r.prevHash))return fail('CHAIN_FORK');
+    rows.set(hash,r);next.set(r.prevHash,hash);
+  }
+  if(rows.size!==head.count)return fail('COUNT_MISMATCH');
+  let hash='genesis',count=0;
+  const visited=new Set();
+  while(next.has(hash)){
+    hash=next.get(hash);
+    if(visited.has(hash))return fail('CYCLE');
+    visited.add(hash);count++;
+  }
+  if(count!==rows.size||hash!==head.hash)return fail('HEAD_OR_LINK_MISMATCH');
+  return {ok:true,records:scores.length,uniqueRecords:count,headHash:hash,independentCustodyVerified:false};
 }
 
 /** Pairs every graded frozen score with the candidate's score on the same frozen input. */
@@ -141,6 +173,7 @@ export function markdown(res) {
     `Run: ${res.run}. Candidate: ${res.candidate.version} (${res.candidate.dir}). Trained through: ${res.trainedThrough ?? 'not given'}.`,
     `Unseen graded rows: ${res.rows}. Rows left out as possibly in candidate training: ${res.seenInTraining}.`,
     `Distinct paired flights: ${res.audit?.distinctFlights ?? 'unknown'}; duplicate/conflict and missing-grade accounting: ${res.audit ? JSON.stringify(res.audit) : 'not supplied'}.`,
+    `Exported frozen score chain: ${res.chain?.ok?'internal hash/head consistency verified':res.chain?.reason??'not verified'}; no independent custody claim.`,
     'Descriptive observed-only comparison; neither independent outcome truth nor all-scheduled coverage is established.',
     `Decision: HOLD — research comparison only; ${res.decision.researchSignal ? 'favorable diagnostic signal' : 'no favorable diagnostic signal'} (${res.decision.why}).`, '',
     '| Horizon | Head | n | events | AUC live | AUC cand | Brier live | Brier cand | top10 live | top10 cand |', '|---|---|---|---|---|---|---|---|---|---|'];
@@ -159,12 +192,13 @@ async function main() {
   if (!declared && !supplied) throw Error('Candidate training cutoff required');
   if (declared && supplied && supplied < declared) throw Error('Cannot override manifest training cutoff with an earlier date');
   const trainedThrough = supplied ?? declared;
-  const { scores, grades } = await readRun({ dir, prefix });
+  const { scores, grades, chainHead } = await readRun({ dir, prefix, includeChainHead:true });
+  const chain=verifyExportedScoreChain(scores,chainHead);
   const candidate = loadCombined(candDir);
-  const { rows, seenInTraining, audit } = pairRows(scores, grades, candidate, { trainedThrough });
+  const { rows, seenInTraining, audit } = chain.ok ? pairRows(scores, grades, candidate, { trainedThrough }) : {rows:[],seenInTraining:0,audit:{rawFrozenRecords:scores.length,rawGradeRecords:grades.length,withheldForChain:true}};
   const m = metrics(rows);
   const res = { at: new Date().toISOString(), run: prefix ?? dir, live: loadedModelIdentity(loadModel()), candidate: { dir: candDir, version: manifest.version },
-    trainedThrough, rows: rows.length, seenInTraining, audit, metrics: m, decision: decide(m) };
+    trainedThrough, rows: rows.length, seenInTraining, audit, chain, metrics: m, decision: chain.ok?decide(m):{promote:false,researchSignal:false,why:'exported score chain not verified: '+chain.reason} };
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, 'compare.json'), JSON.stringify(res, null, 1));
   writeFileSync(join(out, 'compare.md'), markdown(res));

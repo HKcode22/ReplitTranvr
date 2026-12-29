@@ -14,22 +14,26 @@ import { levelOf } from '../server/live/alerts.mjs';
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const out = arg('--out') || 'explain-out';
 
-export async function readRun({ dir, prefix }) {
-  const files = {};
+export async function readRun({ dir, prefix, includeChainHead = false }) {
+  const files = {}; let chainHead = null;
   if (dir) {
     for (const top of ['scores', 'grades']) {
       const d = join(dir, top);
       if (!existsSync(d)) continue;
       for (const f of readdirSync(d)) if (f.endsWith('.jsonl')) files[`${top}/${f}`] = readFileSync(join(d, f), 'utf8');
     }
+    if(includeChainHead && existsSync(join(dir,'scores','head.json'))) chainHead=JSON.parse(readFileSync(join(dir,'scores','head.json'),'utf8'));
   } else {
     const { objectStorageClient } = await import('../server/live/experiment.mjs');
     const c = await objectStorageClient(prefix);
-    for (const k of await c.list()) if (/^(scores|grades)\/.*\.jsonl$/.test(k)) files[k] = await c.get(k);
+    for (const k of await c.list()) {
+      if (/^(scores|grades)\/.*\.jsonl$/.test(k)) files[k] = await c.get(k);
+      else if(includeChainHead && k==='scores/head.json') chainHead=JSON.parse(await c.get(k));
+    }
   }
   const rows = top => Object.entries(files).filter(([k]) => k.startsWith(top + '/')).sort()
     .flatMap(([, t]) => (t ?? '').split('\n').filter(Boolean).map(l => JSON.parse(l)));
-  return { scores: rows('scores'), grades: rows('grades') };
+  return { scores: rows('scores'), grades: rows('grades'), ...(includeChainHead?{chainHead}:{}) };
 }
 
 const HEADS = ['material', 'cancel', 'dot'];

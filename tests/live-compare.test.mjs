@@ -6,7 +6,7 @@ import { createFeed } from '../server/live/feed.mjs';
 import { fakeAdb, fakeFetch, FAKE_NOW, FAKE_WATCHLIST } from '../server/live/fake-sources.mjs';
 import { MODEL_DIR } from '../server/live/scoring.mjs';
 import { loadCombined } from '../server/ml/combined/combined-model.mjs';
-import { auc, brier, topHit, pairRows, metrics, decide, markdown, MIN_ROWS } from '../scripts/live-compare.mjs';
+import { auc, brier, topHit, pairRows, metrics, decide, markdown, MIN_ROWS, verifyExportedScoreChain } from '../scripts/live-compare.mjs';
 
 test('ranking, calibration and top-10% helpers', () => {
   assert.equal(auc([0.9, 0.1, 0.8, 0.2], [1, 0, 1, 0]), 1);
@@ -85,4 +85,16 @@ test('mixed frozen artifact identities cannot produce pooled metrics or favorabl
  const m=metrics(rows);assert.equal(m.all.dot.live.brier,null);assert.equal(m.all.dot.candidate.auc,null);
  assert.equal(decide(m).researchSignal,false);assert.equal(decide(m).promote,false);
  assert.equal(auc([.5,.5],[0,1]),.5);
+});
+
+import { canonical, sha256 } from '../server/live/util.mjs';
+test('exported score chain requires complete matching head and rejects tampering or forks',()=>{
+ const make=(prevHash,n)=>{const body={prevHash,n};return {...body,hash:sha256(canonical(body))}};
+ const a=make('genesis',1),b=make(a.hash,2),head={hash:b.hash,count:2};
+ assert.equal(verifyExportedScoreChain([b,a,a],head).ok,true);
+ assert.equal(verifyExportedScoreChain([a,b],null).reason,'HEAD_MISSING_OR_INVALID');
+ assert.equal(verifyExportedScoreChain([a],head).reason,'COUNT_MISMATCH');
+ assert.equal(verifyExportedScoreChain([a,{...b,n:3}],head).reason,'HASH_MISMATCH');
+ assert.equal(verifyExportedScoreChain([a,b,make(a.hash,3)],head).reason,'CHAIN_FORK');
+ assert.equal(verifyExportedScoreChain([a,b],{hash:a.hash,count:2}).reason,'HEAD_OR_LINK_MISMATCH');
 });

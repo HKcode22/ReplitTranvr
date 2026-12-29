@@ -55,7 +55,7 @@ First improve source quality/identity, legitimate data support and missingness; 
 
 P1: more features/models, broader coverage, reliability and speed; not extra gates solely to inflate feature count. Optional missing feature is not global blocker for independently valid static research. Separate historical research, software integration, authorized prospective feasibility, independently validated model release, customer production. Each has distinct evidence. Release only supported approved scope. Green CI and 4–5 cases alone cannot establish broadly validated accuracy.
 
-### Verified scoped product milestones and active work — Dec 28, 2026 18:13 PST
+### Verified scoped product milestones and active work — Dec 28, 2026 18:22 PST
 
 Use the same checklist convention as [execution plan](EXECUTION_PLAN.md): checked means exact scoped evidence, not completed P0 or commercial readiness. Unchecked items show ADVANCED, IN PROGRESS or HOLD. Preserve acceptance criteria and update evidence with each checkpoint.
 
@@ -68,7 +68,8 @@ Use the same checklist convention as [execution plan](EXECUTION_PLAN.md): checke
 - [x] **PASS (scoped engineering)** Local agency pending-effect recovery without client retry and refusal of newer writes while older projection blocked. Exact 1080/1080 suite passed; actual hosting/retention/external delivery remain open. [CI 52423238302](https://github.com/HKcode22/ReplitTranvr/actions/runs/52423238302) · [checkpoint 650](../../checkpoints-progress/2026-12-29/2026-12-29T02-03-01-000Z-991fd92f9863.md).
 - [x] **PASS (scoped audit)** Additional 32 native weight hashes verified in independent archive readback; 58 total receipts across both audits. [CI 52423238339](https://github.com/HKcode22/ReplitTranvr/actions/runs/52423238339).
 - [x] **PASS (scoped engineering)** Candidate comparison grade binding, deduplication and mixed model guard; exact 1083/1083 offline passed. [CI 52430254436](https://github.com/HKcode22/ReplitTranvr/actions/runs/52430254436) · [checkpoint 651](../../checkpoints-progress/2026-12-29/2026-12-29T02-13-51-000Z-5e2684e27b5e.md). No independent outcome claim.
-- [ ] **IN PROGRESS** Bounded agency HTTP body/headers/timeouts and revoked-key check before mutation or replay, CI pending. TLS/reverse proxy and actual load/acceptance remain open. [checkpoint 651](../../checkpoints-progress/2026-12-29/2026-12-29T02-13-51-000Z-5e2684e27b5e.md).
+- [x] **PASS (scoped engineering)** Bounded agency HTTP intake and revoked-key recheck before mutation/replay; exact 1085/1085 regression passed. TLS/reverse proxy and actual load/acceptance remain open. [CI 52431615958](https://github.com/HKcode22/ReplitTranvr/actions/runs/52431615958) · [checkpoint 652](../../checkpoints-progress/2026-12-29/2026-12-29T02-22-03-000Z-498fc31caa3e.md).
+- [ ] **IN PROGRESS** Exported frozen-score chain head/hash verification and refusal to compare inconsistent exports. Independent timestamp and outcome provenance remain open. [checkpoint 652](../../checkpoints-progress/2026-12-29/2026-12-29T02-22-03-000Z-498fc31caa3e.md).
 - [ ] **HOLD** Real authorized TravelPlex cases, source receipt/independent outcomes, ticket/policy verification, private hosting and partner acceptance. LIVE_CUSTOMER_HOLD.
 
 ## 6. Human decision and safety
