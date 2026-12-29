@@ -640,7 +640,16 @@ export function buildInput(ctx) {
   if (inb.sourceUncertain) missing.push('inbound previous departure state');
   // where the inbound plane is coming from: that airport's departures so far today (build_features.py x_up_*)
   const up = inb.prevLeg?.origin;
-  if (up && ctx.covered?.(up, localDate(T, inb.prevLeg.originTz ?? tz))) {
+  // Dec 29: build_features.py sets x_up_* to 0 when the plane has no same-date
+  // predecessor into this origin (first flight of its day, or an overnight
+  // inbound dated the day before). Live matches that instead of calling it
+  // missing; the encoder already reads null as 0, so the score is unchanged.
+  // LIVE_X_UP_TRAINING_ZERO=0 restores the original check.
+  const noSameDayUp = inb.known && !inb.sourceUncertain &&
+    (!inb.prevLeg || localDate(inb.prevLeg.schedDep, inb.prevLeg.originTz ?? tz) !== date);
+  if (ctx.xUpTrainingZero !== false && noSameDayUp) {
+    counts.x_up_today = { n: 0, bad: 0 }; counts.x_up_hour = { n: 0, bad: 0 };
+  } else if (up && ctx.covered?.(up, localDate(T, inb.prevLeg.originTz ?? tz))) {
     const upDeps = (ctx.network ?? []).filter(l => legSeenBy(l,T) && l.origin === up && localDate(l.schedDep, inb.prevLeg.originTz ?? tz) === localDate(T, inb.prevLeg.originTz ?? tz));
     const hi = T - 15 * MIN; let n = 0, bad = 0, nh = 0, bh = 0;
     for (const l of upDeps) { if (l.schedDep > hi) continue; const s = depStateAt(l, T); if (s.unknown) continue; n++; bad += s.bad; if (l.schedDep > hi - HOUR) { nh++; bh += s.bad; } }
