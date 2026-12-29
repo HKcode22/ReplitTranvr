@@ -189,3 +189,13 @@ file. The inputs and the rights question are set out in
 `config/phase6b/reviews/extended-inputs.md`. This section does not extend how long raw provider
 responses or source-linked rows are kept.
 
+
+## UV022 addition, 2026-12-29: rights classes and a licensed store that is off
+
+Every input source and research table has a rights class, a keeping rule and a list of allowed
+uses in `config/phase6b/retention-policy.json`. Exact provider values (airport, airline, flight
+number, status, times, gate, runway) have their own table. Nothing is written to it unless that
+file names a plan allowing extended caching and the owner has approved that exact file. When the
+plan stops allowing it, or the subscription ends, the next writer run deletes every row. The
+current plan is a standard 7-day plan, so the table stays empty. Signed records, their field rules
+and the retention of source-linked rows are unchanged, and records already made are not extended.

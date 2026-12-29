@@ -1,0 +1,45 @@
+{
+  "schema": "travnr.uv022.retention-policy.v1",
+  "version": 1,
+  "about": "Which rights class each stored value belongs to, how long it may be kept, and what each class may be used for. It records this project's position; it is not a grant from any source. Reasons: config/phase6b/reviews/provider-terms-position.md.",
+  "plan": {
+    "name": "RAPIDAPI_STANDARD",
+    "extendedCaching": false,
+    "subscriptionEndUtc": null,
+    "about": "Change only after the owner confirms a plan that allows extended caching. Changing this file changes its digest and voids the licensed-store approval."
+  },
+  "classes": {
+    "PROVIDER_CONTENTS": { "about": "Original provider values such as airport, airline, times and status at full precision.", "keep": "Standard plan: until source expiry, at most 7 days. Extended plan: while subscribed.", "atSubscriptionEnd": "delete" },
+    "PROVIDER_COARSE": { "about": "Coarse bands and counts taken from one provider response. Not certain to meet the provider's derived-work test.", "keep": "Research expiry, on the owner's Packet B decision.", "atSubscriptionEnd": "owner_decision" },
+    "DERIVED_STATISTIC": { "about": "Counts and shares over many retrievals that cannot rebuild a record.", "keep": "Research expiry.", "atSubscriptionEnd": "keep" },
+    "INDEPENDENT": { "about": "Sources other than the flight provider, each under its own terms.", "keep": "Research expiry; never the provider's deletion clock.", "atSubscriptionEnd": "keep" },
+    "IDENTIFIER": { "about": "Airport, airline and flight codes used to link and fetch again, not as model inputs.", "keep": "While needed to link.", "atSubscriptionEnd": "keep" },
+    "TEMPORARY_ASSOCIATION": { "about": "Links between a record and its source.", "keep": "Until source expiry.", "atSubscriptionEnd": "delete" },
+    "AUDIT": { "about": "Receipts, digests and signatures. No provider values.", "keep": "For the life of the records.", "atSubscriptionEnd": "keep" },
+    "RESEARCH_ARTIFACT": { "about": "Datasets and models built from the classes above.", "keep": "No longer than the shortest-lived class inside it.", "atSubscriptionEnd": "owner_decision" }
+  },
+  "uses": {
+    "about": "allowed, owner_decision (the owner chose it; the source terms do not say), not_decided, or not_permitted.",
+    "PROVIDER_CONTENTS": { "research": "allowed", "modelTraining": "not_decided", "productScoring": "not_decided", "redistribution": "not_permitted", "supplyToAnotherBusiness": "not_permitted" },
+    "PROVIDER_COARSE": { "research": "owner_decision", "modelTraining": "owner_decision", "productScoring": "not_decided", "redistribution": "not_permitted", "supplyToAnotherBusiness": "not_permitted" },
+    "DERIVED_STATISTIC": { "research": "allowed", "modelTraining": "owner_decision", "productScoring": "not_decided", "redistribution": "not_decided", "supplyToAnotherBusiness": "not_decided" },
+    "INDEPENDENT": { "research": "allowed", "modelTraining": "allowed", "productScoring": "not_decided", "redistribution": "not_decided", "supplyToAnotherBusiness": "not_decided" }
+  },
+  "sources": {
+    "AERODATABOX_BOARD": { "class": "PROVIDER_COARSE", "collected": true },
+    "AERODATABOX_BOARD_HISTORY": { "class": "DERIVED_STATISTIC", "collected": true },
+    "NOAA_METAR": { "class": "INDEPENDENT", "collected": true, "terms": "US government work" },
+    "NOAA_TAF": { "class": "INDEPENDENT", "collected": true, "terms": "US government work" },
+    "AIRPORT_REFERENCE": { "class": "INDEPENDENT", "collected": true, "terms": "OurAirports, public domain" },
+    "FAA_STATUS": { "class": "INDEPENDENT", "collected": true, "terms": "see reviews/independent-source-terms-2.md" },
+    "BTS": { "class": "INDEPENDENT", "collected": false, "terms": "not read" },
+    "ADSB_LOL": { "class": "INDEPENDENT", "collected": false, "terms": "ODbL share-alike; off" }
+  },
+  "tables": {
+    "uv022_research.feature_registry": "AUDIT",
+    "uv022_research.extended_feature": "PROVIDER_COARSE",
+    "uv022_research.board_summary": "DERIVED_STATISTIC",
+    "uv022_research.label_status": "PROVIDER_COARSE",
+    "uv022_research.licensed_observation": "PROVIDER_CONTENTS"
+  }
+}

@@ -5,6 +5,7 @@
 // only counts, coarse steps, shares and public weather values.
 import {createHash} from "node:crypto";
 import {appendFileSync,readFileSync} from "node:fs";
+import {loadPolicy,licensedAllowed} from "./retention-policy.mjs";
 
 const REGISTRY_FILE=new URL("../../config/phase6b/extended-features.json",import.meta.url);
 // Each file is approved on its own, so adding a list never voids an approval.
@@ -293,9 +294,12 @@ export function historyFeatures(boards,anchorMs){
 
 const held=new Map();
 export const notesFile=(env=process.env)=>env.UV022_NOTES_FILE||null;
-export function rememberExtended(key,build,about=null){
+export function rememberExtended(key,build,about=null,exact=null){
  if(!notesFile())return;
- try{const registry=joinRegistries(loadExtendedParts());held.set(key,{registry:registry.sha256,features:boundedFeatures(build(),registry),about})}catch{/* left out */}
+ try{const registry=joinRegistries(loadExtendedParts());held.set(key,{registry:registry.sha256,features:boundedFeatures(build(),registry),about})}catch{return}
+ // Exact provider values, only while the plan and the owner's approval allow it.
+ try{const policy=loadPolicy();if(exact&&licensedAllowed(policy,process.env.UV022_LICENSED_APPROVED_SHA256))
+  held.get(key).licensed={policySha256:policy.sha256,observation:exact()}}catch{/* left out */}
 }
 export function takeNote(entry,env=process.env){
  const file=notesFile(env);
@@ -306,6 +310,7 @@ export function takeNote(entry,env=process.env){
 export function noteRecord({key,releaseRowId,horizon,researchExpiryUtc},env=process.env){
  const x=held.get(key);
  if(x)takeNote({kind:"features",releaseRowId,horizon,researchExpiryUtc,registrySha256:x.registry,features:x.features,...(x.about??{})},env);
+ if(x?.licensed)takeNote({kind:"licensed",releaseRowId,horizon,researchExpiryUtc,...x.licensed},env);
 }
 /** Counts from a board already bought. Stored only if the history file is approved. */
 export function noteBoard(rows,window,env=process.env){

@@ -7,6 +7,7 @@ import {pathToFileURL} from "node:url";
 import {resolve} from "node:path";
 import {loadExtendedParts,joinRegistries,boundedFeatures,historyFeatures,HISTORY_SOURCE} from "../server/collection/extended-features.mjs";
 import {ownerDatabaseUrl} from "./uv022-owner-report-reader.mjs";
+import {loadPolicy,licensedAllowed,planKeepsContents} from "../server/collection/retention-policy.mjs";
 
 const uuid=x=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x);
 const clock=x=>typeof x==="string"&&Number.isFinite(Date.parse(x));
@@ -15,14 +16,19 @@ const clock=x=>typeof x==="string"&&Number.isFinite(Date.parse(x));
  * the approved files' inputs are stored, under their joint digest. */
 export function approvedRegistry(parts,approved){return joinRegistries(parts.filter(p=>approved.includes(p.sha256)))}
 
-export function sortNotes(text,{parts,approved}){
+export function sortNotes(text,{parts,approved,policy=loadPolicy(),licensedApproval=undefined,now=Date.now()}){
+ const exact=new Map();
  const written=joinRegistries(parts),registry=approvedRegistry(parts,approved);
  const features=new Map(),labels=new Map(),boards=new Map();let refused=0,notApproved=0;
  const history=Boolean(registry?.features.some(f=>f.source===HISTORY_SOURCE));
  const whole=x=>Number.isSafeInteger(x)&&x>=0&&x<=10000;
  for(const line of text.split("\n").filter(Boolean)){
   let n;try{n=JSON.parse(line)}catch{refused++;continue}
-  if(n.kind==="features"&&uuid(n.releaseRowId)&&["T-24h","T-6h","T-90m"].includes(n.horizon)&&clock(n.researchExpiryUtc)&&n.features){
+  if(n.kind==="licensed"&&uuid(n.releaseRowId)&&["T-24h","T-6h","T-90m"].includes(n.horizon)&&clock(n.researchExpiryUtc)&&n.observation&&typeof n.observation==="object"){
+   // Checked again where it is stored: the plan and the approval must still hold.
+   if(!licensedAllowed(policy,licensedApproval,now)||n.policySha256!==policy.sha256){notApproved++;continue}
+   exact.set(n.releaseRowId,{releaseRowId:n.releaseRowId,horizon:n.horizon,researchExpiryUtc:n.researchExpiryUtc,policySha256:policy.sha256,observation:n.observation});
+  }else if(n.kind==="features"&&uuid(n.releaseRowId)&&["T-24h","T-6h","T-90m"].includes(n.horizon)&&clock(n.researchExpiryUtc)&&n.features){
    if(!registry||n.registrySha256!==written.sha256){notApproved++;continue}
    features.set(n.releaseRowId,{releaseRowId:n.releaseRowId,horizon:n.horizon,researchExpiryUtc:n.researchExpiryUtc,features:boundedFeatures(n.features,registry),
     // Used to find the airport's history, never stored with the record.
@@ -34,7 +40,7 @@ export function sortNotes(text,{parts,approved}){
    labels.set(n.groupId+"|"+n.status,{groupId:n.groupId,status:n.status,researchExpiryUtc:n.researchExpiryUtc});
   else refused++;
  }
- return {features:[...features.values()],labels:[...labels.values()],boards:[...boards.values()],refused,notApproved,registry};
+ return {features:[...features.values()],labels:[...labels.values()],boards:[...boards.values()],licensed:[...exact.values()],refused,notApproved,registry};
 }
 
 // Airport counts are kept and read here. A fault leaves the history inputs
@@ -78,12 +84,21 @@ export async function storeNotes(client,notes){
  for(const l of notes.labels)labels+=(await client.query(
   "INSERT INTO uv022_research.label_status(group_id,status,research_expiry_utc) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
   [l.groupId,l.status,l.researchExpiryUtc])).rowCount;
- return {features,labels,expired:await expireNotes(client),...history};
+ let licensed=0;
+ for(const x of notes.licensed??[])licensed+=(await client.query(
+  "INSERT INTO uv022_research.licensed_observation(release_row_id,horizon,policy_sha256,research_expiry_utc,observation) VALUES($1,$2,$3,$4,$5::jsonb) ON CONFLICT DO NOTHING",
+  [x.releaseRowId,x.horizon,x.policySha256,x.researchExpiryUtc,JSON.stringify(x.observation)])).rowCount;
+ return {features,labels,licensed,expired:await expireNotes(client),...history};
 }
 
-/** Removes extra inputs and label notes past their research end date. */
-export async function expireNotes(client){
+/** Removes extra inputs and label notes past their research end date, and
+ * every exact provider value once the plan stops allowing it to be kept. */
+export async function expireNotes(client,policy=loadPolicy(),now=Date.now()){
  let expired=0;
+ // The table exists only after the owner has run the research tables command again.
+ if((await client.query("SELECT to_regclass('uv022_research.licensed_observation') IS NOT NULL AS x")).rows?.[0]?.x===true)
+  expired+=(await client.query("DELETE FROM uv022_research.licensed_observation"+
+   (planKeepsContents(policy,now)?" WHERE research_expiry_utc<=clock_timestamp()":""))).rowCount;
  for(const table of ["extended_feature","label_status"])
   expired+=(await client.query("DELETE FROM uv022_research."+table+" WHERE research_expiry_utc<=clock_timestamp()")).rowCount;
  return expired;
@@ -125,6 +140,7 @@ async function main(){
  }
  if(!e.UV022_NOTES_DB){alarm("Notes were taken but no writer login is configured.");console.log(JSON.stringify({status:"UV022_NOTES_TABLES_NOT_INSTALLED"}));return}
  const notes=sortNotes(readFileSync(file,"utf8"),{parts:loadExtendedParts(),
+  licensedApproval:e.UV022_LICENSED_APPROVED_SHA256,
   approved:[e.UV022_EXTENDED_APPROVED_SHA256,e.UV022_EXTENDED_APPROVED_SHA256_2,e.UV022_HISTORY_APPROVED_SHA256,e.UV022_REFERENCE_APPROVED_SHA256,e.UV022_FAA_APPROVED_SHA256]});
  const client=await writerClient(e.UV022_NOTES_DB);
  try{

@@ -37,6 +37,12 @@ export function researchTableStatements(){
   "CREATE TABLE IF NOT EXISTS uv022_research.label_status("+
    "group_id uuid NOT NULL,status text NOT NULL CHECK(status ~ '^[A-Z_]{1,64}$'),"+
    "recorded_on date NOT NULL DEFAULT CURRENT_DATE,research_expiry_utc timestamptz NOT NULL,PRIMARY KEY(group_id,status))",
+  // Exact provider values. Empty unless the retention policy and the owner's
+  // approval both allow it; purged when the plan stops allowing it.
+  "CREATE TABLE IF NOT EXISTS uv022_research.licensed_observation("+
+   "release_row_id uuid PRIMARY KEY,horizon text NOT NULL CHECK(horizon IN ('T-24h','T-6h','T-90m')),"+
+   "policy_sha256 text NOT NULL CHECK(policy_sha256 ~ '^[a-f0-9]{64}$'),research_expiry_utc timestamptz NOT NULL,"+
+   "observation jsonb NOT NULL CHECK(jsonb_typeof(observation)='object' AND octet_length(observation::text)<=4096))",
   "REVOKE ALL ON ALL TABLES IN SCHEMA uv022_research FROM PUBLIC"
  ];
 }
@@ -47,6 +53,8 @@ export function notesWriterGrants(role=NOTES_ROLE){
   "GRANT INSERT ON uv022_research.feature_registry,uv022_research.extended_feature,uv022_research.label_status TO "+role,
   // Expired rows are removed by the same login; it cannot read what was kept.
   "GRANT DELETE,SELECT(research_expiry_utc) ON uv022_research.extended_feature,uv022_research.label_status TO "+role,
+  "GRANT INSERT ON uv022_research.licensed_observation TO "+role,
+  "GRANT DELETE,SELECT(research_expiry_utc) ON uv022_research.licensed_observation TO "+role,
   // Airport counts are read back to work out history; they hold no record.
   "GRANT INSERT,DELETE,SELECT ON uv022_research.board_summary TO "+role
  ];

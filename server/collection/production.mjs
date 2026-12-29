@@ -11,6 +11,7 @@ import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,d
 import {selectBoundPreFeatures} from "./pre.mjs";
 import {boardCongestionRows,recordWeather} from "./derived-features.mjs";
 import {refreshFaa,faaFeatures} from "./faa-status.mjs";
+import {licensedObservation} from "./retention-policy.mjs";
 import {rememberExtended,boardFeatures,weatherFeatures,runwayWindFeatures,forecastFeatures,airportFeatures,noteBoard} from "./extended-features.mjs";
 import {loadPausedHorizons,HORIZONS} from "./paused-horizons.mjs";
 import {snapshotReviewedPostRouteRows,copyBoundedSourceBytes} from "./receipt.mjs";
@@ -826,15 +827,18 @@ function selectPermitReviewCandidates(p,{limit,afterFlightInstanceId},a,rows,at)
   const supplemental=[...given,...worked.filter(w=>!given.some(x=>x?.field===w.field))];
   // More inputs from the same bytes, noted only; they never reach the signed record.
   refreshFaa();
+  let selfRow=null;
   rememberExtended(k.flightInstanceId+"|"+k.horizon,()=>{
    const board=departureBoardFor(body,p.frame,receipt,{scheduledMs:utc(k.selectedNativeTUtc),destinationIcao:m.arr_airport_icao,flightNumber:m.flight_number});
    if(board)noteBoard(board.rows,{airport:m.dep_airport_icao,windowStartMs:p.from,windowEndMs:p.to,observedAtMs:available});
+   selfRow=board?.self??null;
    const report=recordWeather()?.report({originIcao:m.dep_airport_icao,anchorUtc:availableAtUtc})??null;
    const forecast=recordWeather()?.forecast({originIcao:m.dep_airport_icao,anchorUtc:availableAtUtc})??null;
    return {...(board?boardFeatures(board.rows,board.self,m.dep_airport_icao):{}),...weatherFeatures(report,available),
     ...runwayWindFeatures(report,board?.self.departure?.runway),...forecastFeatures(forecast,utc(k.selectedNativeTUtc),available),
     ...airportFeatures(m.dep_airport_icao,m.arr_airport_icao),...faaFeatures(m.dep_airport_icao,m.arr_airport_icao,available)};
-  },{origin:m.dep_airport_icao,anchorUtc:availableAtUtc});
+  },{origin:m.dep_airport_icao,anchorUtc:availableAtUtc},
+  ()=>licensedObservation(selfRow,{originIcao:m.dep_airport_icao,destinationIcao:m.arr_airport_icao}));
   return preparedBaseMaterial(scope,draft,at,pre.lease,p.frame.dispatchStartMs,{bodySha256:a.decoded_original_body_sha256,availableAtUtc},supplemental);
  }
  function preparedBaseMaterial(scope,draft,observed,lease,plannedRequestMs,sourceEvidence,supplemental=[]){

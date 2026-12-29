@@ -640,6 +640,23 @@ try{
    const stored=await storeNotes(writer,notes);
    assert.equal(stored.features,rowsKept.length,"a kept record has no extra inputs");
    await assert.rejects(writer.query("SELECT features FROM uv022_research.extended_feature"),/permission denied/);
+   // The licensed store under an extended plan: written, never readable by the
+   // writer, and emptied once the plan no longer allows it.
+   const {loadPolicy,parsePolicy}=await import("../server/collection/retention-policy.mjs");
+   const {expireNotes}=await import("../scripts/uv022-notes-publish.mjs");
+   const extendedPlan=parsePolicy(Buffer.from(JSON.stringify({...loadPolicy(),sha256:undefined,plan:{name:"TEST",extendedCaching:true,subscriptionEndUtc:null}})));
+   const licensed=[{releaseRowId:"33333333-3333-4333-8333-333333333333",horizon:"T-6h",researchExpiryUtc:"2099-01-01T00:00:00.000Z",policySha256:extendedPlan.sha256,observation:{origin_icao:"ZZZZ"}}];
+   const exact=async()=>Number((await q("SELECT count(*) AS n FROM uv022_research.licensed_observation")).rows[0].n);
+   await writer.query("BEGIN");
+   await writer.query("INSERT INTO uv022_research.licensed_observation(release_row_id,horizon,policy_sha256,research_expiry_utc,observation) VALUES($1,$2,$3,$4,$5::jsonb)",
+    [licensed[0].releaseRowId,"T-6h",extendedPlan.sha256,licensed[0].researchExpiryUtc,JSON.stringify(licensed[0].observation)]);
+   await expireNotes(writer,extendedPlan);
+   await writer.query("COMMIT");
+   assert.equal(await exact(),1,"an allowed exact value was removed early");
+   await assert.rejects(writer.query("SELECT observation FROM uv022_research.licensed_observation"),/permission denied/);
+   await expireNotes(writer,loadPolicy());
+   assert.equal(await exact(),0,"exact values survived the end of the plan that allowed them");
+   step("PASS_LICENSED_STORE_KEPT_UNDER_PLAN_AND_PURGED_AFTER");
    const data=await readDataset({query:q});
    const best=Math.max(...data.rows.map(r=>Object.values(r.extended??{}).filter(v=>v!==null).length));
    console.log("UV022_LATER_CHAIN_EXTENDED",JSON.stringify({registered:registry.features.length,records:data.summary.recordsWithExtended,
