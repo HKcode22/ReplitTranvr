@@ -1,6 +1,6 @@
 # Travnr pilot — current model inventory and research evidence
 
-**Inspection:** Dec 28, 2026, Pacific. Exact source parent: `fcf1bdaadd1a66ac259da1d0ce3452e8b1713159`. This is a rolling evidence snapshot, not a fifth governing plan. [Execution plan](../governance/COMBINED_PRODUCT/EXECUTION_PLAN.md) · [Product direction](../governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md) · [ML methods](../governance/ML_SCIENCE/ML_METHODS.md) · [Data/evaluation](../governance/ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md).
+**Inspection:** Dec 28, 2026, Pacific. Exact source parent: `571212985fcbef41365b7e81b02f591ae4f94379`. This is a rolling evidence snapshot, not a fifth governing plan. [Execution plan](../governance/COMBINED_PRODUCT/EXECUTION_PLAN.md) · [Product direction](../governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md) · [ML methods](../governance/ML_SCIENCE/ML_METHODS.md) · [Data/evaluation](../governance/ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md).
 
 ## 1. How many models do we have?
 
@@ -230,3 +230,7 @@ New E08 source-rich coherence workflow requires exact E04/E08 original archive h
 ## 21. Dec 29 02:16 PST — overall pilot integration advancement
 
 Exact fcf1bdaa offline [CI 52498279072](https://github.com/HKcode22/ReplitTranvr/actions/runs/52498279072) job 162413348673 SUCCESS 1098/1098, zero failures/skips, 661 reports; governance 52498279104 and promotion 52498279047 SUCCESS. E08 [CI 52498279263](https://github.com/HKcode22/ReplitTranvr/actions/runs/52498279263) job 162413349707 running, eight intended fits, no new verified receipts. New E12 API booking truthful watchlist projection status (capacity, age, pending/removal/cancel, exact projected) and opt-in private API-origin advisor bridge; code and synthetic unit/loopback HTTP regressions implemented, CI pending. No new models or paid source calls. [Checkpoint 662](2026-12-29/2026-12-29T10-16-00-000Z-fcf1bdaadd1a.md). 118 verified recent fits, 334 provisional lifetime, 74 independently audited existing model receipts. LIVE_CUSTOMER_HOLD.
+
+## 22. Dec 29 02:26 PST — verified E12 bridge and same-day selection denominator
+
+Exact 57121298 offline [CI 52499330145](https://github.com/HKcode22/ReplitTranvr/actions/runs/52499330145) job 162416896514 SUCCESS 1101/1101, zero failures/skips, 662 reports; V3.1 52499330078, booking import 52499330253, promotion 52499330130, governance 52499330179, preview 52499330143 SUCCESS. E12 booking status/advisor bridge tests verified. E08 [CI 52498279263](https://github.com/HKcode22/ReplitTranvr/actions/runs/52498279263) job 162413349707 source reconstruction and fitting step running, no additional verified fit receipts. New aggregate selection census preserves existing registration-conditioned pick and accounts for observed lead-eligible/support/registration/cap/already-enrolled/selected records. No extra calls or deployment changes; observed windows not all-scheduled and repeated windows not unique flights. Successor CI pending. [Checkpoint 663](2026-12-29/2026-12-29T10-26-10-000Z-571212985fcb.md). 118 recent verified research fits, 334 provisional lifetime, 74 independently audited existing receipts. LIVE_CUSTOMER_HOLD.

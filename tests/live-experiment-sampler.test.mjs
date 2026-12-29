@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { legsFromBoard } from '../server/live/normalize.mjs';
-import { pickDepartures, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
+import { pickDepartures, sameDaySelection, watchlistTrip, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
 import { memoryStore, readJson, writeJson } from '../server/live/store.mjs';
 import { airportRecord, providerAirportCountry } from '../server/live/airport-record.mjs';
 import { namesUnderPrefix } from '../server/live/experiment.mjs';
@@ -163,4 +163,27 @@ test('a fresh backup prefix never lists another run\'s objects', () => {
   const all = [{ name: 'travnr-live-experiment-3/experiment/state.json' }, { name: 'travnr-live-experiment-4/ledger/units-2026-12-27.json' }, 'travnr-live-experiment/scores/x.jsonl'];
   assert.deepEqual(namesUnderPrefix(all, 'travnr-live-experiment-4/'), ['ledger/units-2026-12-27.json']);
   assert.deepEqual(namesUnderPrefix(all, 'travnr-live-experiment-5/'), []);
+});
+
+
+test('same-day selection census distinguishes support and registration, preserves original pick and no false denominator',async()=>{
+ const known={STL:await cachedAirport(memoryStore(),fakeAdb(),'STL',io)};
+ const legs=legsFromBoard(board(),{airport:'STL',seenAt:NOW,known}).map((l,i)=>({...l,reg:i%2===0?'N123AB':null}));
+ const opts={airport:'STL',dates:['2026-12-28'],now:NOW,minLeadMinutes:0,maxLeadMinutes:10000,
+   supported:l=>l.dest==='MDW'||l.flight==='WN1101'};
+ const prior=pickDepartures(legs,{airport:opts.airport,date:opts.dates[0],now:opts.now,count:1000,
+  minLeadMinutes:0,maxLeadMinutes:10000,supported:l=>Boolean(l.reg)&&opts.supported(l)}).map(watchlistTrip);
+ const enrolled=new Set([prior[0].id]);
+ const {pick,census:c}=sameDaySelection(legs,{...opts,enrolled});
+ assert.deepEqual(pick,prior[1]);
+ assert.equal(c.observedLeadEligible,16);assert.equal(c.modelSupported,9);
+ assert.equal(c.registrationAvailable,8);assert.equal(c.registrationMissing,1);
+ assert.equal(c.alreadyEnrolledOrAdded,1);assert.equal(c.selected,1);
+ assert.equal(c.availableForEnrollment,7);assert.equal(c.notSelectedAvailable,6);
+ assert.equal(c.completeScheduleCensus,false);assert.equal(c.feedIngestionVerified,false);
+ assert.ok(!JSON.stringify(c).includes('N123AB'));assert.ok(!JSON.stringify(c).includes(prior[0].id));
+ const empty=sameDaySelection(legs,{...opts,supported:()=>false});
+ assert.equal(empty.pick,null);assert.equal(empty.census.registrationShareAmongSupported,null);
+ const future=sameDaySelection(legs.map(l=>({...l,seenAt:NOW+1})),opts);
+ assert.equal(future.census.observedLeadEligible,0);assert.equal(future.pick,null);
 });

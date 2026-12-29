@@ -48,6 +48,37 @@ export function pickDepartures(legs, { airport, date, count, now, supported = ()
   return out;
 }
 
+// Same-day selection with an explicit observed-board denominator. This does
+// not establish complete airport schedule coverage or score availability.
+// Keep original selection (1000 cap, first un-enrolled) unchanged.
+export function sameDaySelection(legs,{airport,dates,now,minLeadMinutes,maxLeadMinutes,supported,enrolled=new Set(),added=[]}){
+  const all=[],model=[],registered=[],capped=[];
+  for(const date of dates){
+    const options={airport,date,now,minLeadMinutes,maxLeadMinutes};
+    const eligible=pickDepartures(legs,{...options,count:Number.MAX_SAFE_INTEGER});
+    const supportedRows=eligible.filter(supported);
+    const registeredRows=supportedRows.filter(l=>Boolean(l.reg));
+    // Same exact original predicate and sampling cap. No provider requests.
+    const selected=pickDepartures(legs,{...options,count:1000,supported:l=>Boolean(l.reg)&&supported(l)});
+    all.push(...eligible);model.push(...supportedRows);registered.push(...registeredRows);capped.push(...selected);
+  }
+  const candidates=capped.map(watchlistTrip);
+  const pool=candidates.filter(t=>!enrolled.has(t.id)&&!added.some(a=>a.id===t.id));
+  const pick=pool[0]??null;
+  return {pick,census:{
+    normalizedBoardRecords:legs.length,observedLeadEligible:all.length,
+    modelSupported:model.length,modelUnsupported:all.length-model.length,
+    registrationAvailable:registered.length,registrationMissing:model.length-registered.length,
+    registrationShareAmongSupported:model.length?registered.length/model.length:null,
+    afterPickerCap:capped.length,excludedByPickerCap:registered.length-capped.length,
+    alreadyEnrolledOrAdded:candidates.length-pool.length,availableForEnrollment:pool.length,
+    selected:pick?1:0,notSelectedAvailable:pool.length-(pick?1:0),
+    denominator:'OBSERVED_NORMALIZED_BOARD_LEAD_ELIGIBLE_NOT_ALL_SCHEDULED',
+    completeScheduleCensus:false,sourceReceiptQualificationVerified:false,
+    feedIngestionVerified:false,independentOutcomeVerified:false,customerReady:false
+  }};
+}
+
 export function watchlistTrip(leg) {
   const f = {
     carrier: leg.marketing, flightNumber: String(Number(leg.digits)), date: localDate(leg.schedDep, leg.originTz),

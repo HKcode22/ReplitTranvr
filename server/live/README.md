@@ -12,3 +12,7 @@
 [Live-source scientific limitations](../../docs/LIVE_FEED_AND_ADVISOR_ALERTS.md). Real receipt clocks, paid rights and commercial customer consent remain unverified.
 
 Current owner/team walkthrough: [what the dry run does and what actual live testing requires](../../docs/PILOT_LIVE_TEST_OWNER_GUIDE.md).
+
+### Same-day selection denominator (engineering)
+
+The same-day lane emits an aggregate `travnr-sameday-selection-census-v1` log after committing its watchlist. For each examined airport window it counts normalized board rows, lead-eligible unique merged legs, model-supported and unsupported legs, registration-known/missing among supported legs, original picker cap exclusions, already enrolled/added, available and selected. The existing registration condition, picker cap, first available selection, budget and rotation are unchanged. Repeated airport windows are not a unique-flight population; unseen/unnormalized board rows and unexamined airports are not included. This is **not** all-scheduled coverage, certified original receipt evidence, feed ingestion or independent outcome truth. No extra provider calls, storage of registrations/flight identifiers in the new aggregate, retention change or real customer admission. Older logs cannot retroactively establish this denominator.

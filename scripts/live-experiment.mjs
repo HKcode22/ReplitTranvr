@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { experimentSettings, nextWaitMs, estimateUnits, unitsSpent, classifyCycle, clearDeadLease, deadLease, acquireSupervisorLock,
   storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, objectStorageClient, backupOnce, auditBackupSnapshot, restoreIfEmpty, defaultBucketId } from '../server/live/experiment.mjs';
 import { planRetention, applyRetention } from '../server/live/retention.mjs';
-import { pickDepartures, sameDayPickTime, watchlistTrip, mergeWatchlist, pruneDeparted, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
+import { pickDepartures, sameDayPickTime, sameDaySelection, watchlistTrip, mergeWatchlist, pruneDeparted, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
 import { readExperimentEvidence } from '../server/live/experiment-evidence.mjs';
 import { fsStore } from '../server/live/store.mjs';
 import { TOP30 } from '../server/live/national.mjs';
@@ -265,6 +265,7 @@ async function sameDayPick() {
     const start = (state.sameDayRound ?? 0) % airports.length;
     const added = [];
     let boardCalls = 0;
+    const selectionCensus=[];
     let k = 0;
     for (; k < airports.length && added.length < SAMEDAY_PER_HOUR; k++) {
       const apt = airports[(start + k) % airports.length];
@@ -293,12 +294,12 @@ async function sameDayPick() {
       // leg, turn time, plane facts); AeroDataBox names the plane for about 5-20% of flights 3 h out, and a
       // flight without it can only end as incomplete, never as a real 2 h score
       const pickAt = sameDayPickTime(now, legs);
-      const pool = dates.flatMap(date => pickDepartures(legs, { airport: apt, date, count: 1000, now: pickAt,
-        minLeadMinutes: SAMEDAY_LEAD[0], maxLeadMinutes: SAMEDAY_LEAD[1],
-        supported: l => Boolean(l.reg) && outOfSupport(bundle, { carrier: l.carrier, origin: l.origin, dest: l.dest }).length === 0 &&
-          (cfg.destScope !== 'top30' || TOP30.includes(l.dest)) }))
-        .map(watchlistTrip).filter(t => !enrolled.has(t.id) && !added.some(a => a.id === t.id));
-      if (pool.length) added.push(pool[0]);
+      const {pick,census}=sameDaySelection(legs,{airport:apt,dates,now:pickAt,
+        minLeadMinutes:SAMEDAY_LEAD[0],maxLeadMinutes:SAMEDAY_LEAD[1],
+        supported:l=>outOfSupport(bundle,{carrier:l.carrier,origin:l.origin,dest:l.dest}).length===0&&
+          (cfg.destScope!=='top30'||TOP30.includes(l.dest)),enrolled,added});
+      selectionCensus.push({airport:apt,...census});
+      if(pick)added.push(pick);
     }
     // next hour starts after the last airport looked at, so every airport takes its turn
     state.sameDayRound = (start + k) % airports.length;
@@ -306,6 +307,8 @@ async function sameDayPick() {
     const next = mergeWatchlist(pruned.kept, added, { keepAfter: now, max: WATCH_MAX });
     writeFileSync(watchPath+'.part', JSON.stringify(next, null, 1) + '\n', { mode: 0o600 });
     renameSync(watchPath+'.part',watchPath);
+    // Aggregate counts only; repeated airport/hour observations are not unique flights.
+    say('same-day selection census:',JSON.stringify({schema:'travnr-sameday-selection-census-v1',airportWindows:selectionCensus,selected:added.length,boardCalls,allScheduledCoverageVerified:false}));
     say(`same-day lane: ${added.length} flights leaving in 2-3 h added (${added.map(t => `${t.flights[0].carrier}${t.flights[0].flightNumber} ${t.flights[0].origin} ${t.flights[0].departureLocal}`).join(', ') || 'none'}); ${boardCalls} board calls; ${pruned.dropped} departed dropped; ${next.trips.length} watched`);
     return added.length;
   } finally { release(); }
