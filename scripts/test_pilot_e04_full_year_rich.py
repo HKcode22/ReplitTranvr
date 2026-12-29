@@ -3,7 +3,7 @@ from unittest.mock import patch
 from datetime import datetime,timezone
 import math
 import pandas as pd
-from pilot_e04_full_year_rich import source_month,station_month,origin_faa,partition,MONTHS,audit_target_nesting
+from pilot_e04_full_year_rich import source_month,station_month,origin_faa,partition,MONTHS,audit_target_nesting,audit_month_sampling_receipt
 
 class E04Tests(unittest.TestCase):
     def test_refuse_protected_before_network(self):
@@ -49,6 +49,36 @@ class E04Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'not nested'):partition(d)
         d.loc[1,'material_60']=1.
         self.assertEqual(set(partition(d)),{'train','calibration','development'})
+    def test_capped_national_frame_not_hub_census(self):
+        r={'hubCounts':{'STL':4,'ORD':3,'ATL':2,'DEN':1,'DFW':5,'LAX':1},
+           'sampledNationalSchedules':100,'selectedSixHubSchedules':16,
+           'nationalEligibleScheduleRows':250,'nationalMonthlySampleCap':120000,
+           'samplingFrame':'CAPPED_NATIONAL_RESERVOIR_BEFORE_SIX_HUB_FILTER',
+           'sourcePopulationIsSampled':True,'sixHubEligibleCensusEstablished':False}
+        a=audit_month_sampling_receipt(r,16)
+        self.assertEqual(a['selectedSixHubSchedules'],16)
+        self.assertFalse(a['sixHubEligibleCensusEstablished'])
+        for key,value in (('sixHubEligibleCensusEstablished',True),
+                          ('sampledNationalSchedules',15),
+                          ('selectedSixHubSchedules',17),
+                          ('nationalEligibleScheduleRows',99),
+                          ('sourcePopulationIsSampled',False),
+                          ('samplingFrame','FULL_SIX_HUB_CENSUS')):
+            with self.subTest(key=key):
+                with self.assertRaisesRegex(ValueError,'population receipt mismatch'):
+                    audit_month_sampling_receipt({**r,key:value},16)
+    def test_population_receipt_refuses_missing_and_nonnumeric_counts(self):
+        r={'hubCounts':{'STL':4,'ORD':3,'ATL':2,'DEN':1,'DFW':5,'LAX':1},
+           'sampledNationalSchedules':100,'selectedSixHubSchedules':16,
+           'nationalEligibleScheduleRows':250,'nationalMonthlySampleCap':120000,
+           'samplingFrame':'CAPPED_NATIONAL_RESERVOIR_BEFORE_SIX_HUB_FILTER',
+           'sourcePopulationIsSampled':True,'sixHubEligibleCensusEstablished':False}
+        for key,value in (('hubCounts',{'STL':16}),('nationalEligibleScheduleRows',None),
+                          ('sampledNationalSchedules',100.0),('selectedSixHubSchedules',True)):
+            with self.subTest(key=key):
+                with self.assertRaises(ValueError):
+                    audit_month_sampling_receipt({**r,key:value},16)
+
     def test_role_mismatch(self):
         d=pd.DataFrame({'date':['2025-01-01','2026-01-01','2026-03-01'],'split':['train','calibration','development'],'identity':['a','b','c']})
         self.assertEqual(set(partition(d)),{'train','calibration','development'})

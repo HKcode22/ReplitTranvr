@@ -66,6 +66,8 @@ P0 = necessary for supported-scope product or adjudicating material risk. P1 = t
 
 ### Live execution status — Dec 29, 2026 02:55 PST
 
+- [ ] **IN PROGRESS — E04 actual sampling scope**: the exporter caps a 120,000-row national schedule reservoir **before** six-hub filtering, so the matched source cohort is sampled, **not a complete six-hub eligible census**. Added exact monthly and aggregate receipts, prefit conservation check, two adverse tests and a workflow guard; exact successor CI pending. Full six-hub census and real historical receipt clocks remain open. [Checkpoint](../../checkpoints-progress/2026-12-29/2026-12-29T12-15-56-036Z-1eb2443cedba.md).
+
 - [x] **PASS (scoped engineering)** E12 ambiguous fall-back clock refusal: [exact successor CI 52513435276](https://github.com/HKcode22/ReplitTranvr/actions/runs/52513435276) passed; prior-store compatibility and deployment remain open. [Checkpoint](../../checkpoints-progress/2026-12-29/2026-12-29T11-44-00-000Z-f8cb2beac746.md).
 - [x] **PASS (scoped engineering)** E12 128-receipt full-store regression: exact [offline CI 52514496880](https://github.com/HKcode22/ReplitTranvr/actions/runs/52514496880) passed 1117/1117 tests, including full-capacity keyed replay and new-request refusal. Reviewed retention/expansion remains OPEN.
 - [x] **PASS (scoped engineering)** E12 cross-zone chronology and sequence-only revision: exact [offline CI 52515186725](https://github.com/HKcode22/ReplitTranvr/actions/runs/52515186725) 1118/1118 and independent governance/promotion guards passed; actual partner source and historic order review still OPEN. [Checkpoint](../../checkpoints-progress/2026-12-29/2026-12-29T11-55-04-977Z-5e047cb446e3.md).

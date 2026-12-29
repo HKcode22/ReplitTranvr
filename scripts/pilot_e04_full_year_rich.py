@@ -52,6 +52,25 @@ def audit_target_nesting(d):
             'material60Known':int(material.notna().sum()),
             'nestedViolations':0}
 
+def audit_month_sampling_receipt(r, observed_rows):
+    """Bind E04 to the capped national population sampled before hub selection."""
+    counts=r.get('hubCounts')
+    national=r.get('sampledNationalSchedules')
+    eligible=r.get('nationalEligibleScheduleRows')
+    selected=r.get('selectedSixHubSchedules')
+    if (r.get('samplingFrame')!='CAPPED_NATIONAL_RESERVOIR_BEFORE_SIX_HUB_FILTER'
+        or r.get('sourcePopulationIsSampled') is not True
+        or r.get('sixHubEligibleCensusEstablished') is not False
+        or r.get('nationalMonthlySampleCap')!=120000
+        or not isinstance(counts,dict) or set(counts)!=set(HUBS)
+        or any(type(n) is not int or n<0 for n in counts.values())
+        or any(type(n) is not int or n<0 for n in (national,eligible,selected,observed_rows))
+        or not (selected==sum(counts.values())==observed_rows<=national<=min(eligible,120000))):
+        raise ValueError('E04 national reservoir / six-hub population receipt mismatch')
+    return {'samplingFrame':r['samplingFrame'],'nationalMonthlySampleCap':120000,
+            'nationalEligibleScheduleRows':eligible,'sampledNationalSchedules':national,
+            'selectedSixHubSchedules':selected,'sixHubEligibleCensusEstablished':False}
+
 def source_month(month):
     split=role(month) # before access
     with tempfile.TemporaryDirectory(prefix='e04-bts-') as td:
@@ -71,7 +90,8 @@ def source_month(month):
             if not d[t].dropna().isin([0,1]).all():raise ValueError('Invalid label')
             d[t]=d[t].astype(float)
         label_audit=audit_target_nesting(d)
-        return d,{**entry,**r,'privateCohortSha256':sha_file(dest),'labelIntegrity':label_audit}
+        population=audit_month_sampling_receipt(r,len(d))
+        return d,{**entry,**r,'privateCohortSha256':sha_file(dest),'labelIntegrity':label_audit,'populationIntegrity':population}
 
 def station_month(month,airport):
     role(month)
@@ -180,6 +200,11 @@ def run(out):
     report={'schema':'travnr-pilot-e04-all-2025-rich-v1','status':'PREFIT','sourceMonths':list(MONTHS),'originalSourceRowsScanned':sum(r['rawRows'] for r in bts),
         'sourceRequests':len(metar),'sourceCoverage':coverage,'statusByMonth':status,'originalFaa':source,'faaCensus':census,
         'labelIntegrity':{k:sum(rec['labelIntegrity'][k] for rec in bts) for k in bts[0]['labelIntegrity']},
+        'sourcePopulationIsSampled':True,'samplingFrame':'CAPPED_NATIONAL_RESERVOIR_BEFORE_SIX_HUB_FILTER',
+        'sixHubEligibleCensusEstablished':False,'nationalMonthlySampleCap':120000,
+        'nationalEligibleScheduleRows':sum(rec['populationIntegrity']['nationalEligibleScheduleRows'] for rec in bts),
+        'sampledNationalSchedules':sum(rec['populationIntegrity']['sampledNationalSchedules'] for rec in bts),
+        'selectedSixHubSchedules':sum(rec['populationIntegrity']['selectedSixHubSchedules'] for rec in bts),
         'cohortIdentitySha256':hashlib.sha256('\n'.join(d.identity).encode()).hexdigest(),
         'sourceAndFeatureSeconds':time.perf_counter()-start,'actualModelFitCount':0,'horizonProxyMinutes':120,'faaPlansUsedAsFeatures':False,
         'tafUsedAsFeatures':False,'historicalReceiverReceiptVerified':False,'historicalScheduleAsOfVerified':False,
