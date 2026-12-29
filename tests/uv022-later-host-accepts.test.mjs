@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {register} from "tsx/esm/api";
 import {UV022_MANUAL_WORKFLOW_REF} from "../scripts/uv022-branch-workflow-identity.mjs";
 
@@ -19,4 +20,14 @@ test("a correct records run is accepted and a changed one is not",()=>{
  assert.equal(branchLaterHostApproved(good,code),true);
  for(const change of [{P5_CD_GH_PRE_STOP:"1"},{GITHUB_JOB:"other"},{AERODATABOX_API_KEY:"x"},{GITHUB_WORKFLOW_REF:"x"}])
   assert.equal(branchLaterHostApproved({...good,...change},code),false);
+});
+
+// It also could not sign: the day reviewer key was never passed to the job.
+const overlay=import.meta.url.includes("/.uv022-main/")&&"complete-main overlay keeps main's workflows";
+test("the records job is given every signing key it reads",{skip:overlay},()=>{
+ const yml=readFileSync(new URL("../.github/workflows/phase6-private-transport-two-login-readonly-manual.yml",import.meta.url),"utf8");
+ const from=yml.indexOf("\n  protected-branch-later-records:"),after=yml.slice(from+3);
+ const job=after.slice(0,after.search(/\n  [a-z0-9-]+:\n/));
+ for(const name of ["P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64","P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64","P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64"])
+  assert.ok(job.includes(name+": ${{ secrets."+name+" }}"),name);
 });
