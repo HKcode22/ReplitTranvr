@@ -71,6 +71,9 @@ export function settings(env = process.env) {
     // Dec 28: read a target past the airport forecast's end as training did (weather.mjs tafAt).
     // LIVE_TAF_TRAINING_TAIL=0 switches back to Hamza's rule (such a target stays unknown).
     tafTrainingTail: env.LIVE_TAF_TRAINING_TAIL !== '0',
+    // Dec 29: drop a later, not-yet-flown leg that overlaps the plane's day (a copy of yesterday's
+    // rotation) instead of refusing the day (normalize.mjs); LIVE_ROTATION_DROP_STALE_FUTURE=0 restores the refusal
+    rotationDropStaleFuture: env.LIVE_ROTATION_DROP_STALE_FUTURE !== '0',
     // Dec 29: a forecast group with visibility "" (not given) is read as no value, as training did (weather.mjs);
     // LIVE_TAF_EMPTY_VISIB_ABSENT=0 restores the original rule (such a group is refused)
     tafEmptyVisibAbsent: env.LIVE_TAF_EMPTY_VISIB_ABSENT !== '0',
@@ -938,7 +941,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         // flight version; never pass those rows as known predecessor features.
         // Preserve the other independent feature families and research-only mode.
         const {today: qualifiedToday, yesterday: qualifiedYesterday, crossDayConflict} =
-          consistentRotationDays(planeLegs, planeLegsYesterday, leg, capturedAt, oDate, addDays(oDate,-1));
+          consistentRotationDays(planeLegs, planeLegsYesterday, leg, capturedAt, oDate, addDays(oDate,-1), { dropStaleFuture: cfg.rotationDropStaleFuture });
+        if (qualifiedToday?.droppedStaleFuture)
+          report.staleFutureRotationLegsDropped = (report.staleFutureRotationLegsDropped ?? 0) + qualifiedToday.droppedStaleFuture.length;
         const targetRotationCompatible=liveRotationTargetCompatible(qualifiedToday,leg,capturedAt);
         const matchedToday=targetRotationCompatible?qualifiedToday:null;
         const matchedYesterday=targetRotationCompatible?qualifiedYesterday:null;

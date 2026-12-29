@@ -281,7 +281,7 @@ export function mergeLegs(...lists) {
  * contains the exact watched route and schedule version.
  * No source call or paid authorization is performed here.
  */
-export function consistentRotationRows(rows, target, cutoff, { requireTarget = true, expectedDepartureDate = null } = {}) {
+export function consistentRotationRows(rows, target, cutoff, { requireTarget = true, expectedDepartureDate = null, dropStaleFuture = false } = {}) {
   if (!Array.isArray(rows) || !rows.length || !target || target.identityConflict ||
       !legSeenBy(target, cutoff) || typeof target.reg !== 'string' || !target.reg ||
       !Number.isFinite(target.schedDep)) return null;
@@ -318,15 +318,28 @@ export function consistentRotationRows(rows, target, cutoff, { requireTarget = t
   const ordered = rows.filter(r=>!(r.cancelled === true &&
     r.status === 'Canceled' && r.cancelUncertain !== true))
     .slice().sort((a,b)=>a.schedDep-b.schedDep);
+  // Dec 29 (dropStaleFuture): AeroDataBox can list a later, not-yet-flown leg on the plane's day
+  // that it copied from yesterday's rotation (B6724 LAX-JFK 16:05-21:30Z with B6487 BOS 20:50Z on
+  // N976JT). Such a row departs after the target, has no actual time and overlaps the leg before it.
+  // With the option on, drop that row instead of refusing the whole day; any other overlap still
+  // refuses. The legs before the target, which the inbound inputs read, are unchanged.
+  const staleFuture = r => dropStaleFuture && r.key !== target.key && r.schedDep > target.schedDep &&
+    r.actDep == null && r.actArr == null && (r.status === 'Expected' || r.status === 'Scheduled');
+  const dropped = [];
   let latestEnd = -Infinity, previousDeparture = -Infinity;
   for (const row of ordered) {
-    if (row.schedDep === previousDeparture || row.schedDep < latestEnd ||
-        (Number.isFinite(row.schedArr) && row.schedArr <= row.schedDep))
+    if (Number.isFinite(row.schedArr) && row.schedArr <= row.schedDep) return null;
+    if (row.schedDep === previousDeparture || row.schedDep < latestEnd) {
+      if (staleFuture(row)) { dropped.push(row.key); continue; }
       return null;
+    }
     previousDeparture = row.schedDep;
     if (Number.isFinite(row.schedArr)) latestEnd = Math.max(latestEnd,row.schedArr);
   }
-  return rows;
+  if (!dropped.length) return rows;
+  const kept = rows.filter(r => !dropped.includes(r.key));
+  Object.defineProperty(kept, 'droppedStaleFuture', { value: dropped, enumerable: false });
+  return kept;
 }
 
 // The live registration endpoint must not silently drop malformed rows.
@@ -391,8 +404,8 @@ export function liveRotationTargetCompatible(rows,target,cutoff){
 /** Qualify the two registration-query days independently, then reject
  * contradictions across their service-day boundary. Missing yesterday
  * alone must not erase an otherwise qualified current rotation. */
-export function consistentRotationDays(todayRows, yesterdayRows, target, cutoff, todayDate, yesterdayDate) {
-  const today = consistentRotationRows(todayRows, target, cutoff, {expectedDepartureDate: todayDate});
+export function consistentRotationDays(todayRows, yesterdayRows, target, cutoff, todayDate, yesterdayDate, { dropStaleFuture = false } = {}) {
+  const today = consistentRotationRows(todayRows, target, cutoff, {expectedDepartureDate: todayDate, dropStaleFuture});
   const yesterday = today ? consistentRotationRows(yesterdayRows, target, cutoff, {
     requireTarget: false, expectedDepartureDate: yesterdayDate
   }) : null;
