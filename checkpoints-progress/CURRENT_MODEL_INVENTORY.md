@@ -1,6 +1,6 @@
 # Travnr pilot — current model inventory and research evidence
 
-**Inspection:** Dec 28, 2026, Pacific. Exact source parent: `95b3de6e9c4e0cbe1e153023495f5e375d8ac9fc`. This is a rolling evidence snapshot, not a fifth governing plan. [Execution plan](../governance/COMBINED_PRODUCT/EXECUTION_PLAN.md) · [Product direction](../governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md) · [ML methods](../governance/ML_SCIENCE/ML_METHODS.md) · [Data/evaluation](../governance/ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md).
+**Inspection:** Dec 28, 2026, Pacific. Exact source parent: `991fd92f98637663ee6a0c1aaf4baa53cb6ce9a6`. This is a rolling evidence snapshot, not a fifth governing plan. [Execution plan](../governance/COMBINED_PRODUCT/EXECUTION_PLAN.md) · [Product direction](../governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md) · [ML methods](../governance/ML_SCIENCE/ML_METHODS.md) · [Data/evaluation](../governance/ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md).
 
 ## 1. How many models do we have?
 
@@ -12,8 +12,8 @@
 | 9 official V3.1 output heads | Three targets × three horizons; V3.1 is an inference policy, no additional trained weights |
 | 2 registered BTS historical static releases | Registry references to CI artifacts, not additional combined files |
 | 1 registered sparse logistic challenger | Research-only artifact reference, legacy Dep15 target |
-| 102 recent completed native research fits | Twelve independently recorded recent studies below; includes baseline refits, not 102 distinct architectures |
-| 318 cumulative reported research fits | Prior historical running tally 240 + later verified 8 + 12 + 4 + 22 + 8 + 24; **not independently deduplicated lifetime total**. Do not add 28 weights or calibrators to it. |
+| 106 recent completed research model fits | Thirteen independently recorded recent studies; includes baseline refits and two sklearn pipelines, not 106 distinct architectures |
+| 322 cumulative reported research fits | Prior historical running tally 240 + later verified 8 + 12 + 4 + 22 + 8 + 24 + 4; **not independently deduplicated lifetime total**. Do not add 28 weights or calibrators to it. |
 | 0 independently accepted commercial models | Official shadow remains research/operational feasibility only; no customer promotion |
 | 9 October candidate weight files (6 additional unique blobs) | Outside combined V1–V3; 3 exact V3 T24 copies. 40 total combined + candidate weight files, 34 distinct blobs. Six new weights exist, fit provenance reported not separately verified. |
 
@@ -59,7 +59,8 @@ All versions expose DOT, cancellation and Material60 separately at 24h/6h/2h. DO
 | [52316733097](https://github.com/HKcode22/ReplitTranvr/actions/runs/52316733097) | 8 | Full-year coherent conditional/joint LightGBM and CatBoost |
 | [52318362852](https://github.com/HKcode22/ReplitTranvr/actions/runs/52318362852) | 16 | 2025 chronological bounded LightGBM tuning |
 | [52322741559](https://github.com/HKcode22/ReplitTranvr/actions/runs/52322741559) | 8 | Matched incremental FAA/METAR/TAF |
-| **Total** | **102** | Actual recent fit receipts, not distinct architecture count |
+| [CI 52421951935](https://github.com/HKcode22/ReplitTranvr/actions/runs/52421951935) | 4 | E10 compact LGBM and CPU MLP matched study |
+| **Total** | **106** | Actual recent fit receipts, not distinct architecture count |
 
 Latest 12-fit study: 39 source months, 22,599,721 physical rows inspected; max 3,000,000 cancel and 2,999,993 M60 actual fit rows, 100k calibration schedules and 200k exposed dev schedules, nine static features. E01 included April 2024 despite earlier sealed declaration; affected fit family held for independent selection/promotion. Preserve results and reconcile exact role scope. No additional protected label access.
 
@@ -189,3 +190,13 @@ Exact 61541e44 offline [CI 52421951862](https://github.com/HKcode22/ReplitTranvr
 ## 15. Dec 28 17:10 PST — remaining research artifact audit and agency pending recovery
 
 Exact f2310ee4 offline 52422343526 job 162161121735, 1078/1078, zero fail/skip, 647 reports; governance 52422343484 and promotion guard 52422343538 SUCCESS. E10 52421951935 job 162159845616 running, no new fit receipts. New E09 follow-up independently downloads exact E06, E08 and integrated TAF archives, verifies 32 stored weight hashes, role restrictions and coherent modes, E06/E08 cohort match and paired/capacity diagnostics; zero new fits, successor pending. New E12 local pending receipt drain and refuse new mutation while earlier projection fails; two new tests, no outbound or automatic lock clearance. [Checkpoint 648](2026-12-29/2026-12-29T01-10-47-000Z-f2310ee4d6ed.md). Current verified research fits 102, 318 provisional cumulative, 40 files/34 unique. LIVE_CUSTOMER_HOLD.
+
+## 16. Dec 28 18:03 PST — E10 and E09 completed; E11 comparison guard
+
+Exact parent 991fd92f offline 52423974653 job 162166709064, 1081/1081, zero fail/skip, 649 reports; promotion 52423974777, same-booking 52423974709, preview 52423974752, V3.1 readiness 52423974689 SUCCESS. Mahid merge PR1141 packed FAA registry; PR reports startup peak 1186→516 MB, same 80-model list, 16 parity outputs and packed bytes; not independently measured in actual host. E12 local drain regression verified on 2ef38e27 offline 52423238302 job 162164224849, 1080/1080.
+
+E10 [CI 52421951935](https://github.com/HKcode22/ReplitTranvr/actions/runs/52421951935) job 162159845616, 4 fits (2 compact LightGBM, 2 sklearn MLP) 50k rows each, fit times tree 1.71/1.78s and MLP 4.68/4.66s, batch inference .86/.87s vs .27/.27s. Artifact 18103464955 5876136 bytes, metadata SHA256 123c2507ba072889db03851ef26205d6de14bcf479813313bb8ec29e297db748, bytes not independently read. Cancel tree/MLP Brier .021670598/.033490952 AUC .736296/.692877 ECE .009341/.035871; M60 .086857811/.119299093 AUC .696587/.597932 ECE .017568/.108745. Paired MLP minus tree cancel +.011820355 interval [.007470839,.018063793], M60 +.032441282 [.027749506,.037625193]. Negative result, reject fixed MLP, no repeat or promotion.
+
+E09 follow-up [CI 52423238339](https://github.com/HKcode22/ReplitTranvr/actions/runs/52423238339) job 162164224753 independently verified 3 archives and 32 weight receipts, E06/E08 same roster, aggregate artifact 18103885906 4528 bytes metadata SHA256 a6f9c4576576669fbdea443e7a9db555708d410d839f9c1e9c8ccbd0679dfa85. Combined earlier 26 + 32 = 58 existing receipts, not new fits. E06 compact vs baseline: cancel Brier delta -.000178996 interval [-.000369650,.000026662], 344→345 captures; M60 -.000633478 [-.000980851,-.000340995], 1303→1310 captures at 5215 slots. E08 algorithm mean direct→coherent mean captures 361→367 cancel, 1355→1360 M60; both paired intervals cross zero, LightGBM coherent mean cancel interval excludes zero. TAF incremental both intervals cross zero. No independent prospective claim.
+
+New candidate comparison checks exact frozen/grade field binding and time, conflicting hash reuse and repeated flight-horizon identities, abstention, pooled mixed artifact withholding, rank-sum AUC. Tests pending successor. No cryptographic chain verification or independent outcome provenance newly claimed. [Checkpoint 650](2026-12-29/2026-12-29T02-03-01-000Z-991fd92f9863.md). 106 verified recent research fits, 322 provisional lifetime. LIVE_CUSTOMER_HOLD.

@@ -23,7 +23,7 @@ test('the same model scored again on the frozen inputs matches the live score an
   const scores = [];
   for (const f of await store.list('scores/')) if (f.endsWith('.jsonl')) scores.push(...(await store.read(f)).split('\n').filter(Boolean).map(l => JSON.parse(l)));
   assert.ok(scores.length > 0);
-  const grades = scores.map((s, i) => ({ hash: s.hash, outcome: { dot: i % 2, cancel: 0, material: null } }));
+  const grades = scores.map((s, i) => ({ ...s, gradedAt:s.departure+3600000, outcome: { dot: i % 2, cancel: 0, material: null } }));
   const { rows } = pairRows(scores, grades, loadCombined(MODEL_DIR));
   assert.equal(rows.length, scores.length);
   for (const r of rows) assert.ok(Math.abs(r.live.dot - r.cand.dot) < 1e-9);
@@ -58,4 +58,31 @@ test('Material60 is evaluated and invalid labels or probabilities are excluded',
 test('invalid cutoff is refused before a comparison',()=>{
  assert.throws(()=>pairRows([],[],null,{trainedThrough:'2026-02-30'}),/Invalid candidate training cutoff/);
  assert.throws(()=>pairRows([],[],null,{trainedThrough:'invalid'}),/Invalid candidate training cutoff/);
+});
+
+
+test('candidate comparison rejects conflicting receipts and mismatched grade binding; deduplicates exact repeats',async()=>{
+ const store=memoryStore(),{adb}=fakeAdb();
+ const feed=createFeed({adb,store,fetch:fakeFetch(),now:()=>FAKE_NOW,readTrips:()=>FAKE_WATCHLIST.trips,env:{}});
+ await feed.runCycle();
+ const scores=[];
+ for(const f of await store.list('scores/'))if(f.endsWith('.jsonl'))scores.push(...(await store.read(f)).split('\n').filter(Boolean).map(JSON.parse));
+ const r=scores[0],g={...r,gradedAt:r.departure+3600000,outcome:{dot:1,cancel:0,material:0}},c=loadCombined(MODEL_DIR);
+ const repeated=pairRows([r,r],[g,g],c);
+ assert.equal(repeated.rows.length,1);assert.equal(repeated.audit.duplicateFrozenRecords,1);assert.equal(repeated.audit.duplicateGradeRecords,1);
+ const conflict=pairRows([r],[g,{...g,outcome:{dot:0,cancel:0,material:0}}],c);
+ assert.equal(conflict.rows.length,0);assert.equal(conflict.audit.conflictingGradeHashes,1);
+ const mismatch=pairRows([r],[{...g,flightKey:'wrong'}],c);
+ assert.equal(mismatch.rows.length,0);assert.equal(mismatch.audit.invalidBinding,1);
+ const second={...r,hash:'a'.repeat(64)},grade2={...g,hash:second.hash};
+ const multi=pairRows([r,second],[g,grade2],c);
+ assert.equal(multi.rows.length,1);assert.equal(multi.audit.duplicateFlightHorizons,1);
+ const bad=pairRows([r,{...r,input:{...r.input,origin:'XXX'}}],[g],c);
+ assert.equal(bad.rows.length,0);assert.equal(bad.audit.conflictingFrozenHashes,1);
+});
+test('mixed frozen artifact identities cannot produce pooled metrics or favorable signal',()=>{
+ const rows=Array.from({length:MIN_ROWS},(_,i)=>({horizon:6,artifact:i%2?'a'.repeat(64):'b'.repeat(64),live:{dot:.4},cand:{dot:.3},outcome:{dot:i%2}}));
+ const m=metrics(rows);assert.equal(m.all.dot.live.brier,null);assert.equal(m.all.dot.candidate.auc,null);
+ assert.equal(decide(m).researchSignal,false);assert.equal(decide(m).promote,false);
+ assert.equal(auc([.5,.5],[0,1]),.5);
 });

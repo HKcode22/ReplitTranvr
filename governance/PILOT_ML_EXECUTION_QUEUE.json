@@ -12,13 +12,13 @@
       "id": "A1",
       "priority": "P0",
       "status": "E04_E05_NATIVE_SUCCESS_DIAGNOSTIC_ONLY",
-      "next": "E10 actual source/training in progress; E09 follow-up 32 existing weight receipts implemented, pending CI."
+      "next": "E10 4 fits verified, MLP rejected with evidence; E09 58 existing receipts verified across two audits. Next justified feature/transfer hypothesis; no duplicate negative study."
     },
     {
       "id": "A2",
       "priority": "P0",
       "status": "HOLD_EXTERNAL_MATRIX",
-      "next": "Team PR1135 six distinct T6/T120 candidate weights and three identical T24 copies verified by Git blobs. Training-time registry facts, authorized original horizon tables and genuine independent outcomes still need qualification. Shadow comparison no promotion authority."
+      "next": "Candidate comparison strict grade binding, dedupe, mixed artifact guard implemented; successor CI pending. Original matrices and independently verified source clock/grade provenance remain HOLD."
     },
     {
       "id": "A3",
@@ -36,25 +36,25 @@
       "id": "A5",
       "priority": "P1",
       "status": "E06_NATIVE_SUCCESS_DIAGNOSTIC_ONLY",
-      "next": "Compact selected using two 2025-only inner folds; compare final calibration and uncertainty before further research."
+      "next": "E06 compact M60 paired Brier interval excludes zero, cancellation crosses zero; E10 tree preferred over fixed MLP. No promotion."
     },
     {
       "id": "A6",
       "priority": "P0",
       "status": "OWNER_RUNTIME",
-      "next": "Audit new teammate runtime/source config and read-only evidence"
+      "next": "Mahid PR1141 packed registry memory improvement, exact offline 1081/1081; reported 1186→516 MB, not independently measured in production."
     },
     {
       "id": "A7",
       "priority": "P0",
       "status": "PARTNER_COMMISSIONING_HOLD",
-      "next": "Durable receipts verified; local drain without client retry and before-new-mutation ordering implemented, CI pending. No-key, cross-file/outbound, retained locks, retention, historical endpoint snapshots and actual partner remain open."
+      "next": "Pending receipt drain and new-write ordering verified in 1080/1080 CI. Cross-file/outbound, locks, retention, no-key and actual partner remain HOLD."
     },
     {
       "id": "A8",
       "priority": "P0",
       "status": "ACTIVE",
-      "next": "Exact f2310ee4 1078/1078, three workflows green. E10 running, E09 follow-up and E12 recovery successor pending."
+      "next": "Exact 991fd92f five green workflows, 1081/1081, 649 checkpoints; successor E11 pending."
     }
   ],
   "research": [
@@ -338,12 +338,14 @@
       "artifactId": 18059472925,
       "artifactSha256": "9440f9ed998eaa83a3f1eefce6b4f774f3768a91981040d87f463ead69031dae",
       "artifactBytes": 19644606,
-      "artifactBytesIndependentlyDownloaded": false,
+      "artifactBytesIndependentlyDownloaded": true,
       "trainingSchedules": 314050,
       "conditionalFitRows": 309251,
       "calibrationSchedules": 26126,
       "developmentSchedules": 51878,
-      "conclusion": "Coherent variants eliminate nested probability violations; coherent fixed ensemble cancellation Brier .019301056 / AUC .814714; conditional ensemble M60 .083617614 / AUC .735815."
+      "conclusion": "Coherent variants eliminate nested probability violations; coherent fixed ensemble cancellation Brier .019301056 / AUC .814714; conditional ensemble M60 .083617614 / AUC .735815.",
+      "artifactVerificationRunId": 52423238339,
+      "nativeWeightHashesVerified": true
     },
     {
       "id": "E09",
@@ -404,12 +406,14 @@
       "artifactId": 18061402008,
       "artifactSha256": "e77a5df7880552be9d9f98583b9d9f40a5a71f72164659221c3e267f2ed7f947",
       "artifactBytes": 12992627,
-      "artifactBytesIndependentlyDownloaded": false,
+      "artifactBytesIndependentlyDownloaded": true,
       "selectedConfigByTarget": {
         "cancellation": "COMPACT",
         "material_60": "COMPACT"
       },
-      "conclusion": "Compact selected only from 2025 chronological folds; exposed Brier and AUC improve for both targets, M60 ECE worsens."
+      "conclusion": "Compact selected only from 2025 chronological folds; exposed Brier and AUC improve for both targets, M60 ECE worsens.",
+      "artifactVerificationRunId": 52423238339,
+      "nativeWeightHashesVerified": true
     },
     {
       "id": "E04-INTEGRATED-TAF",
@@ -444,11 +448,61 @@
       "artifactId": 18064098427,
       "artifactSha256": "c3f89176dd7ee2d82ebd623e9d6fc6df1bb03c38863b0e8843822fd0423e5b7e",
       "artifactBytes": 4453286,
-      "artifactBytesIndependentlyDownloaded": false,
+      "artifactBytesIndependentlyDownloaded": true,
       "trainingSchedules": 144697,
       "calibrationSchedules": 12018,
       "developmentSchedules": 24777,
-      "conclusion": "Incremental TAF beyond JOINT has mixed small Brier changes, intervals cross zero; slight additional captures, not an established improvement."
+      "conclusion": "Incremental TAF beyond JOINT has mixed small Brier changes, intervals cross zero; slight additional captures, not an established improvement.",
+      "artifactVerificationRunId": 52423238339,
+      "nativeWeightHashesVerified": true
+    },
+    {
+      "id": "E10",
+      "workflow": "pilot-e10-cpu-mlp.yml",
+      "status": "SUCCESS_REJECTED_WITH_EVIDENCE",
+      "plannedModelFits": 4,
+      "actualVerifiedFits": 4,
+      "trainingMonths": "2025-01..2025-12",
+      "calibrationMonth": "2026-01",
+      "exposedDevelopmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "sampledTrainingSchedules": 50000,
+      "methods": [
+        "COMPACT_LGBM",
+        "CPU_MLP"
+      ],
+      "fixedCpuThreads": 2,
+      "noProtectedLabels": true,
+      "promotionAllowed": false,
+      "runId": 52421951935,
+      "jobId": 162159845616,
+      "preflight": "SUCCESS",
+      "artifactId": 18103464955,
+      "artifactSha256": "123c2507ba072889db03851ef26205d6de14bcf479813313bb8ec29e297db748",
+      "artifactBytes": 5876136,
+      "artifactBytesIndependentlyDownloaded": false,
+      "conclusion": "CPU MLP materially worse calibrated Brier/AUC both targets, paired intervals favor compact LightGBM; reject fixed MLP configuration."
+    },
+    {
+      "id": "E09-FOLLOWUP",
+      "status": "SUCCESS_PINNED_ARTIFACT_AUDIT",
+      "plannedModelFits": 0,
+      "actualVerifiedFits": 0,
+      "expectedExistingWeightReceipts": 32,
+      "artifactIds": [
+        18061402008,
+        18059472925,
+        18064098427
+      ],
+      "workflow": "pilot-e09-followup-archives.yml",
+      "promotionAllowed": false,
+      "runId": 52423238339,
+      "jobId": 162164224753,
+      "artifactId": 18103885906,
+      "artifactSha256": "a6f9c4576576669fbdea443e7a9db555708d410d839f9c1e9c8ccbd0679dfa85",
+      "actualVerifiedExistingFitReceipts": 32
     }
   ],
   "teamCandidateEvidence": {
@@ -465,49 +519,11 @@
     "registrySnapshotDate": "2026-12-25",
     "promotionAllowed": false
   },
-  "nextIndependentExperiment": {
-    "id": "E10",
-    "workflow": "pilot-e10-cpu-mlp.yml",
-    "status": "RUNNING_SOURCE_AND_TRAINING_WORKFLOW",
-    "plannedModelFits": 4,
-    "actualVerifiedFits": 0,
-    "trainingMonths": "2025-01..2025-12",
-    "calibrationMonth": "2026-01",
-    "exposedDevelopmentMonths": [
-      "2026-02",
-      "2026-03"
-    ],
-    "sampledTrainingSchedules": 50000,
-    "methods": [
-      "COMPACT_LGBM",
-      "CPU_MLP"
-    ],
-    "fixedCpuThreads": 2,
-    "noProtectedLabels": true,
-    "promotionAllowed": false,
-    "runId": 52421951935,
-    "jobId": 162159845616,
-    "preflight": "SUCCESS"
-  },
   "planStatusPolicy": {
-    "updated": "2026-12-29T01:10:47.000Z",
+    "updated": "2026-12-29T02:03:01.000Z",
     "scope": "Evidence-based checked milestones; open ADVANCED, IN PROGRESS, HOLD, ONGOING. Never convert scoped research success into P0 release closure.",
     "executionPlan": "governance/COMBINED_PRODUCT/EXECUTION_PLAN.md",
     "productDirection": "governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md",
-    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T01-10-47-000Z-f2310ee4d6ed.md"
-  },
-  "parallelIndependentExperiment": {
-    "id": "E09-FOLLOWUP",
-    "status": "IMPLEMENTED_CI_PENDING",
-    "plannedModelFits": 0,
-    "actualVerifiedFits": 0,
-    "expectedExistingWeightReceipts": 32,
-    "artifactIds": [
-      18061402008,
-      18059472925,
-      18064098427
-    ],
-    "workflow": "pilot-e09-followup-archives.yml",
-    "promotionAllowed": false
+    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T02-03-01-000Z-991fd92f9863.md"
   }
 }
