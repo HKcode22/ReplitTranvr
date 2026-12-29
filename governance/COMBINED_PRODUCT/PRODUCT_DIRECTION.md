@@ -55,7 +55,7 @@ First improve source quality/identity, legitimate data support and missingness; 
 
 P1: more features/models, broader coverage, reliability and speed; not extra gates solely to inflate feature count. Optional missing feature is not global blocker for independently valid static research. Separate historical research, software integration, authorized prospective feasibility, independently validated model release, customer production. Each has distinct evidence. Release only supported approved scope. Green CI and 4–5 cases alone cannot establish broadly validated accuracy.
 
-### Verified scoped product milestones and active work — Dec 29, 2026 02:26 PST
+### Verified scoped product milestones and active work — Dec 29, 2026 02:29 PST
 
 Use the same checklist convention as [execution plan](EXECUTION_PLAN.md): checked means exact scoped evidence, not completed P0 or commercial readiness. Unchecked items show ADVANCED, IN PROGRESS or HOLD. Preserve acceptance criteria and update evidence with each checkpoint.
 
@@ -74,7 +74,8 @@ Use the same checklist convention as [execution plan](EXECUTION_PLAN.md): checke
 - [x] **PASS (scoped research audit)** Latest 16 stored model receipts and exact post-hoc origin routing replay verified. 74 cumulative audited receipts, M60 paired interval below zero; no serving change. [CI 52466017597](https://github.com/HKcode22/ReplitTranvr/actions/runs/52466017597) · [checkpoint 661](../../checkpoints-progress/2026-12-29/2026-12-29T10-09-18-000Z-c7aa892d895d.md).
 - [ ] **IN PROGRESS** Coherent FAA+METAR model comparison with exact original FAA-only reference, eight intended fits, workflow running; no serving admission or independent outcome claim. [checkpoint 661](../../checkpoints-progress/2026-12-29/2026-12-29T10-09-18-000Z-c7aa892d895d.md).
 - [x] **PASS (scoped engineering)** API-origin private advisor workflow, exact projected operating itinerary, truthful capacity/age and stale/cancel/refusal tests including loopback HTTP; exact 1101/1101 verified. [CI 52499330145](https://github.com/HKcode22/ReplitTranvr/actions/runs/52499330145) · [checkpoint 663](../../checkpoints-progress/2026-12-29/2026-12-29T10-26-10-000Z-571212985fcb.md). No actual partner or ticket/inventory authority.
-- [ ] **IN PROGRESS** Aggregate same-day selection accounting for registration and support exclusions; no selection expansion, provider calls, or all-scheduled/independent outcome claim. [checkpoint 663](../../checkpoints-progress/2026-12-29/2026-12-29T10-26-10-000Z-571212985fcb.md).
+- [x] **PASS (scoped engineering)** E11/E12 aggregate same-day selection accounting: exact 1102/1102 offline suite; registration, support, prior enrollment, cap and future observation regression verified. [CI 52500995715](https://github.com/HKcode22/ReplitTranvr/actions/runs/52500995715) · [checkpoint 664](../../checkpoints-progress/2026-12-29/2026-12-29T10-29-00-000Z-d297fdb7505e.md). No selection policy change, live deployment, complete schedule census or independent outcome claim.
+- [ ] **IN PROGRESS** E09/E11/E12 offline selection-log diagnostics: validate the existing funnel arithmetic, aggregate by examined airport window, suppress identical log copies, refuse conflicting timestamps and retain null for missing denominators. New regression CI pending; no source/unique-flight coverage or independent outcome claim. [checkpoint 664](../../checkpoints-progress/2026-12-29/2026-12-29T10-29-00-000Z-d297fdb7505e.md).
 - [ ] **HOLD** Real authorized TravelPlex cases, source receipt/independent outcomes, ticket/policy verification, private hosting and partner acceptance. LIVE_CUSTOMER_HOLD.
 
 ## 6. Human decision and safety
