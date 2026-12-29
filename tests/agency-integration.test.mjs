@@ -29,7 +29,7 @@ test('API keys: shown once, hashed at rest, scoped to an agency, revocable', () 
   const p = setup();
   const k = createApiKey(p.keysPath, { agencyId: 'travelplex', label: 'test', now: NOW });
   assert.match(k.key, /^tvk_[0-9a-f]{12}_[A-Za-z0-9_-]{43}$/);
-  assert.ok(!readFileSync(p.keysPath, 'utf8').includes(k.key.split('_')[2]));
+  assert.ok(!readFileSync(p.keysPath, 'utf8').includes(k.key.match(/^tvk_[0-9a-f]{12}_(.+)$/)[1]));
   assert.equal(statSync(p.keysPath).mode & 0o077, 0);
   assert.deepEqual(verifyApiKey(p.keysPath, k.key), { keyId: k.id, agencyId: 'travelplex', scopes: ['bookings:write', 'bookings:read'] });
   assert.equal(verifyApiKey(p.keysPath, k.key.slice(0, -1) + (k.key.endsWith('A') ? 'B' : 'A')), null);
