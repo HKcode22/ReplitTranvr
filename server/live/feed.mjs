@@ -102,7 +102,7 @@ export function settings(env = process.env) {
 // The legacy schedule-only format is still supported; it has no authority
 // to label an imported booking as verified or supply arbitrary extra fields.
 function legacyScheduleWatchlist(w){
-  if(!w||Object.hasOwn(w,'schema')||!Array.isArray(w.trips)||w.trips.length>200)
+  if(!w||Object.hasOwn(w,'schema')||!Array.isArray(w.trips)||w.trips.length>400)
     throw Error('Unsupported private watchlist schema');
   const fields=['carrier','flightNumber','date','origin','dest','departureLocal','arrivalLocal'];
   const clock=/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
