@@ -78,7 +78,10 @@ test('API-origin private advisor HTTP: exact operating itinerary, rules output, 
   up({...input,revision:4,segments:[{...input.segments[0],operatingFlightNumber:'101'},input.segments[1]]},now+3000);
   assert.equal((await post('/api/review-context',snapshot)).status,404);
   writeWatchlist(watchlistPath,{bookingsPath,today:new Date(now)});
-  assert.equal((await post('/api/review-context',snapshot)).status,409);
+  // Once agency updatedUtc is newer than the score, the revision guard
+  // refuses earlier (404) than the now-mismatched schedule binding (409).
+  // Both statuses clear a stale browser review; never accept the old card.
+  assert.equal((await post('/api/review-context',snapshot)).status,404);
   up({bookingId:input.bookingId,status:'cancelled',revision:5},now+4000);
   assert.equal((await post('/api/review-context',snapshot)).status,404);
  }finally{
