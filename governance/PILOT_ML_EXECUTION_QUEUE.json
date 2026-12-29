@@ -12,7 +12,7 @@
       "id": "A1",
       "priority": "P0",
       "status": "E04_E05_NATIVE_SUCCESS_DIAGNOSTIC_ONLY",
-      "next": "E04 bank 8 and E03 transfer 4 verified native fits; latest 16 receipts and fixed post-hoc origin routing replay pending."
+      "next": "E09 latest 16 receipts and E03 routing replay verified; E08 matched FAA+METAR coherent 8 intended fits implemented, CI pending."
     },
     {
       "id": "A2",
@@ -30,7 +30,7 @@
       "id": "A4",
       "priority": "P0",
       "status": "E07_NATIVE_SUCCESS_DIAGNOSTIC_ONLY",
-      "next": "E08 coherent probability variants verified zero nested violations; E09 audit confirms source-family Brier and capacity tradeoffs. No promotion."
+      "next": "E08 coherent rich study compares archived FAA-only reference to new same-method FAA+METAR fits; strict source/roster/replay guards; no serving admission."
     },
     {
       "id": "A5",
@@ -42,7 +42,7 @@
       "id": "A6",
       "priority": "P0",
       "status": "OWNER_RUNTIME",
-      "next": "Mahid PR1142–1146 merged: same-day 2h lane/UTC daily pick, rotation fairness, early-grade pull, rotation timing/cache corrections. Exact 1096/1096; no live acceptance or independent outcome truth claimed."
+      "next": "Mahid PR1147–1148 merged: registration-qualified same-day sample, weather last-good persistence, today's schedule halves, fresh-board observation clock. Exact 1098/1098. Selection-conditioned scores cannot establish all-scheduled coverage."
     },
     {
       "id": "A7",
@@ -54,7 +54,7 @@
       "id": "A8",
       "priority": "P0",
       "status": "ACTIVE",
-      "next": "Exact edaa6f98 five software workflows green, 1096/1096, 657 reports. New E09/E03 replay pending."
+      "next": "Exact c7aa892d five CI green, 1098/1098, 660 reports. E09 replay verified; E08 rich pending."
     }
   ],
   "research": [
@@ -482,8 +482,10 @@
       "artifactId": 18103464955,
       "artifactSha256": "123c2507ba072889db03851ef26205d6de14bcf479813313bb8ec29e297db748",
       "artifactBytes": 5876136,
-      "artifactBytesIndependentlyDownloaded": false,
-      "conclusion": "CPU MLP materially worse calibrated Brier/AUC both targets, paired intervals favor compact LightGBM; reject fixed MLP configuration."
+      "artifactBytesIndependentlyDownloaded": true,
+      "conclusion": "CPU MLP materially worse calibrated Brier/AUC both targets, paired intervals favor compact LightGBM; reject fixed MLP configuration.",
+      "artifactVerificationRunId": 52466017597,
+      "nativeWeightHashesVerified": true
     },
     {
       "id": "E09-FOLLOWUP",
@@ -533,8 +535,10 @@
       "artifactId": 18107553301,
       "artifactSha256": "0c52c380c8ffb0cbe20defabebad0630e9094c6d23ff0b872df639817851c74e",
       "artifactBytes": 3221356,
-      "artifactBytesIndependentlyDownloaded": false,
-      "conclusion": "FAA_BANK improves capture and ranking, Brier slightly worse both targets; all four paired intervals cross zero."
+      "artifactBytesIndependentlyDownloaded": true,
+      "conclusion": "FAA_BANK improves capture and ranking, Brier slightly worse both targets; all four paired intervals cross zero.",
+      "artifactVerificationRunId": 52466017597,
+      "nativeWeightHashesVerified": true
     },
     {
       "id": "E03-AIRPORT-TRANSFER",
@@ -560,8 +564,36 @@
       "artifactId": 18108517669,
       "artifactSha256": "cc5300917b4ae54b4ed082299aef165f340c94374a689ea2efe0df4e3b226a13",
       "artifactBytes": 2173854,
-      "artifactBytesIndependentlyDownloaded": false,
-      "conclusion": "Broad training helps held-origin M60 Brier, hurts hub targets; geographic routing hypothesis descriptive only."
+      "artifactBytesIndependentlyDownloaded": true,
+      "conclusion": "Broad training helps held-origin M60 Brier, hurts hub targets; geographic routing hypothesis descriptive only.",
+      "artifactVerificationRunId": 52466017597,
+      "nativeWeightHashesVerified": true
+    },
+    {
+      "id": "E09-LATEST-ROUTING",
+      "status": "SUCCESS_PINNED_ARTIFACT_AUDIT_AND_POSTHOC_REPLAY",
+      "workflow": "pilot-e09-latest-routing.yml",
+      "plannedModelFits": 0,
+      "actualVerifiedFits": 0,
+      "expectedExistingWeightReceipts": 16,
+      "artifactIds": [
+        18103464955,
+        18107553301,
+        18108517669
+      ],
+      "replayMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "postHocExposedHypothesis": true,
+      "promotionAllowed": false,
+      "runId": 52466017597,
+      "jobId": 162306092820,
+      "actualVerifiedExistingFitReceipts": 16,
+      "artifactId": 18121782269,
+      "artifactBytes": 20745,
+      "artifactSha256": "948e87fcce27f5267c8c9be71636f1c2d250e387e6ce216a79c0b81c2dc14e25",
+      "conclusion": "Exact source/roster and original metrics reproduced. Origin routing improves historical capture, M60 Brier interval below zero; cancellation crosses zero. Post-hoc exposed research only."
     }
   ],
   "teamCandidateEvidence": {
@@ -579,29 +611,34 @@
     "promotionAllowed": false
   },
   "planStatusPolicy": {
-    "updated": "2026-12-29T06:36:31.000Z",
+    "updated": "2026-12-29T10:09:18.000Z",
     "scope": "Evidence-based checked milestones; open ADVANCED, IN PROGRESS, HOLD, ONGOING. Never convert scoped research success into P0 release closure.",
     "executionPlan": "governance/COMBINED_PRODUCT/EXECUTION_PLAN.md",
     "productDirection": "governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md",
-    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T06-36-31-000Z-edaa6f982700.md"
+    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T10-09-18-000Z-c7aa892d895d.md"
   },
   "nextIndependentExperiment": {
-    "id": "E09-LATEST-ROUTING",
+    "id": "E08-COHERENT-RICH",
     "status": "IMPLEMENTED_CI_PENDING",
-    "workflow": "pilot-e09-latest-routing.yml",
-    "plannedModelFits": 0,
+    "workflow": "pilot-e08-coherent-rich.yml",
+    "plannedModelFits": 8,
     "actualVerifiedFits": 0,
-    "expectedExistingWeightReceipts": 16,
-    "artifactIds": [
-      18103464955,
-      18107553301,
-      18108517669
+    "referenceArtifactIds": [
+      18057627527,
+      18059472925
     ],
-    "replayMonths": [
+    "trainingMonths": "2025-01..2025-12",
+    "calibrationMonth": "2026-01",
+    "exposedDevelopmentMonths": [
       "2026-02",
       "2026-03"
     ],
-    "postHocExposedHypothesis": true,
+    "algorithms": [
+      "LightGBM",
+      "CatBoost"
+    ],
+    "sourceGroup": "FAA+METAR",
+    "exactSourceBytesRequired": true,
     "promotionAllowed": false
   }
 }

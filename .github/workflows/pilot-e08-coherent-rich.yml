@@ -1,0 +1,66 @@
+name: Pilot ML — E08 source-rich coherent probability heads
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e08-coherent-rich.yml'
+      - 'scripts/pilot_e08_coherent_rich.py'
+      - 'scripts/test_pilot_e08_coherent_rich.py'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pilot-e08-coherent-rich
+  cancel-in-progress: false
+jobs:
+  rich-coherence:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test exact receipt and coherence guards
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e08_coherent_rich.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e08_full_year_coherent.py -v
+      - name: Retrieve pinned historical reference archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18057627527/zip" > e04.zip
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18059472925/zip" > e08.zip
+      - name: Reconstruct exact public sources, replay reference and fit eight source-rich heads
+        run: PYTHONPATH=scripts python scripts/pilot_e08_coherent_rich.py rich-results e04.zip e08.zip
+      - name: Verify exact scope and coherent native fit receipts
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('rich-results/report.json'))
+          assert r['status']=='MATCHED_HISTORICAL_RESEARCH' and r['actualModelFitCount']==8
+          assert r['originalFaaAggregateMetricsReproduced'] and r['exactOriginalBtsAndMetarBytesVerified']
+          assert all(len(v)==4 and all(f['nativeReloadParity'] for f in v) for v in r['fits'].values())
+          assert all(v[k]==0 for b in r['nestedProbabilityViolations'].values() for v in b.values() for k in ('CONDITIONAL','JOINT','COHERENT_MEAN'))
+          assert not any(r[k] for k in ('protectedMonthsOpened','independentHoldoutEvaluated','developmentUsedForSelection','historicalReceiverReceiptVerified','customerReady','promotionAllowed'))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-e08-coherent-rich
+          path: |
+            rich-results/*.json
+            rich-results/*/*.json
+            rich-results/*/*.txt
+            rich-results/*/*.cbm
+          retention-days: 30
+          if-no-files-found: warn
