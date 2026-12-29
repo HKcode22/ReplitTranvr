@@ -32,7 +32,7 @@ Order of work, by what is lost if it is late:
 
 | Deadline | Items |
 |---|---|
-| Needed for the Dec 30 release | 6 (your command), 33 (release record), 35 (your signing keys) |
+| Needed for the Dec 30 release | 6 (your command), 33 (release record). 35's keys are reset and its jobs pass |
 | Only real production runs can tick them | 2, 3, 9, 10, 13, 22, 26, 86 |
 | Engineering during Cycle 2 | 14, 15, 16, 17, 18, 47, 49, 59, 64, 65, 69, 84 |
 | Before Cycle 3 | 34, 56, 57, 58, 60, 61, 62, 63, 67, 68, 72, 73, 76, 77 |
@@ -122,6 +122,11 @@ exist and nothing drives them.
       on your Mac or each other. Until they are reset there are no record proofs and no labels.
       Two code defects on the same path are fixed (the records job refused every run, and was not
       given its day reviewer key).
+      Dec 28, later: you reset the keys. On release `35ad9292` the actor audit (52430731238), the
+      later records job (52433747387) and the attestation job (52433894439) all succeed. There was
+      no record to work on, so no attestation in production yet. Two more defects were fixed on the
+      way: the records job signed with a different day key from the one the cycle names, and the
+      login check needed access it was checking was absent.
 - [x] 36. No release while a record is waiting for its outcome: signatures are bound to the
       released code. Built Dec 28: `node scripts/uv022-release-gap.mjs` says whether now is safe
       (exit 3 with the time to wait for if not); every planned day leaves a gap. It is run before
@@ -449,7 +454,7 @@ Read in full (5,546 lines). No new numbered items; each point sits under one abo
 
 | What your file asks | Item | Where it stands (Dec 28) |
 |---|---|---|
-| Fix the three failed protected jobs | 33, 35 | Module loading and feature alarm fixed and released. Records and attestation: two further defects found and fixed (wrong day key, a permission lookup); result of the rerun goes under item 35 |
+| Fix the three failed protected jobs | 33, 35 | Module loading and feature alarm fixed and released. Records and attestation: fixed, and both pass on release 35ad9292 with nothing due yet (wrong day key, a permission lookup); result of the rerun goes under item 35 |
 | More than 16 features, and more from AeroDataBox | 66, 72 | 10 signed plus 48 approved plus 39 and 9 history awaiting your approval. Not yet stored in production: the tables are not installed |
 | Arrivals, inbound aircraft, turnaround | 61 | Free in units, needs your signed plan changed |
 | Weather: full values, gusts, ceiling, storms | 60 | Built, with forecasts and a rough crosswind |
