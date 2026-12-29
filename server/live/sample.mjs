@@ -13,6 +13,22 @@ const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 6
  * (airport local), evenly spaced by scheduled time, skipping cancelled, already departed and out-of-support flights.
  * supported(leg) -> boolean says whether the model has enough history for the carrier, airports and route.
  */
+// Dec 29: AeroDataBox can name a plane for a flight hours ahead by copying the plane that flew the same
+// flight number the day before (AA1424 Dec 29: N818AW, last seen flying ORD to SLC overnight). Such a
+// flight can never get its inbound inputs. A named plane counts only when its latest leg at the
+// departure airport, on the boards already read, is an arrival there within 20 h before departure.
+export function planeAtOrigin(l, rows, maxGapMs = 20 * 3_600_000) {
+  if (!l?.reg || !Number.isFinite(l.schedDep)) return false;
+  let last = null;
+  for (const r of rows) {
+    if (!r || r.reg !== l.reg || r.key === l.key || !Number.isFinite(r.schedDep) || r.schedDep >= l.schedDep) continue;
+    if (r.origin !== l.origin && r.dest !== l.origin) continue;
+    if (!last || r.schedDep > last.schedDep) last = r;
+  }
+  return Boolean(last && last.dest === l.origin && Number.isFinite(last.schedArr) && last.schedArr <= l.schedDep &&
+    l.schedDep - last.schedDep <= maxGapMs);
+}
+
 // Dec 29: the same-day lane pulls fresh boards after its hour starts, so their rows carry a seenAt later
 // than the lane's start time. pickDepartures drops rows seen after its clock (no future rows), so the lane
 // picks at the latest moment it saw a board, never earlier than its start
@@ -51,15 +67,20 @@ export function pickDepartures(legs, { airport, date, count, now, supported = ()
 // Same-day selection with an explicit observed-board denominator. This does
 // not establish complete airport schedule coverage or score availability.
 // Keep original selection (1000 cap, first un-enrolled) unchanged.
-export function sameDaySelection(legs,{airport,dates,now,minLeadMinutes,maxLeadMinutes,supported,enrolled=new Set(),added=[]}){
+export function sameDaySelection(legs,{airport,dates,now,minLeadMinutes,maxLeadMinutes,supported,enrolled=new Set(),added=[],planeRows=null}){
   const all=[],model=[],registered=[],capped=[];
+  let planeElsewhere=0;
   for(const date of dates){
     const options={airport,date,now,minLeadMinutes,maxLeadMinutes};
     const eligible=pickDepartures(legs,{...options,count:Number.MAX_SAFE_INTEGER});
     const supportedRows=eligible.filter(supported);
-    const registeredRows=supportedRows.filter(l=>Boolean(l.reg));
+    // Dec 29: with planeRows (the departure airport's boards already read), a named plane counts only
+    // when it is at the airport (planeAtOrigin); a copied plane from yesterday's flight cannot score
+    const named=l=>Boolean(l.reg)&&(!planeRows||planeAtOrigin(l,planeRows));
+    const registeredRows=supportedRows.filter(named);
     // Same exact original predicate and sampling cap. No provider requests.
-    const selected=pickDepartures(legs,{...options,count:1000,supported:l=>Boolean(l.reg)&&supported(l)});
+    const selected=pickDepartures(legs,{...options,count:1000,supported:l=>named(l)&&supported(l)});
+    if(planeRows)planeElsewhere+=supportedRows.filter(l=>Boolean(l.reg)&&!named(l)).length;
     all.push(...eligible);model.push(...supportedRows);registered.push(...registeredRows);capped.push(...selected);
   }
   const candidates=capped.map(watchlistTrip);
@@ -73,6 +94,7 @@ export function sameDaySelection(legs,{airport,dates,now,minLeadMinutes,maxLeadM
     afterPickerCap:capped.length,excludedByPickerCap:registered.length-capped.length,
     alreadyEnrolledOrAdded:candidates.length-pool.length,availableForEnrollment:pool.length,
     selected:pick?1:0,notSelectedAvailable:pool.length-(pick?1:0),
+    namedPlaneNotAtOrigin:planeRows?planeElsewhere:null,
     denominator:'OBSERVED_NORMALIZED_BOARD_LEAD_ELIGIBLE_NOT_ALL_SCHEDULED',
     completeScheduleCensus:false,sourceReceiptQualificationVerified:false,
     feedIngestionVerified:false,independentOutcomeVerified:false,customerReady:false

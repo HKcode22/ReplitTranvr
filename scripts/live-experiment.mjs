@@ -249,7 +249,7 @@ async function sameDayPick() {
   const { createOriginalReceiptWriter } = await import('../server/live/source-receipt.mjs');
   const { acquirePilotFeedLease } = await import('../server/live/lease.mjs');
   const { legsFromBoard, boardResponseScopeQualified } = await import('../server/live/normalize.mjs');
-  const { localDate, localMinutes } = await import('../server/live/util.mjs');
+  const { localDate, localMinutes, addDays } = await import('../server/live/util.mjs');
   const release = acquirePilotFeedLease(cfg.dataDir);
   try {
     const store = fsStore(cfg.dataDir);
@@ -294,10 +294,20 @@ async function sameDayPick() {
       // leg, turn time, plane facts); AeroDataBox names the plane for about 5-20% of flights 3 h out, and a
       // flight without it can only end as incomplete, never as a real 2 h score
       const pickAt = sameDayPickTime(now, legs);
+      // Dec 29: yesterday's boards at this airport (from the national feed, no extra units) show where a
+      // named plane spent the night; LIVE_SAMEDAY_PLANE_AT_ORIGIN=0 turns the check off
+      let planeRows = null;
+      if (env.LIVE_SAMEDAY_PLANE_AT_ORIGIN !== '0') {
+        planeRows = [...legs];
+        for (const date of dates) for (const half of [0, 1]) {
+          const y = await readStoreJson(store, `boards/${addDays(date, -1)}/${apt}-${half}.json`);
+          if (Array.isArray(y?.legs)) planeRows.push(...y.legs);
+        }
+      }
       const {pick,census}=sameDaySelection(legs,{airport:apt,dates,now:pickAt,
         minLeadMinutes:SAMEDAY_LEAD[0],maxLeadMinutes:SAMEDAY_LEAD[1],
         supported:l=>outOfSupport(bundle,{carrier:l.carrier,origin:l.origin,dest:l.dest}).length===0&&
-          (cfg.destScope!=='top30'||TOP30.includes(l.dest)),enrolled,added});
+          (cfg.destScope!=='top30'||TOP30.includes(l.dest)),enrolled,added,planeRows});
       selectionCensus.push({airport:apt,...census});
       if(pick)added.push(pick);
     }
