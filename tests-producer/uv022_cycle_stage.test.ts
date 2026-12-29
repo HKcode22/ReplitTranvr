@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {describe,it,expect} from "vitest";
 import {completeCycleStageInput} from "../server/collection/cycle-stage-input.mjs";
-import {admitDatabaseUrl,admitStageEnvironment,buildStage,checkStage,runCycleStage,packageCodeShaFor} from "../scripts/uv022-cycle-stage.mjs";
+import {admitDatabaseUrl,admitStageEnvironment,buildStage,checkStage,runCycleStage,packageCodeShaFor,readLoginExpiries} from "../scripts/uv022-cycle-stage.mjs";
 
 const root=resolve(__dirname,"..");
 const settingsPath="config/phase6b/cycle-02/stage-settings.json";
@@ -77,4 +77,13 @@ describe("UV022 cycle staging",()=>{
   expect(()=>admitDatabaseUrl(url.replace("sslmode=require","sslmode=disable"),role)).toThrow("DATABASE_URL_NOT_TLS_NEONDB");
   expect(()=>admitDatabaseUrl(undefined,role)).toThrow("DATABASE_URL_MISSING");
  });
+});
+
+describe("login end dates",()=>{
+  it("lists them from a read-only query and nothing else",async()=>{
+    const seen:string[]=[];
+    const pool={query:async(sql:string)=>{seen.push(sql);return {rows:[{rolname:"a_login",rolvaliduntil:new Date("2027-01-31T00:00:00.000Z")}]};}};
+    expect(await readLoginExpiries(pool as never)).toEqual([{role:"a_login",expiresUtc:"2027-01-31T00:00:00.000Z"}]);
+    expect(seen[0]).toMatch(/^SELECT rolname,rolvaliduntil FROM pg_roles /);
+  });
 });

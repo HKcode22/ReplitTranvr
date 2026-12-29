@@ -138,6 +138,12 @@ async function withPool(url,readOnly,fn){
  try{return await fn(pool);}finally{await pool.end().catch(()=>{});}
 }
 
+/** Every database login with an end date. None listed means none expires. */
+export async function readLoginExpiries(pool){
+ const out=await pool.query("SELECT rolname,rolvaliduntil FROM pg_roles WHERE rolcanlogin AND rolvaliduntil IS NOT NULL AND isfinite(rolvaliduntil) ORDER BY rolvaliduntil,rolname");
+ return out.rows.map(r=>({role:r.rolname,expiresUtc:new Date(r.rolvaliduntil).toISOString()}));
+}
+
 export async function runCycleStage(env,{root,settingsPath,codeSha40}){
  const mode=env.UV022_STAGE_MODE||"preview";
  admitStageEnvironment(env,mode);
@@ -145,7 +151,10 @@ export async function runCycleStage(env,{root,settingsPath,codeSha40}){
   const results=[];
   for(const spec of P5_TWO_STAGE_ROLES)
    results.push(await withPool(admitDatabaseUrl(env[spec.key],spec.role),true,p=>verifyP5TwoStageOneLiveSession(p,spec)));
-  return {status:"BOTH_STAGE_LOGINS_VERIFIED_READ_ONLY",results};
+  // A login that expires inside the cycle stops its job on that day.
+  const first=P5_TWO_STAGE_ROLES[0];
+  const loginExpiries=await withPool(admitDatabaseUrl(env[first.key],first.role),true,readLoginExpiries);
+  return {status:"BOTH_STAGE_LOGINS_VERIFIED_READ_ONLY",results,loginExpiries};
  }
  if(["check-turnover","turnover","turnover-restore"].includes(mode))
   return withPool(admitDatabaseUrl(env.UV022_OWNER_DATABASE_URL,null),mode==="check-turnover",async pool=>{
