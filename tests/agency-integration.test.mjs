@@ -7,10 +7,12 @@ import { mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApiKey, verifyApiKey, revokeApiKey, listApiKeys } from '../server/integration/api-keys.mjs';
-import { checkBookingInput, upsertBooking, readBookings, writeWatchlist, tripIdFor, BookingInputError } from '../server/integration/bookings.mjs';
+import { checkBookingInput, upsertBooking, readBookings, writeWatchlist, tripIdFor, BookingInputError, bookingMonitoring } from '../server/integration/bookings.mjs';
 import { addEndpoint, queueEvent, deliverDue, releaseHeld, bookingEvent, signPayload, verifySignature, alertEvents, crmActivity, checkEndpointUrl } from '../server/integration/webhooks.mjs';
 import { createBookingApi, integrationPaths, recoverPendingBookingRequests } from '../server/integration/booking-api.mjs';
-import { readPrivateJson } from '../server/integration/private-file.mjs';
+import { readPrivateJson, writePrivateJson } from '../server/integration/private-file.mjs';
+import {resolveAdvisorTrip} from '../server/booking/advisor-trip-lookup.mjs';
+import {advisorScheduleBinding,matchesAdvisorSchedule,advisorReviewContext} from '../server/booking/advisor-schedule-binding.mjs';
 import { loadWatchlist } from '../server/live/feed.mjs';
 import { memoryStore, writeJson, appendJsonl } from '../server/live/store.mjs';
 
@@ -364,4 +366,59 @@ test('revoked key during streaming body cannot commit booking or replay',async()
   assert.deepEqual(await result,{status:401,body:{error:'UNAUTHORIZED'}});
   assert.equal(readBookings(p.bookingsPath).length,0);
  }finally{await new Promise(ok=>server.close(ok))}
+});
+
+
+test('booking projection reports capacity hold, outside-window and stale removal without claiming feed ingestion',async()=>{
+ const p=setup(),k=createApiKey(p.keysPath,{agencyId:'travelplex',now:NOW});
+ const up=input=>upsertBooking(p.bookingsPath,{agencyId:'travelplex',idKey:ID_KEY,input,now:NOW});
+ // Seed exactly 200 earlier-date trips. Use a single validated snapshot write
+ // to avoid hundreds of filesystem round trips in this synthetic test.
+ const template=up({...sample(),bookingId:'CAP-SEED',segments:[{...sample().segments[0],date:'2027-01-09',arrivalDate:'2027-01-09'}]}).booking;
+ const bookings=Array.from({length:200},(_,i)=>{
+  const bookingId='CAP-'+i;
+  return {...template,bookingId,tripId:tripIdFor(ID_KEY,'travelplex',bookingId)};
+ });
+ const store=readPrivateJson(p.bookingsPath,()=>null);
+ writePrivateJson(p.bookingsPath,{...store,bookings});
+ await withServer(p,async base=>{
+  const h={authorization:'Bearer '+k.key,'content-type':'application/json'};
+  const post=input=>fetch(base+'/v1/bookings',{method:'POST',headers:h,body:JSON.stringify(input)});
+  const held=await post({...sample(),bookingId:'CAP-LATE',segments:[{...sample().segments[0],date:'2027-01-20',arrivalDate:'2027-01-20'}]});
+  assert.equal(held.status,201);const v=await held.json();assert.equal(v.watching,false);assert.equal(v.monitoring.status,'CAPACITY_HOLD');
+  assert.equal(v.monitoring.feedIngestionVerified,false);
+  const current=await fetch(base+'/v1/bookings/CAP-LATE',{headers:h});
+  assert.equal((await current.json()).monitoring.status,'CAPACITY_HOLD');
+  const old=await post({...sample(),bookingId:'OLD-2',segments:[{...sample().segments[0],date:'2026-12-01',arrivalDate:'2026-12-01'}]});
+  assert.equal((await old.json()).monitoring.status,'OUTSIDE_WINDOW');
+ });
+ const b=readBookings(p.bookingsPath).find(v=>v.bookingId==='CAP-0');
+ assert.equal(bookingMonitoring(b,{...p,today:NOW}).status,'PROJECTED');
+ up({bookingId:b.bookingId,status:'cancelled',revision:2});
+ assert.equal(bookingMonitoring(readBookings(p.bookingsPath).find(v=>v.bookingId===b.bookingId),{...p,today:NOW}).status,'REMOVAL_PENDING');
+});
+test('opt-in agency advisor bridge binds projected operating itinerary, refuses stale or cancelled trip',()=>{
+ const p=setup(),up=input=>upsertBooking(p.bookingsPath,{agencyId:'travelplex',idKey:ID_KEY,input,now:NOW});
+ const x=sample();x.segments[0]={...x.segments[0],operatingCarrier:'UA',operatingFlightNumber:'456'};
+ const b=up(x).booking,id=b.tripId;
+ const options={operatorTrips:[],agencyBookingsPath:p.bookingsPath,agencyWatchlistPath:p.watchlistPath,now:()=>NOW};
+ assert.equal(resolveAdvisorTrip(id,{operatorTrips:[]}),null);
+ assert.equal(resolveAdvisorTrip(id,options),null);
+ assert.throws(()=>resolveAdvisorTrip(id,{...options,agencyWatchlistPath:null}),/Both private agency paths/);
+ writeWatchlist(p.watchlistPath,{...p,today:NOW});
+ const trip=resolveAdvisorTrip(id,options);
+ assert.equal(trip.flights[0].carrier,'UA');assert.equal(trip.flights[0].flightNumber,'456');
+ const watch=readPrivateJson(p.watchlistPath,()=>null).trips[0];
+ assert.deepEqual(trip,watch);assert.ok(!JSON.stringify(trip).includes(x.recordLocator));
+ const alert={id:'synthetic-alert',tripId:id,flightIndex:0,scoredAt:NOW.getTime(),rulesCheck:{tripId:id,check:{affectedFlight:0},scheduleBinding:advisorScheduleBinding(watch,0)}};
+ assert.equal(matchesAdvisorSchedule(alert,trip),true);
+ const context=advisorReviewContext(alert,trip);
+ assert.equal(context.ticketMembershipVerified,false);assert.equal(context.scheduleSourceVerified,false);assert.equal(context.bookingActionAuthorized,false);
+ assert.throws(()=>resolveAdvisorTrip(id,{...options,operatorTrips:[trip]}),/Ambiguous/);
+ up({...x,revision:2,segments:[{...x.segments[0],flightNumber:'222',operatingFlightNumber:'789'}]});
+ assert.equal(resolveAdvisorTrip(id,options),null);
+ writeWatchlist(p.watchlistPath,{...p,today:NOW});
+ assert.equal(matchesAdvisorSchedule(alert,resolveAdvisorTrip(id,options)),false);
+ up({bookingId:x.bookingId,status:'cancelled',revision:3});
+ assert.equal(resolveAdvisorTrip(id,options),null);
 });

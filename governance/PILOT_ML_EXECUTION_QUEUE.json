@@ -12,7 +12,7 @@
       "id": "A1",
       "priority": "P0",
       "status": "E04_E05_NATIVE_SUCCESS_DIAGNOSTIC_ONLY",
-      "next": "E09 latest 16 receipts and E03 routing replay verified; E08 matched FAA+METAR coherent 8 intended fits implemented, CI pending."
+      "next": "E08 rich coherent workflow running, 8 intended fits not counted until verified."
     },
     {
       "id": "A2",
@@ -48,13 +48,13 @@
       "id": "A7",
       "priority": "P0",
       "status": "PARTNER_COMMISSIONING_HOLD",
-      "next": "Bounded HTTP intake and post-body key revocation regression verified, 1085/1085. Real hosting, retention, external delivery and partner acceptance remain open."
+      "next": "E12 truthful exact watchlist projection status and opt-in API-origin private advisor bridge implemented; synthetic regression/HTTP pending; actual partner, retention and hosting HOLD."
     },
     {
       "id": "A8",
       "priority": "P0",
       "status": "ACTIVE",
-      "next": "Exact c7aa892d five CI green, 1098/1098, 660 reports. E09 replay verified; E08 rich pending."
+      "next": "Exact fcf1bdaa 1098/1098, 661 reports, all three completed software workflows green; E08 rich running, new E12 tests pending."
     }
   ],
   "research": [
@@ -611,15 +611,15 @@
     "promotionAllowed": false
   },
   "planStatusPolicy": {
-    "updated": "2026-12-29T10:09:18.000Z",
+    "updated": "2026-12-29T10:16:00.000Z",
     "scope": "Evidence-based checked milestones; open ADVANCED, IN PROGRESS, HOLD, ONGOING. Never convert scoped research success into P0 release closure.",
     "executionPlan": "governance/COMBINED_PRODUCT/EXECUTION_PLAN.md",
     "productDirection": "governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md",
-    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T10-09-18-000Z-c7aa892d895d.md"
+    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T10-16-00-000Z-fcf1bdaadd1a.md"
   },
   "nextIndependentExperiment": {
     "id": "E08-COHERENT-RICH",
-    "status": "IMPLEMENTED_CI_PENDING",
+    "status": "RUNNING_WORKFLOW",
     "workflow": "pilot-e08-coherent-rich.yml",
     "plannedModelFits": 8,
     "actualVerifiedFits": 0,
@@ -639,6 +639,8 @@
     ],
     "sourceGroup": "FAA+METAR",
     "exactSourceBytesRequired": true,
-    "promotionAllowed": false
+    "promotionAllowed": false,
+    "runId": 52498279263,
+    "jobId": 162413349707
   }
 }

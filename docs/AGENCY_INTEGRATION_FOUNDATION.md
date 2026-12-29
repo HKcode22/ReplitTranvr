@@ -97,3 +97,9 @@ Tests: `node --test tests/agency-integration.test.mjs` (8 groups, synthetic).
 ### HTTP intake bounds (engineering)
 
 The loopback API bounds headers (8 KiB), body (64 KiB), body read (10 s), server header/request/keepalive timeout and revalidates the API key after streaming the request, before mutation or replay. Oversized input returns 413 and timed-out body returns 408 with connection close. These are local safeguards; TLS, reverse proxy/rate limits, external auth/rotation policy and production load tests remain required. No automatic deployment or customer acceptance.
+
+### Monitoring projection and private advisor bridge
+
+Booking POST and GET now distinguish `PROJECTED`, `CAPACITY_HOLD`, `OUTSIDE_WINDOW`, `PROJECTION_PENDING`, `REMOVAL_PENDING` and `CANCELLED`. `watching` means the booking's exact anonymous itinerary is admitted in the current private watchlist; it does **not** prove feed ingestion, a score or a delivered alert. `monitoring.feedIngestionVerified` remains false. An idempotent replay returns the original response, not current status; GET provides current readback. Equal-date capacity ordering is deterministic by opaque trip ID. No other trip IDs are returned.
+
+The local advisor may explicitly opt in to API-origin bookings with both `PILOT_ADVISOR_AGENCY_BOOKINGS` (private bookings file) and `PILOT_ADVISOR_AGENCY_WATCHLIST` (actual merged watchlist file); if merged with mailbox use the same private mailbox path as the projection. The bridge only resolves confirmed, exactly projected operating-flight itineraries and refuses cross-source identity collisions. It returns the same anonymous schedule as the feed and preserves the existing review/schedule binding. It does not expose locator, client ID, marketing metadata or authorize ticket membership, inventory or booking actions. No deployment or customer acceptance claimed.

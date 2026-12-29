@@ -2,6 +2,7 @@
 // Imported mailbox schedules must remain explicitly UNVERIFIED and unavailable
 // unless an operator provides a separate local private-path opt-in.
 import {readMailboxTrips} from './mailbox/intake.mjs';
+import {bookingByTripId, bookingMonitoring, watchedFlight} from '../integration/bookings.mjs';
 // Do not let array ordering silently choose between conflicting itinerary
 // revisions with the same opaque booking identity. Explicit operator precedence
 // over a mailbox remains intentional; ambiguity inside either source refuses.
@@ -14,10 +15,23 @@ function uniqueTrip(trips,id){
  }
  return found;
 }
-export function resolveAdvisorTrip(id,{operatorTrips,mailboxPath=null,readMailbox=readMailboxTrips}={}){
+export function resolveAdvisorTrip(id,{operatorTrips,mailboxPath=null,agencyBookingsPath=null,agencyWatchlistPath=null,now=()=>new Date(),readMailbox=readMailboxTrips}={}){
  if(typeof id!=='string'||!/^[0-9a-f]{24}$/.test(id))return null;
  if(!Array.isArray(operatorTrips))throw Error('Original private operator trip list required');
  const existing=uniqueTrip(operatorTrips,id);
+ // API-origin itinerary is dormant unless both explicit private paths exist.
+ // A collision must not cause a cancelled API booking to fall through to an
+ // unrelated mailbox/operator itinerary. All flight fields match the feed's
+ // anonymous legacy projection; no ticket or schedule authority is added.
+ if(Boolean(agencyBookingsPath)!==Boolean(agencyWatchlistPath))throw Error('Both private agency paths required');
+ const agency=agencyBookingsPath?bookingByTripId(agencyBookingsPath,id):null;
+ if(agency){
+  if(existing||(mailboxPath&&uniqueTrip(readMailbox(mailboxPath),id)))throw Error('Ambiguous private advisor trip identity across sources');
+  if(agency.status!=='confirmed')return null;
+  const state=bookingMonitoring(agency,{bookingsPath:agencyBookingsPath,watchlistPath:agencyWatchlistPath,mailboxTripsPath:mailboxPath,today:now()});
+  if(!state.projected)return null;
+  return {id:agency.tripId,flights:agency.segments.map(watchedFlight)};
+ }
  if(existing)return existing; // Operator's explicit private booking wins.
  if(!mailboxPath)return null;
  const candidates=readMailbox(mailboxPath); // 0600 file and no-symlink checked on read.

@@ -100,7 +100,9 @@ const server = createServer(async (req, res) => {
       // may join an already-authenticated advisor alert; never opens IMAP.
       const trip = resolveAdvisorTrip(alert.rulesCheck.tripId,{
         operatorTrips:readTrips(),
-        mailboxPath:process.env.PILOT_ADVISOR_MAILBOX_TRIPS||null
+        mailboxPath:process.env.PILOT_ADVISOR_MAILBOX_TRIPS||null,
+        agencyBookingsPath:process.env.PILOT_ADVISOR_AGENCY_BOOKINGS||null,
+        agencyWatchlistPath:process.env.PILOT_ADVISOR_AGENCY_WATCHLIST||null
       });
       if (!trip) { json(res, 404, { error: 'Trip is not in the private booking index' }); return; }
       if (!matchesAdvisorSchedule(alert,trip)) { json(res, 409, { error: 'Itinerary changed or alert lacks exact schedule binding; refresh the watched flight before checking ticket rules' }); return; }

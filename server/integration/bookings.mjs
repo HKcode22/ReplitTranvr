@@ -4,6 +4,7 @@
 // Traveler names, emails, phones, tickets and payment details are refused:
 // the agency's CRM already has them and matches on its own ids.
 import { createHmac, createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { zonedToUtc, localParts, clockToMinutes, addDays } from '../live/util.mjs';
 import { readPrivateJson, updatePrivateJson, writePrivateJson, canonicalUtc, plainObject } from './private-file.mjs';
 import { validAgencyId } from './api-keys.mjs';
@@ -269,16 +270,39 @@ export function publicBooking(b) {
  * merged with the mailbox reader's trips. Trips whose last flight is more than
  * two days old are left out, so the 200-trip limit is spent on upcoming travel.
  */
-export function writeWatchlist(path, { bookingsPath, mailboxTripsPath = null, today = new Date() }) {
+function planWatchlist({ bookingsPath, mailboxTripsPath = null, today = new Date() }) {
   const cutoff = new Date(today.getTime() - 2 * 86_400_000).toISOString().slice(0, 10);
   const trips = readBookings(bookingsPath).filter(b => b.status === 'confirmed')
     .map(b => ({ id: b.tripId, flights: b.segments.map(watchedFlight) }));
   if (mailboxTripsPath) for (const t of readMailboxTrips(mailboxTripsPath))
     trips.push({ id: t.id, flights: t.flights.map(f => Object.fromEntries(BASE_FIELDS.map(k => [k, f[k]]))) });
   const upcoming = trips.filter(t => t.flights.some(f => f.date >= cutoff))
-    .sort((a, b) => a.flights[0].date.localeCompare(b.flights[0].date));
+    .sort((a, b) => a.flights[0].date.localeCompare(b.flights[0].date) || a.id.localeCompare(b.id));
   if (new Set(upcoming.map(t => t.id)).size !== upcoming.length) throw Error('Duplicate trip identity across booking sources');
   const kept = upcoming.slice(0, MAX_WATCH);
-  writePrivateJson(path, { trips: kept });
-  return { written: kept.length, leftOut: upcoming.length - kept.length };
+  return {kept,upcoming};
+}
+export function writeWatchlist(path, options) {
+  const {kept,upcoming}=planWatchlist(options);
+  writePrivateJson(path,{trips:kept});
+  return {written:kept.length,leftOut:upcoming.length-kept.length};
+}
+
+// Verify only this booking's desired membership and exact projection. The
+// file being written does not establish feed ingestion or score availability.
+// Never expose other trip IDs or the private projection to an agency caller.
+export function bookingMonitoring(booking, {bookingsPath,watchlistPath,mailboxTripsPath=null,today=new Date()}) {
+  if(!booking)return {status:'NOT_FOUND',projected:false,feedIngestionVerified:false};
+  const result=status=>({status,projected:status==='PROJECTED',feedIngestionVerified:false});
+  const {kept,upcoming}=planWatchlist({bookingsPath,mailboxTripsPath,today});
+  const expected=kept.find(t=>t.id===booking.tripId);
+  const data=readPrivateJson(watchlistPath,()=>null);
+  if(data!==null&&(!plainObject(data)||Object.keys(data).length!==1||!Array.isArray(data.trips)||data.trips.length>MAX_WATCH||
+    data.trips.some(t=>!plainObject(t)||typeof t.id!=='string'||!Array.isArray(t.flights))||new Set(data.trips.map(t=>t.id)).size!==data.trips.length))
+    throw Error('Malformed agency watchlist projection');
+  const actual=data?.trips.find(t=>t.id===booking.tripId);
+  if(expected)return result(actual&&isDeepStrictEqual(actual,expected)?'PROJECTED':'PROJECTION_PENDING');
+  if(actual)return result('REMOVAL_PENDING');
+  if(booking.status==='cancelled')return result('CANCELLED');
+  return result(upcoming.some(t=>t.id===booking.tripId)?'CAPACITY_HOLD':'OUTSIDE_WINDOW');
 }

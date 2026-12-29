@@ -13,7 +13,7 @@ import { createServer } from 'node:http';
 import { createHash, createHmac } from 'node:crypto';
 import { withBookingIndexWrite } from '../booking/booking-index-transaction.mjs';
 import { verifyApiKey } from './api-keys.mjs';
-import { upsertBooking, findBooking, publicBooking, writeWatchlist, BookingInputError, readBookingRequest, commitBookingRequest, completeBookingRequest, pendingBookingRequests } from './bookings.mjs';
+import { upsertBooking, findBooking, publicBooking, writeWatchlist, BookingInputError, readBookingRequest, commitBookingRequest, completeBookingRequest, pendingBookingRequests, bookingMonitoring } from './bookings.mjs';
 import { bookingEvent, queueEvent } from './webhooks.mjs';
 import { resolve } from 'node:path';
 
@@ -75,8 +75,9 @@ function finishResult(paths,result,at,now) {
   const queued = event ? queueEvent(paths,event,now()) : 0;
   const watch = ['created','updated','cancelled'].includes(result.change)
     ? writeWatchlist(paths.watchlistPath,{bookingsPath:paths.bookingsPath,mailboxTripsPath:paths.mailboxTripsPath,today:now()}) : null;
+  const monitoring=bookingMonitoring(result.booking,{...paths,today:now()});
   return {status:result.change==='created'?201:200,body:{change:result.change,booking:publicBooking(result.booking),
-    webhooksQueued:queued,watching:result.booking.status==='confirmed',watchlistTrips:watch?.written??null}};
+    webhooksQueued:queued,watching:monitoring.projected,monitoring,watchlistTrips:watch?.written??null}};
 }
 function finishReceipt(paths,r,now) {
   const response=finishResult(paths,r.result,new Date(r.at),now);
@@ -118,7 +119,9 @@ export function createBookingApi({ env = process.env, paths = integrationPaths(e
       if (req.method === 'GET' && bookingId && !m[2]) {
         if (!who.scopes.includes('bookings:read')) return send(res, 403, { error: 'FORBIDDEN' });
         const b = findBooking(paths.bookingsPath, who.agencyId, bookingId);
-        return b ? send(res, 200, { booking: publicBooking(b) }) : send(res, 404, { error: 'NOT_FOUND' });
+        if(!b)return send(res,404,{error:'NOT_FOUND'});
+        const monitoring=bookingMonitoring(b,{...paths,today:now()});
+        return send(res,200,{booking:publicBooking(b),watching:monitoring.projected,monitoring});
       }
       if (req.method !== 'POST' || (bookingId && !m[2]) || (!bookingId && m[2])) return send(res, 405, { error: 'METHOD' });
       if (!who.scopes.includes('bookings:write')) return send(res, 403, { error: 'FORBIDDEN' });
