@@ -264,7 +264,8 @@ async function sameDayPick() {
     const start = (state.sameDayRound ?? 0) % airports.length;
     const added = [];
     let boardCalls = 0;
-    for (let k = 0; k < airports.length && added.length < SAMEDAY_PER_HOUR; k++) {
+    let k = 0;
+    for (; k < airports.length && added.length < SAMEDAY_PER_HOUR; k++) {
       const apt = airports[(start + k) % airports.length];
       known[apt] = await cachedAirport(store, adb, apt, io);
       const tz = known[apt]?.tz; if (!tz) continue;
@@ -292,7 +293,8 @@ async function sameDayPick() {
         .map(watchlistTrip).filter(t => !enrolled.has(t.id) && !added.some(a => a.id === t.id));
       if (pool.length) added.push(pool[0]);
     }
-    state.sameDayRound = start + airports.length;
+    // next hour starts after the last airport looked at, so every airport takes its turn
+    state.sameDayRound = (start + k) % airports.length;
     const pruned = pruneDeparted(prior, now, iata => known[iata]?.tz ?? null);
     const next = mergeWatchlist(pruned.kept, added, { keepAfter: now, max: WATCH_MAX });
     writeFileSync(watchPath+'.part', JSON.stringify(next, null, 1) + '\n', { mode: 0o600 });
