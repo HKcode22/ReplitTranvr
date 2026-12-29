@@ -12,13 +12,13 @@
       "id": "A1",
       "priority": "P0",
       "status": "E04_E05_NATIVE_SUCCESS_DIAGNOSTIC_ONLY",
-      "next": "E04 bank reconstruction/training running; E03 equal-size geographic transfer implemented, 4 intended fits, CI pending."
+      "next": "E04 bank 8 and E03 transfer 4 verified native fits; latest 16 receipts and fixed post-hoc origin routing replay pending."
     },
     {
       "id": "A2",
       "priority": "P0",
       "status": "HOLD_EXTERNAL_MATRIX",
-      "next": "E11 binding/duplicate/mixed guard verified; new complete exported hash/head readback and fail-closed comparison implemented, successor CI pending. Original matrices/independent outcome provenance HOLD."
+      "next": "E11 exported hash/head guard verified 1086/1086; original matrices and independent provenance HOLD."
     },
     {
       "id": "A3",
@@ -42,7 +42,7 @@
       "id": "A6",
       "priority": "P0",
       "status": "OWNER_RUNTIME",
-      "next": "Mahid PR1141 packed registry memory improvement, exact offline 1081/1081; reported 1186→516 MB, not independently measured in production."
+      "next": "Mahid PR1142–1146 merged: same-day 2h lane/UTC daily pick, rotation fairness, early-grade pull, rotation timing/cache corrections. Exact 1096/1096; no live acceptance or independent outcome truth claimed."
     },
     {
       "id": "A7",
@@ -54,7 +54,7 @@
       "id": "A8",
       "priority": "P0",
       "status": "ACTIVE",
-      "next": "Exact 498fc31c all three completed software CI green, 1085/1085, 651 checkpoints; E04 training running, E03/E11 successor pending."
+      "next": "Exact edaa6f98 five software workflows green, 1096/1096, 657 reports. New E09/E03 replay pending."
     }
   ],
   "research": [
@@ -503,6 +503,65 @@
       "artifactId": 18103885906,
       "artifactSha256": "a6f9c4576576669fbdea443e7a9db555708d410d839f9c1e9c8ccbd0679dfa85",
       "actualVerifiedExistingFitReceipts": 32
+    },
+    {
+      "id": "E04-SCHEDULE-BANK",
+      "status": "SUCCESS_NATIVE_FITS_EXPOSED_RESEARCH_ONLY",
+      "workflow": "pilot-e04-schedule-banks.yml",
+      "plannedModelFits": 8,
+      "actualVerifiedFits": 8,
+      "trainingMonths": "2025-01..2025-12",
+      "calibrationMonth": "2026-01",
+      "exposedDevelopmentMonths": [
+        "2026-02",
+        "2026-03"
+      ],
+      "variants": [
+        "STATIC",
+        "STATIC_BANK",
+        "FAA",
+        "FAA_BANK"
+      ],
+      "priorRosterArtifactId": 18061402008,
+      "sampledSchedulesNotCensus": true,
+      "scheduleAsOfVerified": false,
+      "actualCongestionMeasured": false,
+      "noProtectedLabels": true,
+      "promotionAllowed": false,
+      "runId": 52431616105,
+      "jobId": 162192264756,
+      "artifactId": 18107553301,
+      "artifactSha256": "0c52c380c8ffb0cbe20defabebad0630e9094c6d23ff0b872df639817851c74e",
+      "artifactBytes": 3221356,
+      "artifactBytesIndependentlyDownloaded": false,
+      "conclusion": "FAA_BANK improves capture and ranking, Brier slightly worse both targets; all four paired intervals cross zero."
+    },
+    {
+      "id": "E03-AIRPORT-TRANSFER",
+      "status": "SUCCESS_NATIVE_FITS_EXPOSED_RESEARCH_ONLY",
+      "workflow": "pilot-e03-airport-transfer.yml",
+      "plannedModelFits": 4,
+      "actualVerifiedFits": 4,
+      "trainingSchedulesPerVariant": 240000,
+      "calibrationSchedules": 20000,
+      "developmentSchedules": 32000,
+      "heldOrigins": [
+        "JFK",
+        "EWR",
+        "SFO",
+        "SEA",
+        "BOS",
+        "MIA"
+      ],
+      "heldOriginsExcludedFromFitAndCalibration": true,
+      "promotionAllowed": false,
+      "runId": 52432693903,
+      "jobId": 162195941314,
+      "artifactId": 18108517669,
+      "artifactSha256": "cc5300917b4ae54b4ed082299aef165f340c94374a689ea2efe0df4e3b226a13",
+      "artifactBytes": 2173854,
+      "artifactBytesIndependentlyDownloaded": false,
+      "conclusion": "Broad training helps held-origin M60 Brier, hurts hub targets; geographic routing hypothesis descriptive only."
     }
   ],
   "teamCandidateEvidence": {
@@ -520,57 +579,29 @@
     "promotionAllowed": false
   },
   "planStatusPolicy": {
-    "updated": "2026-12-29T02:22:03.000Z",
+    "updated": "2026-12-29T06:36:31.000Z",
     "scope": "Evidence-based checked milestones; open ADVANCED, IN PROGRESS, HOLD, ONGOING. Never convert scoped research success into P0 release closure.",
     "executionPlan": "governance/COMBINED_PRODUCT/EXECUTION_PLAN.md",
     "productDirection": "governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md",
-    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T02-22-03-000Z-498fc31caa3e.md"
+    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T06-36-31-000Z-edaa6f982700.md"
   },
   "nextIndependentExperiment": {
-    "id": "E04-SCHEDULE-BANK",
-    "status": "RUNNING_SOURCE_AND_TRAINING_WORKFLOW",
-    "workflow": "pilot-e04-schedule-banks.yml",
-    "plannedModelFits": 8,
+    "id": "E09-LATEST-ROUTING",
+    "status": "IMPLEMENTED_CI_PENDING",
+    "workflow": "pilot-e09-latest-routing.yml",
+    "plannedModelFits": 0,
     "actualVerifiedFits": 0,
-    "trainingMonths": "2025-01..2025-12",
-    "calibrationMonth": "2026-01",
-    "exposedDevelopmentMonths": [
+    "expectedExistingWeightReceipts": 16,
+    "artifactIds": [
+      18103464955,
+      18107553301,
+      18108517669
+    ],
+    "replayMonths": [
       "2026-02",
       "2026-03"
     ],
-    "variants": [
-      "STATIC",
-      "STATIC_BANK",
-      "FAA",
-      "FAA_BANK"
-    ],
-    "priorRosterArtifactId": 18061402008,
-    "sampledSchedulesNotCensus": true,
-    "scheduleAsOfVerified": false,
-    "actualCongestionMeasured": false,
-    "noProtectedLabels": true,
-    "promotionAllowed": false,
-    "runId": 52431616105,
-    "jobId": 162192264756
-  },
-  "parallelIndependentExperiment": {
-    "id": "E03-AIRPORT-TRANSFER",
-    "status": "IMPLEMENTED_CI_PENDING",
-    "workflow": "pilot-e03-airport-transfer.yml",
-    "plannedModelFits": 4,
-    "actualVerifiedFits": 0,
-    "trainingSchedulesPerVariant": 240000,
-    "calibrationSchedules": 20000,
-    "developmentSchedules": 32000,
-    "heldOrigins": [
-      "JFK",
-      "EWR",
-      "SFO",
-      "SEA",
-      "BOS",
-      "MIA"
-    ],
-    "heldOriginsExcludedFromFitAndCalibration": true,
+    "postHocExposedHypothesis": true,
     "promotionAllowed": false
   }
 }

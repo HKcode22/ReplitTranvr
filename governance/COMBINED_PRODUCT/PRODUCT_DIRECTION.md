@@ -47,7 +47,7 @@ First improve source quality/identity, legitimate data support and missingness; 
 | P0.2 Operational status | Permitted original live source, freshness/clocks/version and independent outcome source | Unknown; no live status claim | ADVANCED/HOLD — live source and cache code, independent outcome/receipt not certified |
 | P0.3 Inbound assignment | Verified cutoff assigned tail/prior leg, or independently admitted reduced-source alternative | No aircraft-dependent inference | ADVANCED/HOLD — operating-carrier inference and registry, actual cutoff assignment absent |
 | P0.4 FAA/weather | Qualified issue/receipt/validity/station/rights at intended horizon, or admitted reduced-source alternative | No unsupported dynamic feature | ADVANCED — historical FAA/METAR/TAF evidence; prospective receipt/validity still HOLD |
-| P0.5 Forecasts | Native reproducible coherent calibrated model, scope/coverage, probability and useful review vs baselines | Research-only / no-score | ADVANCED — 106 verified research fits, coherent candidates; no independent model release |
+| P0.5 Forecasts | Native reproducible coherent calibrated model, scope/coverage, probability and useful review vs baselines | Research-only / no-score | ADVANCED — 118 verified research fits, coherent candidates; no independent model release |
 | P0.6 Independent prospective evaluation | Frozen original forecast before independent matured outcome, matched lead time/accuracy/capture with uncertainty; independent promotion where changing incumbent | No live efficacy claim | HOLD — independent prospective evidence/approval not established |
 | P0.7 TravelPlex integration | Actual authorized itinerary through human review, real ticket/waiver/policy/connection facts, feedback; no automated booking | Fixture/engineering only | IN PROGRESS/HOLD — API and advisor integration; actual authorized ticket/partner case absent |
 | P0.8 Privacy, security, hosting | Consent, rights, auth/least privilege, protected storage, budget/retention, restart/monitoring/rollback, exact CI | No real customer deployment | IN PROGRESS/HOLD — scoped keys/private files and durable receipt regression verified; local pending-effect recovery and ordering verified by CI; hosting/retention/restart commissioning incomplete |
@@ -55,7 +55,7 @@ First improve source quality/identity, legitimate data support and missingness; 
 
 P1: more features/models, broader coverage, reliability and speed; not extra gates solely to inflate feature count. Optional missing feature is not global blocker for independently valid static research. Separate historical research, software integration, authorized prospective feasibility, independently validated model release, customer production. Each has distinct evidence. Release only supported approved scope. Green CI and 4–5 cases alone cannot establish broadly validated accuracy.
 
-### Verified scoped product milestones and active work — Dec 28, 2026 18:22 PST
+### Verified scoped product milestones and active work — Dec 28, 2026 22:36 PST
 
 Use the same checklist convention as [execution plan](EXECUTION_PLAN.md): checked means exact scoped evidence, not completed P0 or commercial readiness. Unchecked items show ADVANCED, IN PROGRESS or HOLD. Preserve acceptance criteria and update evidence with each checkpoint.
 
@@ -69,7 +69,9 @@ Use the same checklist convention as [execution plan](EXECUTION_PLAN.md): checke
 - [x] **PASS (scoped audit)** Additional 32 native weight hashes verified in independent archive readback; 58 total receipts across both audits. [CI 52423238339](https://github.com/HKcode22/ReplitTranvr/actions/runs/52423238339).
 - [x] **PASS (scoped engineering)** Candidate comparison grade binding, deduplication and mixed model guard; exact 1083/1083 offline passed. [CI 52430254436](https://github.com/HKcode22/ReplitTranvr/actions/runs/52430254436) · [checkpoint 651](../../checkpoints-progress/2026-12-29/2026-12-29T02-13-51-000Z-5e2684e27b5e.md). No independent outcome claim.
 - [x] **PASS (scoped engineering)** Bounded agency HTTP intake and revoked-key recheck before mutation/replay; exact 1085/1085 regression passed. TLS/reverse proxy and actual load/acceptance remain open. [CI 52431615958](https://github.com/HKcode22/ReplitTranvr/actions/runs/52431615958) · [checkpoint 652](../../checkpoints-progress/2026-12-29/2026-12-29T02-22-03-000Z-498fc31caa3e.md).
-- [ ] **IN PROGRESS** Exported frozen-score chain head/hash verification and refusal to compare inconsistent exports. Independent timestamp and outcome provenance remain open. [checkpoint 652](../../checkpoints-progress/2026-12-29/2026-12-29T02-22-03-000Z-498fc31caa3e.md).
+- [x] **PASS (scoped engineering)** Exported frozen-score chain hash/head verification and refusal of inconsistent exports; exact 1086/1086 offline passed. [CI 52432693763](https://github.com/HKcode22/ReplitTranvr/actions/runs/52432693763). Independent custody and truth remain open.
+- [x] **PASS (completed historical research)** E03 geographic transfer and E04 schedule-bank studies, 12 additional native fits, mixed results retained. [CI 52432693903](https://github.com/HKcode22/ReplitTranvr/actions/runs/52432693903) · [CI 52431616105](https://github.com/HKcode22/ReplitTranvr/actions/runs/52431616105).
+- [ ] **IN PROGRESS** Read back latest 16 stored model receipts and post-hoc origin-routing replay; no serving change. [checkpoint 658](../../checkpoints-progress/2026-12-29/2026-12-29T06-36-31-000Z-edaa6f982700.md).
 - [ ] **HOLD** Real authorized TravelPlex cases, source receipt/independent outcomes, ticket/policy verification, private hosting and partner acceptance. LIVE_CUSTOMER_HOLD.
 
 ## 6. Human decision and safety
