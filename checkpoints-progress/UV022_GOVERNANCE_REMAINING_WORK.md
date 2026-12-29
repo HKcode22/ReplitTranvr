@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-29. **106 items, 50 done, 56 open: 5 to do before the first request, 51 later.**
+Updated 2026-12-29. **108 items, 53 done, 55 open: 5 to do before the first request, 50 later.**
 
 | Term | When (Pacific) |
 |---|---|
@@ -245,6 +245,8 @@ captured before its cutoff cannot be added later.
 - [ ] 105. Pilot's 163 model inputs as a source of candidates: for each one taken, its source, clock,
       formula and rights before it is built (item 82 found none proven knowable before a cutoff).
       No fixed count is a target. **Cycle 3**
+      Dec 29: every group has a disposition ([UV022_PILOT_REUSE_REVIEW.md](UV022_PILOT_REUSE_REVIEW.md),
+      last table). Column-by-column source and clock for any new candidate is still to be done.
 
 ## 5. Running without you
 
@@ -296,9 +298,11 @@ captured before its cutoff cannot be added later.
       shows one mismatch: clock jobs 8890475 and 8890476 at cron-job.org hold a different token.
       **Your step, by Jan 10** (leases end Jan 17): on cron-job.org, in both jobs, set the header
       `Authorization` to `Bearer ` followed by the same token you put in the secret.
-- [ ] 42. The daily report reads with its own read-only database login instead of the owner's.
+- [x] 42. The daily report reads with its own read-only database login instead of the owner's.
       Needs a new production role, so your approval. *missing*
       Dec 28: script and workflow built and practised. Needs your one command.
+      Dec 29: the login and its secret exist; the daily report ran in production with it (run
+      52539057917). Done.
 - [ ] 101. The daily report raises the alarm when records lack their extra inputs, so a stopped writer
       fails a run instead of staying quiet. Built Dec 29 (`config/phase6b/yield-alarm.json`,
       `extraInputs`). Tick when a production report has counted them. *written*
@@ -428,6 +432,8 @@ captured before its cutoff cannot be added later.
       planned length), once you approve the file. Open for putting them in the signed records.
 - [ ] 57. Change history: size, count and trend of time revisions, time since the last, status, gate, terminal and aircraft changes. Needs repeated observations. **Cycle 3**
       Includes prior cancellation tendency and counts of gate and terminal changes.
+      Dec 29: one input built: minutes since the provider last changed the flight's row. The
+      others still need repeated observations of one flight.
 - [ ] 58. Airport and route facts from independent reference data: size, position, distance, domestic or international. **Cycle 3**
       Dec 28: the provider's departure rows carry the destination's position and country
       (published schema; not yet seen in a real response). Departures and delays by destination
@@ -446,6 +452,9 @@ captured before its cutoff cannot be added later.
       *released as `69d77b7b`; proven on a disposable database (run 52433372022); not yet stored in production*
       Dec 29: longer windows need no new capture. The board counts are stored with their times, so
       14 and 30 day airport rates can be worked out later from `board_summary` as of any record.
+      Dec 29: airline and route history at the departure airport, and 30-day airport history, are
+      built (`config/phase6b/extended-features-3.json`). The airline and route ones need one new
+      table: your command. Carrier across airports and 60 days are still open.
 - [ ] 60. Fuller weather: gusts, direction, crosswind, ceiling, temperature, dew point, pressure, rain or snow, storms, report age, and both forecast categories kept long term. **Cycle 3**
       Dec 28: temperature, dew point, wind direction and speed, gust, visibility, pressure, ceiling,
       rain or snow, storm, fog and report age are collected beside the records. Open: crosswind and
@@ -474,7 +483,11 @@ captured before its cutoff cannot be added later.
       windows ended and read before the record, at least 20 departures for a share, nothing
       backdated. Airport counts are kept from the day you approve the file.
       Dec 29: route and carrier rates, the 1-hour window and anything beyond 7 days are still open.
-- [ ] 67. Retention rule for an extended-caching plan: a licensed store that keeps airport, carrier, route and times while subscribed, with a separate long-lived derived table. The seven kinds of data in your file are marked apart. **Cycle 3** *missing*
+- [x] 67. Retention rule for an extended-caching plan: a licensed store that keeps airport, carrier, route and times while subscribed, with a separate long-lived derived table. The seven kinds of data in your file are marked apart. **Cycle 3** *missing*
+      Dec 29: built and **off**: exact airport, airline, flight number, status, times, gate and
+      runway have their own table, separate from the derived tables, with a rights class for every
+      value (`config/phase6b/retention-policy.json`). Tested on a real database (run 52537118198).
+      Switching it on is item 107. *tested*
 - [ ] 68. Independent data (NOAA, BTS, FAA, ADSB.lol) kept as exact numbers, not bands, and not put on the provider's deletion clock. **Cycle 3** *missing*
       Dec 28: NOAA values are now kept as exact numbers beside the records. Open: BTS, FAA, ADSB.lol.
 - [ ] 69. Each independent source's own terms checked before use, including the ADSB.lol database licence. **Cycle 2**
@@ -518,14 +531,28 @@ captured before its cutoff cannot be added later.
       could not have it, by horizon. The export now counts every registered input, including ones that
       never arrived (Dec 29). Splits by airport and carrier are not possible from the records (item 96).
       Tick after the first production day. *written*
+      Dec 29 rehearsal on real flights (run 52534112487, four records): 82 of the 112 inputs then
+      listed had a value on each record at most. The 30 empty ones: nine airport history (no earlier
+      windows in a one-off run), six FAA flags (no events), two predicted times, four same-gate or
+      previous-flight, four TAF and four weather or runway-wind values not reported, and one share of
+      predicted lateness.
 - [ ] 96. Airport, route and carrier for Phase 7B. Signed records keep none of the three, so results cannot
       be split by them and a model cannot learn them directly. What exists instead: extra inputs for
       destination and airline activity, distance, airport size and runways. Either a lawful way to keep
       them (needs a plan and rules that allow it) or a written list of what is lost. **Cycle 3**
-- [ ] 99. Packet B successor for a plan that allows longer keeping: which data classes are kept, for how
+- [x] 99. Packet B successor for a plan that allows longer keeping: which data classes are kept, for how
       long, what is deleted when a subscription ends or is downgraded, and tests that show what survives
       source deletion and what must go. Extends items 67 and 68. Not to be used before your decision.
       **Cycle 3**
+      Dec 29: built and tested as far as software goes: data classes, how long each is kept, deletion
+      when the plan stops allowing it, and a database test that the exact values are purged (run
+      52537118198). Not in use. *tested*
+- [ ] 107. **Switch on the licensed store** (only with a plan that allows extended caching): you
+      confirm the plan, run the research tables command, the policy file names the plan and its end
+      date, and you approve that file. **Cycle 3, your decision**
+- [ ] 108. **Scoring with a missing input** (from your file): a trained model abstains when an input
+      it requires is missing, and only a model trained with missing values may score without it.
+      Nothing is filled. Built with the model. **After Cycle 2**
 - [ ] 102. The first real extra-input row stored and read back in production. The writer was shown working
       with everything rolled back (run 52502728474); no real row yet.
 - [ ] 78. Second key stored apart as `AERODATABOX_API_MARKET_KEY`, for UV022 and for the pilot's environment. The existing key is not touched. **Your and Mahid's step**
@@ -533,6 +560,8 @@ captured before its cutoff cannot be added later.
       product, redistribution, and supplying derived data to another business (Travnr and TravelPlex).
       An approval of a file by you is not a grant from the source. **Your decision, with whatever advice
       you want** (with item 70).
+      Dec 29: written per class and use in the same policy file; product scoring, redistribution and
+      supply to another business are marked not decided or not permitted. Your decision is still open.
 
 ## 10. Your file uv022-4.txt, point by point
 

@@ -33,3 +33,24 @@ aircraft 21, inbound 5, FAA 27 and 6 inbound, NWS 16 and 4 inbound, METAR 8, TAF
 One RapidAPI key and one quota. The pilot's national feed alone is up to 30 airports x 2 half days
 x 2 units = 120 units a day before its live watches. If both branches ask for the same airport and
 day, the units are spent twice (item 83).
+
+## The 163 columns by group, and what UV022 does about each (Dec 29)
+
+Group sizes are from the pilot's saved model metadata as summarised in the owner's file. A UV022
+counterpart is its own measure from its own source and clock, not the pilot's column.
+
+| Pilot group | Columns | UV022 |
+|---|---|---|
+| Flight schedule and identity | 10 | Built as calendar and board inputs; identity only linked |
+| Earlier flight outcome history | 15 | Not built: needs kept outcomes per flight, which the retention rule does not allow |
+| Same-day airport and operator activity | 25 | Built from the departure board, plus airline and route history (third list) |
+| Aircraft and previous legs | 21 | Not built: needs arrivals (item 94) |
+| V3 inbound aircraft | 5 | Not built: arrivals or ADS-B (items 94, 18) |
+| FAA origin and destination | 27 | Six status flags built (FAA list) |
+| V3 inbound FAA | 6 | Not built: needs the inbound aircraft |
+| NWS and SPC airport advisories | 16 | Not built: US airports only (4 of the 20 drawable); a later candidate |
+| V3 inbound storm advisories | 4 | Not built: needs the inbound aircraft |
+| METAR weather | 8 | Built from NOAA |
+| TAF forecasts | 12 | Built from NOAA |
+| Historical schedule and calendar | 11 | Calendar built; schedule history partly (airport, airline, route counts) |
+| Fleet historical aggregates | 3 | Not built: needs aircraft history |
