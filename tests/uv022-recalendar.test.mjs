@@ -15,7 +15,9 @@ const read=p=>JSON.parse(readFileSync(resolve(root,p),"utf8"));
 const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
 
 // Keys, frame reading and seed record here are test values only.
-test("one owner run signs a postponed calendar that the stage step accepts",async()=>{
+test("one owner run signs a postponed calendar that the stage step accepts",async t=>{
+ // The stage runs on this branch only; that job has main's older stage checker.
+ if(import.meta.url.includes("/.uv022-main/"))return t.skip("complete-main overlay: no staging package");
  const {makeKeys,findKeys,fingerprint,recalendar,signedSettings}=await import("../scripts/uv022-owner-recalendar.mjs");
  const {verifyCalendarApproval}=await import("../server/collection/cycle-switch.mjs");
  const {buildStage}=await import("../scripts/uv022-cycle-stage.mjs");
