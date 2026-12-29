@@ -233,8 +233,9 @@ async function sampleFlights(pickDate = null) {
 // 60-day history is in (no flight scores without it) and stops for the day at 70% of the daily unit cap,
 // so the daily lane keeps its room.
 const WATCH_MAX = 400;
-const SAMEDAY_PER_HOUR = Math.max(0, Math.min(30, Math.floor(Number(env.LIVE_SAMEDAY_PER_HOUR ?? 6)) || 0));
-const SAMEDAY_LEAD = [140, 200]; // minutes before departure
+const SAMEDAY_PER_HOUR = Math.max(0, Math.min(30, Math.floor(Number(env.LIVE_SAMEDAY_PER_HOUR ?? 10)) || 0));
+const SAMEDAY_LEAD = [140, 200];
+const SAMEDAY_BOARD_MAX_AGE = 30 * 60_000; // minutes before departure
 function historyReady(now) {
   const days = Math.floor(Number(env.LIVE_NATIONAL_BACKFILL_DAYS || 0));
   if (!(days >= 10)) return false;
@@ -274,10 +275,12 @@ async function sameDayPick() {
       for (const dh of halves) {
         const [date, half] = dh.split('|');
         // the feed's own board first, then this lane's copy (kept apart, so the feed's board receipts
-        // and stamps stay its own), then one paid pull per board half per day
-        const rec = await readStoreJson(store, `boards/${date}/${apt}-${half}.json`) ??
-          await readStoreJson(store, `sameday/boards/${date}/${apt}-${half}.json`);
-        if (rec?.legs?.length) { legs.push(...rec.legs); continue; }
+        // and stamps stay its own), then a paid pull. Dec 29: a copy counts only when it is at most
+        // SAMEDAY_BOARD_MAX_AGE old, because AeroDataBox names a flight's plane only close to departure
+        const fresh = r => r?.legs?.length && Number.isFinite(r.pulledAt) && now - r.pulledAt <= SAMEDAY_BOARD_MAX_AGE;
+        const feedRec = await readStoreJson(store, `boards/${date}/${apt}-${half}.json`);
+        const rec = fresh(feedRec) ? feedRec : await readStoreJson(store, `sameday/boards/${date}/${apt}-${half}.json`);
+        if (fresh(rec)) { legs.push(...rec.legs); continue; }
         const [from, to] = half === '0' ? ['00:00', '11:59'] : ['12:00', '23:59'];
         const r = await adb.board(apt, `${date}T${from}`, `${date}T${to}`); boardCalls++;
         if (!boardResponseScopeQualified(r, apt)) continue;
@@ -286,9 +289,12 @@ async function sameDayPick() {
         legs.push(...got);
       }
       const dates = [...new Set([...halves].map(h => h.split('|')[0]))];
+      // Dec 29: only flights whose plane is already named. The 2 h model reads the plane's day (inbound
+      // leg, turn time, plane facts); AeroDataBox names the plane for about 5-20% of flights 3 h out, and a
+      // flight without it can only end as incomplete, never as a real 2 h score
       const pool = dates.flatMap(date => pickDepartures(legs, { airport: apt, date, count: 1000, now,
         minLeadMinutes: SAMEDAY_LEAD[0], maxLeadMinutes: SAMEDAY_LEAD[1],
-        supported: l => outOfSupport(bundle, { carrier: l.carrier, origin: l.origin, dest: l.dest }).length === 0 &&
+        supported: l => Boolean(l.reg) && outOfSupport(bundle, { carrier: l.carrier, origin: l.origin, dest: l.dest }).length === 0 &&
           (cfg.destScope !== 'top30' || TOP30.includes(l.dest)) }))
         .map(watchlistTrip).filter(t => !enrolled.has(t.id) && !added.some(a => a.id === t.id));
       if (pool.length) added.push(pool[0]);
