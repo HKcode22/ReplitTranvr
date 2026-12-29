@@ -1,0 +1,144 @@
+# UV022 Cycle 2: release acceptance report
+
+Written 2026-12-29. This is the report you accept or refuse (checklist item 91). Nothing has been
+collected in production yet, so no line below claims that real flights have proved it.
+
+How to read the state words:
+
+| Word | Meaning |
+|---|---|
+| built | code and unit tests |
+| tested | run against a real database in CI or a rehearsal |
+| installed | present in production and read back |
+| populated | holds real Cycle 2 data (nothing does yet) |
+
+## 1. Executable code
+
+| Item | Value |
+|---|---|
+| Branch | `phase6b/uv022-clean-restart` of `HKcode22/ReplitTranvr` |
+| Code commit | `32147897f59168d07113449d1b40e323bbf883a6`. Later commits that change only documents do not change what runs |
+| Backup clock code | `c10b84314cd50e4b4534697f2525355f682d5c0b` (pin), `HKcode22/TravnrClockRelay` |
+| Main | `7c17d960b1188ae5ef48dc0cb3021007d9402016`, not merged and not moved |
+
+## 2. Tests (release 89)
+
+| Check | Result |
+|---|---|
+| Node tests, local | 1,660 passed, 0 failed, 11 skipped |
+| Producer tests, local | 291 passed, 30 skipped |
+| Governance and branch audit, local | passed, no unclassified file |
+| CI on the released commit | RELEASE89_CI |
+
+## 3. Protected runtime admission
+
+RELEASE89_JOBS
+
+## 4. Budget, rights, stop switch and retention
+
+| Item | Value |
+|---|---|
+| Signed calendar | manifest `058b5b34d84b9a54...`, 31 run days, service windows 6 January to 18 February 2027 (UTC) |
+| Unit ceiling signed for the cycle | 49,468, with a floor of 1,000 units never spent |
+| Forecast actual use (24-hour requests paused) | about 9,400: 5,768 in the billing month from 4 January, 3,664 in the next, of 60,000 |
+| Outcome requests | at most 640 units a day, signed; about 24 to 40 expected |
+| Provider rights | `CURRENT_GOVERNANCE/REFERENCE/PROVIDER_RIGHTS_REVIEW.md`; position on kept values in `config/phase6b/reviews/provider-terms-position.md` |
+| Raw provider data | deleted within 7 days (standard plan, no extended caching) |
+| Kept records | coarse values under your Packet B decision; no airport, airline, flight number or exact time |
+| Source access ends | 2027-02-21T06:00Z, 72 hours after the last service window |
+| Stop switch | stage mode `disable` (command in section 9) |
+| Backups | provider point-in-time recovery, 7 days, accepted as incidental copies |
+
+## 5. What is on and what is off
+
+| On | Off, on purpose |
+|---|---|
+| Airport draw, day preparation, board requests | 24-hour requests and records (items 14 to 16, 93) |
+| 6-hour and 90-minute records, proofs, attestation | ADS-B positions (share-alike licence; item 18) |
+| Outcome requests, matching and labelled bundles (6-hour records) | BTS data (terms not read; not collected) |
+| 145 extra inputs in six approved lists | Real gate-departure delay as a label (no lawful source yet; item 84) |
+| Weather (NOAA), airport reference (OurAirports), FAA status for US airports | Licensed store for exact values (needs a plan that allows it; item 107) |
+| Deletion of expired source data | Arrivals board and aircraft position (signed plan asks for departures; item 94) |
+| Daily yield report and alarms | Model training (Phase 7B needs labelled rows) |
+| Backup clock and stall alert | Hands-free start of Cycle 3 (section 11) |
+
+## 6. Preservation and label paths
+
+| Step | State |
+|---|---|
+| Paid response to source receipt | tested |
+| 6-hour and 90-minute record written before its cutoff | tested; on real flights in a rehearsal |
+| Attestation before the cutoff (required for any label) | tested; 2 of 2 in a rehearsal |
+| Outcome request, send and capture | tested |
+| Match and labelled bundle, no source value in it | tested on a moved clock (run 52289671165) |
+| Record and label readable after the source is deleted | tested |
+| Reason a record got no label | installed (table exists), empty |
+| Final day's outcomes | source access runs 72 hours past the last service window |
+
+One real flight has not yet been followed from payment to a dataset row (item 100).
+
+## 7. What a record can hold
+
+| Group | Count | State |
+|---|---|---|
+| Inputs in the signed record | 10 allowed, 6 filled | installed; the six were on 7 of 7 rehearsal records |
+| Extra inputs beside the record | 145 defined | installed; a rehearsal filled at most 82 of the 112 then listed; the writer has no production row yet |
+| Label: departure time revised by 15 minutes or more | 1 | tested |
+
+Definitions: [UV022_FEATURE_DICTIONARY.md](UV022_FEATURE_DICTIONARY.md). What survives for training:
+[UV022_WHAT_SURVIVES_FOR_PHASE_7B.md](UV022_WHAT_SURVIVES_FOR_PHASE_7B.md).
+
+## 8. Missing features and scientific limits
+
+- The label is a schedule revision, not observed delay. A model trained on it predicts whether the
+  provider moves the departure time.
+- Only 6-hour records get labels. 90-minute records are features without a label.
+- Cancelled and diverted flights are held apart and never counted as on time.
+- Records keep no airport or airline, so results cannot be split by them.
+- History inputs are thin at the start of the cycle and fill as boards accumulate.
+- Below 2,000 training and 500 validation labels, the export says "exploratory only".
+- An outage cannot be made up: a request that missed its window is lost.
+
+## 9. Running, stopping and recovering
+
+Nothing is run by hand during the cycle. The clock jobs start the work; a failed run emails you.
+
+Stop collection (safe at any time; nothing more is drawn or collected while the cycle is off):
+
+```bash
+gh workflow run phase6-private-transport-two-login-readonly-manual.yml -R HKcode22/ReplitTranvr --ref phase6b/uv022-clean-restart -f confirm=UV022_CYCLE_STAGE_NO_PROVIDER -f stage_mode=disable -f approved_main_sha=UV022_BRANCH_ONLY_NO_MAIN_APPROVAL
+```
+
+A stopped cycle can be switched back on (stage mode `enable`, with the same signed values) until
+its last service window starts. Requests whose time passed while it was off are lost. This needs
+the release after `32147897`.
+
+| Symptom | Meaning | Action |
+|---|---|---|
+| Stall alert email | the wake has not run | check the two cron-job.org jobs are enabled; check the latest relay run |
+| Yield alarm: nothing stored or preserved | records are not being written | read the failed job's error name; ask for a fix before the next day |
+| Yield alarm: no outcome requests or none matched | labels are being lost | same, urgent: a label must be made within hours |
+| Unit floor reached | shared units ran out | agree units with Mahid and Almurtada (item 83) |
+
+Do not release code while a record waits for its outcome. `node scripts/uv022-release-gap.mjs`
+says whether now is safe.
+
+## 10. Monitoring in Cycle 2
+
+- Jan 3: the airport draw happened.
+- Jan 5: Day 1 was prepared before its first request; first records exist before their cutoffs.
+- Jan 6 and 7: first attestation, first outcome request, first label.
+- First week: extra-input rows exist; the coverage report runs; units match the forecast.
+- Details: [UV022_AFTER_DEPLOYMENT_CHECKS.md](UV022_AFTER_DEPLOYMENT_CHECKS.md).
+
+## 11. Cycle 3
+
+Built and tested: dates by rule, airport frame read before the seed exists, a public randomness
+seed, and one standing approval instead of a signature per cycle
+(`scripts/uv022-cycle-successor.mjs`). Still to do before Cycle 2 ends on 18 February:
+
+- generate and release the Cycle 3 files;
+- store Cycle 3's protected values and role plan (done in a release, no signature);
+- sign the standing approval once, after that code is final.
+
+Cycle 3 is therefore not yet hands-free.
