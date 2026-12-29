@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-29. **106 items, 50 done, 56 open: 6 to do before the first request, 50 later.**
+Updated 2026-12-29. **106 items, 50 done, 56 open: 5 to do before the first request, 51 later.**
 
 | Term | When (Pacific) |
 |---|---|
@@ -13,7 +13,7 @@ Updated 2026-12-29. **106 items, 50 done, 56 open: 6 to do before the first requ
 
 **Before launch** in each section means it can be finished before the first paid request.
 **Later** needs real flights, Cycle 3, a different plan or an outside decision; it is kept so it is
-not forgotten and does not hold the launch. Open before launch: 2, 3, 79, 83, 91, 94. Production has collected nothing
+not forgotten and does not hold the launch. Open before launch: 2, 3, 79, 83, 91. Production has collected nothing
 yet. Checks that only real flights can make are also in
 [UV022_AFTER_DEPLOYMENT_CHECKS.md](UV022_AFTER_DEPLOYMENT_CHECKS.md).
 
@@ -203,15 +203,22 @@ captured before its cutoff cannot be added later.
       addition, 2026-12-28"; stored, read back and expired on a test database (run 52419851041).
 - [x] 103. Approval values for all five registry files are set in the repository variables (read back
       Dec 29). Changing a file voids its approval.
-- [ ] 94. **More from AeroDataBox than the departure board gives now.** The signed requests ask for
-      departures only and no aircraft position. Arrivals (incoming delays, turnaround, item 61) and
-      position cost no extra units on the same call (arrivals: provider specification; position: not
-      checked). Both change the signed 31-day plan: rebuild the Cycle 2 package, your signature, switch
-      off and on. Flight plans, aircraft details and delay statistics are separate paid calls that need
-      a signed route and budget. **Your decision; the first two by Jan 3 if wanted for Cycle 2.**
-
 ### Later
 
+- [ ] 94. **More from AeroDataBox than the departure board gives now: arrivals and aircraft
+      position.** The signed requests ask for departures only and no position. Arrivals would give
+      incoming delays and turnaround (item 61) at the same 2 units a call (provider specification;
+      position cost not checked). Departure rows already carry the arrival side of each flight.
+      Flight plans, aircraft details and delay statistics are separate paid calls that need a signed
+      route and budget.
+      Checked Dec 29 in the code: **not a settings change.** Production database functions accept
+      only a departures request (`query_direction='Departure'` in V0107 for outcomes and V0131 for
+      the signing step every label needs), as do the request frame, the post-custody check and the
+      day-plan compiler (`fids.mjs`, `production.mjs`,
+      `phase6UnsignedFutureSourceDayPlanCompiler_v39.ts`). Changing it means new database functions
+      (your yes), matching code, a rebuilt and re-signed Cycle 2 package and a switch off and on.
+      **Decided Dec 29 under your delegation: Cycle 2 stays departures only**, because a mistake
+      there loses every label. To overrule, say so. **Cycle 3**
 - [ ] 17. Weather as known at the cutoff, 4 features (origin visibility and wind, origin and
       destination forecast category), stored with its time, never blocking PRE (f.8 section 10;
       Amendment E).
