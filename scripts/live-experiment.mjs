@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { experimentSettings, nextWaitMs, estimateUnits, unitsSpent, classifyCycle, clearDeadLease, deadLease, acquireSupervisorLock,
   storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, objectStorageClient, backupOnce, auditBackupSnapshot, restoreIfEmpty, defaultBucketId } from '../server/live/experiment.mjs';
 import { planRetention, applyRetention } from '../server/live/retention.mjs';
-import { pickDepartures, watchlistTrip, mergeWatchlist, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
+import { pickDepartures, watchlistTrip, mergeWatchlist, pruneDeparted, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
 import { readExperimentEvidence } from '../server/live/experiment-evidence.mjs';
 import { fsStore } from '../server/live/store.mjs';
 import { TOP30 } from '../server/live/national.mjs';
@@ -159,7 +159,7 @@ function watchlistHasFutureFlights(now) {
   } catch { return true; } // unreadable: leave it to sampleFlights, which refuses it
 }
 
-async function sampleFlights() {
+async function sampleFlights(pickDate = null) {
   const { createAeroDataBox } = await import('../server/live/aerodatabox.mjs');
   const { fsStore, storeLedger, readJson: readStoreJson, writeJson } = await import('../server/live/store.mjs');
   const { createOriginalReceiptWriter } = await import('../server/live/source-receipt.mjs');
@@ -172,7 +172,7 @@ async function sampleFlights() {
     const adb = createAeroDataBox({ ledger: experimentLedger(storeLedger(store),cfg.dataDir,{startDay:state.startDay,cap:cfg.experimentUnitCap}), originalReceipt: createOriginalReceiptWriter(cfg.dataDir) });
     const bundle = loadModel();
     const now = Date.now();
-    const date = localDate(now + 30 * 3_600_000, 'America/Chicago');
+    const date = pickDate ?? localDate(now + 30 * 3_600_000, 'America/Chicago');
     const added = [];
     // Board rows leave out the queried airport, so give the picker the same
     // airport facts the feed uses (cache/airports, 1 unit on a miss). Without
@@ -214,9 +214,90 @@ async function sampleFlights() {
       catch { throw Error('EXPERIMENT_WATCHLIST_REFUSED: unreadable prior enrollment'); }
       if(!prior||!Array.isArray(prior.trips))throw Error('EXPERIMENT_WATCHLIST_REFUSED: invalid prior enrollment');
     }
-    const next = mergeWatchlist(prior, added, { keepAfter: now });
+    // Dec 29: drop flights that left 3+ hours ago (their scores are frozen; grading reads those), so a
+    // new day and the same-day lane fit the watch list.
+    const pruned = pruneDeparted(prior, now, iata => known[iata]?.tz ?? null);
+    if (pruned.dropped) say(`watchlist: ${pruned.dropped} departed flights dropped`);
+    const next = mergeWatchlist(pruned.kept, added, { keepAfter: now, max: WATCH_MAX });
     writeFileSync(watchPath+'.part', JSON.stringify(next, null, 1) + '\n', { mode: 0o600 });
     renameSync(watchPath+'.part',watchPath);
+    return added.length;
+  } finally { release(); }
+}
+
+// ---- Dec 29: same-day 2 h lane ----
+// The daily pick takes flights about 30 h ahead, so its first 2 h scores come a day later. Each hour this
+// lane adds flights leaving 2 h 20 min to 3 h 20 min from now at the 30 airports, so the feed scores them at
+// the 2 h point (with every input real, as for any watched flight) and grades them the same day. It uses the
+// boards the feed already keeps and pays only for a board half it lacks (2 units). It waits until the
+// 60-day history is in (no flight scores without it) and stops for the day at 70% of the daily unit cap,
+// so the daily lane keeps its room.
+const WATCH_MAX = 400;
+const SAMEDAY_PER_HOUR = Math.max(0, Math.min(30, Math.floor(Number(env.LIVE_SAMEDAY_PER_HOUR ?? 6)) || 0));
+const SAMEDAY_LEAD = [140, 200]; // minutes before departure
+function historyReady(now) {
+  const days = Math.floor(Number(env.LIVE_NATIONAL_BACKFILL_DAYS || 0));
+  if (!(days >= 10)) return false;
+  const day = new Date(now - (days - 3) * 86_400_000).toISOString().slice(0, 10);
+  try { return readdirSync(join(cfg.dataDir, 'boards', day)).filter(f => f.endsWith('.json')).length >= 50; }
+  catch { return false; }
+}
+async function sameDayPick() {
+  const { createAeroDataBox } = await import('../server/live/aerodatabox.mjs');
+  const { fsStore, storeLedger, readJson: readStoreJson, writeJson } = await import('../server/live/store.mjs');
+  const { createOriginalReceiptWriter } = await import('../server/live/source-receipt.mjs');
+  const { acquirePilotFeedLease } = await import('../server/live/lease.mjs');
+  const { legsFromBoard, boardResponseScopeQualified } = await import('../server/live/normalize.mjs');
+  const { localDate, localMinutes } = await import('../server/live/util.mjs');
+  const release = acquirePilotFeedLease(cfg.dataDir);
+  try {
+    const store = fsStore(cfg.dataDir);
+    const adb = createAeroDataBox({ ledger: experimentLedger(storeLedger(store),cfg.dataDir,{startDay:state.startDay,cap:cfg.experimentUnitCap}), originalReceipt: createOriginalReceiptWriter(cfg.dataDir) });
+    const bundle = loadModel();
+    const now = Date.now();
+    const io = { readJson: readStoreJson, writeJson };
+    let prior = null;
+    if (existsSync(watchPath)) prior = JSON.parse(readFileSync(watchPath, 'utf8'));
+    const enrolled = new Set((prior?.trips ?? []).map(t => t.id));
+    const known = {};
+    const airports = [...cfg.airports];
+    const start = (state.sameDayRound ?? 0) % airports.length;
+    const added = [];
+    let boardCalls = 0;
+    for (let k = 0; k < airports.length && added.length < SAMEDAY_PER_HOUR; k++) {
+      const apt = airports[(start + k) % airports.length];
+      known[apt] = await cachedAirport(store, adb, apt, io);
+      const tz = known[apt]?.tz; if (!tz) continue;
+      const legs = [];
+      const halves = new Set(SAMEDAY_LEAD.map(m => now + m * 60_000).map(t => `${localDate(t, tz)}|${localMinutes(t, tz) < 720 ? 0 : 1}`));
+      for (const dh of halves) {
+        const [date, half] = dh.split('|');
+        // the feed's own board first, then this lane's copy (kept apart, so the feed's board receipts
+        // and stamps stay its own), then one paid pull per board half per day
+        const rec = await readStoreJson(store, `boards/${date}/${apt}-${half}.json`) ??
+          await readStoreJson(store, `sameday/boards/${date}/${apt}-${half}.json`);
+        if (rec?.legs?.length) { legs.push(...rec.legs); continue; }
+        const [from, to] = half === '0' ? ['00:00', '11:59'] : ['12:00', '23:59'];
+        const r = await adb.board(apt, `${date}T${from}`, `${date}T${to}`); boardCalls++;
+        if (!boardResponseScopeQualified(r, apt)) continue;
+        const got = legsFromBoard(r, { airport: apt, seenAt: Date.now(), known });
+        await writeJson(store, `sameday/boards/${date}/${apt}-${half}.json`, { airport: apt, date, half: Number(half), pulledAt: Date.now(), legs: got });
+        legs.push(...got);
+      }
+      const dates = [...new Set([...halves].map(h => h.split('|')[0]))];
+      const pool = dates.flatMap(date => pickDepartures(legs, { airport: apt, date, count: 1000, now,
+        minLeadMinutes: SAMEDAY_LEAD[0], maxLeadMinutes: SAMEDAY_LEAD[1],
+        supported: l => outOfSupport(bundle, { carrier: l.carrier, origin: l.origin, dest: l.dest }).length === 0 &&
+          (cfg.destScope !== 'top30' || TOP30.includes(l.dest)) }))
+        .map(watchlistTrip).filter(t => !enrolled.has(t.id) && !added.some(a => a.id === t.id));
+      if (pool.length) added.push(pool[0]);
+    }
+    state.sameDayRound = start + airports.length;
+    const pruned = pruneDeparted(prior, now, iata => known[iata]?.tz ?? null);
+    const next = mergeWatchlist(pruned.kept, added, { keepAfter: now, max: WATCH_MAX });
+    writeFileSync(watchPath+'.part', JSON.stringify(next, null, 1) + '\n', { mode: 0o600 });
+    renameSync(watchPath+'.part',watchPath);
+    say(`same-day lane: ${added.length} flights leaving in 2-3 h added (${added.map(t => `${t.flights[0].carrier}${t.flights[0].flightNumber} ${t.flights[0].origin} ${t.flights[0].departureLocal}`).join(', ') || 'none'}); ${boardCalls} board calls; ${pruned.dropped} departed dropped; ${next.trips.length} watched`);
     return added.length;
   } finally { release(); }
 }
@@ -256,10 +337,15 @@ while (!stopping) {
       // supervisor waited 20 hours with nothing to watch. Now an empty pick
       // retries in 30 minutes, at most 6 empty tries per UTC day.
       const retry = state.sampleRetry && Number.isSafeInteger(state.sampleRetry.nextAt) ? state.sampleRetry : null;
-      const due = now - state.lastSampleAt > 20 * 3_600_000 || !watchlistHasFutureFlights(now);
+      // Dec 29: pick each day once, as soon as the Chicago date 30 h ahead changes (00:00 UTC), so every
+      // day's flights, morning ones included, get all three horizons. A 20-hour gap drifted later each day.
+      const { localDate: ld } = await import('../server/live/util.mjs');
+      const target = ld(now + 30 * 3_600_000, 'America/Chicago');
+      const due = Array.isArray(state.sampledDates) ? !state.sampledDates.includes(target)
+        : (now - state.lastSampleAt > 20 * 3_600_000 || !watchlistHasFutureFlights(now));
       if (due && now >= (retry?.nextAt ?? 0)) {
-        const n = await sampleFlights();
-        if (n > 0) { state.lastSampleAt = now; delete state.sampleRetry; say(`watchlist: ${n} new flights`); }
+        const n = await sampleFlights(target);
+        if (n > 0) { state.lastSampleAt = now; delete state.sampleRetry; state.sampledDates = [...(state.sampledDates ?? []), target].slice(-14); say(`watchlist: ${n} new flights`); }
         else if (lastSampleRead.departures > 0 && lastSampleRead.legs === 0) {
           // The boards had flights but none could be read: a code or data-format problem that a
           // retry cannot fix. Stop paying for retries until the next UTC day and say so.
@@ -270,6 +356,14 @@ while (!stopping) {
           state.sampleRetry = nextSampleAfterEmpty(retry, now);
           say(`watchlist: 0 new flights; empty try ${state.sampleRetry.tries} today, next try ${new Date(state.sampleRetry.nextAt).toISOString()}`);
         }
+        save();
+      }
+      // Dec 29: same-day 2 h lane, once an hour (see sameDayPick)
+      if (SAMEDAY_PER_HOUR > 0 && now - (state.lastSameDayAt ?? 0) >= 60 * 60_000 && historyReady(now) &&
+          (unitsSpent(cfg.dataDir, state.startDay).byDay[today()] ?? 0) < 0.7 * cfg.dailyUnitCap) {
+        state.lastSameDayAt = now;
+        try { await sameDayPick(); }
+        catch (e) { say('same-day lane: skipped this hour: ' + String(e?.message ?? e).slice(0, 200)); }
         save();
       }
       if (stopping) break;

@@ -3,7 +3,7 @@
 // Output is the schedule-only watchlist format the feed already reads (LIVE_WATCHLIST): no traveler data.
 import { createHash } from 'node:crypto';
 import { mergeLegs, legSeenBy, legFromAdb, isDomestic, boardResponseScopeQualified } from './normalize.mjs';
-import { localDate, localMinutes, parseAdbTime } from './util.mjs';
+import { localDate, localMinutes, parseAdbTime, zonedToUtc } from './util.mjs';
 import { readOrFetchAirport } from './airport-record.mjs';
 
 const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -13,7 +13,7 @@ const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 6
  * (airport local), evenly spaced by scheduled time, skipping cancelled, already departed and out-of-support flights.
  * supported(leg) -> boolean says whether the model has enough history for the carrier, airports and route.
  */
-export function pickDepartures(legs, { airport, date, count, now, supported = () => true, minLeadMinutes = 24 * 60 + 20 }) {
+export function pickDepartures(legs, { airport, date, count, now, supported = () => true, minLeadMinutes = 24 * 60 + 20, maxLeadMinutes = Infinity }) {
   // A marketing lookup key may point to multiple operating identities.
   // Count all visible candidates BEFORE eligibility filtering; a canceled or
   // unsupported alternative is still a conflicting identity, not a vote
@@ -30,7 +30,7 @@ export function pickDepartures(legs, { airport, date, count, now, supported = ()
   const pool = mergeLegs(visible).filter(l => candidates.get(marketingKey(l))?.size===1 &&
     !l.identityConflict && !l.cancelUncertain && !l.cancelled && l.actDep === null &&
     Number.isFinite(l.schedArr) && l.schedArr>l.schedDep && l.destTz &&
-    l.schedDep - now >= minLeadMinutes * 60_000 && supported(l))
+    l.schedDep - now >= minLeadMinutes * 60_000 && l.schedDep - now <= maxLeadMinutes * 60_000 && supported(l))
     .sort((a, b) => a.schedDep - b.schedDep || a.flight.localeCompare(b.flight));
   if (pool.length <= count) return pool;
   // evenly spaced picks keep the sample spread over morning, midday and evening banks
@@ -53,7 +53,7 @@ export function watchlistTrip(leg) {
  * discard existing members to satisfy the feed capacity. */
 export function mergeWatchlist(old, added, { keepAfter, max = 200 }) {
   if((old!==null && (!old || !Array.isArray(old.trips))) || !Array.isArray(added) ||
-    !Number.isFinite(keepAfter) || !Number.isSafeInteger(max) || max<1 || max>200)
+    !Number.isFinite(keepAfter) || !Number.isSafeInteger(max) || max<1 || max>400)
     throw Error('EXPERIMENT_WATCHLIST_REFUSED: invalid enrollment input');
   const byId = new Map();
   const fields=['carrier','flightNumber','date','origin','dest','departureLocal','arrivalLocal'];
@@ -161,4 +161,24 @@ export function dropReasons(board, { airport, known = {} }) {
       scheduledTime: shapeKeys(board.departures[0].departure?.scheduledTime),
       arrivalAirport: shapeKeys(board.departures[0].arrival?.airport),
     } : null };
+}
+
+/**
+ * Dec 29: a watched flight that left over `graceMs` ago has had every score it can get, and grading reads
+ * the frozen scores, not the watch list. Dropping such flights keeps room for the next day's pick and the
+ * same-day 2 h lane. Departure = the enrolled local date and time at the origin's time zone; a trip whose
+ * time zone tzOf(iata) does not know stays.
+ */
+export function pruneDeparted(old, now, tzOf, graceMs = 3 * 3_600_000) {
+  if (!old || !Array.isArray(old.trips)) return { kept: old, dropped: 0 };
+  let dropped = 0;
+  const trips = old.trips.filter(t => {
+    const f = t?.flights?.[0]; const tz = f && tzOf(f.origin);
+    const m = /^(\d{2}):(\d{2})$/.exec(f?.departureLocal ?? '');
+    if (!tz || !m) return true;
+    const dep = zonedToUtc(f.date, Number(m[1]) * 60 + Number(m[2]), tz);
+    if (Number.isFinite(dep) && dep < now - graceMs) { dropped++; return false; }
+    return true;
+  });
+  return { kept: { ...old, trips }, dropped };
 }
