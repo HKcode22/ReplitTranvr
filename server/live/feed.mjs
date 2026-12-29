@@ -2,7 +2,7 @@
 // update advisor alerts and grade finished flights. Run it every 15 minutes (scripts/live-feed.mjs --loop).
 // Spends AeroDataBox units only for airports and planes tied to a watched flight in the next 26 hours.
 import { inputProvenance, relevantGaps, horizonFeatures } from './provenance.mjs';
-import { TOP30, buildNationalDay } from './national.mjs';
+import { TOP30, buildNationalDay, finalPullAfter, NATIONAL_FINAL_MINUTES_DEFAULT } from './national.mjs';
 import { readZip, buildVerifiedList, registryFacts, modelString, FAA_REGISTRY_URL, modelListPath, compactRegistry, expandRegistry } from './faa-registry.mjs';
 import { readFileSync as readFileSyncFs, existsSync as existsSyncFs } from 'node:fs';
 import {readBoundedAuditFile,parseAuditJson} from '../../scripts/read-bounded-audit-file.mjs';
@@ -80,6 +80,8 @@ export function settings(env = process.env) {
     // boards daily; LIVE_NATIONAL_BACKFILL_DAYS (0..120) fills past days, at most
     // LIVE_NATIONAL_BACKFILL_CALLS board calls (2 units each) per cycle.
     nationalFeed: env.LIVE_NATIONAL_FEED === 'on',
+    // Dec 29: minutes after the next local midnight when a day's boards count as final (national.mjs finalPullAfter)
+    nationalFinalMin: (v => Number.isFinite(v) && v >= 0 && v <= 600 ? Math.floor(v) : NATIONAL_FINAL_MINUTES_DEFAULT)(Number(env.LIVE_NATIONAL_FINAL_MINUTES || NATIONAL_FINAL_MINUTES_DEFAULT)),
     // Dec 27: the FAA aircraft registry, the training source for plane facts and the aircraft-model
     // code. FAA_REGISTRY_ZIP is a local copy of ReleasableAircraft.zip; FAA_REGISTRY_DOWNLOAD=on fetches
     // it from the FAA (free) once a week. A registry file older than FAA_REGISTRY_MAX_AGE_DAYS is not used.
@@ -428,7 +430,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   // ---- national feed (Dec 27) ----
   // A board for local date D counts as final once received after 04:00 local on D+1,
   // when the day's last flights have landed and their outcomes are on the board.
-  const finalAfter = (date, tz) => zonedToUtc(addDays(date, 1), 4 * 60, tz);
+  const finalAfter = (date, tz) => finalPullAfter(date, tz, cfg.nationalFinalMin);
   async function boardRecord(iata, date, half) { return readJson(store, boardPath(date, iata, half)); }
   // Dec 28: whether a board exists and when it was pulled, from the per-day stamps (logindex/<D>/stamps.json)
   // instead of parsing the whole board. The backfill and summary checks asked this for every airport, half
@@ -832,7 +834,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           if (!faaReg) aircraft = await aircraftInfo(leg.reg);
           // Dec 27: the inbound plane's origin board (x_up_* inputs: how that airport's departures
           // are running). Pull its started halves when the inbound comes from an airport we don't cover.
-          const inbound = (planeLegs ?? []).filter(l => l && l.dest === leg.origin && Number.isFinite(l.schedDep) &&
+          // Dec 29: the first flight of the day comes from last night's leg, so look in yesterday's legs too
+          const inbound = [...(planeLegs ?? []), ...(planeLegsYesterday ?? [])].filter(l => l && l.dest === leg.origin && Number.isFinite(l.schedDep) &&
             l.schedDep < leg.schedDep && /^[A-Z]{3}$/.test(l.origin ?? '')).sort((x, y) => y.schedDep - x.schedDep)[0];
           if (inbound) {
             try {
