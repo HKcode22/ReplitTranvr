@@ -265,3 +265,36 @@ test('booking API idempotency key binds exact route and request bytes', async ()
     assert.equal(malformed.status,400);assert.deepEqual(await malformed.json(),{error:'BOOKING_ID'});
   });
 });
+
+
+test('agency idempotent response survives server restart, conflict remains refused',async()=>{
+ const p=setup(),k=createApiKey(p.keysPath,{agencyId:'travelplex',now:NOW});
+ addEndpoint(p.hooksPath,{agencyId:'travelplex',url:'https://hooks.example.com/travnr',now:NOW});
+ const h={authorization:'Bearer '+k.key,'content-type':'application/json','idempotency-key':'restart-0001'};
+ const post=(base,input)=>fetch(base+'/v1/bookings',{method:'POST',headers:h,body:JSON.stringify(input)});
+ let first;
+ await withServer(p,async base=>{const r=await post(base,sample());assert.equal(r.status,201);first=await r.json()});
+ await withServer(p,async base=>{
+  const r=await post(base,sample());assert.equal(r.status,201);assert.equal(r.headers.get('idempotent-replay'),'true');assert.deepEqual(await r.json(),first);
+  assert.equal((await post(base,{...sample(),revision:2})).status,409);
+ });
+ assert.equal(readBookings(p.bookingsPath)[0].revision,1);
+ assert.equal(readPrivateJson(p.queuePath,()=>null).deliveries.length,1);
+ assert.ok(!readFileSync(p.bookingsPath,'utf8').includes('restart-0001'));
+});
+test('atomic booking receipt survives failed watchlist write and retry recovers without duplicate event',async()=>{
+ const p=setup(),k=createApiKey(p.keysPath,{agencyId:'travelplex',now:NOW});
+ addEndpoint(p.hooksPath,{agencyId:'travelplex',url:'https://hooks.example.com/travnr',now:NOW});
+ // A directory at the target path makes atomic replacement fail after queueing.
+ const {mkdirSync,rmdirSync}=await import('node:fs');mkdirSync(p.watchlistPath);
+ const h={authorization:'Bearer '+k.key,'content-type':'application/json','idempotency-key':'recover-0001'};
+ const post=base=>fetch(base+'/v1/bookings',{method:'POST',headers:h,body:JSON.stringify(sample())});
+ await withServer(p,async base=>assert.equal((await post(base)).status,500));
+ const saved=readPrivateJson(p.bookingsPath,()=>null);assert.equal(saved.bookings[0].revision,1);
+ assert.equal(saved.requestReceipts.length,1);assert.equal(saved.requestReceipts[0].response,null);
+ assert.equal(readPrivateJson(p.queuePath,()=>null).deliveries.length,1);
+ rmdirSync(p.watchlistPath);
+ await withServer(p,async base=>{const r=await post(base);assert.equal(r.status,201);assert.equal(r.headers.get('idempotent-replay'),'true');assert.equal((await r.json()).watchlistTrips,1)});
+ assert.equal(readPrivateJson(p.queuePath,()=>null).deliveries.length,1);
+ assert.equal(readPrivateJson(p.bookingsPath,()=>null).requestReceipts[0].response.status,201);
+});

@@ -12,7 +12,7 @@
       "id": "A1",
       "priority": "P0",
       "status": "E04_E05_NATIVE_SUCCESS_DIAGNOSTIC_ONLY",
-      "next": "E06 and incremental TAF completed: 24 actual fits, compact 2025-fold selected; no new training dispatched in this batch. E10 bounded challenger outstanding."
+      "next": "E10 bounded CPU neural challenger implemented, exact CI pending; 102 prior verified research fits unchanged."
     },
     {
       "id": "A2",
@@ -48,13 +48,13 @@
       "id": "A7",
       "priority": "P0",
       "status": "PARTNER_COMMISSIONING_HOLD",
-      "next": "Raya agency intake API foundation merged, codeshare/timezone/revision fields present. Repair idempotency conflict and revision ordering; durable outbox, authorization, deployment and actual partner acceptance outstanding."
+      "next": "Agency atomic booking+request receipt, restart replay and interrupted effect recovery implemented; scoped predecessor repairs verified. Cross-file/outbound delivery, no-key requests, approved retention and real partner remain open."
     },
     {
       "id": "A8",
       "priority": "P0",
       "status": "ACTIVE",
-      "next": "Exact 8dbeab1e offline 1072/1072 and five workflows success; new independent integration/compare repair CI pending."
+      "next": "Exact parent 1076/1076, all four triggered CI success; original governing checklists annotated, new successor CI pending. Do not promote."
     }
   ],
   "research": [
@@ -464,5 +464,33 @@
     "trainingReceiptsIndependentlyVerified": false,
     "registrySnapshotDate": "2026-12-25",
     "promotionAllowed": false
+  },
+  "nextIndependentExperiment": {
+    "id": "E10",
+    "workflow": "pilot-e10-cpu-mlp.yml",
+    "status": "IMPLEMENTED_CI_PENDING",
+    "plannedModelFits": 4,
+    "actualVerifiedFits": 0,
+    "trainingMonths": "2025-01..2025-12",
+    "calibrationMonth": "2026-01",
+    "exposedDevelopmentMonths": [
+      "2026-02",
+      "2026-03"
+    ],
+    "sampledTrainingSchedules": 50000,
+    "methods": [
+      "COMPACT_LGBM",
+      "CPU_MLP"
+    ],
+    "fixedCpuThreads": 2,
+    "noProtectedLabels": true,
+    "promotionAllowed": false
+  },
+  "planStatusPolicy": {
+    "updated": "2026-12-29T00:58:55.000Z",
+    "scope": "Evidence-based checked milestones; open ADVANCED, IN PROGRESS, HOLD, ONGOING. Never convert scoped research success into P0 release closure.",
+    "executionPlan": "governance/COMBINED_PRODUCT/EXECUTION_PLAN.md",
+    "productDirection": "governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md",
+    "checkpoint": "checkpoints-progress/2026-12-29/2026-12-29T00-58-55-000Z-95b3de6e9c4e.md"
   }
 }

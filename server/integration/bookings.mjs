@@ -139,6 +139,7 @@ function checkStore(data) {
   const keys = data.bookings.map(b => `${b.agencyId}\n${b.bookingId}`);
   if (new Set(keys).size !== keys.length || new Set(data.bookings.map(b => b.tripId)).size !== keys.length)
     throw Error('Duplicate agency booking identity');
+  checkRequests(data);
   return data;
 }
 
@@ -154,11 +155,10 @@ function segmentChanges(before, after) {
  * A revision lower than the one held is refused as stale (out-of-order delivery).
  * Without revisions, the latest delivery wins.
  */
-export function upsertBooking(path, { agencyId, idKey, input, now = new Date() }) {
+function changeBooking(data, { agencyId, idKey, input, now = new Date() }) {
   const b = checkBookingInput(input);
   const at = now.toISOString();
   const tripId = tripIdFor(idKey, agencyId, b.bookingId);
-  return updatePrivateJson(path, EMPTY, checkStore, data => {
     const i = data.bookings.findIndex(x => x.agencyId === agencyId && x.bookingId === b.bookingId);
     const old = i >= 0 ? data.bookings[i] : null;
     if (!old && b.status === 'cancelled') return { result: { change: 'unknown_cancel', booking: null } };
@@ -191,6 +191,59 @@ export function upsertBooking(path, { agencyId, idKey, input, now = new Date() }
     const bookings = [...data.bookings];
     if (old) bookings[i] = record; else bookings.push(record);
     return { next: { ...data, bookings }, result: { change, booking: record, added, removed } };
+}
+
+export function upsertBooking(path, args) {
+  return updatePrivateJson(path, EMPTY, checkStore, data => changeBooking(data, args));
+}
+
+// The result of an idempotent booking request and the booking mutation are
+// committed in the SAME private file replacement. No raw request or API key is
+// retained. Pending effects can be retried using the stored original result.
+const MAX_REQUEST_RECEIPTS = 128;
+const digest = v => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+function checkRequests(data) {
+  const rows = data.requestReceipts ?? [];
+  if (!Array.isArray(rows) || rows.length > MAX_REQUEST_RECEIPTS) throw Error('Unsupported booking receipt inventory');
+  const seen = new Set();
+  for (const r of rows) {
+    if (!plainObject(r) || !digest(r.key) || seen.has(r.key) || !digest(r.fingerprint) ||
+        !validAgencyId(r.agencyId) || !canonicalUtc(r.at) ||
+        !plainObject(r.result) || !['created','updated','cancelled','unchanged','stale','unknown_cancel'].includes(r.result.change) ||
+        !(r.result.change === 'unknown_cancel' ? r.result.booking === null :
+          plainObject(r.result.booking) && r.result.booking.agencyId === r.agencyId && ID.test(r.result.booking.bookingId)) ||
+        !(r.response === null || (plainObject(r.response) && [200,201,404,409].includes(r.response.status) && plainObject(r.response.body))))
+      throw Error('Malformed booking request receipt');
+    seen.add(r.key);
+  }
+  return rows;
+}
+export function readBookingRequest(path, key, agencyId) {
+  const data = checkStore(readPrivateJson(path, EMPTY));
+  const r = checkRequests(data).find(x => x.key === key);
+  if (r && r.agencyId !== agencyId) throw Error('Booking receipt agency mismatch');
+  return r ?? null;
+}
+export function commitBookingRequest(path, args, {key, fingerprint}) {
+  if (!digest(key) || !digest(fingerprint)) throw Error('Invalid booking receipt digest');
+  return updatePrivateJson(path, EMPTY, checkStore, data => {
+    const receipts = checkRequests(data), prior = receipts.find(r => r.key === key);
+    if (prior) {
+      if (prior.agencyId !== args.agencyId) throw Error('Booking receipt agency mismatch');
+      return {result: prior};
+    }
+    if (receipts.length >= MAX_REQUEST_RECEIPTS) throw Error('BOOKING_RECEIPT_CAPACITY: review retention before accepting more');
+    const tx = changeBooking(data, args);
+    const receipt = {key, fingerprint, agencyId: args.agencyId, at: args.now.toISOString(), result: tx.result, response: null};
+    return {next: {...(tx.next ?? data), requestReceipts: [...receipts, receipt]}, result: receipt};
+  });
+}
+export function completeBookingRequest(path, {key, fingerprint, agencyId, response}) {
+  return updatePrivateJson(path, EMPTY, checkStore, data => {
+    const receipts = checkRequests(data), r = receipts.find(x => x.key === key);
+    if (!r || r.agencyId !== agencyId || r.fingerprint !== fingerprint) throw Error('Booking receipt completion mismatch');
+    if (r.response !== null) return {result:r.response};
+    return {next:{...data,requestReceipts:receipts.map(x=>x.key===key?{...x,response}:x)},result:response};
   });
 }
 

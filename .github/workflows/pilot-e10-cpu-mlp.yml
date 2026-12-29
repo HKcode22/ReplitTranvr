@@ -1,0 +1,63 @@
+name: Pilot ML — E10 bounded CPU tabular neural challenger
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e10-cpu-mlp.yml'
+      - 'scripts/pilot_e10_cpu_mlp.py'
+      - 'scripts/test_pilot_e10_cpu_mlp.py'
+permissions:
+  contents: read
+concurrency:
+  group: pilot-e10-cpu-mlp
+  cancel-in-progress: false
+jobs:
+  bounded-challenger:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify pinned dependencies and training-only sample/preprocessing
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e10_cpu_mlp.py -v
+          python -m pip freeze
+      - name: Execute bounded four-fit matched FAA research comparison
+        run: PYTHONPATH=scripts python scripts/pilot_e10_cpu_mlp.py e10-results
+      - name: Verify scope and fit receipts
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('e10-results/report.json'))
+          assert r['sourceMonths']==[f'2025-{m:02d}' for m in range(1,13)]+['2026-01','2026-02','2026-03']
+          assert r['coverage']['sampledTrain']['scheduled']==50000
+          assert not any(r[k] for k in ('sampleSelectionUsesLabels','protectedMonthsOpened','independentHoldoutEvaluated','developmentUsedForSelection','customerReady','promotionAllowed','historicalReceiverReceiptVerified'))
+          if r['status']=='SOURCE_SUPPORT_HOLD_NO_FIT':
+              assert r['actualModelFitCount']==0
+          else:
+              assert r['status']=='MATCHED_HISTORICAL_RESEARCH' and r['actualModelFitCount']==4
+              assert all(len(t['fits'])==2 and all(f['nativeReloadParity'] and f['actualFitRows']<=50000 for f in t['fits']) for t in r['targets'].values())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-e10-cpu-mlp
+          path: |
+            e10-results/*.json
+            e10-results/*/*.json
+            e10-results/*/*.txt
+            e10-results/*/*.joblib
+          retention-days: 30
+          if-no-files-found: warn

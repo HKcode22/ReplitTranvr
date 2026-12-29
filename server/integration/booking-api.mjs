@@ -10,9 +10,10 @@
 // Listens on 127.0.0.1 unless BOOKING_API_HOST says otherwise; put it behind an
 // https deployment before any agency uses it. Errors are short codes, never echoes.
 import { createServer } from 'node:http';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
+import { withBookingIndexWrite } from '../booking/booking-index-transaction.mjs';
 import { verifyApiKey } from './api-keys.mjs';
-import { upsertBooking, findBooking, publicBooking, writeWatchlist, BookingInputError } from './bookings.mjs';
+import { upsertBooking, findBooking, publicBooking, writeWatchlist, BookingInputError, readBookingRequest, commitBookingRequest, completeBookingRequest } from './bookings.mjs';
 import { bookingEvent, queueEvent } from './webhooks.mjs';
 import { resolve } from 'node:path';
 
@@ -24,7 +25,7 @@ export function integrationPaths(env = process.env) {
   return {
     keysPath: resolve(dir, 'api-keys.json'), bookingsPath: resolve(dir, 'bookings.json'),
     hooksPath: resolve(dir, 'webhooks.json'), queuePath: resolve(dir, 'webhook-queue.json'),
-    cursorPath: resolve(dir, 'alert-cursor.json'), watchlistPath: resolve(env.PILOT_INTEGRATION_WATCHLIST || resolve(dir, 'watchlist.json')),
+    cursorPath: resolve(dir, 'alert-cursor.json'), requestLockPath: resolve(dir, 'booking-request'), watchlistPath: resolve(env.PILOT_INTEGRATION_WATCHLIST || resolve(dir, 'watchlist.json')),
     mailboxTripsPath: env.PILOT_INTEGRATION_MERGE_MAILBOX ? resolve(env.PILOT_INTEGRATION_MERGE_MAILBOX) : null,
   };
 }
@@ -64,10 +65,9 @@ export function createBookingApi({ env = process.env, paths = integrationPaths(e
   const idKey = env.PILOT_INTEGRATION_ID_KEY;
   if (typeof idKey !== 'string' || idKey.length < 32) throw Error('Set PILOT_INTEGRATION_ID_KEY (32+ random characters) in Secrets');
   const allow = rateLimiter();
-  const replay = new Map(); // `${keyId}:${Idempotency-Key}` -> {status, body}, for this process only
 
-  const afterChange = result => {
-    const event = bookingEvent(result, now());
+  const afterChange = (result, at) => {
+    const event = bookingEvent(result, at);
     const queued = event ? queueEvent(paths, event, now()) : 0;
     const watch = ['created', 'updated', 'cancelled'].includes(result.change)
       ? writeWatchlist(paths.watchlistPath, { bookingsPath: paths.bookingsPath, mailboxTripsPath: paths.mailboxTripsPath, today: now() }) : null;
@@ -100,40 +100,51 @@ export function createBookingApi({ env = process.env, paths = integrationPaths(e
       const idem = req.headers['idempotency-key'];
       if (idem !== undefined && !/^[A-Za-z0-9._:-]{8,80}$/.test(idem)) return send(res, 400, { error: 'IDEMPOTENCY_KEY' });
       const raw = await readBody(req);
-      const replayKey = idem ? `${who.keyId}:${idem}` : null;
-      // Bind a replay to the exact request route and bytes, not merely the
-      // key. Do not echo the fingerprint or cached response on conflict.
+      // The HMAC key scopes replay to the authenticated key and agency;
+      // exact bytes and route bind the request. All effect recovery is local.
+      const replayKey = idem ? createHmac('sha256', idKey).update(JSON.stringify([who.agencyId,who.keyId,idem])).digest('hex') : null;
       const fingerprint = createHash('sha256').update(JSON.stringify([req.method, bookingId, Boolean(m[2])])).update('\0').update(raw).digest('hex');
-      if (replayKey && replay.has(replayKey)) {
-        const r = replay.get(replayKey);
-        if (r.fingerprint !== fingerprint) return send(res, 409, { error: 'IDEMPOTENCY_CONFLICT' });
-        return send(res, r.status, r.body, { 'idempotent-replay': 'true' });
-      }
+      const reply = withBookingIndexWrite(paths.requestLockPath ?? paths.bookingsPath+'.requests', () => {
+        let receipt = replayKey ? readBookingRequest(paths.bookingsPath,replayKey,who.agencyId) : null;
+        const replayed = Boolean(receipt);
+        if (receipt && receipt.fingerprint !== fingerprint) return {status:409,body:{error:'IDEMPOTENCY_CONFLICT'}};
+        if (receipt?.response) return {...receipt.response,replayed:true};
+        let result;
+        if (!receipt) {
+          let input;
+          if (m[2]) {
+            const extra = raw.length ? parseJson(raw) : {};
+            if (extra === null || typeof extra !== 'object' || Array.isArray(extra) || Object.keys(extra).some(k => k !== 'revision'))
+              throw new BookingInputError('UNSUPPORTED_FIELD');
+            input = { bookingId, status: 'cancelled', ...extra };
+            const held = findBooking(paths.bookingsPath, who.agencyId, bookingId);
+            if (held) input.source = held.source;
+          } else input = parseJson(raw);
+          const args = {agencyId:who.agencyId,idKey,input,now:now()};
+          if (replayKey) {
+            receipt = commitBookingRequest(paths.bookingsPath,args,{key:replayKey,fingerprint});
+            if (receipt.fingerprint !== fingerprint) return {status:409,body:{error:'IDEMPOTENCY_CONFLICT'}};
+            result = receipt.result;
+          } else result = upsertBooking(paths.bookingsPath,args);
+        } else result = receipt.result;
+        let status,body;
+        if (result.change === 'unknown_cancel') {status=404;body={error:'NOT_FOUND'};}
+        else if (result.change === 'stale') {status=409;body={error:'STALE_REVISION',heldRevision:result.booking.revision};}
+        else {
+          const {queued,watch} = afterChange(result,receipt?new Date(receipt.at):now());
+          status=result.change==='created'?201:200;
+          body={change:result.change,booking:publicBooking(result.booking),webhooksQueued:queued,
+            watching:result.booking.status==='confirmed',watchlistTrips:watch?.written??null};
+        }
+        const response = {status,body};
+        if (receipt) completeBookingRequest(paths.bookingsPath,{key:replayKey,fingerprint,agencyId:who.agencyId,response});
+        return {...response,replayed};
+      });
+      return send(res,reply.status,reply.body,reply.replayed?{'idempotent-replay':'true'}:{});
 
-      let input;
-      if (m[2]) {
-        const extra = raw.length ? parseJson(raw) : {};
-        if (extra === null || typeof extra !== 'object' || Array.isArray(extra) || Object.keys(extra).some(k => k !== 'revision'))
-          throw new BookingInputError('UNSUPPORTED_FIELD');
-        input = { bookingId, status: 'cancelled', ...extra };
-        const held = findBooking(paths.bookingsPath, who.agencyId, bookingId);
-        if (held) input.source = held.source;
-      } else input = parseJson(raw);
-
-      const result = upsertBooking(paths.bookingsPath, { agencyId: who.agencyId, idKey, input, now: now() });
-      let status, body;
-      if (result.change === 'unknown_cancel') { status = 404; body = { error: 'NOT_FOUND' }; }
-      else if (result.change === 'stale') { status = 409; body = { error: 'STALE_REVISION', heldRevision: result.booking.revision }; }
-      else {
-        const { queued, watch } = afterChange(result);
-        status = result.change === 'created' ? 201 : 200;
-        body = { change: result.change, booking: publicBooking(result.booking), webhooksQueued: queued,
-          watching: result.booking.status === 'confirmed', watchlistTrips: watch?.written ?? null };
-      }
-      if (replayKey) { replay.set(replayKey, { status, body, fingerprint }); if (replay.size > 5000) replay.delete(replay.keys().next().value); }
-      return send(res, status, body);
     } catch (e) {
       if (e instanceof BookingInputError) return send(res, e.code === 'TOO_LARGE' ? 413 : 400, { error: e.code });
+      if (String(e?.message).startsWith('BOOKING_RECEIPT_CAPACITY')) return send(res, 503, {error:'RECEIPT_CAPACITY_HOLD'});
       if (String(e?.message).startsWith('BOOKING_INDEX_BUSY')) return send(res, 503, { error: 'BUSY' }, { 'retry-after': '2' });
       console.error('[booking-api] internal error');
       return send(res, 500, { error: 'INTERNAL' });

@@ -41,19 +41,31 @@ First improve source quality/identity, legitimate data support and missingness; 
 
 ## 5. P0 readiness evidence — release-critical checklist
 
-| Area | Done when | If missing |
-|---|---|---|
-| P0.1 Schedule and identity | Real permitted itinerary, exact operating leg/version/time, codeshare and dedup; roster frozen | No real flight inference |
-| P0.2 Operational status | Permitted original live source, freshness/clocks/version and independent outcome source | Unknown; no live status claim |
-| P0.3 Inbound assignment | Verified cutoff assigned tail/prior leg, or independently admitted reduced-source alternative | No aircraft-dependent inference |
-| P0.4 FAA/weather | Qualified issue/receipt/validity/station/rights at intended horizon, or admitted reduced-source alternative | No unsupported dynamic feature |
-| P0.5 Forecasts | Native reproducible coherent calibrated model, scope/coverage, probability and useful review vs baselines | Research-only / no-score |
-| P0.6 Independent prospective evaluation | Frozen original forecast before independent matured outcome, matched lead time/accuracy/capture with uncertainty; independent promotion where changing incumbent | No live efficacy claim |
-| P0.7 TravelPlex integration | Actual authorized itinerary through human review, real ticket/waiver/policy/connection facts, feedback; no automated booking | Fixture/engineering only |
-| P0.8 Privacy, security, hosting | Consent, rights, auth/least privilege, protected storage, budget/retention, restart/monitoring/rollback, exact CI | No real customer deployment |
-| P0.9 Advisor trial and acceptance | Actual partner scope/owner approval, human workflow, effort, misses/false reviews, feedback | LIVE_CUSTOMER_HOLD |
+| Area | Done when | If missing | Current status |
+|---|---|---|---|
+| P0.1 Schedule and identity | Real permitted itinerary, exact operating leg/version/time, codeshare and dedup; roster frozen | No real flight inference | ADVANCED/HOLD — agency and mailbox code, exact real authorized leg absent |
+| P0.2 Operational status | Permitted original live source, freshness/clocks/version and independent outcome source | Unknown; no live status claim | ADVANCED/HOLD — live source and cache code, independent outcome/receipt not certified |
+| P0.3 Inbound assignment | Verified cutoff assigned tail/prior leg, or independently admitted reduced-source alternative | No aircraft-dependent inference | ADVANCED/HOLD — operating-carrier inference and registry, actual cutoff assignment absent |
+| P0.4 FAA/weather | Qualified issue/receipt/validity/station/rights at intended horizon, or admitted reduced-source alternative | No unsupported dynamic feature | ADVANCED — historical FAA/METAR/TAF evidence; prospective receipt/validity still HOLD |
+| P0.5 Forecasts | Native reproducible coherent calibrated model, scope/coverage, probability and useful review vs baselines | Research-only / no-score | ADVANCED — 102 verified research fits, coherent candidates; no independent model release |
+| P0.6 Independent prospective evaluation | Frozen original forecast before independent matured outcome, matched lead time/accuracy/capture with uncertainty; independent promotion where changing incumbent | No live efficacy claim | HOLD — independent prospective evidence/approval not established |
+| P0.7 TravelPlex integration | Actual authorized itinerary through human review, real ticket/waiver/policy/connection facts, feedback; no automated booking | Fixture/engineering only | IN PROGRESS/HOLD — API and advisor integration; actual authorized ticket/partner case absent |
+| P0.8 Privacy, security, hosting | Consent, rights, auth/least privilege, protected storage, budget/retention, restart/monitoring/rollback, exact CI | No real customer deployment | IN PROGRESS/HOLD — scoped keys/private files and durable receipt implementation; hosting/retention/restart commissioning incomplete |
+| P0.9 Advisor trial and acceptance | Actual partner scope/owner approval, human workflow, effort, misses/false reviews, feedback | LIVE_CUSTOMER_HOLD | HOLD — actual partner trial and owner/partner acceptance absent |
 
 P1: more features/models, broader coverage, reliability and speed; not extra gates solely to inflate feature count. Optional missing feature is not global blocker for independently valid static research. Separate historical research, software integration, authorized prospective feasibility, independently validated model release, customer production. Each has distinct evidence. Release only supported approved scope. Green CI and 4–5 cases alone cannot establish broadly validated accuracy.
+
+### Verified scoped product milestones and active work — Dec 28, 2026 16:58 PST
+
+Use the same checklist convention as [execution plan](EXECUTION_PLAN.md): checked means exact scoped evidence, not completed P0 or commercial readiness. Unchecked items show ADVANCED, IN PROGRESS or HOLD. Preserve acceptance criteria and update evidence with each checkpoint.
+
+- [x] Combined-team agency API foundation, private scoped keys, codeshare/timezone and schedule revision fields merged and verified by predecessor offline/same-booking CI. [checkpoint 645](../../checkpoints-progress/2026-12-29/2026-12-29T00-48-48-000Z-8dbeab1ed1bb.md) · [CI 52420238793](https://github.com/HKcode22/ReplitTranvr/actions/runs/52420238793).
+- [x] Shadow comparison includes Material60, refuses invalid labels/probabilities and weakened cutoff, and cannot grant promotion; exact predecessor regression passed. [CI 52420238793](https://github.com/HKcode22/ReplitTranvr/actions/runs/52420238793) · [CI 52420238748](https://github.com/HKcode22/ReplitTranvr/actions/runs/52420238748).
+- [x] Historical coherent cancellation/Material60 models and matched FAA/METAR/TAF evidence verified; no robust incremental TAF gain established. [CI 52316733097](https://github.com/HKcode22/ReplitTranvr/actions/runs/52316733097) · [CI 52322741559](https://github.com/HKcode22/ReplitTranvr/actions/runs/52322741559).
+- [x] Research artifact audit and model inventory distinguish original weights, copies, new candidate and actual fit counts. [CI 52318363092](https://github.com/HKcode22/ReplitTranvr/actions/runs/52318363092) · [inventory](../../checkpoints-progress/CURRENT_MODEL_INVENTORY.md).
+- [ ] **IN PROGRESS** Agency idempotent booking receipt persisted with mutation and retry recovery; new exact CI pending. No cross-file/external exactly-once or production claim. [checkpoint 646](../../checkpoints-progress/2026-12-29/2026-12-29T00-58-55-000Z-95b3de6e9c4e.md).
+- [ ] **IN PROGRESS** E10 bounded CPU neural challenger, four intended fits; no serving admission. [checkpoint 646](../../checkpoints-progress/2026-12-29/2026-12-29T00-58-55-000Z-95b3de6e9c4e.md).
+- [ ] **HOLD** Real authorized TravelPlex cases, source receipt/independent outcomes, ticket/policy verification, private hosting and partner acceptance. LIVE_CUSTOMER_HOLD.
 
 ## 6. Human decision and safety
 
@@ -101,12 +113,12 @@ These are requirements to test on actual authorized cases; synthetic tests can o
 
 ### Delivery package checklist
 
-- [ ] Product scope and actual TravelPlex approved workflow; supported target/horizon/carrier/airport/source and known exclusions.
-- [ ] Exact build/weights/calibration/feature manifests, version and reproducible evidence; native parity and release safeguard.
-- [ ] Advisor-readable interface with confidence, freshness, actionable reason, no-score, verified ticket/policy caveat and human acceptance.
-- [ ] Secure hosting/runbook, auth/roles, private data location and retention, secrets handling, retry/health/monitoring, restart and rollback; owner steps only if necessary.
-- [ ] Independent outcome and paired workflow evaluation, actual sample/coverage/false/missed review, model limits and supported prospective claim.
-- [ ] Explicit owner/partner GO/HOLD per capability, not blanket ready merely by deadline.
+- [ ] Product scope and actual TravelPlex approved workflow; supported target/horizon/carrier/airport/source and known exclusions. **HOLD** — actual partner-approved workflow absent.
+- [ ] Exact build/weights/calibration/feature manifests, version and reproducible evidence; native parity and release safeguard. **ADVANCED** — exact candidate manifest/weight census and predecessor CI verified, release package and original matrices not certified.
+- [ ] Advisor-readable interface with confidence, freshness, actionable reason, no-score, verified ticket/policy caveat and human acceptance. **ADVANCED** — advisor interface and synthetic same-booking tests; actual advisor acceptance absent.
+- [ ] Secure hosting/runbook, auth/roles, private data location and retention, secrets handling, retry/health/monitoring, restart and rollback; owner steps only if necessary. **IN PROGRESS** — durable intake receipt and private storage tests pending; approved hosting and runtime recovery remain.
+- [ ] Independent outcome and paired workflow evaluation, actual sample/coverage/false/missed review, model limits and supported prospective claim. **HOLD** — historical paired diagnostics verified, prospective independent evaluation absent.
+- [ ] Explicit owner/partner GO/HOLD per capability, not blanket ready merely by deadline. **HOLD** — release safeguards preserved; no actual partner GO.
 
 ## 10. Research-to-serving contract
 
