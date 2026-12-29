@@ -26,13 +26,14 @@ export function findKeys(folders,depth=4){
   for(const n of names){
    const path=join(dir,n.name);
    if(n.isDirectory()){if(left>0&&!["node_modules",".git",".cache",".npm"].includes(n.name))walk(path,left-1)}
-   else if(n.isFile()&&/\.(pem|key)$/i.test(n.name)){
+   else if(n.isFile()){
     try{
-     if(statSync(path).size>4096)continue;
-     const pem=readFileSync(path,"utf8");
-     if(!pem.includes("PRIVATE KEY"))continue;
-     const key=createPrivateKey(pem);
-     if(key.asymmetricKeyType==="ed25519")found.set(fingerprint(pem),pem);
+     if(statSync(path).size>20000)continue;
+     // By content, whatever the file is called; JSON keeps newlines escaped.
+     for(const block of readFileSync(path,"utf8").match(/-----BEGIN PRIVATE KEY-----[\s\S]*?-----END PRIVATE KEY-----/g)||[]){
+      const pem=block.replace(/\\n/g,"\n")+"\n";
+      try{if(createPrivateKey(pem).asymmetricKeyType==="ed25519")found.set(fingerprint(pem),pem)}catch{/* not a readable key */}
+     }
     }catch{/* not a readable key */}
    }
   }

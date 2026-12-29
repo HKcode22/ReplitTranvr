@@ -47,3 +47,15 @@ test("one owner run signs a postponed calendar that the stage step accepts",asyn
   assert.equal(approved.signerFingerprintSha256,fingerprint(made["cycle-calendar-signer"]));
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
+
+test("a key is found by what the file holds, not by its name",async()=>{
+ const {mkdtempSync,writeFileSync,rmSync}=await import("node:fs"),{tmpdir}=await import("node:os"),{join}=await import("node:path");
+ const {generateKeyPairSync}=await import("node:crypto"),{findKeys,fingerprint}=await import("../scripts/uv022-owner-recalendar.mjs");
+ const d=mkdtempSync(join(tmpdir(),"uv022-find-"));
+ try{
+  const [a,b]=[0,1].map(()=>generateKeyPairSync("ed25519").privateKey.export({type:"pkcs8",format:"pem"}));
+  writeFileSync(join(d,"witness"),a);writeFileSync(join(d,"cfg.json"),JSON.stringify({witnessKeyPem:b}));
+  const found=findKeys([d]);
+  assert.ok(found.has(fingerprint(a)));assert.ok(found.has(fingerprint(b)));
+ }finally{rmSync(d,{recursive:true,force:true})}
+});
