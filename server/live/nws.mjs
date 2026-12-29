@@ -22,36 +22,42 @@ function sourceUtc(value) {
   const v=Date.parse(canonical);
   return Number.isFinite(v)&&new Date(v).toISOString()===canonical ? v : null;
 }
-function spcRow(row) {
+// Dec 28 (trainingRows): training (build_extra_live.py) kept a VTEC row whenever both times were
+// present, even when Iowa State lists the end before the start (a watch upgraded to a warning), and
+// kept an SPC row whose product time falls after its end; neither can raise a feature it would not
+// have raised in training. Hamza's stricter rule rejects the whole family for such a row; it stays
+// available with LIVE_NWS_TRAINING_ROWS=0.
+function spcRow(row, trainingRows = false) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
   const a=sourceUtc(row.utc_issue), b=sourceUtc(row.utc_expire), p=sourceUtc(row.utc_product_issue);
   const cat=typeof row.threshold==='string'?row.threshold.toUpperCase():null;
-  if (a===null||b===null||p===null||b<=a||p>=b||!Object.hasOwn(TH,cat)) return null;
+  if (a===null||b===null||p===null||!Object.hasOwn(TH,cat)) return null;
+  if (!trainingRows&&(b<=a||p>=b)) return null;
   return {a,b,p,rank:TH[cat]};
 }
-function vtecRow(row) {
+function vtecRow(row, trainingRows = false) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
   const a=sourceUtc(row.issue), b=sourceUtc(row.expire);
-  if (a===null||b===null||b<=a||typeof row.phenomena!=='string'||!/^[A-Z]{2}$/.test(row.phenomena)||
+  if (a===null||b===null||(!trainingRows&&b<=a)||typeof row.phenomena!=='string'||!/^[A-Z]{2}$/.test(row.phenomena)||
       typeof row.significance!=='string'||!/^[A-Z]$/.test(row.significance)||
       (TRACKED_PHENOMENA.has(row.phenomena)&&!Object.hasOwn(LV,row.significance))) return null;
   return {a,b,phenomena:row.phenomena,level:LV[row.significance]};
 }
-function qualifyRows(rows,decode) {
+function qualifyRows(rows,decode,trainingRows=false) {
   if (!Array.isArray(rows)||rows.length>100000) return null;
-  const q=Array.from(rows,decode);
+  const q=Array.from(rows,r=>decode(r,trainingRows));
   return q.some(v=>v===null)?null:q;
 }
 
 /** Historical/live point proxy only. VTEC event start is not an authenticated
  * product issuance timestamp. Incomplete/malformed independent families
  * remain missing rather than confidently clear. */
-export function nwsFeatures(point, X, T) {
+export function nwsFeatures(point, X, T, { trainingRows = false } = {}) {
   if (!Number.isFinite(X)||!Number.isFinite(T)) point=null;
   if (point && Object.hasOwn(point, 'fetchedAt') &&
       (!Number.isFinite(point.fetchedAt) || point.fetchedAt > T)) point = null;
-  const spc=[1,2,3].map(day=>qualifyRows(point?.[`spc${day}`],spcRow));
-  const vtec=qualifyRows(point?.vtec,vtecRow);
+  const spc=[1,2,3].map(day=>qualifyRows(point?.[`spc${day}`],spcRow,trainingRows));
+  const vtec=qualifyRows(point?.vtec,vtecRow,trainingRows);
   const spcKnown=spc.every(q=>q!==null), vtecKnown=vtec!==null;
   const out={spc:spcKnown?0:null};
   for(const c of NWS_CATEGORIES)out[c]=vtecKnown?0:null;
@@ -74,7 +80,8 @@ export async function fetchPoint({ lat, lon }, now, {
   // Dec 28: ask only for these families (default all four); the rest come back undefined
   families = NWS_FAMILIES,
   // called once per family that failed every try: onFail(family, lastReason)
-  onFail = null
+  onFail = null,
+  trainingRows = false
 } = {}) {
   if (!Number.isFinite(now) || !Number.isSafeInteger(requestDeadlineMs) ||
       requestDeadlineMs < 25 || requestDeadlineMs > 30000)
@@ -95,10 +102,15 @@ export async function fetchPoint({ lat, lon }, now, {
     if (!want.has(`spc${day}`)) continue;
     // Validate BEFORE filtering old records. A malformed row with an invalid
     // expiry must not disappear into a seemingly complete empty response.
-    const decoded=qualifyRows(d?.outlooks,spcRow);
-    r[`spc${day}`] = decoded===null?null:d.outlooks.filter((_,i)=>decoded[i].b>=now-86_400_000);
+    // trainingRows: as training did (it kept outlooks ending 2024-12-01 or later), first drop rows
+    // whose end time reads cleanly and falls over a day before now; they can never count. A row whose
+    // end time does not read still fails the family below.
+    let rows = d?.outlooks;
+    if (trainingRows && Array.isArray(rows)) rows = rows.filter(o => { const b = sourceUtc(o?.utc_expire); return b === null || b >= now - 86_400_000; });
+    const decoded=qualifyRows(rows,spcRow,trainingRows);
+    r[`spc${day}`] = decoded===null?null:rows.filter((_,i)=>decoded[i].b>=now-86_400_000);
   }
-  if (want.has('vtec')) r.vtec = qualifyRows(v?.events,vtecRow)===null?null:v.events;
+  if (want.has('vtec')) r.vtec = qualifyRows(v?.events,vtecRow,trainingRows)===null?null:v.events;
   if ([...want].every(f=>r[f]===null)) return null;
   const at=receivedAt();
   if (!Number.isFinite(at) || at < now)
