@@ -66,7 +66,7 @@ test("the second list comes from the same board, and no more requests",()=>{
  const gate=boardFeatures([...rows,row("07","45","RKSI","KAL",{departure:{gate:"A1",revisedTime:at("08","05"),predictedTime:at("08","05")}})],self,"WSSS");
  assert.deepEqual([gate.same_gate_previous_gap_quarter_hours,gate.same_gate_previous_revision_step,gate.board_predicted_late_share_pct],[2,4,100]);
  const inCountry=(r,code)=>({...r,arrival:{...r.arrival,airport:{...r.arrival.airport,countryCode:code}}});
- const byCountry=boardFeatures([inCountry(self,"AE"),...rows.slice(1).map((r,i)=>inCountry(r,i<2?"AE":"JP"))],inCountry(self,"AE"),"WSSS");
+ const mine=inCountry(self,"AE"),byCountry=boardFeatures([mine,...rows.slice(1).map((r,i)=>inCountry(r,i<2?"AE":"JP"))],mine,"WSSS");
  assert.equal(f.same_country_departures,null);
  assert.deepEqual([byCountry.same_country_departures,byCountry.same_country_late_share_pct],[2,50]);
  const out=boundedFeatures({...f},all);
