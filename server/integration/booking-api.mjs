@@ -13,7 +13,7 @@ import { createServer } from 'node:http';
 import { createHash, createHmac } from 'node:crypto';
 import { withBookingIndexWrite } from '../booking/booking-index-transaction.mjs';
 import { verifyApiKey } from './api-keys.mjs';
-import { upsertBooking, findBooking, publicBooking, writeWatchlist, BookingInputError, readBookingRequest, commitBookingRequest, completeBookingRequest } from './bookings.mjs';
+import { upsertBooking, findBooking, publicBooking, writeWatchlist, BookingInputError, readBookingRequest, commitBookingRequest, completeBookingRequest, pendingBookingRequests } from './bookings.mjs';
 import { bookingEvent, queueEvent } from './webhooks.mjs';
 import { resolve } from 'node:path';
 
@@ -61,18 +61,38 @@ function rateLimiter(perMinute = 120) {
   };
 }
 
+// All effects here are local private-file projections; no network sending.
+function finishResult(paths,result,at,now) {
+  if (result.change === 'unknown_cancel') return {status:404,body:{error:'NOT_FOUND'}};
+  if (result.change === 'stale') return {status:409,body:{error:'STALE_REVISION',heldRevision:result.booking.revision}};
+  const event = bookingEvent(result,at);
+  const queued = event ? queueEvent(paths,event,now()) : 0;
+  const watch = ['created','updated','cancelled'].includes(result.change)
+    ? writeWatchlist(paths.watchlistPath,{bookingsPath:paths.bookingsPath,mailboxTripsPath:paths.mailboxTripsPath,today:now()}) : null;
+  return {status:result.change==='created'?201:200,body:{change:result.change,booking:publicBooking(result.booking),
+    webhooksQueued:queued,watching:result.booking.status==='confirmed',watchlistTrips:watch?.written??null}};
+}
+function finishReceipt(paths,r,now) {
+  const response=finishResult(paths,r.result,new Date(r.at),now);
+  return completeBookingRequest(paths.bookingsPath,{key:r.key,fingerprint:r.fingerprint,agencyId:r.agencyId,response});
+}
+// Caller owns the same request lock as HTTP mutations. Stored commit order is
+// preserved, not reconstructed from clocks. A failure stops later effects.
+function drainLocked(paths,now) {
+  const pending=pendingBookingRequests(paths.bookingsPath);let recovered=0;
+  for(const r of pending){
+    finishReceipt(paths,r,now);recovered++;
+  }
+  return {pendingBefore:pending.length,recovered,pendingAfter:0,networkCalls:0};
+}
+export function recoverPendingBookingRequests(paths,{now=()=>new Date()}={}) {
+  return withBookingIndexWrite(paths.requestLockPath??paths.bookingsPath+'.requests',()=>drainLocked(paths,now));
+}
+
 export function createBookingApi({ env = process.env, paths = integrationPaths(env), now = () => new Date() } = {}) {
   const idKey = env.PILOT_INTEGRATION_ID_KEY;
   if (typeof idKey !== 'string' || idKey.length < 32) throw Error('Set PILOT_INTEGRATION_ID_KEY (32+ random characters) in Secrets');
   const allow = rateLimiter();
-
-  const afterChange = (result, at) => {
-    const event = bookingEvent(result, at);
-    const queued = event ? queueEvent(paths, event, now()) : 0;
-    const watch = ['created', 'updated', 'cancelled'].includes(result.change)
-      ? writeWatchlist(paths.watchlistPath, { bookingsPath: paths.bookingsPath, mailboxTripsPath: paths.mailboxTripsPath, today: now() }) : null;
-    return { queued, watch };
-  };
 
   return createServer(async (req, res) => {
     try {
@@ -109,6 +129,12 @@ export function createBookingApi({ env = process.env, paths = integrationPaths(e
         const replayed = Boolean(receipt);
         if (receipt && receipt.fingerprint !== fingerprint) return {status:409,body:{error:'IDEMPOTENCY_CONFLICT'}};
         if (receipt?.response) return {...receipt.response,replayed:true};
+        // Before accepting a new mutation, finish older committed effects.
+        // A broken projection must not allow a newer mutation to overtake it.
+        if (!receipt) {
+          try { drainLocked(paths,now); }
+          catch { return {status:503,body:{error:'PENDING_EFFECTS_HOLD'}}; }
+        }
         let result;
         if (!receipt) {
           let input;
@@ -127,17 +153,7 @@ export function createBookingApi({ env = process.env, paths = integrationPaths(e
             result = receipt.result;
           } else result = upsertBooking(paths.bookingsPath,args);
         } else result = receipt.result;
-        let status,body;
-        if (result.change === 'unknown_cancel') {status=404;body={error:'NOT_FOUND'};}
-        else if (result.change === 'stale') {status=409;body={error:'STALE_REVISION',heldRevision:result.booking.revision};}
-        else {
-          const {queued,watch} = afterChange(result,receipt?new Date(receipt.at):now());
-          status=result.change==='created'?201:200;
-          body={change:result.change,booking:publicBooking(result.booking),webhooksQueued:queued,
-            watching:result.booking.status==='confirmed',watchlistTrips:watch?.written??null};
-        }
-        const response = {status,body};
-        if (receipt) completeBookingRequest(paths.bookingsPath,{key:replayKey,fingerprint,agencyId:who.agencyId,response});
+        const response=receipt?finishReceipt(paths,receipt,now):finishResult(paths,result,now(),now);
         return {...response,replayed};
       });
       return send(res,reply.status,reply.body,reply.replayed?{'idempotent-replay':'true'}:{});

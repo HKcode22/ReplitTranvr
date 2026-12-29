@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { createApiKey, verifyApiKey, revokeApiKey, listApiKeys } from '../server/integration/api-keys.mjs';
 import { checkBookingInput, upsertBooking, readBookings, writeWatchlist, tripIdFor, BookingInputError } from '../server/integration/bookings.mjs';
 import { addEndpoint, queueEvent, deliverDue, releaseHeld, bookingEvent, signPayload, verifySignature, alertEvents, crmActivity, checkEndpointUrl } from '../server/integration/webhooks.mjs';
-import { createBookingApi, integrationPaths } from '../server/integration/booking-api.mjs';
+import { createBookingApi, integrationPaths, recoverPendingBookingRequests } from '../server/integration/booking-api.mjs';
 import { readPrivateJson } from '../server/integration/private-file.mjs';
 import { loadWatchlist } from '../server/live/feed.mjs';
 import { memoryStore, writeJson, appendJsonl } from '../server/live/store.mjs';
@@ -297,4 +297,38 @@ test('atomic booking receipt survives failed watchlist write and retry recovers 
  await withServer(p,async base=>{const r=await post(base);assert.equal(r.status,201);assert.equal(r.headers.get('idempotent-replay'),'true');assert.equal((await r.json()).watchlistTrips,1)});
  assert.equal(readPrivateJson(p.queuePath,()=>null).deliveries.length,1);
  assert.equal(readPrivateJson(p.bookingsPath,()=>null).requestReceipts[0].response.status,201);
+});
+
+
+test('operator drain recovers pending receipt without client retry and returns only aggregate counts',async()=>{
+ const p=setup(),k=createApiKey(p.keysPath,{agencyId:'travelplex',now:NOW});
+ addEndpoint(p.hooksPath,{agencyId:'travelplex',url:'https://hooks.example.com/travnr',now:NOW});
+ const {mkdirSync,rmdirSync}=await import('node:fs');mkdirSync(p.watchlistPath);
+ const h={authorization:'Bearer '+k.key,'content-type':'application/json','idempotency-key':'drain-0001'};
+ const post=base=>fetch(base+'/v1/bookings',{method:'POST',headers:h,body:JSON.stringify(sample())});
+ await withServer(p,async base=>assert.equal((await post(base)).status,500));
+ assert.throws(()=>recoverPendingBookingRequests(p,{now:()=>NOW}));
+ rmdirSync(p.watchlistPath);
+ assert.deepEqual(recoverPendingBookingRequests(p,{now:()=>NOW}),{pendingBefore:1,recovered:1,pendingAfter:0,networkCalls:0});
+ assert.deepEqual(recoverPendingBookingRequests(p,{now:()=>NOW}),{pendingBefore:0,recovered:0,pendingAfter:0,networkCalls:0});
+ assert.equal(readPrivateJson(p.queuePath,()=>null).deliveries.length,1);
+ await withServer(p,async base=>{const r=await post(base);assert.equal(r.status,201);assert.equal(r.headers.get('idempotent-replay'),'true')});
+});
+test('new request cannot overtake broken pending effects; after repair drains before next revision',async()=>{
+ const p=setup(),k=createApiKey(p.keysPath,{agencyId:'travelplex',now:NOW});
+ addEndpoint(p.hooksPath,{agencyId:'travelplex',url:'https://hooks.example.com/travnr',now:NOW});
+ const {mkdirSync,rmdirSync}=await import('node:fs');mkdirSync(p.watchlistPath);
+ const post=(base,key,input)=>fetch(base+'/v1/bookings',{method:'POST',headers:{authorization:'Bearer '+k.key,'content-type':'application/json','idempotency-key':key},body:JSON.stringify(input)});
+ const revised={...sample(),revision:2,segments:[sample().segments[0]]};
+ await withServer(p,async base=>{
+  assert.equal((await post(base,'prior-0001',sample())).status,500);
+  const blocked=await post(base,'later-0002',revised);assert.equal(blocked.status,503);assert.deepEqual(await blocked.json(),{error:'PENDING_EFFECTS_HOLD'});
+  assert.equal(readBookings(p.bookingsPath)[0].revision,1);
+  rmdirSync(p.watchlistPath);
+  assert.equal((await post(base,'later-0002',revised)).status,200);
+ });
+ assert.equal(readBookings(p.bookingsPath)[0].revision,2);
+ const store=readPrivateJson(p.bookingsPath,()=>null);
+ assert.equal(store.requestReceipts.length,2);assert.ok(store.requestReceipts.every(r=>r.response!==null));
+ assert.deepEqual(readPrivateJson(p.queuePath,()=>null).deliveries.map(q=>q.event.type),['booking.created','booking.updated']);
 });

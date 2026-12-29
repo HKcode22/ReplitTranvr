@@ -1,0 +1,45 @@
+name: Pilot ML — E09 follow-up exact research artifact audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e09-followup-archives.yml'
+      - 'scripts/pilot_e09_followup_archives.py'
+      - 'scripts/test_pilot_e09_followup_archives.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readback:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e09_followup_archives.py -v
+      - name: Download three pinned private research artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir e09-followup
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18061402008/zip" > e09-followup/E06.zip
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18059472925/zip" > e09-followup/E08.zip
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18064098427/zip" > e09-followup/INTEGRATED_TAF.zip
+      - name: Verify 32 exact weight receipts and aggregate diagnostics
+        run: |
+          PYTHONPATH=scripts python scripts/pilot_e09_followup_archives.py e09-followup e09-followup.json
+          python - <<'PY'
+          import json
+          r=json.load(open('e09-followup.json'))
+          assert r['verifiedFitReceipts']==32 and r['newFits']==0 and r['sameE06E08Roster']
+          assert not r['promotionAllowed'] and not r['customerReady']
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-e09-followup-aggregate
+          path: e09-followup.json
+          retention-days: 30

@@ -15,7 +15,7 @@
 //   node scripts/agency-integration.mjs status
 import { createApiKey, listApiKeys, revokeApiKey } from '../server/integration/api-keys.mjs';
 import { addEndpoint, listEndpoints, disableEndpoint, alertEvents, queueEvent, deliverDue, releaseHeld, EVENT_TYPES } from '../server/integration/webhooks.mjs';
-import { createBookingApi, integrationPaths } from '../server/integration/booking-api.mjs';
+import { createBookingApi, integrationPaths, recoverPendingBookingRequests } from '../server/integration/booking-api.mjs';
 import { readBookings, writeWatchlist } from '../server/integration/bookings.mjs';
 import { writePrivateJson, readPrivateJson } from '../server/integration/private-file.mjs';
 import { fsStore } from '../server/live/store.mjs';
@@ -47,6 +47,7 @@ async function main() {
       createBookingApi().listen(port, host, () => out(`Agency booking API on http://${host}:${port} (keys in ${paths.keysPath})`));
       return;
     }
+    case 'bookings:recover': return out(recoverPendingBookingRequests(paths));
     case 'watchlist': return out(writeWatchlist(paths.watchlistPath, { bookingsPath: paths.bookingsPath, mailboxTripsPath: paths.mailboxTripsPath }));
     case 'webhooks:run': {
       const store = fsStore();
@@ -66,7 +67,7 @@ async function main() {
         deliveries: { pending: by('pending'), held: by('held'), delivered: by('delivered'), failed: by('failed') } });
     }
     default:
-      out('Commands: key:create key:list key:revoke webhook:add webhook:list webhook:disable serve watchlist webhooks:run webhooks:release status');
+      out('Commands: key:create key:list key:revoke webhook:add webhook:list webhook:disable serve bookings:recover watchlist webhooks:run webhooks:release status');
       process.exitCode = cmd ? 1 : 0;
   }
 }
