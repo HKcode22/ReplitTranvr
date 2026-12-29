@@ -102,7 +102,12 @@ async function run(mode){
  const e=process.env,code=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
  if(!preAttestExecutionHost(e,code,mode))console.error("UV022_PRE_ATTEST_UNMET "+[...unmetSettings(e,{...releaseSettings(code),V39_P5_POST_APPROVED_CODE_SHA:code,P5_CD_GH_PRE_ARMED:"1",
    V39_PHASE6_PROCESS_ARMED:"0",P6_PRIVATE_POST_STORED_REVIEW_APPROVED:"1",P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED:"1"}),
-  ...(nativePreModeApproved(e,code)?[]:["PRE_MODE_OR_NONPAID_APPROVAL"])].join(","));
+  ...(nativePreModeApproved(e,code)?[]:["PRE_MODE_OR_NONPAID_APPROVAL"]),
+  ...unmetSettings(e,{GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
+   GITHUB_WORKFLOW_REF:UV022_MANUAL_WORKFLOW_REF,GITHUB_JOB:PRE_ATTEST_JOB,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",UV022_PRE_ATTEST_CONFIRM:PRE_ATTEST_CONFIRM}),
+  ...[...Object.values(roleMaps[mode]??{}),...(mode==="ISSUE"?[keyName]:[])].filter(k=>!e[k]).map(k=>"EMPTY:"+k),
+  ...Object.keys(e).filter(k=>e[k]&&(k.endsWith("DATABASE_URL")&&!Object.values(roleMaps[mode]??{}).includes(k)||(k.includes("PRIVATE_KEY")||k.endsWith("_REVIEWER_KEY_BASE64"))&&k!==keyName)).map(k=>"NOT_ALLOWED:"+k),
+  ...["DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_API_KEY","RAPIDAPI_KEY","AERODATABOX_WEBHOOK_SECRET","GH_TOKEN","GITHUB_TOKEN"].filter(k=>e[k]).map(k=>"NOT_ALLOWED:"+k)].join(","));
  need(preAttestExecutionHost(e,code,mode),"HOST");
  const planBytes=decode(e.UV022_PROTECTED_ROLE_PLAN_BASE64,262144);
  need(sha(e.UV022_PROTECTED_ROLE_PLAN_SHA256)&&hash(planBytes)===e.UV022_PROTECTED_ROLE_PLAN_SHA256,"PLAN_PIN");

@@ -11,7 +11,7 @@ import {readFileSync} from "node:fs";
 import {createHash,createPublicKey} from "node:crypto";
 import {pathToFileURL,fileURLToPath} from "node:url";
 import {createProtectedRuntimePorts,loadProtectedRolePlan} from "../server/collection/protected-runtime.mjs";
-import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
+import {protectedUv022WorkflowRefApproved,UV022_LEGACY_WORKFLOW_REF} from "./uv022-branch-workflow-identity.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
 import {parseReviewedNativePrePolicy,reviewedNativePreProofArchive} from "./uv022-branch-pre-runtime.mjs";
 import {nativeStandaloneLaterProtocol} from "./uv022-standalone-approval.mjs";
@@ -37,7 +37,7 @@ const fingerprint=key=>hash((key.type==="public"?key:createPublicKey(key)).expor
 export function branchLaterHostApproved(e,code){
  return !!e&&/^[a-f0-9]{40}$/.test(code??"")&&e.GITHUB_ACTIONS==="true"&&e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
   e.GITHUB_REF==="refs/heads/phase6b/uv022-clean-restart"&&
-  protectedUv022WorkflowRefApproved(e,"HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart")&&
+  protectedUv022WorkflowRefApproved(e,UV022_LEGACY_WORKFLOW_REF)&&
   e.GITHUB_JOB===BRANCH_LATER_JOB&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1"&&e.GITHUB_SHA===code&&
   e.UV022_BRANCH_LATER_CONFIRM===BRANCH_LATER_CONFIRM&&e.P5_CD_GH_PRE_APPROVED_CODE_SHA===code&&e.P5_CD_GH_PRE_STOP==="0"&&
   e.V39_PHASE5_FREEZE_SIGNED==="1"&&e.V39_PHASE5_SOURCE_RIGHTS_APPROVED==="1"&&e.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED==="1"&&
