@@ -841,7 +841,7 @@ function selectPermitReviewCandidates(p,{limit,afterFlightInstanceId},a,rows,at)
    return {...(board?boardFeatures(board.rows,board.self,m.dep_airport_icao):{}),...weatherFeatures(report,available),
     ...runwayWindFeatures(report,board?.self.departure?.runway),...forecastFeatures(forecast,utc(k.selectedNativeTUtc),available),
     ...airportFeatures(m.dep_airport_icao,m.arr_airport_icao),...faaFeatures(m.dep_airport_icao,m.arr_airport_icao,available),
-    ...(board?updateAgeFeatures(board.self,available):{})};
+    ...(board?updateAgeFeatures(board.self,available):{}),identity_conditional:+Boolean(conditional)};
   },lookup,
   ()=>licensedObservation(selfRow,{originIcao:m.dep_airport_icao,destinationIcao:m.arr_airport_icao}));
   return preparedBaseMaterial(scope,draft,at,pre.lease,p.frame.dispatchStartMs,{bodySha256:a.decoded_original_body_sha256,availableAtUtc},supplemental);

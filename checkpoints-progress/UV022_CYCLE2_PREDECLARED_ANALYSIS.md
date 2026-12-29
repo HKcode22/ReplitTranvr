@@ -78,7 +78,7 @@ that does nothing. Uncertainty comes from a bootstrap that resamples whole study
 A second check holds out whole regions (`origin_world_region`, within training days) to see whether the model
 works somewhere it has not seen. Records hold no airport identity, so single airports cannot be held out.
 Coverage by airport and slot is counted from the daily report, not from the records; airport class in the
-records is `origin_size_class`.
+records is `origin_size_class`. Results are also reported by identity tier (`identity_conditional`).
 
 ## 6. When a label is missing
 
