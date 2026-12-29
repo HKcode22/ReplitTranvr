@@ -1,0 +1,191 @@
+{
+ "schema": "travnr.uv022.extended-features.v1",
+ "version": 2,
+ "about": "Second list of record inputs, kept beside the signed records. From the same departure board already bought; no extra request. No flight, airline, airport, aircraft, gate or time identity. Stored only when the owner approves this exact file.",
+ "features": [
+  {
+   "name": "predicted_departure_step",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": -96,
+   "max": 192,
+   "about": "provider's predicted minus scheduled departure in 5-minute steps"
+  },
+  {
+   "name": "predicted_arrival_step",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": -96,
+   "max": 192,
+   "about": "provider's predicted minus scheduled arrival in 5-minute steps"
+  },
+  {
+   "name": "departure_runway_assigned",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "a departure runway is shown"
+  },
+  {
+   "name": "arrival_gate_assigned",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "an arrival gate is shown"
+  },
+  {
+   "name": "baggage_belt_assigned",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "a baggage belt is shown"
+  },
+  {
+   "name": "live_arrival_data",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "the arrival times are marked live"
+  },
+  {
+   "name": "arrival_hour_local",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 23,
+   "about": "local hour of scheduled arrival"
+  },
+  {
+   "name": "clock_offset_change_hours",
+   "source": "AERODATABOX_BOARD",
+   "type": "number",
+   "min": -26,
+   "max": 26,
+   "about": "destination clock offset minus origin clock offset"
+  },
+  {
+   "name": "same_code_region_as_origin",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "destination shares the origin's airport-code country prefix; a rough domestic flag"
+  },
+  {
+   "name": "board_minutes_before_quarter_hours",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 192,
+   "about": "how much of the board lies before this departure, in 15-minute steps"
+  },
+  {
+   "name": "departures_previous_three_hours",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 2000,
+   "about": "departures scheduled in the three hours before"
+  },
+  {
+   "name": "previous_hour_late_share_pct",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "late share among departures in the hour before"
+  },
+  {
+   "name": "previous_three_hours_late_share_pct",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "late share among departures in the three hours before"
+  },
+  {
+   "name": "previous_three_hours_cancelled_share_pct",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "cancelled share among departures in the three hours before"
+  },
+  {
+   "name": "same_destination_previous_gap_quarter_hours",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 192,
+   "about": "time since the previous departure to the same destination"
+  },
+  {
+   "name": "same_destination_previous_revision_step",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": -96,
+   "max": 192,
+   "about": "revision of that previous departure, 5-minute steps"
+  },
+  {
+   "name": "same_destination_next_gap_quarter_hours",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 192,
+   "about": "time to the next departure to the same destination"
+  },
+  {
+   "name": "same_gate_previous_gap_quarter_hours",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 192,
+   "about": "time since the previous departure from the same gate"
+  },
+  {
+   "name": "same_gate_previous_revision_step",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": -96,
+   "max": 192,
+   "about": "revision of that previous departure, 5-minute steps"
+  },
+  {
+   "name": "same_operator_delay_median_step",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": -96,
+   "max": 192,
+   "about": "median revision of the same airline's other departures"
+  },
+  {
+   "name": "same_terminal_late_share_pct",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "late share of other departures from the same terminal"
+  },
+  {
+   "name": "board_live_share_pct",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share of departures whose times are marked live"
+  },
+  {
+   "name": "board_predicted_late_share_pct",
+   "source": "AERODATABOX_BOARD",
+   "type": "integer",
+   "min": 0,
+   "max": 100,
+   "about": "share of departures with a predicted time at least 15 minutes late"
+  }
+ ]
+}

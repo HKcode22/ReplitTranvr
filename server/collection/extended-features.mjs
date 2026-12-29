@@ -7,6 +7,8 @@ import {createHash} from "node:crypto";
 import {appendFileSync,readFileSync} from "node:fs";
 
 const REGISTRY_FILE=new URL("../../config/phase6b/extended-features.json",import.meta.url);
+// Each file is approved on its own, so adding a list never voids an approval.
+const REGISTRY_FILES=[REGISTRY_FILE,new URL("../../config/phase6b/extended-features-2.json",import.meta.url)];
 const NAME=/^[a-z][a-z0-9_]{2,60}$/;
 const STATUS=["Unknown","Expected","EnRoute","CheckIn","Boarding","GateClosed","Departed","Delayed","Approaching","Arrived","Canceled","Diverted","CanceledUncertain"];
 const HOUR=3600000;
@@ -17,6 +19,17 @@ export function loadExtendedRegistry(bytes=readFileSync(REGISTRY_FILE)){
   !r.features.every(f=>NAME.test(f.name)&&["AERODATABOX_BOARD","NOAA_METAR"].includes(f.source)&&["integer","number"].includes(f.type)&&Number.isFinite(f.min)&&Number.isFinite(f.max)&&f.min<=f.max)||
   new Set(r.features.map(f=>f.name)).size!==r.features.length)throw Error("UV022_EXTENDED_REGISTRY");
  return Object.freeze({sha256:createHash("sha256").update(bytes).digest("hex"),version:r.version,features:r.features});
+}
+
+export const loadExtendedParts=()=>REGISTRY_FILES.map(file=>loadExtendedRegistry(readFileSync(file)));
+
+/** One definition over several files. A single file keeps its own digest. */
+export function joinRegistries(parts){
+ if(!parts.length)return null;
+ const features=parts.flatMap(p=>p.features);
+ if(new Set(features.map(f=>f.name)).size!==features.length)throw Error("UV022_EXTENDED_REGISTRY");
+ return Object.freeze({sha256:parts.length===1?parts[0].sha256:createHash("sha256").update(parts.map(p=>p.sha256).join(":")).digest("hex"),
+  version:Math.max(...parts.map(p=>p.version)),features});
 }
 
 const utc=x=>{const t=typeof x?.utc==="string"?Date.parse(x.utc.replace(" ","T")):NaN;return Number.isFinite(t)?t:null};
@@ -41,9 +54,16 @@ export function sizeClass(model){
  return null;
 }
 
+const offsetHours=x=>{const m=/([+-])(\d\d):(\d\d)$/.exec(typeof x?.local==="string"?x.local:"");return m?(m[1]==="-"?-1:1)*(+m[2]+ +m[3]/60):null};
+// The country part of an airport code: one letter for the US, Canada,
+// Australia and China, two elsewhere. A rough rule, not reference data.
+const region=icao=>/^[A-Z0-9]{4}$/.test(icao??"")?(/^([KCY]|Z[^KM])/.test(icao)?icao[0]:icao.slice(0,2)):null;
+const quarters=ms=>Math.round(ms/900000);
+const median=list=>list.length?[...list].sort((a,b)=>a-b)[Math.floor((list.length-1)/2)]:null;
+
 /** Every board input for one flight. `rows` are the departures of the stored
  * response; `self` is the flight's own row. */
-export function boardFeatures(rows,self){
+export function boardFeatures(rows,self,originIcao=null){
  const at=utc(self.departure?.scheduledTime);
  if(at===null)return {};
  const operated=rows.filter(r=>!shared(r)&&r.isCargo!==true&&r.isPrivate!==true&&utc(r.departure?.scheduledTime)!==null);
@@ -53,7 +73,7 @@ export function boardFeatures(rows,self){
  const revised=list=>list.filter(r=>revision(r)!==null);
  const late=list=>share(revised(list).filter(r=>revision(r)>=900000).length,revised(list).length);
  const delays=revised(operated).map(revision).sort((a,b)=>a-b);
- const median=delays.length?delays[Math.floor((delays.length-1)/2)]:null;
+ const boardMedian=median(delays);
  const sameDestination=destination(self)?others.filter(r=>destination(r)===destination(self)):null;
  const sameOperator=operator(self)?others.filter(r=>operator(r)===operator(self)):null;
  const terminal=text(self.departure?.terminal);
@@ -62,7 +82,48 @@ export function boardFeatures(rows,self){
  const arrival=utc(self.arrival?.scheduledTime),arrivalRevised=utc(self.arrival?.revisedTime);
  const status=STATUS.indexOf(self.status);
  const present=v=>text(v)===null?0:1;
+ const live=x=>Array.isArray(x?.quality)?+x.quality.includes("Live"):null;
+ const predicted=r=>{const s=utc(r.departure?.scheduledTime),v=utc(r.departure?.predictedTime);return s===null||v===null?null:v-s};
+ const arrivalPredicted=utc(self.arrival?.predictedTime);
+ const cancelledShare=list=>share(list.filter(r=>cancelled(r.status)).length,list.length);
+ const lastHour=others.filter(r=>when(r)>=at-HOUR&&when(r)<at),lastThree=others.filter(r=>when(r)>=at-3*HOUR&&when(r)<at);
+ const newest=list=>list.reduce((best,r)=>best===null||when(r)>when(best)?r:best,null);
+ const previous=sameDestination?newest(sameDestination.filter(r=>when(r)<at)):null;
+ const next=sameDestination?sameDestination.map(when).filter(t=>t>at):[];
+ const gate=text(self.departure?.gate);
+ const atGate=gate?newest(others.filter(r=>text(r.departure?.gate)===gate&&when(r)<at)):null;
+ const operatorMedian=sameOperator?median(revised(sameOperator).map(revision)):null;
+ const sameTerminal=terminal?others.filter(r=>text(r.departure?.terminal)===terminal):null;
+ const offsets=[offsetHours(self.departure.scheduledTime),offsetHours(self.arrival?.scheduledTime)];
+ const arrivalLocal=local(self.arrival?.scheduledTime);
+ const home=region(originIcao),away=region(destination(self));
+ const stepOrNull=v=>v===null?null:step(v);
+ const forecast=operated.filter(r=>predicted(r)!==null);
+ const marked=operated.map(r=>live(r.departure)).filter(v=>v!==null);
  return {
+  predicted_departure_step:stepOrNull(predicted(self)),
+  predicted_arrival_step:arrival===null||arrivalPredicted===null?null:step(arrivalPredicted-arrival),
+  departure_runway_assigned:present(self.departure?.runway),
+  arrival_gate_assigned:present(self.arrival?.gate),
+  baggage_belt_assigned:present(self.arrival?.baggageBelt),
+  live_arrival_data:live(self.arrival),
+  arrival_hour_local:arrivalLocal?+arrivalLocal[4]:null,
+  clock_offset_change_hours:offsets.includes(null)?null:offsets[1]-offsets[0],
+  same_code_region_as_origin:home===null||away===null?null:+(home===away),
+  board_minutes_before_quarter_hours:quarters(at-Math.min(at,...operated.map(when))),
+  departures_previous_three_hours:lastThree.length,
+  previous_hour_late_share_pct:late(lastHour),
+  previous_three_hours_late_share_pct:late(lastThree),
+  previous_three_hours_cancelled_share_pct:cancelledShare(lastThree),
+  same_destination_previous_gap_quarter_hours:previous?quarters(at-when(previous)):null,
+  same_destination_previous_revision_step:previous?stepOrNull(revision(previous)):null,
+  same_destination_next_gap_quarter_hours:next.length?quarters(Math.min(...next)-at):null,
+  same_gate_previous_gap_quarter_hours:atGate?quarters(at-when(atGate)):null,
+  same_gate_previous_revision_step:atGate?stepOrNull(revision(atGate)):null,
+  same_operator_delay_median_step:operatorMedian===null?null:step(operatorMedian),
+  same_terminal_late_share_pct:sameTerminal?late(sameTerminal):null,
+  board_live_share_pct:share(marked.filter(Boolean).length,marked.length),
+  board_predicted_late_share_pct:share(forecast.filter(r=>predicted(r)>=900000).length,forecast.length),
   block_quarter_hours:arrival===null||arrival<=at?null:Math.round((arrival-at)/900000),
   departure_revision_step:revision(self)===null?null:step(revision(self)),
   arrival_revision_step:arrival===null||arrivalRevised===null?null:step(arrivalRevised-arrival),
@@ -79,7 +140,7 @@ export function boardFeatures(rows,self){
   terminal_assigned:present(self.departure?.terminal),
   checkin_desk_assigned:present(self.departure?.checkInDesk),
   arrival_terminal_assigned:present(self.arrival?.terminal),
-  live_departure_data:Array.isArray(self.departure?.quality)?+self.departure.quality.includes("Live"):null,
+  live_departure_data:live(self.departure),
   departures_previous_hour:between(at-HOUR,at),
   departures_next_hour:between(at+1,at+HOUR+1),
   departures_same_quarter_hour:between(Math.floor(at/900000)*900000,Math.floor(at/900000)*900000+900000),
@@ -88,7 +149,7 @@ export function boardFeatures(rows,self){
   board_operators:new Set(operated.map(operator).filter(Boolean)).size,
   board_revised_share_pct:share(revised(operated).length,operated.length),
   board_late_share_pct:late(others),
-  board_delay_median_step:median===null?null:step(median),
+  board_delay_median_step:boardMedian===null?null:step(boardMedian),
   board_delay_max_step:delays.length?step(delays.at(-1)):null,
   board_cancelled_share_pct:share(operated.filter(r=>cancelled(r.status)).length,operated.length),
   board_delayed_status_share_pct:share(operated.filter(r=>r.status==="Delayed").length,operated.length),
@@ -132,7 +193,7 @@ const held=new Map();
 export const notesFile=(env=process.env)=>env.UV022_NOTES_FILE||null;
 export function rememberExtended(key,build){
  if(!notesFile())return;
- try{const registry=loadExtendedRegistry();held.set(key,{registry:registry.sha256,features:boundedFeatures(build(),registry)})}catch{/* left out */}
+ try{const registry=joinRegistries(loadExtendedParts());held.set(key,{registry:registry.sha256,features:boundedFeatures(build(),registry)})}catch{/* left out */}
 }
 export function takeNote(entry,env=process.env){
  const file=notesFile(env);

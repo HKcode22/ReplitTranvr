@@ -620,19 +620,19 @@ try{
  {
   const {researchTableStatements,notesWriterGrants,NOTES_ROLE}=await import("../scripts/uv022-owner-research-tables.mjs");
   const {sortNotes,storeNotes}=await import("../scripts/uv022-notes-publish.mjs");
-  const {loadExtendedRegistry}=await import("../server/collection/extended-features.mjs");
+  const {loadExtendedParts,joinRegistries}=await import("../server/collection/extended-features.mjs");
   const {readDataset}=await import("../scripts/uv022-phase7b-dataset.mjs");
   for(const sql of researchTableStatements())await q(sql);
   await q("CREATE ROLE "+NOTES_ROLE+" LOGIN PASSWORD '"+password+"' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT");
   for(const sql of notesWriterGrants())await q(sql);
-  const registry=loadExtendedRegistry(),text=readFileSync(process.env.UV022_NOTES_FILE,"utf8");
-  const held_=sortNotes(text,{registry,approvedSha256:"0".repeat(64)});
+  const parts=loadExtendedParts(),registry=joinRegistries(parts),text=readFileSync(process.env.UV022_NOTES_FILE,"utf8");
+  const held_=sortNotes(text,{parts,approved:["0".repeat(64)]});
   assert.equal(held_.features.length,0,"stored without the owner's approval");
-  const notes=sortNotes(text,{registry,approvedSha256:registry.sha256});
+  const notes=sortNotes(text,{parts,approved:parts.map(p=>p.sha256)});
   assert.equal(notes.refused,0);
   const writer=new pg.Client({...config,user:NOTES_ROLE,password});await writer.connect();
   try{
-   const stored=await storeNotes(writer,notes,{registry});
+   const stored=await storeNotes(writer,notes);
    assert.equal(stored.features,rowsKept.length,"a kept record has no extra inputs");
    await assert.rejects(writer.query("SELECT features FROM uv022_research.extended_feature"),/permission denied/);
    const data=await readDataset({query:q});
@@ -642,7 +642,7 @@ try{
    assert.ok(best>=(LIVE?25:30),"fewer extra inputs than expected: "+best);
    for(const value of sources)assert.ok(!JSON.stringify(data.rows.map(r=>r.extended)).includes(value),"a source value is in the extra inputs");
    await q("UPDATE uv022_research.extended_feature SET research_expiry_utc=clock_timestamp()-interval '1 second'");
-   assert.equal((await storeNotes(writer,{features:[],labels:[]},{registry})).expired,rowsKept.length);
+   assert.equal((await storeNotes(writer,{features:[],labels:[],registry})).expired,rowsKept.length);
   }finally{await writer.end()}
   step("PASS_EXTENDED_INPUTS_STORED_READ_AND_EXPIRED");
  }

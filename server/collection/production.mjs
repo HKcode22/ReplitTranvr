@@ -827,7 +827,7 @@ function selectPermitReviewCandidates(p,{limit,afterFlightInstanceId},a,rows,at)
   rememberExtended(k.flightInstanceId+"|"+k.horizon,()=>{
    const board=departureBoardFor(body,p.frame,receipt,{scheduledMs:utc(k.selectedNativeTUtc),destinationIcao:m.arr_airport_icao,flightNumber:m.flight_number});
    const report=recordWeather()?.report({originIcao:m.dep_airport_icao,anchorUtc:availableAtUtc})??null;
-   return {...(board?boardFeatures(board.rows,board.self):{}),...weatherFeatures(report,available)};
+   return {...(board?boardFeatures(board.rows,board.self,m.dep_airport_icao):{}),...weatherFeatures(report,available)};
   });
   return preparedBaseMaterial(scope,draft,at,pre.lease,p.frame.dispatchStartMs,{bodySha256:a.decoded_original_body_sha256,availableAtUtc},supplemental);
  }

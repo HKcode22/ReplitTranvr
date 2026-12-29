@@ -72,3 +72,41 @@ Counts and shares over many departures add analysis. These are close to a single
 values: `block_quarter_hours`, `departure_revision_step`, `arrival_revision_step`, `departure_hour_local`, `departure_weekday_local`, `departure_month_local`, `status_code`, `aircraft_size_class`. Together with the airport-level counts they describe
 one flight in more detail than the signed bands do. The provider's terms say nothing about model
 training, and this note is an engineering reading, not legal advice.
+
+## Second list, approved separately (23 inputs)
+
+Registry: `config/phase6b/extended-features-2.json`, version 2, SHA-256
+`e60c7596e846b9e7773cc796ad6ed82b85c0442ce1970a457407fad5eae0479a`. Storing these starts only when the repository variable `UV022_EXTENDED_APPROVED_SHA256_2`
+holds that value. The first approval above is unchanged and works without this one.
+
+All come from the same departure board already bought. No request is added. The gate is used only
+to find the departure before this one; no gate, time or identity is stored.
+
+- `predicted_departure_step`: provider's predicted minus scheduled departure in 5-minute steps
+- `predicted_arrival_step`: provider's predicted minus scheduled arrival in 5-minute steps
+- `departure_runway_assigned`: a departure runway is shown
+- `arrival_gate_assigned`: an arrival gate is shown
+- `baggage_belt_assigned`: a baggage belt is shown
+- `live_arrival_data`: the arrival times are marked live
+- `arrival_hour_local`: local hour of scheduled arrival
+- `clock_offset_change_hours`: destination clock offset minus origin clock offset
+- `same_code_region_as_origin`: destination shares the origin's airport-code country prefix; a rough domestic flag
+- `board_minutes_before_quarter_hours`: how much of the board lies before this departure, in 15-minute steps
+- `departures_previous_three_hours`: departures scheduled in the three hours before
+- `previous_hour_late_share_pct`: late share among departures in the hour before
+- `previous_three_hours_late_share_pct`: late share among departures in the three hours before
+- `previous_three_hours_cancelled_share_pct`: cancelled share among departures in the three hours before
+- `same_destination_previous_gap_quarter_hours`: time since the previous departure to the same destination
+- `same_destination_previous_revision_step`: revision of that previous departure, 5-minute steps
+- `same_destination_next_gap_quarter_hours`: time to the next departure to the same destination
+- `same_gate_previous_gap_quarter_hours`: time since the previous departure from the same gate
+- `same_gate_previous_revision_step`: revision of that previous departure, 5-minute steps
+- `same_operator_delay_median_step`: median revision of the same airline's other departures
+- `same_terminal_late_share_pct`: late share of other departures from the same terminal
+- `board_live_share_pct`: share of departures whose times are marked live
+- `board_predicted_late_share_pct`: share of departures with a predicted time at least 15 minutes late
+
+Several describe one flight closely (`predicted_departure_step`, `predicted_arrival_step`,
+`arrival_hour_local`, `clock_offset_change_hours`). The rights note above applies to them with the
+same or greater force. `same_code_region_as_origin` is a rough rule on airport codes, not reference
+data.

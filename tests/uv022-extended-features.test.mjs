@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {loadExtendedRegistry,boardFeatures,weatherFeatures,boundedFeatures,sizeClass} from "../server/collection/extended-features.mjs";
+import {loadExtendedRegistry,loadExtendedParts,joinRegistries,boardFeatures,weatherFeatures,boundedFeatures,sizeClass} from "../server/collection/extended-features.mjs";
 import {sortNotes} from "../scripts/uv022-notes-publish.mjs";
 import {researchTableStatements,notesWriterGrants} from "../scripts/uv022-owner-research-tables.mjs";
 
-const registry=loadExtendedRegistry();
+const registry=loadExtendedRegistry(),parts=loadExtendedParts(),all=joinRegistries(parts);
 const at=(h,m)=>({utc:"2027-01-02 "+h+":"+m+"Z",local:"2027-01-02 "+h+":"+m+"+08:00"});
 const row=(h,m,dest,airline,extra={})=>({status:"Expected",number:airline+" 1"+m,airline:{icao:airline},departure:{scheduledTime:at(h,m),...extra.departure},
  arrival:{airport:{icao:dest},scheduledTime:at("15","00"),...extra.arrival},codeshareStatus:"IsOperator",...extra.row});
@@ -41,9 +41,33 @@ test("extra inputs are stored only under the owner's approval of this exact file
  const note={kind:"features",releaseRowId:"11111111-1111-4111-8111-111111111111",horizon:"T-6h",researchExpiryUtc:"2027-06-30T00:00:00.000Z",registrySha256:registry.sha256,features:{status_code:1}};
  const label={kind:"label",groupId:note.releaseRowId,status:"NO_OUTCOME_DRAFT",researchExpiryUtc:note.researchExpiryUtc};
  const text=[note,label,{kind:"other"}].map(x=>JSON.stringify(x)).join("\n")+"\nnot json";
- const no=sortNotes(text,{registry,approvedSha256:undefined}),yes=sortNotes(text,{registry,approvedSha256:registry.sha256});
+ note.registrySha256=all.sha256;
+ const written=[note,label,{kind:"other"}].map(x=>JSON.stringify(x)).join("\n")+"\nnot json";
+ const no=sortNotes(written,{parts,approved:[undefined,undefined]}),yes=sortNotes(written,{parts,approved:[registry.sha256]});
  assert.deepEqual([no.features.length,no.labels.length,no.notApproved,no.refused],[0,1,1,2]);
  assert.deepEqual([yes.features.length,yes.features[0].features.status_code],[1,1]);
+});
+test("each list is approved on its own, and only approved inputs are stored",()=>{
+ const note={kind:"features",releaseRowId:"11111111-1111-4111-8111-111111111111",horizon:"T-6h",researchExpiryUtc:"2027-06-30T00:00:00.000Z",registrySha256:all.sha256,features:{status_code:1,arrival_hour_local:15}};
+ const one=sortNotes(JSON.stringify(note),{parts,approved:[parts[0].sha256]}),both=sortNotes(JSON.stringify(note),{parts,approved:parts.map(p=>p.sha256)});
+ // The first approval stays good on its own, under its own digest.
+ assert.equal(one.registry.sha256,registry.sha256);
+ assert.ok(!("arrival_hour_local" in one.features[0].features));
+ assert.equal(both.features[0].features.arrival_hour_local,15);
+ assert.equal(both.registry.features.length,parts[0].features.length+parts[1].features.length);
+});
+test("the second list comes from the same board, and no more requests",()=>{
+ const f=boardFeatures(rows,self,"WSSS");
+ assert.deepEqual([f.clock_offset_change_hours,f.same_code_region_as_origin,f.arrival_hour_local,f.board_minutes_before_quarter_hours,
+  f.departures_previous_three_hours,f.previous_hour_late_share_pct,f.previous_three_hours_cancelled_share_pct,f.same_destination_next_gap_quarter_hours,
+  f.same_operator_delay_median_step,f.same_terminal_late_share_pct,f.board_live_share_pct],[0,0,15,3,1,100,0,0,0,0,100]);
+ assert.deepEqual([f.predicted_departure_step,f.same_destination_previous_revision_step,f.same_gate_previous_revision_step,f.board_predicted_late_share_pct],[null,null,null,null]);
+ assert.equal(boardFeatures(rows,self).same_code_region_as_origin,null);
+ const gate=boardFeatures([...rows,row("07","45","RKSI","KAL",{departure:{gate:"A1",revisedTime:at("08","05"),predictedTime:at("08","05")}})],self,"WSSS");
+ assert.deepEqual([gate.same_gate_previous_gap_quarter_hours,gate.same_gate_previous_revision_step,gate.board_predicted_late_share_pct],[2,4,100]);
+ const out=boundedFeatures({...f},all);
+ assert.ok(parts[1].features.every(x=>x.name in f),"a registered input is never worked out");
+ assert.ok(all.features.every(x=>!/flight_number|callsign|tail|registration|icao|iata|_id$/.test(x.name))&&Object.keys(out).length===all.features.length);
 });
 test("the new tables are a separate schema and the writer cannot read them back",()=>{
  assert.ok(researchTableStatements().every(s=>s.includes("uv022_research")));
