@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApiKey, verifyApiKey, revokeApiKey, listApiKeys } from '../server/integration/api-keys.mjs';
-import { checkBookingInput, upsertBooking, readBookings, writeWatchlist, tripIdFor, BookingInputError, bookingMonitoring } from '../server/integration/bookings.mjs';
+import { checkBookingInput, upsertBooking, readBookings, writeWatchlist, tripIdFor, BookingInputError, bookingMonitoring, bookingReceiptCapacity } from '../server/integration/bookings.mjs';
 import { addEndpoint, queueEvent, deliverDue, releaseHeld, bookingEvent, signPayload, verifySignature, alertEvents, crmActivity, checkEndpointUrl } from '../server/integration/webhooks.mjs';
 import { createBookingApi, integrationPaths, recoverPendingBookingRequests } from '../server/integration/booking-api.mjs';
 import { readPrivateJson, writePrivateJson } from '../server/integration/private-file.mjs';
@@ -438,4 +438,18 @@ test('unkeyed booking mutation records pending effects and recovers before later
  });
  const saved=readPrivateJson(p.bookingsPath,()=>null);assert.equal(saved.requestReceipts.length,2);assert.ok(saved.requestReceipts.every(r=>r.response));
  assert.deepEqual(readPrivateJson(p.queuePath,()=>null).deliveries.map(q=>q.event.type),['booking.created','booking.updated']);
+});
+
+
+test('booking receipt capacity reports only aggregate pending and remaining counts', async()=>{
+ const p=setup(),k=createApiKey(p.keysPath,{agencyId:'travelplex',now:NOW});
+ assert.deepEqual(bookingReceiptCapacity(p.bookingsPath),{limit:128,used:0,pending:0,completed:0,remaining:128,atCapacity:false});
+ const {mkdirSync,rmdirSync}=await import('node:fs');mkdirSync(p.watchlistPath);
+ await withServer(p,async base=>{
+  const r=await fetch(base+'/v1/bookings',{method:'POST',headers:{authorization:'Bearer '+k.key,'content-type':'application/json'},body:JSON.stringify(sample())});
+  assert.equal(r.status,500);
+ });
+ assert.deepEqual(bookingReceiptCapacity(p.bookingsPath),{limit:128,used:1,pending:1,completed:0,remaining:127,atCapacity:false});
+ rmdirSync(p.watchlistPath);recoverPendingBookingRequests(p,{now:()=>NOW});
+ assert.deepEqual(bookingReceiptCapacity(p.bookingsPath),{limit:128,used:1,pending:0,completed:1,remaining:127,atCapacity:false});
 });

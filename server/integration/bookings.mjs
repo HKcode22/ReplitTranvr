@@ -219,6 +219,14 @@ function checkRequests(data) {
   }
   return rows;
 }
+// Aggregate, read-only operator view. Never expose receipt contents or booking IDs.
+export function bookingReceiptCapacity(path) {
+  const rows = checkRequests(checkStore(readPrivateJson(path, EMPTY)));
+  const pending = rows.filter(r => r.response === null).length;
+  return { limit: MAX_REQUEST_RECEIPTS, used: rows.length, pending,
+    completed: rows.length - pending, remaining: MAX_REQUEST_RECEIPTS - rows.length,
+    atCapacity: rows.length === MAX_REQUEST_RECEIPTS };
+}
 // Internal operator-only inventory; never exposed by the HTTP API.
 export function pendingBookingRequests(path) {
   return checkRequests(checkStore(readPrivateJson(path, EMPTY))).filter(r=>r.response===null);
