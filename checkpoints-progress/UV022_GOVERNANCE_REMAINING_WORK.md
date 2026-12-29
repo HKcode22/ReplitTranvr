@@ -333,7 +333,7 @@ table at the end of this section.
       bought, including the after-departure boards of the outcome requests
       (`config/phase6b/extended-features-history.json`, its own approval, table `board_summary`).
       Open: the 1-hour window, route and carrier-airport rates, anything beyond 7 days.
-      *written; unit tested*
+      *released as `69d77b7b`; proven on a disposable database (run 52433372022); not yet stored in production*
 - [ ] 60. Fuller weather: gusts, direction, crosswind, ceiling, temperature, dew point, pressure, rain or snow, storms, report age, and both forecast categories kept long term. **Cycle 3**
       Dec 28: temperature, dew point, wind direction and speed, gust, visibility, pressure, ceiling,
       rain or snow, storm, fog and report age are collected beside the records. Open: crosswind and
@@ -341,7 +341,7 @@ table at the end of this section.
       Dec 28, later: forecast wind, gust, visibility, ceiling, rain, storm and fog for the scheduled
       departure time, temporary and probability groups kept apart, and a rough crosswind when the
       board shows a runway (`extended-features-2.json`, needs your approval). Open: putting weather
-      in the signed records. *written; unit tested*
+      in the signed records. *released as `69d77b7b`; proven on a disposable database (run 52433372022); not yet stored in production*
 - [ ] 61. Aircraft: registry facts, tail history, use, previous-flight delay and turnaround. Needs arrival boards, which cost units. **Cycle 3**
       Dec 28, **correction**: arrivals cost no extra units. One board request is 2 units whether it
       returns departures, arrivals or both (provider specification 1.15.4.0 and pricing page); ours
@@ -365,7 +365,7 @@ table at the end of this section.
       commands (tables, approval).
       Dec 28, later: 39 more from the same board and weather reports (`config/phase6b/extended-features-2.json`):
       predicted times, runway, gate and belt presence, clock offset, delays just before at the same
-      gate, destination and airport. Approved separately. *written; unit tested*
+      gate, destination and airport. Approved separately. *released as `69d77b7b`; proven on a disposable database (run 52433372022); not yet stored in production*
 
 ### Keeping data and rights
 
