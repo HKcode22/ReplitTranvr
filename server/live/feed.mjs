@@ -66,6 +66,8 @@ export function settings(env = process.env) {
     // Dec 28: read a target past the airport forecast's end as training did (weather.mjs tafAt).
     // LIVE_TAF_TRAINING_TAIL=0 switches back to Hamza's rule (such a target stays unknown).
     tafTrainingTail: env.LIVE_TAF_TRAINING_TAIL !== '0',
+    // Dec 28: read Iowa State alert rows as training did; LIVE_NWS_TRAINING_ROWS=0 restores Hamza's stricter rule
+    nwsTrainingRows: env.LIVE_NWS_TRAINING_ROWS !== '0',
     // Dec 27 (Karim): no fill-ins. 'strict' refuses to score a flight with any input missing.
     // The supervised live experiment is always strict; LIVE_INPUT_POLICY=strict turns it on elsewhere.
     strictInputs: env.LIVE_INPUT_POLICY === 'strict' || env.LIVE_EXPERIMENT_START_DAY !== undefined,
@@ -706,7 +708,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       if (families.length) {
         const loc = known[iata]?.loc;
         if (loc) {
-          const f = await fetchPoint(loc, T, { fetch, receivedAt: now, requestDeadlineMs: 30000, families,
+          const f = await fetchPoint(loc, T, { fetch, receivedAt: now, requestDeadlineMs: 30000, families, trainingRows: cfg.nwsTrainingRows,
             onFail: (fam, why) => { const k = `${fam}: ${why}`; nwsFails[k] = (nwsFails[k] ?? 0) + 1; } });
           const merged = mergeNwsPoint(pt, f, now());
           pt = merged;
@@ -945,7 +947,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         } : null;
         const { input, missing, sourceTimes } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
           planeLegs: matchedToday, planeLegsYesterday: matchedYesterday,
-          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national, tafTrainingTail: cfg.tafTrainingTail,
+          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national, tafTrainingTail: cfg.tafTrainingTail, nwsTrainingRows: cfg.nwsTrainingRows,
           registry: faaReg ?? null });
         // For the board-selected path, re-read only the four existing relevant
         // local board originals. No extra provider request. This witnesses

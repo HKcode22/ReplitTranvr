@@ -167,7 +167,7 @@ export function v3InboundOriginFaa(faa, target, inbound, T) {
  * The point (all SPC outlooks and VTEC events for the inbound origin) must be received by the
  * scoring time T; rows count only once issued by T_in, so nothing after T_in reaches the inputs.
  */
-export function v3InboundOriginNws(nws, target, inbound, T) {
+export function v3InboundOriginNws(nws, target, inbound, T, { trainingRows = false } = {}) {
   const keys = ['z_in_o_spc', 'z_in_o_nws_svr', 'z_in_o_nws_winter', 'z_in_o_nws_trop'];
   const unknown = Object.fromEntries(keys.map(k => [k, null]));
   const p = inbound?.prevLeg;
@@ -179,7 +179,7 @@ export function v3InboundOriginNws(nws, target, inbound, T) {
   const Tin = p.schedDep - (target.schedDep - T);
   if (!(Tin <= T)) return unknown;
   const { fetchedAt: _received, ...rows } = point;
-  const f = nwsFeatures(rows, p.schedDep, Tin);
+  const f = nwsFeatures(rows, p.schedDep, Tin, { trainingRows });
   return { z_in_o_spc: f.spcKnown ? f.spc : null,
     z_in_o_nws_svr: f.vtecKnown ? f.svr : null, z_in_o_nws_winter: f.vtecKnown ? f.winter : null,
     z_in_o_nws_trop: f.vtecKnown ? f.trop : null };
@@ -649,7 +649,9 @@ export function buildInput(ctx) {
   // Dec 27: FAA plan inputs count only when every plan carries the FAA posting time and our receipt time.
   const planClock = Boolean(faa) && planClockQualified(ctx.faa, T);
   if (faa && !planClock) { faa.z_o_plan = null; faa.z_d_plan = null; missing.push('FAA plan posting times'); }
-  const nwsO = nwsFeatures(ctx.nws?.[target.origin], target.schedDep, T), nwsD = nwsFeatures(arrivalKnown ? ctx.nws?.[target.dest] : null, arrT, T);
+  // Dec 28: ctx.nwsTrainingRows reads Iowa State rows as training did (nws.mjs spcRow/vtecRow)
+  const nwsOpt = { trainingRows: ctx.nwsTrainingRows === true };
+  const nwsO = nwsFeatures(ctx.nws?.[target.origin], target.schedDep, T, nwsOpt), nwsD = nwsFeatures(arrivalKnown ? ctx.nws?.[target.dest] : null, arrT, T, nwsOpt);
   if (!nwsO.spcKnown) missing.push('NWS SPC origin');
   if (!nwsO.vtecKnown) missing.push('NWS VTEC origin');
   if (!nwsD.spcKnown) missing.push('NWS SPC destination');
@@ -692,7 +694,7 @@ export function buildInput(ctx) {
   if(Object.values(inboundV3).some(v=>v===null))missing.push('V3 inbound state partially unknown');
   if(['z_in_o_gs','z_in_o_gdp','z_in_o_dly','z_in_o_dly_avg','z_in_o_prog24'].some(k=>inboundOriginFaa[k]===null))missing.push('V3 predecessor-origin FAA unknown');
   if(!inboundPlanClock)missing.push('V3 predecessor-origin FAA plan posting times');
-  const inboundOriginNws=v3InboundOriginNws(ctx.nws,target,inb,T);
+  const inboundOriginNws=v3InboundOriginNws(ctx.nws,target,inb,T,{trainingRows:ctx.nwsTrainingRows===true});
   if(Object.values(inboundOriginNws).some(v=>v===null))missing.push('V3 predecessor-origin NWS unknown');
   const input = {
     carrier: target.carrier, origin: target.origin, dest: target.dest, flight: target.flight, date,
