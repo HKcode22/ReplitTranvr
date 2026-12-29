@@ -106,7 +106,12 @@ async function fillFromBoard(){
   // pending. Merge into the CURRENT draft, never the pre-request snapshot.
   try{opts=JSON.parse($('options').value)}catch{$('option-message').textContent='Alternatives changed while reading the board. Repair the JSON and retry.';return;}
   if(!Array.isArray(opts)){$('option-message').textContent='Alternatives changed while reading the board. Repair the JSON and retry.';return;}
-  const sig=o=>JSON.stringify((o?.segments??[]).map(x=>[x.carrier,x.flightNumber,x.date]));
+  // Flight number and service date are NOT a schedule version. If an advisor
+  // typed an earlier departure or another destination for the same marketed
+  // number, keep that draft AND add the newly observed board schedule.
+  // Match the private server's matchingBoardOptionIds segment identity.
+  const sig=o=>JSON.stringify((o?.segments??[]).map(x=>
+    [x.carrier,x.flightNumber,x.date,x.origin,x.dest,x.departureLocal,x.arrivalLocal]));
   opts=opts.filter(o=>!String(o?.id??'').startsWith('BOARD-'));
   const have=new Set(opts.map(sig)),detail=new Map(j.details.map(d=>[d.id,d]));
   const added=[];

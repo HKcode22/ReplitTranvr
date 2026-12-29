@@ -14,6 +14,12 @@ The live feed's `pullBoard` stores a new `pulledAt` after fetching a board but p
 
 The two-hour receiver-clock limit is a conservative local **board presentation policy**, not scientific proof of a historical prediction-time `as-issued` source receipt and not evidence that no flight exists. The source-only fallback is to have the human advisor search their approved provider. Expired rows remain preserved in the original log/files for permitted scientific audit; the change only stops suggesting them as current rebooking candidates.
 
+## Same marketed flight/day may have multiple schedule versions
+
+The original saved-board browser `fillFromBoard()` deduplicated candidate alternatives with `carrier + flightNumber + date` alone, while `matchingBoardOptionIds()` on the server compares **carrier, flight number, date, origin, destination, local departure and local arrival**. These are materially different identities: an advisor's typed older departure or unrelated route sharing the same marketed number/day could hide a newer board source candidate. The backend would still refuse unverified inventory, but the UI would omit useful different schedule evidence.
+
+Fixed the browser's merge signature to match the full server segment schedule identity. This preserves typed `OPTION-*` drafts, adds the new distinct `BOARD-*` observation without overwriting user input, and still deduplicates exact repeated rows or second clicks. New source-free browser regression injects one same marketed number/date with **different departure time**, another with **different destination**, then the actual saved-board schedule and a repeated fetch. All three distinct options must remain with null/unverified fare/seats for the saved-board entry. This is only a **draft distinction**, not authorization to book multiple versions of the same service or a claim about airline-issued current schedule.
+
 ## Evidence and acceptance boundary
 
 Verify original exact-head full offline tests, model governance and blind guard after pushing. Keep the task unchecked until those CI runs succeed. Earlier [E12 private agency revision freshness](PILOT_E12_AGENCY_REVISION_FRESHNESS_2026_12_29.md) remains separate and intact: the two independent guards now cover both booking revisions and saved-board source-row recency. No production customer GO: real airline issue/received clocks, provider rights, current ticket/waiver/seat evidence, partner-authorized opt-in and prospective model evaluation remain OPEN.

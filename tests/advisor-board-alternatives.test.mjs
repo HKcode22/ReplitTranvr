@@ -277,3 +277,29 @@ test('advisor reports stale board observations explicitly instead of suggesting 
  assert.match(b.get('option-message').textContent,/observations are too old or not source-timestamped/);
  assert.match(b.get('option-message').textContent,/search the GDS/i);
 });
+
+test('saved board fill preserves different schedule versions with the same flight number and day',async()=>{
+ const fresh={id:'BOARD-1',priceUsd:null,seatsAvailable:null,segments:[{
+  carrier:'WN',flightNumber:'1006',date:'2026-12-22',origin:'STL',dest:'DEN',
+  departureLocal:'13:10',arrivalLocal:'14:35'}]};
+ const previousTime={id:'OPTION-1',segments:[{...fresh.segments[0],
+  departureLocal:'12:50',arrivalLocal:'14:15'}]};
+ const differentRoute={id:'OPTION-2',segments:[{...fresh.segments[0],
+  dest:'ORD',departureLocal:'13:10',arrivalLocal:'14:50'}]};
+ const b=browser({board:{ok:true,status:200,json:async()=>({options:[fresh],details:[],
+  boardReadAt:1000,inventoryVerified:false,bookingActionAuthorized:false})}});
+ await b.api.load();b.api.openCheck('a');
+ b.get('options').value=JSON.stringify([previousTime,differentRoute]);
+ await b.api.fillFromBoard();
+ const saved=JSON.parse(b.get('options').value);
+ assert.deepEqual(saved.map(o=>o.id),['OPTION-1','OPTION-2','BOARD-1']);
+ assert.deepEqual(saved[0].segments[0],previousTime.segments[0]);
+ assert.deepEqual(saved[1].segments[0],differentRoute.segments[0]);
+ assert.deepEqual(saved[2].segments[0],fresh.segments[0]);
+ assert.equal(saved[2].priceUsd,null);
+ assert.equal(saved[2].seatsAvailable,null);
+ assert.match(b.get('option-message').textContent,/Schedule only: no fares or seats/);
+ await b.api.fillFromBoard();
+ assert.deepEqual(JSON.parse(b.get('options').value).map(o=>o.id),
+  ['OPTION-1','OPTION-2','BOARD-1'],'repeat fill must not duplicate full schedule');
+});
