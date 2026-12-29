@@ -1,0 +1,11 @@
+{
+ "schema": "travnr.uv022.seed-witness.v1",
+ "witness": {
+  "witnessPublicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEArNb9Id3ZWvMAezW8mYHZEyZ1ddWntFx3KeW2RvMw+rE=\n-----END PUBLIC KEY-----\n",
+  "signatureBase64": "0uXXijof8NjyE2KG5BHvjH1+3A5U78xCCKUPUXzl5btimcdxDh4/6ECcG3lVNHgSJYQQ3je4awAa12Q+CZh6Dg==",
+  "witnessFingerprintSha256": "ab61ddc6d1b7e31789a1f7e458b8b53efbceb20a58a260f03278b50abda0f446",
+  "excludedSignerFingerprints": [
+   "6d8ced21d7566cba8e3af96e3ab91ac5704dc5e85f90080d6cf33ed44007abb9"
+  ]
+ }
+}

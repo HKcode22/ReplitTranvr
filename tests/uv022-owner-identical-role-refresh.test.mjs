@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
@@ -46,7 +47,7 @@ test("a cycle change may move only the manifest digest, only to a committed cycl
  assert.equal(run(fresh).roles,15);
  assert.throws(()=>run(fresh,{...accepted,cycleManifests:[]}),/MATERIAL_CONTRACT_DRIFT/);
  assert.throws(()=>run({...fresh,sourceLimits:{...fresh.sourceLimits,manifestSha256:"3".repeat(64)}}),/MATERIAL_CONTRACT_DRIFT/);
- assert.ok(committedCycleManifests(new URL("..",import.meta.url).pathname).includes("271b98b9384d73249f37f2f9e8b872ab6864ec8f12eaabaf5a86857d8b3944db"));
+ assert.ok(committedCycleManifests(new URL("..",import.meta.url).pathname).includes(JSON.parse(readFileSync(new URL("../config/phase6b/cycle-02/stage-settings.json",import.meta.url))).signedManifestSha256));
 });
 
 test("the source access period may change only to the committed setting",()=>{

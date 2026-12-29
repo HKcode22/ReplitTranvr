@@ -1,6 +1,7 @@
 // The wake starts collection jobs only near a configured cycle, and never
 // goes quiet because a settings file is broken.
 import test from "node:test";
+import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import {collectionWindow,readCycleWindows} from "../server/collection/cycle-window.mjs";
 
@@ -36,5 +37,8 @@ test("the committed Cycle 2 settings give a window that covers its first draw",(
  if(!windows.length&&!unreadable.length)return; // settings are not copied into the overlay build
  assert.deepEqual(unreadable,[]);
  const two=windows.find(w=>w.cycle===2);
- assert.ok(two.fromMs<=Date.parse("2026-12-30T00:00:00Z")&&two.toMs>Date.parse("2027-02-14T06:00:00Z"));
+ // Read from the calendar the settings name, so a moved cycle moves the test.
+ const read=p=>JSON.parse(readFileSync(new URL("../"+p,import.meta.url),"utf8"));
+ const days=read(read("config/phase6b/cycle-02/stage-settings.json").geometry).days;
+ assert.ok(two.fromMs<=Date.parse(days[0].conservativeStartUtc)-3*86400000&&two.toMs>Date.parse(days.at(-1).conservativeEndUtc));
 });

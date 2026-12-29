@@ -1,23 +1,17 @@
 {
   "schema": "travnr.uv022.cycle-stage-settings.v1",
   "cycle": 2,
-  "signedManifestSha256": "271b98b9384d73249f37f2f9e8b872ab6864ec8f12eaabaf5a86857d8b3944db",
-  "signedCalendarSha256": "18651d8695d31efa5a4e339dbfcb1e57b62cf5d9aaaeeb05124d6d38e4706969",
-  "signedCostSha256": "f73f4956819190d075a170459ea593f967c5220bfed38b6e3d1ae3b6cd0d738b",
+  "signedManifestSha256": "058b5b34d84b9a54710b922b6091a7ef4b8e5d64453a9465001f6a8eda335b7e",
+  "signedCalendarSha256": "5bd06d114bc60ab9f3a7097f01983a5abe93b2907eb8e0cd8a3ba21a907ceaea",
+  "signedCostSha256": "d02f7bc59fca8c939502600917fd8e6f638511cb9f32e7be75f048076f66dfa4",
   "packageSource": "cycle2-review-candidate",
   "apiUnitsRemainingAtReview": 57995,
-  "seedWitness": "checkpoints-progress/2026-12-26/2026-12-26_S261_G11_FIRST_OWNER_SIGNED_SEED_WITNESS.json",
-  "seed": "config/phase6b/cycle-02/prospective-seed-REVIEW_ONLY.json",
+  "seedWitness": "config/phase6b/cycle-02/seed-witness-2027-01-06.json",
+  "seed": "config/phase6b/cycle-02/prospective-seed-2027-01-06.json",
   "providerRights": "CURRENT_GOVERNANCE/REFERENCE/PROVIDER_RIGHTS_REVIEW.md",
-  "geometry": "config/phase6b/cycle-02/unsigned-date-geometry.json",
-  "nextGeometry": "config/phase6b/cycle-02/date-geometry-2027-01-06.json",
-  "next": {
-    "geometry": "config/phase6b/cycle-02/date-geometry-2027-01-06.json",
-    "frame": "config/phase6b/cycle-02/frame-readback-2027-01-06.json",
-    "seed": "config/phase6b/cycle-02/prospective-seed-2027-01-06.json"
-  },
+  "geometry": "config/phase6b/cycle-02/date-geometry-2027-01-06.json",
   "pairSelection": "config/phase6b/pairs/owner-corrected-five-pair-selection.json",
-  "calendarSignerFingerprintSha256": "83d7b8fb2ea4d6aeb37296a7f09ef756adb3b6ea79ec81f010149c239582801e",
+  "calendarSignerFingerprintSha256": "7479a7f80a3634e7711928405772158bf7079f8505a63d05a6a6736c22ccfd92",
   "publication": {
     "providerApiVersion": "1.15.4.0",
     "fidsProtocolVersion": "v3.9-f.8",
@@ -42,5 +36,6 @@
     "settlementPollIntervalSeconds": 10,
     "settlementStableReadCount": 3,
     "settlementTimeoutSeconds": 600
-  }
+  },
+  "frame": "config/phase6b/cycle-02/frame-readback-2027-01-06.json"
 }
