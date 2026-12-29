@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec 29 Pacific — E02 metric label correction.** The earlier checkpoint table labeled raw actually contains January-calibrated metrics, as confirmed by the experiment source and CI output. Raw metrics were not independently read here; retrospective results and HOLD remain. [Correction checkpoint](2026-12-29/2026-12-29T11-38-58-809Z-e793fc7a2575.md).
+
 **Dec 29 Pacific — booking receipt capacity visibility implemented.** Operator status reports aggregate pending/used/remaining counts without exposing bookings; focused tests 21/21 pass. Prior unkeyed recovery exact-head offline CI passed. New exact-head CI pending; receipt retention remains open. [Checkpoint](2026-12-29/2026-12-29T11-37-31-553Z-21f83bbda1f7.md). LIVE_CUSTOMER_HOLD.
 
 **Dec 29 Pacific — unkeyed booking recovery implemented.** The atomic receipt and ordered drain now also cover POSTs without client idempotency keys; local integration tests 20/20 passed. Exact-head CI pending. The shared 128-receipt hold applies to all mutations; client replay still requires an idempotency key. E08 native archive audit passed. [Checkpoint](2026-12-29/2026-12-29T11-35-16-961Z-560d9a6c6b26.md). LIVE_CUSTOMER_HOLD.
@@ -7,7 +9,7 @@
 **Dec 29 Pacific — E08 eight source-rich fits and E07 calibration verified.** E08 coherent heads had zero nested violations; independently calibrated direct heads did not. E07 source-regime result was mixed and both paired Brier intervals crossed zero. New pinned eight-weight audit implemented, hosted CI pending. Handoff text accidentally truncated in prior publication restored. [Checkpoint](2026-12-29/2026-12-29T11-06-29-289Z-7063a6e4942f.md). LIVE_CUSTOMER_HOLD.
 
 
-**Dec 29 Pacific — E02 scoped scale and E09 aggregate readback verified.** Four new 2025-only models fitted; two 1M references reused. Both targets improved in raw Brier and AUC as size grew on the exposed diagnostic; no independent evaluation or promotion. E09 aggregate reconciliation and predecessor offline CI passed. E07 remains in progress at inspection. [Checkpoint](2026-12-29/2026-12-29T11-00-05-311Z-94ae12487aee.md). LIVE_CUSTOMER_HOLD.
+**Dec 29 Pacific — E02 scoped scale and E09 aggregate readback verified.** Four new 2025-only models fitted; two 1M references reused. Both targets improved in January-calibrated Brier and AUC as size grew on the exposed diagnostic; no independent evaluation or promotion. E09 aggregate reconciliation and predecessor offline CI passed. E07 remains in progress at inspection. [Checkpoint](2026-12-29/2026-12-29T11-00-05-311Z-94ae12487aee.md). LIVE_CUSTOMER_HOLD.
 
 **Dec 29 Pacific — E07 preflight defect repaired; E09 aggregate readback implemented.** Exact e6790feb 1112/1112, 670 reports and three software CI green; E07 research CI failed date parsing before archive access. Exact January whitelist repair and fourth test. E09 pinned aggregate readback verifies all partitions/subgroups; two tests pending. E02/E08 active. Both plans 25/18 scoped checks, no new closure. [Checkpoint 671](2026-12-29/2026-12-29T10-55-00-000Z-e6790febb88c.md). LIVE_CUSTOMER_HOLD.
 
