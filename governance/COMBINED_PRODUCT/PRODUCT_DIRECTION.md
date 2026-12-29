@@ -57,7 +57,8 @@ P1: more features/models, broader coverage, reliability and speed; not extra gat
 
 ### Verified scoped product milestones and active work — Dec 29, 2026 02:55 PST
 
-- [ ] **IN PROGRESS — E12** refuse ambiguous fall-back departure/arrival wall clocks rather than guess the UTC instant; regression covers both folds and unambiguous adjacent times. Exact successor CI and prior-store compatibility assessment pending; no customer release. [Checkpoint](../../checkpoints-progress/2026-12-29/2026-12-29T11-44-00-000Z-f8cb2beac746.md).
+- [x] **PASS (scoped engineering)** E12 ambiguous fall-back clock refusal: [exact successor CI 52513435276](https://github.com/HKcode22/ReplitTranvr/actions/runs/52513435276) passed; prior-store compatibility and deployment remain open. [Checkpoint](../../checkpoints-progress/2026-12-29/2026-12-29T11-44-00-000Z-f8cb2beac746.md).
+- [ ] **IN PROGRESS — E12** 128-receipt full-store regression: require exact keyed replay at capacity and refuse new mutation without data loss; preserve existing retention policy. Successor CI pending. [Checkpoint](../../checkpoints-progress/2026-12-29/2026-12-29T11-50-00-000Z-8949e25775d7.md).
 
 Use the same checklist convention as [execution plan](EXECUTION_PLAN.md): checked means exact scoped evidence, not completed P0 or commercial readiness. Unchecked items show ADVANCED, IN PROGRESS or HOLD. Preserve acceptance criteria and update evidence with each checkpoint.
 
@@ -88,7 +89,7 @@ Use the same checklist convention as [execution plan](EXECUTION_PLAN.md): checke
 - [x] **PASS (scoped engineering)** E12 unkeyed booking recovery: persist an internal receipt before local effects so a failed watchlist projection can be drained before later changes; focused 20-test suite and [exact-head offline CI](https://github.com/HKcode22/ReplitTranvr/actions/runs/52512131453) passed. The existing 128-receipt hold now also applies to unkeyed mutations; no client retry guarantee without an idempotency key.
 
 - [x] **PASS (scoped engineering)** E12 receipt capacity visibility: operator status exposes aggregate used, pending, completed, remaining and full counts with no receipt contents; 21 focused tests and [exact-head offline CI 52512470502](https://github.com/HKcode22/ReplitTranvr/actions/runs/52512470502) passed. Retention and safe capacity expansion remain open.
-- [ ] **IN PROGRESS** E12 operator watching count: distinguish confirmed bookings from exact private watchlist projections. Local CLI integration 23/23 passed; exact branch CI pending. Feed ingestion and partner workflow remain unverified.
+- [ ] **ADVANCED** E12 operator watching count: exact 9e547a11 run 52513764717 passed this regression but overall CI failed a flaky API-key test; concurrent fix 8949e257 preserved, successor CI pending. Feed ingestion and partner acceptance remain open.
 - [x] **PASS (scoped aggregate readback)** E09 independent aggregate subgroup readback: pinned artifact 18135509774, all 18 target/candidate/capacity partitions and origin/carrier/month conservation, exact original review budget parity, readable net captures and false/unknown reviews; two tests passed in [CI 52505582054](https://github.com/HKcode22/ReplitTranvr/actions/runs/52505582054). No new source or base-model fit. [checkpoint 671](../../checkpoints-progress/2026-12-29/2026-12-29T10-55-00-000Z-e6790febb88c.md).
 - [ ] **HOLD** Real authorized TravelPlex cases, source receipt/independent outcomes, ticket/policy verification, private hosting and partner acceptance. LIVE_CUSTOMER_HOLD.
 

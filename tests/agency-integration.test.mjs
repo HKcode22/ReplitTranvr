@@ -473,3 +473,25 @@ test('operator status distinguishes confirmed booking from projected watchlist',
  writeWatchlist(p.watchlistPath,{bookingsPath:p.bookingsPath,today:NOW});
  assert.equal(run().watching,1);
 });
+
+test('receipt capacity holds new requests without losing completed keyed replay', async()=>{
+ const p=setup(),k=createApiKey(p.keysPath,{agencyId:'travelplex',now:NOW});
+ const headers={authorization:'Bearer '+k.key,'content-type':'application/json','idempotency-key':'capacity-replay-1'};
+ const post=(base,input,h=headers)=>fetch(base+'/v1/bookings',{method:'POST',headers:h,body:JSON.stringify(input)});
+ await withServer(p,async base=>{
+  const initial=await post(base,sample());
+  assert.equal(initial.status,201);const body=await initial.json();
+  const data=readPrivateJson(p.bookingsPath,()=>null),receipt=data.requestReceipts[0];
+  assert.ok(receipt.response);
+  const fillers=Array.from({length:127},(_,i)=>({...receipt,key:(i+1).toString(16).padStart(64,'0')}));
+  assert.equal(new Set([receipt.key,...fillers.map(r=>r.key)]).size,128);
+  writePrivateJson(p.bookingsPath,{...data,requestReceipts:[receipt,...fillers]});
+  assert.deepEqual(bookingReceiptCapacity(p.bookingsPath),{limit:128,used:128,pending:0,completed:128,remaining:0,atCapacity:true});
+  const replay=await post(base,sample());assert.equal(replay.status,201);
+  assert.equal(replay.headers.get('idempotent-replay'),'true');assert.deepEqual(await replay.json(),body);
+  const next=await post(base,{...sample(),revision:2,segments:[sample().segments[0]]},{...headers,'idempotency-key':'capacity-new-2'});
+  assert.equal(next.status,503);assert.deepEqual(await next.json(),{error:'RECEIPT_CAPACITY_HOLD'});
+  assert.equal(readBookings(p.bookingsPath)[0].revision,1);
+  assert.equal(readPrivateJson(p.bookingsPath,()=>null).requestReceipts.length,128);
+ });
+});
