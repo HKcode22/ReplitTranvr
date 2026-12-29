@@ -110,6 +110,18 @@ test("a clear-weather report keeps the reporting ceiling as its visibility",asyn
  });
 });
 
+test("a forecast is the one issued and saved before the source response",async()=>{
+ await weatherRepo(async({remote,clone,save})=>{
+  const issued=ms=>({issueTime:utc(ms),fcsts:[]});
+  await save(anchor-600000,issued(anchor-900000));
+  await save(anchor+600000,issued(anchor+300000));
+  const reader=createWeatherAsOf({cwd:clone,remote});reader.refresh();
+  assert.equal(reader.forecast({originIcao:"AAAA",anchorUtc:utc(anchor)}).issueTime,utc(anchor-900000));
+  assert.equal(reader.forecast({originIcao:"BBBB",anchorUtc:utc(anchor)}),null);
+  assert.equal(reader.forecast({originIcao:"AAAA",anchorUtc:utc(anchor-7200000)}),null);
+ });
+});
+
 test("no saved weather, or weather off, leaves it out without stopping anything",()=>{
  const root=mkdtempSync(join(tmpdir(),"uv022-asof-none-"));
  try{

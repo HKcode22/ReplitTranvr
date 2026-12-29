@@ -20,7 +20,7 @@ export const HISTORY_MINIMUM=20;
 export function loadExtendedRegistry(bytes=readFileSync(REGISTRY_FILE)){
  const r=JSON.parse(bytes.toString("utf8"));
  if(r.schema!=="travnr.uv022.extended-features.v1"||!Number.isSafeInteger(r.version)||!Array.isArray(r.features)||!r.features.length||
-  !r.features.every(f=>NAME.test(f.name)&&["AERODATABOX_BOARD","NOAA_METAR",HISTORY_SOURCE].includes(f.source)&&["integer","number"].includes(f.type)&&Number.isFinite(f.min)&&Number.isFinite(f.max)&&f.min<=f.max)||
+  !r.features.every(f=>NAME.test(f.name)&&["AERODATABOX_BOARD","NOAA_METAR","NOAA_TAF",HISTORY_SOURCE].includes(f.source)&&["integer","number"].includes(f.type)&&Number.isFinite(f.min)&&Number.isFinite(f.max)&&f.min<=f.max)||
   new Set(r.features.map(f=>f.name)).size!==r.features.length)throw Error("UV022_EXTENDED_REGISTRY");
  return Object.freeze({sha256:createHash("sha256").update(bytes).digest("hex"),version:r.version,features:r.features});
 }
@@ -172,18 +172,58 @@ export function boardFeatures(rows,self,originIcao=null){
 }
 
 /** Public NOAA values at full precision, from the one report chosen for the record. */
+const numeric=v=>typeof v==="number"&&Number.isFinite(v)?v:null;
+const miles=v=>numeric(v)??(/^[0-9]+(\.[0-9]+)?\+?$/.test(v??"")?Number.parseFloat(v):null);
+const lowestCeiling=clouds=>{
+ const bases=(Array.isArray(clouds)?clouds:[]).filter(c=>["BKN","OVC","VV","OVX"].includes(c?.cover)&&numeric(c.base)!==null).map(c=>c.base);
+ return bases.length?Math.min(...bases):null;
+};
+const precipitation=codes=>+/(RA|SN|DZ|PL|GR|GS|SG|IC|UP)/.test(codes),thunder=codes=>+/TS/.test(codes),murk=codes=>+/(FG|BR|HZ|FU)/.test(codes);
+const codesOf=g=>typeof g?.wxString==="string"?g.wxString:"";
+
 export function weatherFeatures(report,anchorMs){
  if(!report)return {};
- const n=v=>typeof v==="number"&&Number.isFinite(v)?v:null;
- const codes=typeof report.wxString==="string"?report.wxString:"";
- const ceiling=(Array.isArray(report.clouds)?report.clouds:[]).filter(c=>["BKN","OVC","VV","OVX"].includes(c?.cover)&&n(c.base)!==null).map(c=>c.base);
- const vis=n(report.visib)??(/^[0-9]+(\.[0-9]+)?\+?$/.test(report.visib??"")?Number.parseFloat(report.visib):null);
- return {wx_temperature_c:n(report.temp),wx_dewpoint_c:n(report.dewp),wx_wind_direction_deg:n(report.wdir),
-  wx_wind_speed_kt:n(report.wspd),wx_wind_gust_kt:n(report.wgst),wx_visibility_sm:vis,wx_altimeter_hpa:n(report.altim),
-  wx_ceiling_ft:ceiling.length?Math.min(...ceiling):null,
-  wx_precipitation:+/(RA|SN|DZ|PL|GR|GS|SG|IC|UP)/.test(codes),wx_thunderstorm:+/TS/.test(codes),
-  wx_low_visibility_weather:+/(FG|BR|HZ|FU)/.test(codes),
-  wx_report_age_minutes:n(report.obsTime)===null?null:Math.max(0,Math.round((anchorMs-report.obsTime*1000)/60000))};
+ const codes=codesOf(report);
+ return {wx_temperature_c:numeric(report.temp),wx_dewpoint_c:numeric(report.dewp),wx_wind_direction_deg:numeric(report.wdir),
+  wx_wind_speed_kt:numeric(report.wspd),wx_wind_gust_kt:numeric(report.wgst),wx_visibility_sm:miles(report.visib),wx_altimeter_hpa:numeric(report.altim),
+  wx_ceiling_ft:lowestCeiling(report.clouds),
+  wx_precipitation:precipitation(codes),wx_thunderstorm:thunder(codes),wx_low_visibility_weather:murk(codes),
+  wx_report_age_minutes:numeric(report.obsTime)===null?null:Math.max(0,Math.round((anchorMs-report.obsTime*1000)/60000))};
+}
+
+/** Wind along and across a runway such as "16R". Runway numbers are magnetic
+ * and reported wind is true, so this is an estimate. */
+export function runwayWindFeatures(report,runway){
+ const heading=/^(?:RW)?(0[1-9]|[12][0-9]|3[0-6])[LCR]?$/.exec(typeof runway==="string"?runway.trim().toUpperCase():"");
+ const speed=numeric(report?.wspd),direction=numeric(report?.wdir);
+ if(!heading||speed===null||direction===null)return {};
+ const angle=(direction-10*Number(heading[1]))*Math.PI/180;
+ return {wx_crosswind_estimate_kt:Math.round(Math.abs(speed*Math.sin(angle))),wx_headwind_estimate_kt:Math.round(speed*Math.cos(angle))+0};
+}
+
+/** What a forecast issued before the record said about the departure time.
+ * Lasting groups are read in order; temporary ones are kept apart. */
+export function forecastFeatures(forecast,atMs,anchorMs){
+ const groups=Array.isArray(forecast?.fcsts)?forecast.fcsts:[],at=atMs/1000;
+ if(!Number.isFinite(at)||!(at>=forecast?.validTimeFrom&&at<forecast?.validTimeTo))return {};
+ let prevailing=null;
+ for(const g of groups){
+  if(!(g?.timeFrom<=at))continue;
+  if((g.fcstChange===null||g.fcstChange==="FM")&&at<g.timeTo)prevailing={...g};
+  // A gradual change replaces only what it names.
+  else if(g.fcstChange==="BECMG"&&prevailing)prevailing={...prevailing,
+   ...Object.fromEntries(Object.entries(g).filter(([,v])=>v!==null&&!(Array.isArray(v)&&!v.length)))};
+ }
+ if(!prevailing)return {};
+ const temporary=groups.filter(g=>["TEMPO","PROB"].includes(g?.fcstChange)&&g.timeFrom<=at&&at<g.timeTo);
+ const lowest=list=>{const known=list.filter(v=>v!==null);return known.length?Math.min(...known):null};
+ const issued=Date.parse(forecast.issueTime);
+ return {taf_wind_speed_kt:numeric(prevailing.wspd),taf_wind_gust_kt:numeric(prevailing.wgst),taf_visibility_sm:miles(prevailing.visib),
+  taf_ceiling_ft:lowestCeiling(prevailing.clouds),taf_precipitation:precipitation(codesOf(prevailing)),taf_thunderstorm:thunder(codesOf(prevailing)),
+  taf_low_visibility_weather:murk(codesOf(prevailing)),
+  taf_temporary_precipitation:+temporary.some(g=>precipitation(codesOf(g))),taf_temporary_thunderstorm:+temporary.some(g=>thunder(codesOf(g))),
+  taf_temporary_visibility_sm:lowest(temporary.map(g=>miles(g.visib))),taf_temporary_ceiling_ft:lowest(temporary.map(g=>lowestCeiling(g.clouds))),
+  taf_issue_age_hours:Number.isFinite(issued)?Math.max(0,Math.round((anchorMs-issued)/360000)/10):null};
 }
 
 /** Only registered names, only in range; everything else is missing. */

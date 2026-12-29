@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {loadExtendedRegistry,loadExtendedParts,joinRegistries,summarizeBoard,historyFeatures,boardFeatures,weatherFeatures,boundedFeatures,sizeClass} from "../server/collection/extended-features.mjs";
+import {loadExtendedRegistry,loadExtendedParts,joinRegistries,summarizeBoard,historyFeatures,runwayWindFeatures,forecastFeatures,boardFeatures,weatherFeatures,boundedFeatures,sizeClass} from "../server/collection/extended-features.mjs";
 import {sortNotes} from "../scripts/uv022-notes-publish.mjs";
 import {researchTableStatements,notesWriterGrants} from "../scripts/uv022-owner-research-tables.mjs";
 
@@ -70,9 +70,29 @@ test("the second list comes from the same board, and no more requests",()=>{
  assert.equal(f.same_country_departures,null);
  assert.deepEqual([byCountry.same_country_departures,byCountry.same_country_late_share_pct],[2,50]);
  const out=boundedFeatures({...f},all);
- assert.ok(parts[1].features.every(x=>x.name in f),"a registered input is never worked out");
+ assert.ok(parts[1].features.filter(x=>x.source==="AERODATABOX_BOARD").every(x=>x.name in f),"a registered input is never worked out");
  assert.ok(parts[2].features.every(x=>!(x.name in f)),"history needs earlier windows, not this board");
  assert.ok(all.features.every(x=>!/flight_number|callsign|tail|registration|icao|iata|_id$/.test(x.name))&&Object.keys(out).length===all.features.length);
+});
+test("the forecast for the departure time keeps temporary weather apart",()=>{
+ const H=3600,base=1798506000,group=(from,to,change,extra={})=>({timeFrom:base+from*H,timeTo:base+to*H,fcstChange:change,probability:null,wdir:340,wspd:19,wgst:29,visib:6,wxString:null,clouds:[],...extra});
+ const taf={issueTime:new Date((base-H)*1000).toISOString(),validTimeFrom:base,validTimeTo:base+30*H,fcsts:[
+  group(0,5,null,{wxString:"-RA BR",clouds:[{cover:"OVC",base:1500}]}),
+  group(5,9,"FM",{wspd:16,wgst:23,visib:"6+",clouds:[{cover:"SCT",base:3000}]}),
+  group(6,30,"BECMG",{wdir:null,wspd:null,wgst:null,visib:4,wxString:"BR"}),
+  group(5,9,"TEMPO",{visib:2,wxString:"TSRA",clouds:[{cover:"BKN",base:800}]})]};
+ const early=forecastFeatures(taf,(base+H)*1000,base*1000),later=forecastFeatures(taf,(base+7*H)*1000,base*1000);
+ assert.deepEqual([early.taf_wind_speed_kt,early.taf_ceiling_ft,early.taf_precipitation,early.taf_temporary_thunderstorm,early.taf_temporary_visibility_sm,early.taf_issue_age_hours],[19,1500,1,0,null,1]);
+ assert.deepEqual([later.taf_wind_speed_kt,later.taf_wind_gust_kt,later.taf_visibility_sm,later.taf_ceiling_ft,later.taf_precipitation,later.taf_low_visibility_weather,
+  later.taf_temporary_thunderstorm,later.taf_temporary_visibility_sm,later.taf_temporary_ceiling_ft],[16,23,4,null,0,1,1,2,800]);
+ assert.deepEqual(forecastFeatures(taf,(base+40*H)*1000,base*1000),{});
+ assert.deepEqual(forecastFeatures(null,0,0),{});
+ assert.ok(Object.keys(later).every(k=>parts[1].features.some(x=>x.name===k&&x.source==="NOAA_TAF")));
+});
+test("runway wind is estimated only with a runway and a wind direction",()=>{
+ assert.deepEqual(runwayWindFeatures({wdir:250,wspd:20},"16R"),{wx_crosswind_estimate_kt:20,wx_headwind_estimate_kt:0});
+ assert.deepEqual(runwayWindFeatures({wdir:160,wspd:12},"34"),{wx_crosswind_estimate_kt:0,wx_headwind_estimate_kt:-12});
+ assert.deepEqual([runwayWindFeatures({wdir:"VRB",wspd:5},"16"),runwayWindFeatures({wdir:90,wspd:5},"Terminal 2"),runwayWindFeatures(null,"16")],[{},{},{}]);
 });
 test("airport history counts only windows that had ended and been read",()=>{
  const H=3600000,anchor=Date.parse("2027-01-05T12:00:00Z");

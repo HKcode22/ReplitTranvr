@@ -37,19 +37,29 @@ const git=(args,cwd)=>execFileSync("git",args,{cwd,stdio:["ignore","pipe","ignor
 export function createWeatherAsOf({cwd=process.cwd(),remote="origin",branch=WEATHER_BRANCH,refreshMs=60000,now=Date.now}={}){
  let commits=[],fetched=-Infinity;
  // The newest saved report file for one airport, as it stood at the anchor.
- function snapshot(originIcao,anchor){
+ function snapshot(originIcao,anchor,product="metar"){
   const commit=commits.find(c=>Number.isFinite(c.at)&&c.at<=anchor-SETTLE_MS);
   if(!commit)return null;
   try{
    const show=file=>git(["show",commit.id+":"+file],cwd);
    const entry=JSON.parse(show("index.json").toString("utf8")).entries
-    .find(e=>e.product==="metar"&&e.icaos.includes(originIcao));
-   if(!entry||!/^metar-[0-9]{3}\.json$/.test(entry.file))return null;
+    .find(e=>e.product===product&&e.icaos.includes(originIcao));
+   if(!entry||entry.file!==product+"-"+/[0-9]{3}(?=\.json$)/.exec(entry.file)?.[0]+".json")return null;
    const bytes=show(entry.file);
    return hash(bytes)===entry.sha256?{commit,entry,bytes}:null;
   }catch{return null}
  }
  return Object.freeze({
+  // The newest forecast issued and saved before the anchor.
+  forecast({originIcao,anchorUtc}){
+   const anchor=Date.parse(anchorUtc),found=snapshot(originIcao,anchor,"taf");
+   if(!found||Math.max(found.commit.at,Date.parse(found.entry.fetchedAtUtc))>anchor)return null;
+   try{
+    const rows=JSON.parse(found.bytes.toString("utf8")).filter(r=>r?.icaoId===originIcao&&Date.parse(r.issueTime)<=anchor);
+    const newest=Math.max(...rows.map(r=>Date.parse(r.issueTime))),matches=rows.filter(r=>Date.parse(r.issueTime)===newest);
+    return matches.length===1?matches[0]:null;
+   }catch{return null}
+  },
   // The only network step. Called before any database transaction opens.
   refresh(){
    if(now()-fetched<refreshMs)return;

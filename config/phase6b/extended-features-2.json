@@ -1,7 +1,7 @@
 {
  "schema": "travnr.uv022.extended-features.v1",
  "version": 2,
- "about": "Second list of record inputs, kept beside the signed records. From the same departure board already bought; no extra request. No flight, airline, airport, aircraft, gate or time identity. Stored only when the owner approves this exact file.",
+ "about": "Second list of record inputs, kept beside the signed records. From the same departure board already bought and the public NOAA reports already saved; no extra request. No flight, airline, airport, aircraft, gate or time identity. Stored only when the owner approves this exact file.",
  "features": [
   {
    "name": "predicted_departure_step",
@@ -202,6 +202,118 @@
    "min": 0,
    "max": 100,
    "about": "late share of those with a revised time"
+  },
+  {
+   "name": "wx_crosswind_estimate_kt",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": 0,
+   "max": 150,
+   "about": "rough crosswind on the departure runway shown on the board; missing without a runway"
+  },
+  {
+   "name": "wx_headwind_estimate_kt",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": -150,
+   "max": 150,
+   "about": "rough headwind on that runway; negative is a tailwind"
+  },
+  {
+   "name": "taf_wind_speed_kt",
+   "source": "NOAA_TAF",
+   "type": "number",
+   "min": 0,
+   "max": 150,
+   "about": "forecast wind speed for the scheduled departure time"
+  },
+  {
+   "name": "taf_wind_gust_kt",
+   "source": "NOAA_TAF",
+   "type": "number",
+   "min": 0,
+   "max": 200,
+   "about": "forecast gust"
+  },
+  {
+   "name": "taf_visibility_sm",
+   "source": "NOAA_TAF",
+   "type": "number",
+   "min": 0,
+   "max": 100,
+   "about": "forecast visibility in statute miles"
+  },
+  {
+   "name": "taf_ceiling_ft",
+   "source": "NOAA_TAF",
+   "type": "number",
+   "min": 0,
+   "max": 60000,
+   "about": "lowest forecast broken or overcast base"
+  },
+  {
+   "name": "taf_precipitation",
+   "source": "NOAA_TAF",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "rain, snow, drizzle or ice forecast"
+  },
+  {
+   "name": "taf_thunderstorm",
+   "source": "NOAA_TAF",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "thunderstorm forecast"
+  },
+  {
+   "name": "taf_low_visibility_weather",
+   "source": "NOAA_TAF",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "fog, mist, haze or smoke forecast"
+  },
+  {
+   "name": "taf_temporary_precipitation",
+   "source": "NOAA_TAF",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "precipitation in a temporary or probability group for that time"
+  },
+  {
+   "name": "taf_temporary_thunderstorm",
+   "source": "NOAA_TAF",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "thunderstorm in a temporary or probability group"
+  },
+  {
+   "name": "taf_temporary_visibility_sm",
+   "source": "NOAA_TAF",
+   "type": "number",
+   "min": 0,
+   "max": 100,
+   "about": "lowest visibility in those groups"
+  },
+  {
+   "name": "taf_temporary_ceiling_ft",
+   "source": "NOAA_TAF",
+   "type": "number",
+   "min": 0,
+   "max": 60000,
+   "about": "lowest ceiling in those groups"
+  },
+  {
+   "name": "taf_issue_age_hours",
+   "source": "NOAA_TAF",
+   "type": "number",
+   "min": 0,
+   "max": 48,
+   "about": "age of the forecast used"
   }
  ]
 }

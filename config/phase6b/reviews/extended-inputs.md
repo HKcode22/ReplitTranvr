@@ -73,13 +73,14 @@ values: `block_quarter_hours`, `departure_revision_step`, `arrival_revision_step
 one flight in more detail than the signed bands do. The provider's terms say nothing about model
 training, and this note is an engineering reading, not legal advice.
 
-## Second list, approved separately (25 inputs)
+## Second list, approved separately (39 inputs)
 
 Registry: `config/phase6b/extended-features-2.json`, version 2, SHA-256
-`efd9bfe89f2e06f1ffce703585b73991ba054413bd56ea501a589d7767d3f329`. Storing these starts only when the repository variable `UV022_EXTENDED_APPROVED_SHA256_2`
+`1f4cb12321b88b8bbff551fbe53218cca1c5643e0ee3a205cc744bb63509173f`. Storing these starts only when the repository variable `UV022_EXTENDED_APPROVED_SHA256_2`
 holds that value. The first approval above is unchanged and works without this one.
 
-All come from the same departure board already bought. No request is added. The gate is used only
+The board inputs come from the same departure board already bought; the forecast and wind inputs
+from public NOAA reports already saved. No request is added. The gate is used only
 to find the departure before this one; no gate, time or identity is stored.
 
 - `predicted_departure_step`: provider's predicted minus scheduled departure in 5-minute steps
@@ -107,6 +108,24 @@ to find the departure before this one; no gate, time or identity is stored.
 - `board_predicted_late_share_pct`: share of departures with a predicted time at least 15 minutes late
 - `same_country_departures`: other departures to the destination's country
 - `same_country_late_share_pct`: late share of those with a revised time
+- `wx_crosswind_estimate_kt`: rough crosswind on the departure runway shown on the board; missing without a runway
+- `wx_headwind_estimate_kt`: rough headwind on that runway; negative is a tailwind
+- `taf_wind_speed_kt`: forecast wind speed for the scheduled departure time
+- `taf_wind_gust_kt`: forecast gust
+- `taf_visibility_sm`: forecast visibility in statute miles
+- `taf_ceiling_ft`: lowest forecast broken or overcast base
+- `taf_precipitation`: rain, snow, drizzle or ice forecast
+- `taf_thunderstorm`: thunderstorm forecast
+- `taf_low_visibility_weather`: fog, mist, haze or smoke forecast
+- `taf_temporary_precipitation`: precipitation in a temporary or probability group for that time
+- `taf_temporary_thunderstorm`: thunderstorm in a temporary or probability group
+- `taf_temporary_visibility_sm`: lowest visibility in those groups
+- `taf_temporary_ceiling_ft`: lowest ceiling in those groups
+- `taf_issue_age_hours`: age of the forecast used
+
+The NOAA inputs are public and carry none of the provider's limits. The runway is used only for the
+wind estimate and is not stored; runway numbers are magnetic and reported wind is true, so the
+estimate can be off by the local magnetic variation.
 
 Several describe one flight closely (`predicted_departure_step`, `predicted_arrival_step`,
 `arrival_hour_local`, `clock_offset_change_hours`). The rights note above applies to them with the

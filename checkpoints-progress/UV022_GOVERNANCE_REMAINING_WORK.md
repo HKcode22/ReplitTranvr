@@ -330,6 +330,10 @@ table at the end of this section.
       Dec 28: temperature, dew point, wind direction and speed, gust, visibility, pressure, ceiling,
       rain or snow, storm, fog and report age are collected beside the records. Open: crosswind and
       the two forecast categories.
+      Dec 28, later: forecast wind, gust, visibility, ceiling, rain, storm and fog for the scheduled
+      departure time, temporary and probability groups kept apart, and a rough crosswind when the
+      board shows a runway (`extended-features-2.json`, needs your approval). Open: putting weather
+      in the signed records. *written; unit tested*
 - [ ] 61. Aircraft: registry facts, tail history, use, previous-flight delay and turnaround. Needs arrival boards, which cost units. **Cycle 3**
       Dec 28, **correction**: arrivals cost no extra units. One board request is 2 units whether it
       returns departures, arrivals or both (provider specification 1.15.4.0 and pricing page); ours
@@ -351,7 +355,7 @@ table at the end of this section.
       (`config/phase6b/extended-features.json`), proven on a disposable database: stored, read back
       and expired, 32 filled on one made-up record (run 52419851041). Production needs your two
       commands (tables, approval).
-      Dec 28, later: 25 more from the same board (`config/phase6b/extended-features-2.json`):
+      Dec 28, later: 39 more from the same board and weather reports (`config/phase6b/extended-features-2.json`):
       predicted times, runway, gate and belt presence, clock offset, delays just before at the same
       gate, destination and airport. Approved separately. *written; unit tested*
 
@@ -443,10 +447,10 @@ Read in full (5,546 lines). No new numbered items; each point sits under one abo
 | What your file asks | Item | Where it stands (Dec 28) |
 |---|---|---|
 | Fix the three failed protected jobs | 33, 35 | Module loading and feature alarm fixed and released. Records and attestation: two further defects found and fixed (wrong day key, a permission lookup); result of the rerun goes under item 35 |
-| More than 16 features, and more from AeroDataBox | 66, 72 | 10 signed plus 48 approved plus 25 awaiting your approval. Not yet stored in production: the tables are not installed |
+| More than 16 features, and more from AeroDataBox | 66, 72 | 10 signed plus 48 approved plus 39 and 9 history awaiting your approval. Not yet stored in production: the tables are not installed |
 | Arrivals, inbound aircraft, turnaround | 61 | Free in units, needs your signed plan changed |
-| Weather: full values, gusts, ceiling, storms | 60 | Built; crosswind and forecast categories open |
-| Historical rates, empty history store | 47, 59, 65 | Open |
+| Weather: full values, gusts, ceiling, storms | 60 | Built, with forecasts and a rough crosswind |
+| Historical rates, empty history store | 47, 59, 65 | Airport history from our own boards built, awaiting approval; signed store open |
 | BTS, FAA, ADS-B, airport reference data | 58, 63, 64, 18, 69 | Open. ADS-B code exists with no job |
 | Replace the fixed 16 names with a registry | 72, 73 | Extra inputs come from registry files; the signed 16 are still fixed in code |
 | Relax Packet B, keep more under an extended plan | 67, 68, 70 | Open; needs a plan that allows it and your decision. Cycle 2 keeps your 7-day plan |
