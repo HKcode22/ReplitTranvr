@@ -24,6 +24,7 @@ import { frozenReviewCapacity } from './frozen-review-capacity.mjs';
 import { sourceReceiptFor } from './source-receipt-link.mjs';
 import { verifyBoardScheduleWitness } from './board-schedule-witness.mjs';
 import {recoverGradeReceipts} from './grade-receipt-recovery.mjs';
+import { dayPairs, usualInboundInputs, UI_PAIR_DAYS } from './usual-inbound.mjs';
 
 const HALVES = [['00:00', '11:59', 0], ['12:00', '23:59', 720]];
 // Dec 28: the fields of a merged log leg that logFeatures (inputs.mjs) and its helpers read.
@@ -74,6 +75,12 @@ export function settings(env = process.env) {
     // Dec 29: save the inputs of refused horizon points (incomplete/<date>/) for side-by-side scoring later;
     // LIVE_SAVE_INCOMPLETE_INPUTS=0 turns it off
     saveIncompleteInputs: env.LIVE_SAVE_INCOMPLETE_INPUTS !== '0',
+    // Dec 29: LIVE_USUAL_INBOUND=on writes the free "usual inbound" 2 h inputs (usual-inbound.mjs) for each
+    // 2 h point to shadow-ui/<date>/ beside the run. Read only from boards already stored; no provider call,
+    // no change to any live score, frozen record or input. Off by default.
+    usualInbound: env.LIVE_USUAL_INBOUND === 'on',
+    // days of the usual-inbound pairs index built per cycle (0..30), at the end of the cycle
+    usualInboundBuildDays: Math.max(0, Math.min(30, Math.floor(Number(env.LIVE_USUAL_INBOUND_BUILD_DAYS ?? 3)) || 0)),
     // Dec 29: drop a later, not-yet-flown leg that overlaps the plane's day (a copy of yesterday's
     // rotation) instead of refusing the day (normalize.mjs); LIVE_ROTATION_DROP_STALE_FUTURE=0 restores the refusal
     rotationDropStaleFuture: env.LIVE_ROTATION_DROP_STALE_FUTURE !== '0',
@@ -296,6 +303,37 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   }
 
   const boardPath = (date, iata, half) => `boards/${date}/${iata}-${half}.json`;
+
+  // Dec 29: per-day pairs for the usual-inbound inputs (usual-inbound.mjs dayPairs), cached in
+  // uiindex/<D>/pairs.json. Built at the END of a cycle (uiIndexTick), a few days per cycle, from the stored
+  // boards of D-1 and D once D's boards are final (03:00 Pacific on D+1), so it never delays a scoring
+  // point. A 2 h point reads only cached days and records how many it had. Reads only; no provider call.
+  const uiPairPath = D => `uiindex/${D}/pairs.json`;
+  async function uiIndexTick(T, report) {
+    const todayPT = localDate(T, 'America/Los_Angeles');
+    let built = 0;
+    for (let k = 1; k <= UI_PAIR_DAYS + 1 && built < cfg.usualInboundBuildDays; k++) {
+      const D = addDays(todayPT, -k);
+      if (T < zonedToUtc(addDays(D, 1), 180, 'America/Los_Angeles')) continue;
+      if (await readJson(store, uiPairPath(D))) continue;
+      const files = [];
+      for (const d of [addDays(D, -1), D]) files.push(...(await store.list(`boards/${d}/`)));
+      if (!files.some(f => f.startsWith(`boards/${D}/`))) continue;
+      const rows = [];
+      for (const f of files) { const r = await readJson(store, f); for (const l of r?.legs ?? []) rows.push(preMergeLeg(l)); }
+      await writeJson(store, uiPairPath(D), { ...dayPairs(mergeVisibleLegs(rows, T), D), builtAt: T, boardFiles: files.length });
+      built++;
+    }
+    if (built) report.usualInboundIndexDaysBuilt = built;
+  }
+  async function uiPairDays(oDate) {
+    const out = new Map();
+    for (let k = 1; k <= UI_PAIR_DAYS; k++) {
+      const D = addDays(oDate, -k), day = await readJson(store, uiPairPath(D));
+      if (day) out.set(D, day);
+    }
+    return out;
+  }
 
   async function pullBoard(iata, date, half, known, force = false) {
     const p = boardPath(date, iata, half);
@@ -1004,6 +1042,21 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           targetBoardScheduleOriginalResponse=witnesses[0]??null;
           if(!targetBoardScheduleOriginalResponse)report.boardScheduleWitnessMissing=(report.boardScheduleWitnessMissing??0)+1;
         }
+        // Dec 29: shadow usual-inbound 2 h inputs (LIVE_USUAL_INBOUND=on). Written beside the run for
+        // later side-by-side scoring; never read by the live score below. A failure here is logged only.
+        if (cfg.usualInbound && due === 2) {
+          try {
+            const pairDays = await uiPairDays(oDate);
+            const ui = usualInboundInputs({ target: leg, T: capturedAt, legs: network, pairDays });
+            const up = `shadow-ui/${a.f.date}/${a.f.carrier}${a.f.flightNumber}-${a.f.origin}-2h.json`;
+            if (!(await readJson(store, up))) {
+              await writeJson(store, up, { schema: 'travnr-shadow-ui-v1', flight: `${a.f.carrier}${a.f.flightNumber}`, flightKey: leg.key,
+                date: a.f.date, origin: a.f.origin, dest: a.f.dest, horizonHours: 2, capturedAt, hoursLeft: leadAtCapture,
+                planeNamed: !!(matchedToday && leg.reg), inputs: ui.inputs, provenance: ui.provenance });
+              report.usualInboundSaved = (report.usualInboundSaved ?? 0) + 1;
+            }
+          } catch (e) { log('note: usual-inbound inputs not saved: ' + e.message); }
+        }
         const s = score(bundle, input, leadAtCapture);
         // Dec 27 (Karim): no fill-ins. Every input source must have arrived. A NaN the saved
         // model also saw in training (for example no program in force, so no program length)
@@ -1098,6 +1151,10 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const qualified = await gradeAll(T, report, { deferCensor: true });
     await finalPulls(T, known, report, qualified);
     await gradeAll(T, report);
+    // Dec 29: usual-inbound pairs index, after scoring and grading (LIVE_USUAL_INBOUND=on only)
+    if (cfg.usualInbound) {
+      try { await uiIndexTick(T, report); } catch (e) { log('note: usual-inbound index: ' + e.message); }
+    }
     await writeJson(store, 'status/last-cycle.json', report);
     log(`cycle: ${report.watched} watched, ${report.scored} scored, ${report.frozen} frozen, ${report.alerts} alerts, ${report.graded} graded, ${report.errors.length} errors`);
     return report;
