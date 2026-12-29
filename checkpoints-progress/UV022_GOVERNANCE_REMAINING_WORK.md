@@ -416,6 +416,9 @@ table at the end of this section.
 - [ ] 69. Each independent source's own terms checked before use, including the ADSB.lol database licence. **Cycle 2**
       Dec 28: NOAA, the only one Cycle 2 uses, read (`config/phase6b/reviews/independent-source-terms.md`).
       Open: the ODbL text, BTS and FAA, before any of those is turned on.
+      Dec 29: ODbL summary and ADSB.lol's licence statement read; FAA policy page read; BTS page
+      refused the request (`config/phase6b/reviews/independent-source-terms-2.md`). ADSB.lol is
+      not turned on for Cycle 2 because of share-alike (items 18, 62).
 - [ ] 70. Basis for commercial product use of kept data. Training rests on your Packet B decision; product use is not decided. **Your decision**
 - [x] 71. The current retention rule stays until a successor is approved and tested, and records already made are not extended (`config/phase6b/reviews/provider-terms-position.md`). No hashing or renaming is counted as making provider data ours. **Held**
 
@@ -436,6 +439,7 @@ table at the end of this section.
       Dec 28: gateway and headers written and tested (`server/collection/marketplace.mjs`), RapidAPI
       unchanged and the default. API.Market reports quota through its usage API, so that reader
       waits for a real key. Nothing in the paid path selects API.Market.
+      Dec 29: the quota reader cannot be finished against real headers without a key (item 78).
 - [ ] 77. Unit forecast covering both branches, so shared units cannot run out unseen. **Cycle 3** *missing*
       Dec 29: UV022's half is built: `scripts/uv022-unit-forecast.mjs`, from the signed day plans.
       With 24-hour requests paused and 40 outcome units a day: 5,840 units in the billing month

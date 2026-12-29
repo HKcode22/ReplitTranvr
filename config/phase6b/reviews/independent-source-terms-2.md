@@ -1,0 +1,24 @@
+# Other independent sources: what was read on 2026-12-29 (item 69)
+
+Added beside `independent-source-terms.md`, which covers NOAA. Nothing here is legal advice.
+
+## ADSB.lol: read, not turned on
+
+Its API documentation gives the licence as ODbL 1.0. The Open Data Commons summary of that
+licence, which is not the licence text: public use must be attributed, and an adapted database
+that is used publicly, or that produces publicly used works, must itself be offered under ODbL.
+
+**Decision for Cycle 2 (made under the owner's 2026-12-29 delegation): not turned on.** A
+training set built with it and then used in a product could have to be published. That choice
+belongs with the product-use decision (item 70). The full licence text has not been read.
+
+## FAA airport status: turned on for Cycle 2
+
+A United States government feed. Works of the United States government are generally not
+protected by copyright inside the United States. The FAA web policies page read on this date
+states no further condition for the status feed, and no feed-specific terms were found.
+
+## BTS on-time data: not read, not turned on
+
+The BTS policy page refused an automated request (HTTP 403), so its terms have not been read.
+It is not used. As item 63 records, it could not label individual Cycle 2 records anyway.
