@@ -240,6 +240,41 @@ test('flight identity: codeshare operating flight, airport time zones, arrival d
 });
 
 
+test('agency leg chronology uses UTC only when fully known and versions sequence changes',()=>{
+ const p=setup(),up=input=>upsertBooking(p.bookingsPath,{agencyId:'travelplex',idKey:ID_KEY,input,now:NOW});
+ const east={carrier:'AA',flightNumber:'101',date:'2027-01-12',origin:'JFK',dest:'BOS',
+   departureLocal:'08:00',arrivalLocal:'10:00',originTimeZone:'America/New_York',
+   destTimeZone:'America/New_York',arrivalDate:'2027-01-12'};
+ const west={carrier:'UA',flightNumber:'202',date:'2027-01-12',origin:'LAX',dest:'SFO',
+   departureLocal:'07:00',arrivalLocal:'08:30',originTimeZone:'America/Los_Angeles',
+   destTimeZone:'America/Los_Angeles',arrivalDate:'2027-01-12'};
+ const input=(bookingId,segments,revision=1)=>({bookingId,revision,segments});
+ const known=checkBookingInput(input('ORDER-UTC',[west,east]));
+ assert.deepEqual(known.segments.map(s=>[s.flightNumber,s.departureUtc]),
+   [['101','2027-01-12T13:00:00.000Z'],['202','2027-01-12T15:00:00.000Z']]);
+ assert.equal(up(input('ORDER-UTC',[west,east])).change,'created');
+ assert.equal(up(input('ORDER-UTC',[east,west],2)).change,'unchanged');
+ assert.equal(readBookings(p.bookingsPath)[0].revision,2);
+ writeWatchlist(p.watchlistPath,{bookingsPath:p.bookingsPath,today:NOW});
+ assert.deepEqual(readPrivateJson(p.watchlistPath,()=>null).trips[0].flights.map(s=>s.flightNumber),['101','202']);
+ const unknown={...west,originTimeZone:undefined};
+ const partial=checkBookingInput(input('ORDER-PARTIAL',[unknown,east]));
+ assert.equal(partial.segments[0].departureUtc,null);
+ assert.deepEqual(partial.segments.map(s=>s.flightNumber),['202','101']);
+ assert.equal(up(input('ORDER-PARTIAL',[unknown,east])).change,'created');
+ const stale=up(input('ORDER-PARTIAL',[east,unknown]));
+ assert.equal(stale.change,'stale');assert.equal(stale.booking.revision,1);
+ const updated=up(input('ORDER-PARTIAL',[east,unknown],2));
+ assert.equal(updated.change,'updated');assert.deepEqual(updated.added,[]);
+ assert.deepEqual(updated.removed,[]);
+ assert.equal(bookingEvent(updated,NOW)?.type,'booking.updated');
+ assert.equal(readBookings(p.bookingsPath).find(b=>b.bookingId==='ORDER-PARTIAL').segments[0].flightNumber,'101');
+ writeWatchlist(p.watchlistPath,{bookingsPath:p.bookingsPath,today:NOW});
+ const trip=readPrivateJson(p.watchlistPath,()=>null).trips.find(t=>t.id===updated.booking.tripId);
+ assert.deepEqual(trip.flights.map(s=>s.flightNumber),['101','202']);
+ assert.equal(up(input('ORDER-PARTIAL',[east,unknown],2)).change,'unchanged');
+});
+
 test('higher unchanged booking revision advances ordering watermark without duplicate event', () => {
   const p = setup();
   const up = input => upsertBooking(p.bookingsPath, { agencyId: 'travelplex', idKey: ID_KEY, input, now: NOW });

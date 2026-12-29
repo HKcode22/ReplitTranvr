@@ -50,6 +50,10 @@ Fields: `bookingId` (required), `recordLocator` (5 to 8 letters/digits, optional
   exist (the spring-forward hour) is refused.
 - `arrivalDate` (same day to two days later) and `scheduleVersion` (the agency system's own version or timestamp).
   A changed schedule version alone counts as an update. Each stored segment carries a `scheduleHash` of its fields.
+  With all origin zones known, segments are sequenced using computed UTC departure times (never incomparable
+  local wall clocks); if any origin zone is unknown, the agency-supplied sequence is preserved. A sequence-only
+  change requires a fresh booking revision; the same revision cannot reorder legs. This does not certify an
+  actual source-received schedule or connection feasibility.
 
 Any other field is refused with `UNSUPPORTED_FIELD`.
 

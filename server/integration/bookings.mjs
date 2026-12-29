@@ -130,7 +130,11 @@ export function checkBookingInput(body) {
     segments = body.segments.map(checkSegment);
     const keys = segments.map(s => { const w = watchedFlight(s); return `${w.carrier}${w.flightNumber} ${w.date} ${w.origin}`; });
     if (new Set(keys).size !== keys.length) bad('DUPLICATE_SEGMENT');
-    segments.sort((a, b) => (a.date + a.departureLocal).localeCompare(b.date + b.departureLocal));
+    // Local wall times are incomparable across time zones. Only order by
+    // agency-supplied IANA-zone-derived UTC instants when every origin zone is
+    // known; otherwise preserve agency order, never guess the missing clock.
+    if (segments.every(s => s.departureUtc !== null))
+      segments.sort((a, b) => a.departureUtc.localeCompare(b.departureUtc));
   } else if (body.segments !== undefined && (!Array.isArray(body.segments) || body.segments.length)) bad('SEGMENTS');
   return { bookingId: body.bookingId, recordLocator, clientId, source, status, revision, segments };
 }
@@ -185,7 +189,7 @@ function changeBooking(data, { agencyId, idKey, input, now = new Date() }) {
     const segments = b.status === 'cancelled' ? old.segments : b.segments;
     const { added, removed } = old ? segmentChanges(old.segments, segments) : { added: segments, removed: [] };
     let change = !old ? 'created' : b.status === 'cancelled' ? (old.status === 'cancelled' ? 'unchanged' : 'cancelled')
-      : (old.status === 'cancelled' || added.length || removed.length ||
+      : (old.status === 'cancelled' || !isDeepStrictEqual(old.segments, segments) || added.length || removed.length ||
          old.recordLocator !== b.recordLocator || old.clientId !== b.clientId || old.source !== b.source) ? 'updated' : 'unchanged';
     if (old && b.revision !== null && b.revision === old.revision && change !== 'unchanged') return { result: { change: 'stale', booking: old } };
     if (change === 'unchanged') {

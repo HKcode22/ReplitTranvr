@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec 29 Pacific — E12 mixed-zone itinerary order advanced.** Repair local-clock sorting across airport zones; use UTC only with complete IANA agency zone inputs; otherwise preserve supplied leg sequence. Sequence-only changes now count as revised, equal-revision conflicts refuse. One synthetic regression; exact successor CI pending. Previous 52514496880 1117/1117 passed capacity and operator status, now checked as scoped PASS in both plans. Partner GO still HOLD. [Checkpoint](2026-12-29/2026-12-29T11-55-04-977Z-5e047cb446e3.md). LIVE_CUSTOMER_HOLD.
+
 **Dec 29 Pacific — API key test repair.** Offline CI 52513764717 failed one assertion because random secrets can contain underscores. Full-secret extraction repaired; successor CI pending. [Checkpoint](2026-12-29/2026-12-29T12-00-00-000Z-9e547a11f20e.md). LIVE_CUSTOMER_HOLD.
 
 **Dec 29 Pacific — E12 full-capacity replay regression added and CI reconciled.** Exact f20092d9 offline passed; 9e547a11 1115/1116 with operator/DST cases green and random base64url underscore test failure. Concurrent 8949e257 fixes that assertion and is preserved. Added synthetic 128-receipt replay/refusal test, both plans updated; successor CI pending. [Checkpoint](2026-12-29/2026-12-29T11-50-00-000Z-8949e25775d7.md). LIVE_CUSTOMER_HOLD.
