@@ -57,6 +57,8 @@ P1: more features/models, broader coverage, reliability and speed; not extra gat
 
 ### Verified scoped product milestones and active work — Dec 29, 2026 02:55 PST
 
+- [ ] **IN PROGRESS — E04 checkpoint completeness regression**: exact [offline 52519361259](https://github.com/HKcode22/ReplitTranvr/actions/runs/52519361259) revealed one E04 report missing only from global index. Rebuilt all 690 references and added two targeted verifier regression tests; exact successor offline CI pending. E04 actual original source, all-eligible population, independent outcome and customer approval remain HOLD. [Checkpoint](../../checkpoints-progress/2026-12-29/2026-12-29T12-22-29-682Z-69714fce95a4.md).
+
 - [ ] **IN PROGRESS — E04 audit recovery**: exact [offline 52518563149](https://github.com/HKcode22/ReplitTranvr/actions/runs/52518563149) failed on malformed source-checkpoint headings; root latest index had 26 instead of required 25. Repaired both without weakening verifier, retained original source narrative, and added a correct checkpoint. Exact successor CI and E04 sampling/science proof remain pending, customer HOLD unchanged. [Checkpoint](../../checkpoints-progress/2026-12-29/2026-12-29T12-20-30-685Z-ace63889feda.md).
 
 - [ ] **IN PROGRESS — E04 actual sampling scope**: the exporter caps a 120,000-row national schedule reservoir **before** six-hub filtering, so the matched source cohort is sampled, **not a complete six-hub eligible census**. Added exact monthly and aggregate receipts, prefit conservation check, two adverse tests and a workflow guard; exact successor CI pending. Full six-hub census and real historical receipt clocks remain open. [Checkpoint](../../checkpoints-progress/2026-12-29/2026-12-29T12-15-56-036Z-1eb2443cedba.md).

@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec 29 Pacific — root index missing E04 original found and repaired, regression added; exact CI pending.** [offline 52519361259](https://github.com/HKcode22/ReplitTranvr/actions/runs/52519361259) failed because full index omitted `12-15-56` E04 checkpoint although daily index had it. Rebuilt full 690 report listing including missing original, root newest 25 and date 48; two source-free regression tests added. Both plans remain unchecked IN PROGRESS, customer HOLD. [Checkpoint](2026-12-29/2026-12-29T12-22-29-682Z-69714fce95a4.md).
+
 **Dec 29 Pacific — exact E04 checkpoint CI failure repaired, successor CI pending.** Exact [offline 52518563149](https://github.com/HKcode22/ReplitTranvr/actions/runs/52518563149) failed mandatory progress verifier due to noncanonical E04 checkpoint; index also had 26 recent entries instead of 25. Corrected both and retained original evidence with transparent correction. E04 remains IN PROGRESS and customer HOLD, no new fit/release. [Checkpoint](2026-12-29/2026-12-29T12-20-30-685Z-ace63889feda.md).
 
 **Dec 29 Pacific — E04 population-sampling integrity advanced, exact CI pending.** A 120,000-row national reservoir precedes six-hub filtering; a matched model cohort is NOT a complete six-hub census. Added explicit audit receipts, prefit conservation guard, two negative tests and workflow check. Both plans IN PROGRESS without checkmark. No new fits or release. [Checkpoint](2026-12-29/2026-12-29T12-15-56-036Z-1eb2443cedba.md). LIVE_CUSTOMER_HOLD.

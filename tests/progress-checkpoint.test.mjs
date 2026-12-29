@@ -31,6 +31,30 @@ test('index sorts dated reports and rejects malformed names and duplicates',()=>
  assert.throws(()=>indexMarkdown(['2026-12-19/'+older,'2026-12-19/'+older]),/duplicate/i);
  assert.throws(()=>indexMarkdown(['no-time.md']),/Invalid/);
 });
+test('root complete index refuses a dated report omitted from the global index',()=>{
+ const root=mkdtempSync(join(tmpdir(),'travnr-root-index-'));
+ try{
+  const dir=join(root,'checkpoints-progress','2026-12-19');mkdirSync(dir,{recursive:true});
+  const otherAt=new Date('2026-12-19T12:08:00.000Z'),other=checkpointFilename(otherAt,sha);
+  writeFileSync(join(dir,name),renderCheckpoint(entry()));
+  writeFileSync(join(dir,other),renderCheckpoint({...entry(),at:otherAt}));
+  writeFileSync(join(dir,'README.md'),dayMarkdown('2026-12-19',[name,other]));
+  writeFileSync(join(root,'checkpoints-progress','README.md'),indexMarkdown(['2026-12-19/'+name]));
+  writeFileSync(join(root,'checkpoints-progress','LATEST_PILOT_HANDOFF.md'),'# test\n\n## Where we are now\n');
+  assert.throws(()=>verifyProgressFiles(root),/Checkpoint index missing or unsorted/);
+ }finally{rmSync(root,{recursive:true,force:true})}
+});
+
+test('root latest list contains only 25 even when complete index has 27 reports',()=>{
+ const entries=Array.from({length:27},(_,i)=>'2026-12-19/'+checkpointFilename(
+  new Date('2026-12-19T12:'+String(i).padStart(2,'0')+':00.000Z'),sha));
+ const page=indexMarkdown(entries);
+ const latest=page.split('## Most recent reports\n\n')[1].split('\n\n## Complete immutable index')[0];
+ const complete=page.split('## Complete immutable index (27 reports)\n\n')[1].split('\n\nOld original index')[0];
+ assert.equal(latest.split('\n').filter(x=>x.startsWith('- [')).length,25);
+ assert.equal(complete.split('\n').filter(x=>x.startsWith('- [')).length,27);
+});
+
 test('substantive commit without a newly dated checkpoint is rejected',()=>{
  const path='checkpoints-progress/2026-12-19/'+name;
  const txt=renderCheckpoint(entry());
