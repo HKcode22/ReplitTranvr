@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec 29 Pacific — API key test repair.** Offline CI 52513764717 failed one assertion because random secrets can contain underscores. Full-secret extraction repaired; successor CI pending. [Checkpoint](2026-12-29/2026-12-29T12-00-00-000Z-9e547a11f20e.md). LIVE_CUSTOMER_HOLD.
+
 **Dec 29 Pacific — E12 full-capacity replay regression added and CI reconciled.** Exact f20092d9 offline passed; 9e547a11 1115/1116 with operator/DST cases green and random base64url underscore test failure. Concurrent 8949e257 fixes that assertion and is preserved. Added synthetic 128-receipt replay/refusal test, both plans updated; successor CI pending. [Checkpoint](2026-12-29/2026-12-29T11-50-00-000Z-8949e25775d7.md). LIVE_CUSTOMER_HOLD.
 
 **Dec 29 Pacific — E12 fall-back clock ambiguity repair implemented.** New intake refuses duplicated DST wall times for departure/arrival; focused regression added, successor CI pending. Existing ambiguous records, if any, fail closed and need reviewed correction. No provider calls or promotion; LIVE_CUSTOMER_HOLD. [Checkpoint](2026-12-29/2026-12-29T11-44-00-000Z-f8cb2beac746.md).
