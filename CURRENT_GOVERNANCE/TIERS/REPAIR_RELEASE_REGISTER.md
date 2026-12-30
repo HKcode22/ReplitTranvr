@@ -1823,3 +1823,7 @@ rule, record or database change.
 
 2026-12-30, release 119: 24-hour groundwork behind a switch that is off (package fields, 6-hour wording,
 V0132 written and not applied). Cycle 2's package, records and database are unchanged.
+
+2026-12-30, release 120: the record job publishes 24-hour packets for a cycle that switches them on (off
+for Cycle 2); adds the witness document release 119 left out; database chain test fixes. No schema or
+collection rule change for Cycle 2.

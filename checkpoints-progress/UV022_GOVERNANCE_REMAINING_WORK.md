@@ -323,9 +323,15 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       Dec 30, release 119: the cycle package adds the 24-hour review fields when
       `t24Records.enabled` is on in `pre-capture.json` (off; the witness review is a draft). Open: the job
       that publishes and signs the 24-hour packets, resuming the requests, the practice run.
+      Dec 30, release 120: the 6 and 90-minute record job now also publishes and signs the 24-hour
+      packets when the switch is on, with their receipts and proofs. Still open: resuming the requests
+      and a practice run of enrollment, PRE record and witness.
 - [ ] 15. A 24-hour failure never blocks 6-hour or 90-minute records. *check with item 16*
       Dec 29: see item 93 for the three places that must change first.
 - [ ] 16. Practice run for the 24-hour path. *missing*
+      Dec 30, run 52860364504: on a disposable database, 24-hour packets were stored, receipted and
+      proved, and the collector's own reader accepted both flights. Not yet run: enrollment, PRE
+      record, witness.
       Dec 28: a probe run stops at the first step: the record producer leaves 24-hour flights out
       (run 52323815193). Building it needs a 24-hour packet with a signed witness review, the
       witness login, and a record lane that claims 24-hour work. Once built, switching it on is a
