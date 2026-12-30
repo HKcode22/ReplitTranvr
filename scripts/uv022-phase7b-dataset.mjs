@@ -6,6 +6,8 @@
 // Held-out test labels and test input counts stay sealed, as the research audit
 // keeps them.
 import {writeFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
 import {resolve} from "node:path";
 import {ownerDatabaseUrl} from "./uv022-owner-report-reader.mjs";
@@ -83,6 +85,18 @@ export function buildDataset({fragments,bundles,groups=[],extended=[],labelStatu
  return {rows:out,summary};
 }
 
+/** A dataset release's own identity (Phase 7B section 4): what is in the file,
+ * how it was split, which inputs and which code made it. */
+export function datasetManifest({text,summary,rows,codeSha,createdAtUtc}){
+ const sha=v=>createHash("sha256").update(v).digest("hex");
+ const split=Object.fromEntries(["train","validation","test"].map(s=>[s,rows.filter(r=>r.split===s).length]));
+ const manifest={schema:"uv022.dataset-release.v1",fileSha256:sha(text),records:rows.length,split,
+  inputColumns:summary.model.inputColumns,inputContractSha256:summary.model.inputContractSha256,
+  labelsSha256:sha(rows.filter(r=>r.label!==null).map(r=>r.releaseRowId+":"+r.label).join("\n")),
+  testLabels:"SEALED",codeSha,createdAtUtc};
+ return {releaseId:sha(JSON.stringify({...manifest,createdAtUtc:null})),...manifest};
+}
+
 export async function readDataset(client){
  const parse=async sql=>(await client.query(sql)).rows.map(r=>JSON.parse(r.body));
  const rows=async sql=>(await client.query(sql)).rows;
@@ -105,7 +119,11 @@ async function main(){
   const {rows,summary}=await readDataset(client);
   await client.query("ROLLBACK");
   // Never over an existing file.
-  writeFileSync(file,rows.map(r=>JSON.stringify(r)).join("\n")+(rows.length?"\n":""),{flag:"wx",mode:0o600});
+  const text=rows.map(r=>JSON.stringify(r)).join("\n")+(rows.length?"\n":"");
+  writeFileSync(file,text,{flag:"wx",mode:0o600});
+  let codeSha=null;
+  try{codeSha=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim()}catch{/* not a checkout */}
+  writeFileSync(file+".manifest.json",JSON.stringify(datasetManifest({text,summary,rows,codeSha,createdAtUtc:new Date().toISOString()}),null,1)+"\n",{flag:"wx",mode:0o600});
   console.log(JSON.stringify(summary,null,1));
  }finally{await client.end()}
 }

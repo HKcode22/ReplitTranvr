@@ -135,6 +135,7 @@ exist and nothing drives them.
       login check needed access it was checking was absent.
 - [ ] 100. One real flight traced from the paid response to the dataset row: receipt, record, cutoff,
       signature, outcome, label, extra inputs, source deletion. Tick on the first one.
+      Dec 29: the check is built (`scripts/uv022-record-trace.mjs`, run in Replit like the export).
 
 ## 3. The 24-hour horizon
 
@@ -485,7 +486,8 @@ captured before its cutoff cannot be added later.
 - [ ] 132. **Dataset and model releases carry their own identities** (Phase 7B section 4): each
       dataset release has a manifest of features, labels, split, provenance and a fingerprint; each
       model release names the dataset, code, settings and results it came from. **After Cycle 2**,
-      with item 106. *missing*
+      with item 106. Dec 29: the export now writes a manifest with each file's identity; model releases
+      wait for a model. *written*
 
 - [x] 133. **Create the two history tables in production** (needed before Jan 5; items 57 and 59 depend
       on them). A production check on Dec 29 (run 52645579374) shows `board_group_summary` and
