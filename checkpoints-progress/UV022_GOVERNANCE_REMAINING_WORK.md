@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **154 items: 92 done, 62 open.** Before launch: 3 (154 needs your one command; 141 and 143 happen by themselves and are read). After launch: 21. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **156 items: 93 done, 63 open.** Before launch: 3 (155 is run after the next release; 141 and 143 happen by themselves and are read). After launch: 21. Before Cycle 3: 7. Later: 32. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -36,7 +36,7 @@ collected a flight in production yet; the first paid request is Fri Jan 1.
 | R3 | Records written before their cutoff | load test, 96 flights on one cutoff | tested, real flights | 100 (first real record) |
 | R4 | Labels made and matched | label test, run 52679850457 | real flights, 3 matched labels, clock moved | 100 (first Cycle 2 label) |
 | R5 | What is kept survives deletion of the source | kept records hold no source values | tested, real flights | 100 |
-| R6 | Nothing stops or loses data without an email to you | stall alert; yield, label, input-source and safety-stop alarms | tested; daily report in production | none known |
+| R6 | Nothing stops or loses data without an email to you | stall alert; yield, label, input-source and safety-stop alarms; hourly watch for lost requests and records (item 155) | tested; six-hourly report in production; GitHub's failure emails seen in your inbox about a minute after a failure | 155 (hourly watch, first production run) |
 | R7 | A safety stop can be seen and cleared | `uv022-safety-stop.mjs` (item 145) | check run in production Dec 30; clear tested only | none known |
 | R8 | Cycle 3 follows without rebuilding | generator, standing approval | tested only | 125, 126, 127, 80 |
 
@@ -58,7 +58,7 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
 
 | Item | What | Who | By |
 |---|---|---|---|
-| 154 | Set the unit-price approval switch; without it every paid request is refused | you, then agent re-checks | before Jan 1, 9:45 AM |
+| 155 | Outcome job pre-checked and hourly watch run, both in production | agent | before Jan 1, 9:45 AM |
 | 141 | Airport draw confirmed | agent reads; it runs by itself | Wed Dec 30, after 4 PM |
 | 143 | Day 1 prepared before its first request | agent reads; it runs by itself | Fri Jan 1, before 9:45 AM |
 
@@ -67,13 +67,23 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
       New calendar, budget and read-back: runs 52697253687, 52697341749, 52697442824. Package
       52697557247 installed, preservation row 52697808771, release `168cf1712`, switch-on 52698897175.
       41,954 units, 31 run days to February 14.
-- [ ] 154. **Pre-check the paid request job. It found a blocker.** Production run 52744532765:
+- [x] 154. **Paid request job pre-checked and clear.** Dec 30, after you set the approval: run 52755139705
+      opened every gate with nothing unmet, 0 due and 0 provider calls; run 52755144623 found all 18
+      approval switches right, no safety stop, and 56,377 units against 920 scheduled before the Jan 4
+      renewal. The outcome job is checked apart, in item 155. What was found first, run 52744532765:
       `V39_P5_REST_UNIT_PRICE_APPROVED` is not `1`, so every paid request would be refused. Every other
       switch and pin passed. It is your approval of the unit cost (2 units per request), on your Mac:
       ```bash
       printf 1 | gh secret set V39_P5_REST_UNIT_PRICE_APPROVED --env phase6-protected-runtime -R HKcode22/ReplitTranvr
       ```
       **Done when:** `UV022_SOURCE_PREFLIGHT_NO_PROVIDER` runs green (no request, no write).
+- [ ] 155. **Outcome job pre-checked, and lost data noticed within the hour.** Two gaps found Dec 30.
+      (1) The outcome job's own admission was never run before something was due; a new step runs its real
+      gate and signs in with its five logins, with no request and no write. (2) A missed request was looked
+      for every six hours and a missed record only a day later; `scripts/uv022-hourly-watch.mjs` now looks
+      every hour and fails, which emails you, when a day is unpublished, or requests, answers, records,
+      attestations or outcomes are missing. *written*
+      **Done when:** both have run green in production.
 - [x] 115. **Clock's GitHub token stored.** Dec 30: GitHub accepts it, expires 2027-03-20 (token check
       run 52741991151). Correction: it is also what renews the two clock jobs, which lapse Jan 17, so it
       was needed, not only a warning. Renewal dry run 52742112910: both jobs renewable.
@@ -217,7 +227,7 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       none** while records were being kept: the labels would be lost silently. Three error names, set
       in `config/phase6b/yield-alarm.json` (`labels`). Tick when a production report has counted
       them. *written*
-- [ ] 92. Extra inputs shown in real records: for each of the 112, how many records hold it, lack it, or
+- [ ] 92. Extra inputs shown in real records: for each of the 170 (112 when this was written), how many records hold it, lack it, or
       could not have it, by horizon. The export now counts every registered input, including ones that
       never arrived (Dec 29). Splits by airport and carrier are not possible from the records (item 96).
       Tick after the first production day. *written*
@@ -283,6 +293,13 @@ Needed for collection to carry on after Cycle 2.
       the last cycle nothing would have deleted them. The writer now clears expired rows on every
       run. Still open: the signed records need two deletion logins that are not stored, and something
       must wake the job after the last cycle.
+
+- [ ] 156. **Clock changes in Cycle 3.** Airport requests use local times. A skipped hour is handled. When an
+      hour repeats, one local time names two moments. In Cycle 2 only Morocco does this (Feb 7, 02:00 UTC,
+      inside run day 25). Its boards are safe, and Dec 30 outcome requests were fixed so that no cut falls
+      in the repeated hour (`tests/uv022-local-clock-change.test.mjs`). Cycle 3 meets more changes: United
+      States Mar 14, Europe Mar 28, Chile, Australia and New Zealand Apr 3 to 4. **Done when:** a check on
+      the Cycle 3 files shows no service window starting or ending in a repeated hour.
 
 ## D. Later improvements, not needed for launch
 
@@ -449,6 +466,10 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       a model, test rows stay sealed, a missing value stays missing, and the export says
       "exploratory only" below 2,000 training and 500 validation labels. Training and evaluation are
       not built. *written*
+      Dec 30: training and evaluation are now built and tested on made-up rows
+      (`scripts/uv022-phase7b-train.py`): the plan's comparison models, checks and one-time test opening.
+      **Still open:** fitting on real labelled rows, which do not exist yet. The 4-hour against split-window
+      check (f.8 section 13) is declared in the analysis plan but not coded.
 - [ ] 107. **Switch on the licensed store** (only with a plan that allows extended caching): you
       confirm the plan, run the research tables command, the policy file names the plan and its end
       date, and you approve that file. **Cycle 3, your decision**
@@ -462,14 +483,15 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       model release names the dataset, code, settings and results it came from. **After Cycle 2**,
       with item 106. Dec 29: the export now writes a manifest with each file's identity; model releases
       wait for a model. *written*
-
-# Finished items and notes, by subject
 - [ ] 148. **Aircraft chains are not collected.** The data plan (f.8 section 17.2) asks for chain counts
       and hoped to use delay passed from an aircraft's earlier flight. Requests ask for departures only, so
       the inbound flight is not seen. Adding arrivals costs more units and a new signed schedule, so it is a
       Cycle 3 design choice.
-- [ ] 150. Finish reading the sources marked unread in `UV022_AUDIT_LEDGER.md` (I, T, S and C tier entries,
-      the rest of f.8). Anything found that affects Cycle 2 moves up to section A.
+- [ ] 150. Finish reading the sources marked unread in `UV022_AUDIT_LEDGER.md`. Anything found that affects
+      Cycle 2 moves up to section A. Dec 30: f.8 and the I, T, S and C tier lists read (long lines cut);
+      nothing new holds Cycle 2. Left: middle of the cause register, closed recovery rows, dated notes.
+
+# Finished items and notes, by subject
 - [x] 151. **History of earlier days as an input: built. This item was wrong when added.** Records get the
       airport's late and cancelled shares over the past 6 hours to 30 days, and the airline's and route's
       over 24 hours to 7 days, from the counts of earlier boards
@@ -552,8 +574,9 @@ captured before its cutoff cannot be added later.
       signed record, outside its 10-input limit, each file needing your approval. Raw provider data is
       kept no longer than before. Proof: `CURRENT_GOVERNANCE/PACKET_B_DERIVED_RELEASE.md`, "UV022
       addition, 2026-12-28"; stored, read back and expired on a test database (run 52419851041).
-- [x] 103. Approval values for all five registry files are set in the repository variables (read back
-      Dec 29). Changing a file voids its approval.
+- [x] 103. Approval values for all seven extra-input lists (five when this was written) are set in the
+      repository variables. Read back Dec 30: each equals the SHA-256 of its file, 170 inputs in all, and
+      so do the label-matching and outcome-request reviews. Changing a file voids its approval.
 - [x] 117. **The provider's departure estimate is kept as one word.** The outcome response also says
       what the provider expected or saw for departure: late by 15 minutes or more or not, departed or
       still pending, or absent. It is a second target if the main label is too rare, reported apart and
@@ -621,7 +644,9 @@ captured before its cutoff cannot be added later.
       undone: switching on refused after the Day 1 deadline. The same cycle can now be switched on
       again until its last window starts, with the same signature and checks
       (`tests/uv022-cycle-resume.test.mjs`). *written*
-- [x] 114. **Every date limit covers the whole cycle**, read back Dec 29: last window Feb 18 (UTC),
+- [x] 114. **Every date limit covers the whole cycle.** For the January 2 calendar: last window Feb 14 (UTC),
+      outcomes and source access to Feb 17 06:00, clock leases to Feb 21 08:00. The first reading, Dec 29,
+      was for the calendar since replaced: last window Feb 18 (UTC),
       outcomes and source access to Feb 21 06:00, clock leases renew themselves up to Feb 21 08:00,
       rolling policy to Mar 10. *live settings*
 
@@ -778,7 +803,7 @@ captured before its cutoff cannot be added later.
       derived, or held for rights. The dictionary marks the 16 and the 50; the 112 extra inputs carry
       their source but no disposition. Done Dec 29: by source, in the dictionary's last table.
 
-- [x] 67. Retention rule for an extended-caching plan: a licensed store that keeps airport, carrier, route and times while subscribed, with a separate long-lived derived table. The seven kinds of data in your file are marked apart. **Cycle 3** *missing*
+- [x] 67. Retention rule for an extended-caching plan: a licensed store that keeps airport, carrier, route and times while subscribed, with a separate long-lived derived table. The seven kinds of data in your file are marked apart. **Cycle 3** *built, tested, off (switching it on is item 107)*
       Dec 29: built and **off**: exact airport, airline, flight number, status, times, gate and
       runway have their own table, separate from the derived tables, with a rights class for every
       value (`config/phase6b/retention-policy.json`). Tested on a real database (run 52537118198).
@@ -815,6 +840,8 @@ captured before its cutoff cannot be added later.
       destination and airline activity, distance, airport size and runways. Either a lawful way to keep
       them (needs a plan and rules that allow it) or a written list of what is lost. **Cycle 3**
       Ticked Dec 29: what is lost is written in `UV022_WHAT_SURVIVES_FOR_PHASE_7B.md`.
+      Writing down the loss does not keep the data: Cycle 2 records still hold none of the three. Keeping
+      them is item 107, which stays open.
 
 ## 10. Your file uv022-4.txt, point by point
 

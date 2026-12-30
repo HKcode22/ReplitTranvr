@@ -890,6 +890,7 @@ jobs:
           set -Eeuo pipefail
           set +x
           if [[ "${UV022_BUDGET_AUDIT_DISABLED:-}" != '1' ]] && (( 10#$(date -u +%H) % 6 == 0 && 10#$(date -u +%M) < 20 )); then export UV022_BUDGET_AUDIT_DUE=1; fi
+          if (( 10#$(date -u +%M) < 20 )); then export UV022_HOURLY_WATCH_DUE=1; fi
           node scripts/uv022-branch-relay-wake.mjs --once
           echo 'UV022_BRANCH_WAKE_CHILD_ACK_NOT_COLLECTION_NOT_PAID_GO'
 
@@ -953,6 +954,36 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund >/dev/null
           node scripts/uv022-verify-governance.mjs
           node --test tests/uv022-branch-post-acquire.test.mjs tests/uv022-branch-post-current-run-review.test.mjs
+      - name: Check the outcome job would be admitted, no provider and no write
+        if: inputs.confirm == 'UV022_VERIFY_SIGNED_POST_READINESS_NO_PROVIDER'
+        shell: bash
+        env:
+          UV022_PROVIDER_KEY_STORED: ${{ secrets.AERODATABOX_API_KEY != '' }}
+          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          V39_P5_SOURCE_OWNER_APPROVED: ${{ secrets.V39_P5_SOURCE_OWNER_APPROVED }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          V39_P5_SEVEN_REST_BUDGET_SIGNED: ${{ secrets.V39_P5_SEVEN_REST_BUDGET_SIGNED }}
+          V39_P5_REST_UNIT_PRICE_APPROVED: ${{ secrets.V39_P5_REST_UNIT_PRICE_APPROVED }}
+          V39_P5_SOURCE_DB_ROLE_REVIEWED: ${{ secrets.V39_P5_SOURCE_DB_ROLE_REVIEWED }}
+          V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ${{ secrets.P5_V39_OTHER_REST_REVIEW_DATABASE_URL }}
+          P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ${{ secrets.P5_V39_OTHER_REST_RESERVE_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-post-admission-check.mjs --once
       - name: Compose this day's outcome inputs from the cycle's own values
         id: outcome_inputs
         shell: bash
@@ -2220,6 +2251,50 @@ jobs:
           set -Eeuo pipefail
           set +x
           node scripts/uv022-switch-check.mjs
+
+  protected-branch-hourly-watch:
+    # Read-only and free of API units. Looks at the last few hours only, so a
+    # stopped worker is reported within about an hour, not at the next
+    # six-hourly report. A failed run is GitHub's email to the owner.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_HOURLY_WATCH_NO_PROVIDER' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      ADB_AUTO_COLLECT: '0'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      DATABASE_URL: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Look for losses in the last few hours
+        env:
+          UV022_OWNER_DATABASE_URL: ${{ secrets.UV022_REPORT_DATABASE_URL || secrets.V39_PRODUCTION_DATABASE_OWNER_URL }}
+          UV022_PRE_ATTESTATION_INTENT_ENABLED: ${{ vars.UV022_PRE_ATTESTATION_INTENT_ENABLED }}
+          UV022_POST_LIFECYCLE_INTENT_ENABLED: ${{ vars.UV022_POST_LIFECYCLE_INTENT_ENABLED }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node --import tsx scripts/uv022-hourly-watch.mjs
+      - name: Check nothing is blocking paid requests
+        if: ${{ !cancelled() }}
+        env:
+          UV022_OWNER_DATABASE_URL: ${{ secrets.V39_PRODUCTION_DATABASE_OWNER_URL }}
+          UV022_BLANK_COPIED_TIMES: ${{ vars.UV022_BLANK_COPIED_TIMES }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-safety-stop.mjs
 
   protected-branch-cycle-package:
     # Writes the preparation package of the staged cycle as a reviewable

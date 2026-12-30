@@ -7,17 +7,17 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 
 | Source (CURRENT_GOVERNANCE/) | Read | Unread |
 |---|---|---|
-| V3.9_F8_FULL_PLAN.md | partly: 6.0, 6.1, 6.5, 7.3, 7.4, 7.5, 8.1, 10, 10.2, 12.2, 13, 16, 17.1, 17.2, 18; requirement lines of 9, 11, 14, 15 | the other sections have no record here |
+| V3.9_F8_FULL_PLAN.md | all sections, long lines cut (Dec 30) | ends of long lines; section 19 (sources) and 21 (Phase 2 history) skimmed only |
 | PHASE_6B.md | all, long lines cut; December 15 to 16 candidate notes yield no new Cycle 2 requirement | ends of long paragraphs |
 | PHASE_7B.md | all | none |
-| TIERS/WHY_HOW_CAUSAL_REGISTER.md | the 62 failure families and W063 to W076 | W077 onward, dated appendices |
+| TIERS/WHY_HOW_CAUSAL_REGISTER.md | the 62 failure families, W063 to W076, titles of W082 to W141, W196 to W220 | bodies of W077 to W195, other dated appendices |
 | TIERS/RECOVERY_REGISTER.md | open failure rows (UV022_OPEN_FAILURE_ROWS.md), C001 to C010, I and T rows marked open | closed I and T rows, dated notes |
-| TIERS/SIMPLIFICATION_REGISTER.md | closure count table only | the S items |
-| TIERS/TIER_I_IMPLEMENTATIONS.md, TIER_T_REGRESSIONS.md | layout only | all entries |
+| TIERS/SIMPLIFICATION_REGISTER.md | S001 to S040, one line each | dated notes |
+| TIERS/TIER_I_IMPLEMENTATIONS.md, TIER_T_REGRESSIONS.md | I031 to I227 and T001 to T224, first part of each line | later I and T numbers, which are only in dated notes |
 | PACKET_B_DERIVED_RELEASE.md | all | none |
 | AMENDMENT_E_CANONICAL.md | all sections | none |
 | AMENDMENT_E_PAIRED_OBSERVABILITY.md | all | ends of long paragraphs |
-| C_PLUS_D_ARCHITECTURE.md | requirement lines, section 8 (watcher, weather) and section 8 tests, section 10 | plain-language guide and sections 1 to 7 |
+| C_PLUS_D_ARCHITECTURE.md | plain-language guide, decision and glossary, requirement lines, sections 8 and 10 | rest of sections 3 to 7, beyond requirement lines |
 | PACKET_A_SOURCE_CUSTODY_DESIGN.md | all | none |
 | PHASE_5B.md | sections 3, 5 heading, the December 13 alternatives policy, the December 14 simplicity rules, opening of sections 1 and 2 | dated UV022 candidate notes |
 
@@ -68,6 +68,18 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 41 | production swap | January 2 calendar | loaded and switched on; clock-started jobs all green at 07:08 UTC Dec 30 | checklist 153 done |
 | 42 | paid request job switches | would the job that spends units run | no: `V39_P5_REST_UNIT_PRICE_APPROVED` not `1` (run 52744532765); it is the only unmet one | checklist 154 |
 | 43 | clock token | what uses `TRAVNR_CRON_RELAY_TOKEN` | lease renewal, not only the expiry warning; stored token valid to 2027-03-20 | checklist 115 done |
-
 | 44 | outcome job switches | are they read before something is due | no; `scripts/uv022-switch-check.mjs` now checks all 18 in the six-hourly report | release 112 |
 | 45 | all 18 approval switches | production run 52749249862 | only `V39_P5_REST_UNIT_PRICE_APPROVED` is not met; it also blocks outcome requests | checklist 154 |
+| 46 | paid request job, runs 52755139705 and 52755144623 | does every gate open | yes: nothing unmet, 18 of 18 switches right, units cover the schedule | checklist 154 done |
+| 47 | outcome job | is its own admission ever run before something is due | no; only its switches were read | built: `scripts/uv022-post-admission-check.mjs` (checklist 155) |
+| 48 | alarms | how soon is a lost request or record noticed | request: up to 6 hours; record: the next day | built: `scripts/uv022-hourly-watch.mjs` (checklist 155) |
+| 49 | failure emails | do they arrive | yes, about a minute after the failure, among many from `pilot` | a mail filter is the owner's choice |
+| 50 | relay wake | how many job lanes can be due at once | exit code was capped at 9; Cycle 3's turnover made a tenth and would have failed the wake | fixed, tested with 11 |
+| 51 | seven approved input lists, two reviews | do the stored approvals equal the files | all nine equal, read Dec 30 | none |
+| 52 | f.8 5.3 | clock-change tests | none existed. In Cycle 2 only Morocco changes (Feb 7, inside run day 25). Boards are asked for whole and are safe; outcome requests were cut inside the repeated hour and could have missed or refused that day | cuts moved, tests added; Cycle 3 check is checklist 156 |
+| 53 | f.8 13 | train on 4-hour windows, test on split windows | missing from the analysis plan | added as its section 13; not coded (checklist 106) |
+| 54 | f.8 13.6 | age buckets, learning-curve formula, median and indicator for missing values | age buckets differ for a stated reason; median and indicator used; the curve reports points and does not fit the formula | recorded; fit it only if enough points exist |
+| 55 | f.8 3, 9, 11, 15 (R1 to R7) | Flight Alert credits, webhooks, anchor probes | Cycle 2 uses no alerts or webhooks and its airports were drawn from the signed frame | none |
+| 56 | f.8 6.2 | airborne records | not collected; records before departure only | none (item 94) |
+| 57 | f.8 13 | unseen airport, route and aircraft checks | impossible: records hold none of the three | stated in the analysis plan |
+| 58 | F008, F044, F045, F054 | a regression, or a reason they do not apply | F008 has tests; the other three belong to the old policy change and merge to main | UV022_OPEN_FAILURE_ROWS.md |

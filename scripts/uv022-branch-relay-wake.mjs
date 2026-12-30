@@ -52,6 +52,7 @@ const modes=Object.freeze({
  SOURCE_DAY:"UV022_PUBLISH_DUE_DAY_SOURCE_NO_PROVIDER",
  LATER_RECORDS:"UV022_PRODUCE_SIGNED_LATER_RECORDS_NO_PROVIDER",
  BUDGET:"UV022_AUDIT_PROVIDER_QUOTA_FREE",
+ WATCH:"UV022_HOURLY_WATCH_NO_PROVIDER",
  ROLLOVER:"UV022_CYCLE_ROLLOVER_NO_PROVIDER"
 });
 export function protectedBranchWakeHostApproved(e,code){
@@ -95,6 +96,8 @@ export function selectIndependentBranchWakeModes(e,code){
    ...(e.UV022_SOURCE_DAY_INTENT_DISABLED==="1"?[]:[Object.freeze({lane:"SOURCE_DAY",confirm:modes.SOURCE_DAY})]),
    // Free quota check, about every six hours; runs with or without a cycle.
    ...(e.UV022_BUDGET_AUDIT_DUE==="1"?[Object.freeze({lane:"BUDGET",confirm:modes.BUDGET})]:[]),
+   // Recent losses, hourly, while some can still be saved.
+   ...(e.UV022_HOURLY_WATCH_DUE==="1"?[Object.freeze({lane:"WATCH",confirm:modes.WATCH})]:[]),
    Object.freeze({lane:"SOURCE_BATCH",confirm:modes.SOURCE_BATCH}),
    // Records for T-6h and T-90m, from source responses already bought.
    ...(e.UV022_LATER_RECORDS_INTENT_DISABLED==="1"?[]:[Object.freeze({lane:"LATER_RECORDS",confirm:modes.LATER_RECORDS})]),
@@ -145,7 +148,7 @@ const result=(status,selected=0,acknowledged=0,unknown=0,children=[])=>Object.fr
 });
 export function branchWakeExitCode(r){
  if(r?.paidGo!==false||r.providerCalls!==0||r.databaseWrites!==0||
-   !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>9||
+   !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>Object.keys(modes).length||
    !Number.isSafeInteger(r.acknowledged)||r.acknowledged<0||
    !Number.isSafeInteger(r.unknown)||r.unknown<0||
    r.acknowledged+r.unknown!==r.selected||!Array.isArray(r.children)||
@@ -158,7 +161,7 @@ export function branchWakeExitCode(r){
 }
 // Jobs that collect for a running cycle. POST lanes are not listed: outcomes of
 // flights already collected are settled whether or not a cycle is running.
-const CYCLE_LANES=Object.freeze(["DRAW","SOURCE_DAY","SOURCE_BATCH","LATER_RECORDS","PREPARE","PRE","PRE_ATTESTATION"]);
+const CYCLE_LANES=Object.freeze(["DRAW","SOURCE_DAY","SOURCE_BATCH","LATER_RECORDS","PREPARE","PRE","PRE_ATTESTATION","WATCH"]);
 export async function dispatchIndependentBranchWake(e,code,{fetcher=fetch,window={open:true}}={}){
  need(protectedBranchWakeHostApproved(e,code)&&typeof fetcher==="function","HOST_NO_GO");
  const choose=()=>selectIndependentBranchWakeModes(e,code).filter(x=>window.open!==false||!CYCLE_LANES.includes(x.lane));

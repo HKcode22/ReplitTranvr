@@ -6,7 +6,8 @@ of the pre-deployment list.
 ## First days of collection
 
 - [ ] First real day published, request stored and expired on time.
-- [ ] First real T-6h and T-90m records read back, and a first 24-hour record.
+- [ ] First real T-6h and T-90m records read back. No 24-hour record is expected in Cycle 2: that path is
+      paused (checklist 14 to 16 and 93). A first one is checked only after it is switched on.
 - [ ] First Packet B bundle read back before the source copy expires.
 - [ ] Count flights lost to the 15-minute review rule (tier references S024, F033).
 - [ ] Real no-leg-ID flights accepted through the conditional route (F005, F027, F030).

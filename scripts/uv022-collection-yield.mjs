@@ -33,12 +33,12 @@ export function plannedByDate(root,cycle){
  return planned;
 }
 
-export async function readOverdue(client,manifestSha256,now,paused=loadPausedHorizons()){
+export async function readOverdue(client,manifestSha256,now,paused=loadPausedHorizons(),lookbackMs=DAY){
  return (await client.query(
   "SELECT count(*)::int overdue FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 "+
   "AND q.planned_dispatch_utc>=$2 AND q.planned_dispatch_utc<$3 AND NOT (q.horizon=ANY($4::text[])) "+
   "AND NOT EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 a WHERE a.query_digest=q.query_digest)",
-  [manifestSha256,new Date(now-DAY).toISOString(),new Date(now-OVERDUE_MS).toISOString(),[...paused]])).rows[0].overdue;
+  [manifestSha256,new Date(now-lookbackMs).toISOString(),new Date(now-OVERDUE_MS).toISOString(),[...paused]])).rows[0].overdue;
 }
 
 // One row per airport, all counted over the same requests: those planned for that
@@ -56,7 +56,7 @@ const RECORDS_BY_HORIZON=
  "count(*) FILTER (WHERE state='MISSED')::int missed,count(*) FILTER (WHERE state='QUARANTINED')::int quarantined "+
  "FROM clean.phase5_cd_pre_task_v39 WHERE manifest_sha256=$1 AND prediction_cutoff_utc>=$2 AND prediction_cutoff_utc<$3 GROUP BY horizon ORDER BY 1";
 // The stored wire is JSON holding the signed receipt as base64.
-const ATTESTED=
+export const ATTESTED_SQL=
  "SELECT count(*)::int attested FROM phase6_private.frozen_native_packet_v39 p WHERE p.manifest_sha256=$1 "+
  "AND p.externally_reviewed_at_utc>=$2 AND p.externally_reviewed_at_utc<$3 AND p.kind='PHASE7_SIGNED_REVIEW' "+
  "AND CASE WHEN convert_from(p.payload_bytes,'UTF8') LIKE '%\"attestation\"%' THEN "+
@@ -65,9 +65,9 @@ const ATTESTED=
 
 // Signed reviews of flights whose outcome was matched, and units reserved to ask
 // for outcomes. A day's flights are asked about that day or the next.
-const SETTLEMENT_PREFIX="data-collection/phase5/frozen/p7review_"+
+export const SETTLEMENT_PREFIX="data-collection/phase5/frozen/p7review_"+
  createHash("sha256").update("HKcode22/ReplitTranvr:DETACHED_CONDITIONAL_SETTLEMENT:v1").digest("hex").slice(0,16);
-const MATCHED=
+export const MATCHED_SQL=
  "SELECT count(*)::int matched FROM phase6_private.frozen_native_packet_v39 p WHERE p.manifest_sha256=$1 "+
  "AND p.externally_reviewed_at_utc>=$2 AND p.externally_reviewed_at_utc<$3 AND p.kind='PHASE7_SIGNED_REVIEW' AND p.logical_path LIKE $4";
 const OUTCOME_UNITS=
@@ -83,9 +83,9 @@ export async function readDayCounts(client,manifestSha256,day){
  const byHorizon=(await client.query(RECORDS_BY_HORIZON,args)).rows;
  // null means "could not be read", which is reported and never counted as zero.
  let attested=null;
- try{attested=(await client.query(ATTESTED,args)).rows[0]?.attested??null}catch{attested=null}
+ try{attested=(await client.query(ATTESTED_SQL,args)).rows[0]?.attested??null}catch{attested=null}
  let matched=null,outcomeUnits=null;
- try{matched=(await client.query(MATCHED,[manifestSha256,from,date(Date.parse(from)+2*DAY)+"T00:00:00.000Z",SETTLEMENT_PREFIX+"%"])).rows[0]?.matched??null}catch{matched=null}
+ try{matched=(await client.query(MATCHED_SQL,[manifestSha256,from,date(Date.parse(from)+2*DAY)+"T00:00:00.000Z",SETTLEMENT_PREFIX+"%"])).rows[0]?.matched??null}catch{matched=null}
  try{outcomeUnits=(await client.query(OUTCOME_UNITS,[manifestSha256,day])).rows[0]?.units??null}catch{outcomeUnits=null}
  return {...Object.fromEntries(["published","requested","stored"].map(k=>[k,sum(byAirport,k)])),
   ...Object.fromEntries(["enrolled","preserved","missed","quarantined"].map(k=>[k,sum(byHorizon,k)])),
@@ -216,6 +216,12 @@ export function assessPartialLoss(days,minimumShare,{attestationOn=false}={}){
  }));
 }
 
+// The day with a request in the next 12 hours that is not published yet, or null.
+export async function unpublishedDay(client,root,cycle,manifestSha256,now){
+ const soon=plannedTimes(root,cycle).filter(at=>at>=now&&at<now+PUBLISH_LEAD_MS).sort((a,b)=>a-b)[0];
+ return soon!==undefined&&!((await readDayCounts(client,manifestSha256,date(soon))).published>0)?date(soon):null;
+}
+
 export async function collectionYield({client,root,now,attestationOn=false,outcomesOn=false}){
  const window=collectionWindow(readCycleWindows(root),now);
  const on=(await client.query("SELECT manifest_sha256 FROM clean.adb_phase6_authorization WHERE singleton_key=true AND enabled")).rows[0];
@@ -243,9 +249,8 @@ export async function collectionYield({client,root,now,attestationOn=false,outco
  if(outcomesOn)now_.push(...assessLabels(days,settings.labels));
  const overdue=await readOverdue(client,on.manifest_sha256,now);
  if(overdue>0)now_.push({problem:"REQUESTS_OVERDUE",count:overdue});
- const soon=plannedTimes(root,window.cycle).filter(at=>at>=now&&at<now+PUBLISH_LEAD_MS).sort((a,b)=>a-b)[0];
- if(soon!==undefined&&!((await readDayCounts(client,on.manifest_sha256,date(soon))).published>0))
-  now_.push({problem:"DAY_NOT_PUBLISHED",day:date(soon)});
+ const unpublished=await unpublishedDay(client,root,window.cycle,on.manifest_sha256,now);
+ if(unpublished)now_.push({problem:"DAY_NOT_PUBLISHED",day:unpublished});
  return {status:lost.length?"A_FINISHED_DAY_KEPT_NOTHING":partial.length?"A_FINISHED_DAY_LOST_TOO_MUCH":now_.length?"SOMETHING_IS_WRONG_NOW":
    days.length?"YIELD_REPORTED":"NO_FINISHED_DAY_YET",
   alarm:lost.length>0||partial.length>0||now_.length>0,pausedHorizons:loadPausedHorizons(),labels:await readLabelCounts(client,on.manifest_sha256),features,extraInputs:extra,extraSources:sources,cycle:window.cycle,lost,partial,now:now_,days};

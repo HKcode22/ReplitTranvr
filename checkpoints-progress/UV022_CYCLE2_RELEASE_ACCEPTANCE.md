@@ -1,6 +1,6 @@
 # UV022 Cycle 2: release acceptance report
 
-Written 2026-12-29, brought up to date 2026-12-30 (release 112). The version you accepted is in commit
+Written 2026-12-29, brought up to date 2026-12-30 (release 113; release 114 is described where named). The version you accepted is in commit
 `32147897`. Nothing has been
 collected in production yet, so no line below claims that real flights have proved it.
 
@@ -18,31 +18,40 @@ How to read the state words:
 | Item | Value |
 |---|---|
 | Branch | `phase6b/uv022-clean-restart` of `HKcode22/ReplitTranvr` |
-| Code commit | release 112, `f26b5f5a0168663705d82c7b958286189a56a7b9`. Later commits that change only documents do not change what runs |
+| Code commit checked below | release 113, `38785cc658273045bca97cce32c2f8e169f26429`; the branch head and the clock's approved commit were both this value |
 | Backup clock code | `c3e73e554fcbb278da910f65764c82c488d8f259` (pin), `HKcode22/TravnrClockRelay` |
 | Main | `7c17d960b1188ae5ef48dc0cb3021007d9402016`, not merged and not moved |
 
-## 2. Tests (release 112)
+## 2. Tests (release 113)
 
 | Check | Result |
 |---|---|
 | Node tests, local | 1,698 passed, 0 failed |
 | Producer tests, local | 291 passed, 30 skipped |
 | Governance and branch audit, local | passed, no unclassified file |
-| CI on the released commit | see the newest `UV022 offline regression` run on the branch; a release cannot finish unless it is green |
+| CI on the released commit | run 52749450316, success |
+| Database tests (PostgreSQL 16) | part of that run and of `uv022-later-chain.yml`; throwaway databases, not production |
 
 ## 3. Protected runtime admission
 
-Every release runs the actor audit, later records and attestation jobs, and all must succeed.
+| Check on release 113, in production | Run | Result |
+|---|---|---|
+| Actor audit (every login has its role and no more) | 52750133653 | success, including the five outcome logins |
+| Later records job | 52750393253 | success |
+| Attestation job | 52750589258 | success |
+| Paid request job (source) pre-check | 52755139705 | every gate open, nothing unmet, 0 provider calls |
+| 18 approval switches, safety stop, units | 52755144623 | all right; no stop; 56,377 units left, 920 scheduled before the Jan 4 renewal |
+| Outcome job (post) pre-check of its own gate | with release 114 | **not yet run**; checklist 155 |
 
-**Open (checklist 154):** the pre-check of the paid job (run 52744532765) found
-`V39_P5_REST_UNIT_PRICE_APPROVED` not set. Until you set it, every paid request is refused.
+These are checks without a request. The first real request is Jan 1. Checklist 154, the missing unit-price
+approval, is closed. The approved lists were read back Dec 30: seven input lists (170 inputs) and two
+reviews, each equal to its file.
 
 ## 4. Budget, rights, stop switch and retention
 
 | Item | Value |
 |---|---|
-| Signed calendar | manifest `4641c661...`, 31 run days, service windows 2 January to 14 February 2027 (UTC), 41,954 units |
+| Signed calendar | manifest `4641c661...`, calendar `f8bed3a2...`, cost `811a1db5...`, 31 run days, service windows 2 January to 14 February 2027 (UTC), 41,954 units |
 | Unit ceiling signed for the cycle | 49,468, with a floor of 1,000 units never spent |
 | Forecast actual use (24-hour requests paused) | 8,192 units for flight boards: 536 before the Jan 3 renewal, 5,352 in the next billing month, 2,304 after; plus outcome requests. Plan: 60,000 a month |
 | Outcome requests | at most 640 units a day, signed; about 24 to 40 expected |
@@ -63,8 +72,8 @@ Every release runs the actor audit, later records and attestation jobs, and all 
 | 170 extra inputs in seven approved lists | Real gate-departure delay as a label (no lawful source yet; item 84) |
 | Weather (NOAA), airport reference (OurAirports), FAA status for US airports | Licensed store for exact values (needs a plan that allows it; item 107) |
 | Deletion of expired source data | Arrivals board and aircraft position (signed plan asks for departures; item 94) |
-| Daily yield report and alarms | Model training (Phase 7B needs labelled rows) |
-| Backup clock and stall alert | Hands-free start of Cycle 3 (section 11) |
+| Daily yield report and alarms | Model training: the program is written and tested on made-up rows; it needs real labelled rows |
+| Backup clock and stall alert; hourly watch for lost data (from release 114) | Hands-free start of Cycle 3 (section 11) |
 
 ## 6. Preservation and label paths
 
@@ -133,6 +142,7 @@ says whether now is safe.
 - Jan 1 before 9:45 AM: Day 1 was prepared; then the first records exist before their cutoffs.
 - Jan 1 to 3: first attestation, first outcome request, first label.
 - Jan 3 after 6:21 PM: units renewed.
+- Every hour (from release 114): lost requests, answers, records, attestations and outcomes; each emails you.
 - Every six hours: all approval switches are checked; a wrong one emails you.
 - First week: extra-input rows exist; the coverage report runs; units match the forecast.
 - Details: [UV022_AFTER_DEPLOYMENT_CHECKS.md](UV022_AFTER_DEPLOYMENT_CHECKS.md).
@@ -153,7 +163,7 @@ Cycle 3 is therefore not yet hands-free.
 
 Accepted by the owner in chat on 2026-12-29: "I ACCEPT EVERYTHINGFOR 91 ON THE LIST".
 
-You accepted the text of release 89. The sections above now show release 112. Releases 90 to 93 (now `0073120f3ebe`) added destination
+You accepted the text of release 89. The sections above now show release 113. Releases 90 to 93 (now `0073120f3ebe`) added destination
 weather inputs, the automatic coverage counts, the missing-label report, the one-record trace and a fix
 that lets a stopped cycle be switched on again. Nothing listed as off in section 5 was switched on.
 

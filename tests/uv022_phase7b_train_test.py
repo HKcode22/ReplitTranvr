@@ -1,0 +1,100 @@
+"""python3 tests/uv022_phase7b_train_test.py  (made-up data only)"""
+import importlib.util, json, os, tempfile, unittest
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("train", os.path.join(HERE, "..", "scripts", "uv022-phase7b-train.py"))
+T = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(T)
+
+
+def dataset(per_day=120, signal=2.0, seed=1, unlabelled=0.1):
+    """Rows as the export writes them, and the test labels it keeps sealed."""
+    rng, rows, sealed = np.random.default_rng(seed), [], []
+    for day in range(1, 32):
+        split = "train" if day <= 20 else "validation" if day <= 25 else "test"
+        for i in range(per_day):
+            late, wind = float(rng.uniform(0, 100)), float(rng.normal())
+            p = 1 / (1 + np.exp(-(-1.5 + signal * (late - 50) / 25)))
+            label, row_id = int(rng.random() < p), f"{day:02d}-{i:04d}"
+            known = rng.random() >= unlabelled
+            rows.append({"releaseRowId": row_id, "horizon": "T-6h", "split": split, "studyDay": day,
+                         "features": {"wind_bin": None if rng.random() < 0.3 else str(int(abs(wind) * 2))},
+                         "extended": {"previous_hour_late_share_pct": None if rng.random() < 0.1 else late, "wx_wind_speed_kt": wind,
+                                      "origin_size_class": int(rng.integers(0, 3)), "departure_hour_local": int(rng.integers(0, 24)),
+                                      "origin_world_region": ["EU", "AS"][i % 2], "reading_minutes_before_cutoff": int(rng.integers(0, 40))},
+                         "label": None if split == "test" or not known else label, "labelSealed": split == "test", "labelWeight": 1.1 if known and split != "test" else None})
+            if split == "test":
+                sealed.append({"releaseRowId": row_id, "label": label})
+    return rows, sealed
+
+
+def lines(path, rows):
+    with open(path, "w") as f:
+        f.writelines(json.dumps(r) + "\n" for r in rows)
+
+
+class Train(unittest.TestCase):
+    def test_a_real_signal_is_found_end_to_end_and_the_test_opens_once(self):
+        rows, sealed = dataset()
+        with tempfile.TemporaryDirectory() as d:
+            data, labels, out, final = (os.path.join(d, n) for n in ("d.jsonl", "l.jsonl", "r.json", "t.json"))
+            lines(data, rows), lines(labels, sealed)
+            T.main(["develop", data, out])
+            report = json.load(open(out))
+            self.assertEqual((report["status"], report["test_rows_read"]), ("DEVELOPMENT_COMPLETE", 0))
+            self.assertGreater(report["validation"][report["chosen"]["model"]]["brier_skill_interval"][0], 0.1)
+            # Taking away the source that carries the signal removes the skill.
+            self.assertLess(report["without_source"]["AERODATABOX_BOARD"], 0.05)
+            self.assertEqual(len(report["learning_curve"]), 4)
+            T.main(["test", data, labels, out + ".frozen.json", final])
+            self.assertTrue(json.load(open(final))["gates"]["better_than_base_rate"])
+            with self.assertRaisesRegex(SystemExit, "TEST_ALREADY_OPENED"):
+                T.main(["test", data, labels, out + ".frozen.json", final])
+            with self.assertRaisesRegex(SystemExit, "OUTPUT_EXISTS"):
+                T.main(["develop", data, out])
+            lines(data, rows[:-1])
+            with self.assertRaisesRegex(SystemExit, "DATASET_CHANGED"):
+                T.main(["test", data, labels, out + ".frozen.json", final + "2"])
+
+    def test_noise_is_not_called_usable(self):
+        rows, sealed = dataset(signal=0.0, seed=3)
+        report, frozen = T.develop(rows, {})
+        self.assertFalse(T.test(rows, sealed, frozen)["claim"] == "USABLE")
+
+    def test_same_data_gives_the_same_report(self):
+        rows, _ = dataset(per_day=30)
+        self.assertEqual(json.dumps(T.develop(rows, {})[0], sort_keys=True), json.dumps(T.develop(rows, {})[0], sort_keys=True))
+
+    def test_all_labels_no_change_is_reported_not_modelled(self):
+        rows, _ = dataset(per_day=5)
+        for r in rows:
+            r["label"] = 0 if r["label"] is not None else None
+        report, frozen = T.develop(rows, {})
+        self.assertEqual((report["status"], report["claim"], frozen), ("NO_MODEL_POSSIBLE_ONE_OUTCOME_CLASS", "EXPLORATORY_ONLY", None))
+
+    def test_small_samples_are_exploratory(self):
+        self.assertEqual(T.develop(dataset(per_day=10)[0], {})[0]["claim"], "EXPLORATORY_ONLY")
+
+    def test_an_unsealed_label_or_a_row_in_the_wrong_split_stops_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "d.jsonl")
+            for change, code in (({"label": 1}, "NOT_SEALED"), ({"split": "train"}, "SPLIT_DOES_NOT_MATCH_DAY")):
+                rows, _ = dataset(per_day=2)
+                rows[-1].update(change)
+                lines(path, rows)
+                with self.assertRaisesRegex(SystemExit, code):
+                    T.load(path)
+
+    def test_validation_values_never_reach_the_encoder(self):
+        rows, _ = dataset(per_day=5)
+        train = [r for r in rows if r["split"] == "train" and r["label"] is not None]
+        before = T.Encoder(train, ["wx_wind_speed_kt"], True).plan
+        for r in rows:
+            if r["split"] == "validation":
+                r["extended"]["wx_wind_speed_kt"] = 1e6
+        self.assertEqual(before, T.Encoder(train, ["wx_wind_speed_kt"], True).plan)
+
+
+if __name__ == "__main__":
+    unittest.main()

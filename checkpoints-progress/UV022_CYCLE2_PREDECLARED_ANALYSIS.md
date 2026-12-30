@@ -184,3 +184,11 @@ f.8 sections 14 and 17.1 ask for the value of each extra unit of data. The model
 refitted on the first 5, 10, 15 and 20 training days. For each step the validation score is reported with
 the number of distinct flights, records per horizon and provider units used up to that day. Credits and
 rows are never treated as the same thing. The test days are not used for this.
+
+## 13. Window shape (added December 30, 2026; no outcome had been seen)
+
+f.8 section 13 asks whether a model has learned flights or only how they were collected. Most run days use
+one 4-hour window and three use two 2-hour windows. Among days 1 to 25 only, the chosen model is fitted on
+4-hour days and scored on split-window days, and the result is set beside its score on held-out 4-hour
+days. It is descriptive: with at most three split days it cannot support a claim. A group under 30
+labelled rows is reported by its count alone.

@@ -82,7 +82,14 @@ export function readPostAcquireReferences(e,code,trust){
  pins.independentDetachedGeometryReviewApproved===true,"LOCATOR_ENTRY");
  return structuredClone(obj.entries);
 }
-const required=Object.freeze(["DAY_READER","SOURCE_WRITE","HTTP_RECEIPT_READER","POST_REVIEW","POST_RESERVE"]);
+export const POST_ACQUIRE_ROLE_ENVS=Object.freeze({
+ DAY_READER:"P6_PRIVATE_READER_DATABASE_URL",
+ SOURCE_WRITE:"V39_P5_SOURCE_DATABASE_URL",
+ HTTP_RECEIPT_READER:"V39_P5_SOURCE_DATABASE_URL",
+ POST_REVIEW:"P5_V39_OTHER_REST_REVIEW_DATABASE_URL",
+ POST_RESERVE:"P5_V39_OTHER_REST_RESERVE_DATABASE_URL"
+});
+const required=Object.freeze(Object.keys(POST_ACQUIRE_ROLE_ENVS));
 // An attempted POST child is not a clean protected wake merely because the
 // native page scanner reached its final route. Count only independently
 // captured originals or durable acknowledged non-200 HTTP receipts. Known
@@ -144,13 +151,7 @@ export async function runProtectedBranchPostAcquire(e=process.env){
  const planBytes=bytes(e.UV022_PROTECTED_ROLE_PLAN_BASE64,262144);
  need(sha64(e.UV022_PROTECTED_ROLE_PLAN_SHA256)&&hash(planBytes)===e.UV022_PROTECTED_ROLE_PLAN_SHA256,"PLAN_PIN");
  const plan=loadProtectedRolePlan(planBytes,e.UV022_PROTECTED_ROLE_PLAN_SHA256);
- const roleEnvs={
-  DAY_READER:"P6_PRIVATE_READER_DATABASE_URL",
-  SOURCE_WRITE:"V39_P5_SOURCE_DATABASE_URL",
-  HTTP_RECEIPT_READER:"V39_P5_SOURCE_DATABASE_URL",
-  POST_REVIEW:"P5_V39_OTHER_REST_REVIEW_DATABASE_URL",
-  POST_RESERVE:"P5_V39_OTHER_REST_RESERVE_DATABASE_URL"
- };
+ const roleEnvs=POST_ACQUIRE_ROLE_ENVS;
  need(plan.reviewedCodeSha===code&&required.every(a=>plan.roles[a]?.databaseUrlEnv===roleEnvs[a])&&
  plan.roles.DAY_READER.expectedLogin===trust.expectedReaderSessionLogin&&
  [...new Set(Object.values(roleEnvs))].every(k=>typeof e[k]==="string"&&e[k].length>0)&&stable(),"ROLES");

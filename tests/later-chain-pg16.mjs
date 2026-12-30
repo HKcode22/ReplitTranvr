@@ -763,6 +763,12 @@ try{
   const fill=await readFeatureFill(reader);
   assert.ok(fill?.congestion_band?.held>0,"the report cannot count which inputs the records hold");
   assert.equal(await overdueAsReader(reader,stable.manifestSha256,Date.now()+3600000),0);
+  // The hourly watch, on the real tables with the report's own login. Asked an
+  // hour ahead, this chain's kept records are the recent ones.
+  const {hourlyWatch}=await import("../scripts/uv022-hourly-watch.mjs");
+  const watched=await hourlyWatch({client:reader,root:process.cwd(),now:Date.now()+3600000,attestationOn:true,outcomesOn:true});
+  console.log("UV022_LATER_CHAIN_WATCH",JSON.stringify(watched));
+  if(!LIVE)assert.ok(watched.status==="NO_CYCLE_ON"||watched.lastTwoHours.boardsStored===watched.lastTwoHours.boardsAsked);
   assert.equal((await reader.query("SELECT 1 FROM clean.adb_phase6_authorization")).rows.length,1);
   await assert.rejects(()=>reader.query("SELECT * FROM clean.fids_query_response"),/permission denied/);
  }finally{await reader.end()}

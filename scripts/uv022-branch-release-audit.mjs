@@ -35,7 +35,7 @@ export function auditBranchWorkflow(text){
    need(/^[A-Za-z0-9_./-]+$/.test(path)&&!path.split("/").some(x=>x==="."||x===".."||x==="")&&verifyFile(path),"RUNTIME_TRACKED_FILE");
    const raw=read(path);need(typeof raw==="string"||Buffer.isBuffer(raw),"RUNTIME_BYTES");
    const bytes=Buffer.isBuffer(raw)?raw:Buffer.from(raw,"utf8"),body=bytes.toString("utf8");
-   let kind=/\.(?:mjs|cjs|js)$/.test(path)?"JAVASCRIPT":/\.(?:ts|mts|cts)$/.test(path)?"TYPESCRIPT":/\.sh$/.test(path)?"SHELL":/\.ya?ml$/.test(path)&&path.startsWith(".github/workflows/")?"WORKFLOW":path.endsWith("/.gitkeep")?"PLACEHOLDER":"UNCLASSIFIED";
+   let kind=/\.(?:mjs|cjs|js)$/.test(path)?"JAVASCRIPT":/\.(?:ts|mts|cts)$/.test(path)?"TYPESCRIPT":/\.sh$/.test(path)?"SHELL":/\.py$/.test(path)?"PYTHON":/\.ya?ml$/.test(path)&&path.startsWith(".github/workflows/")?"WORKFLOW":path.endsWith("/.gitkeep")?"PLACEHOLDER":"UNCLASSIFIED";
    let verification="CONTENT_HASH_ONLY";
    if(["JAVASCRIPT","TYPESCRIPT","SHELL"].includes(kind)&&checkSyntax){checkSyntax(path,kind);verification="NATIVE_SYNTAX_CHECKED_NOT_EXECUTED";}
    if(kind==="WORKFLOW"){

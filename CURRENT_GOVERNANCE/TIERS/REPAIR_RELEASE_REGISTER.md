@@ -1800,3 +1800,8 @@ Names only. The 24-hour switches are reported without failing while those record
 2026-12-30, release 113: the switch check runs in its own job, because GitHub hid every 0 and 1 in the
 production report it was part of. The acceptance report is brought up to release 112, and checklist
 item 142 (units renew Jan 3) moves to after launch.
+
+2026-12-30, release 114: the outcome job's own admission is checked without a request or a write; an
+hourly watch fails when requests, answers, records, attestations or outcomes are being lost; the wake's
+lane limit follows its list; outcome requests are not cut inside a repeated local hour; the Phase 7B
+training program is added, tested on made-up rows only. No collection rule, label or input changes.

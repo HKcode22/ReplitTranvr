@@ -65,7 +65,7 @@ export function selectOutcomeDay(rows,nowMs,s){
  return null;
 }
 
-function localMinute(ms,zone){
+export function localMinute(ms,zone){
  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:zone,calendar:"iso8601",numberingSystem:"latn",
   year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(ms);
  const at=k=>parts.find(p=>p.type===k)?.value;
@@ -107,6 +107,23 @@ export function outcomeRequestParts(fromMs,toMs,minutes,s){
  });
 }
 
+// When clocks go back, one local time names two moments, and the provider is asked
+// in local time. A cut there moves to the nearest minute with one meaning, so no
+// request starts or ends at an unclear time. The window's own ends never move.
+export function clearLocalCut(ms,zone){
+ const twin=(t,d)=>localMinute(t,zone)===localMinute(t+d,zone),shifts=[1800000,3600000];
+ const first=t=>shifts.some(d=>twin(t,d)),second=t=>shifts.some(d=>twin(t,-d));
+ if(first(ms)){do ms-=60000;while(first(ms));}
+ else while(second(ms))ms+=60000;
+ return ms;
+}
+export function clearLocalParts(parts,zone){
+ if(parts.length<2)return parts;
+ const start=parts[0].from,end=parts.at(-1).to;
+ const cuts=[...new Set(parts.slice(1).map(p=>clearLocalCut(p.from,zone)))].filter(c=>c>start&&c<end).sort((a,b)=>a-b);
+ return [start,...cuts].map((from,i)=>({from,to:cuts[i]??end}));
+}
+
 export function composeOutcomeDraft({env,rows,runDayIndex,code,trust,postReviewerTrust,publisherLogin,rightsNotAfterUtc,categoryBudgetSha256,observedAtUtc,root=process.cwd()}){
  const review=outcomeReviewSha256(root),s=outcomeSettings(root);
  need(env[OUTCOME_REVIEW_APPROVAL]===review,"REVIEW_NOT_APPROVED_BY_OWNER");
@@ -127,7 +144,7 @@ export function composeOutcomeDraft({env,rows,runDayIndex,code,trust,postReviewe
  const split=minutes=>rows.flatMap(row=>{
   const from=new Date(row.service_window_start_utc).getTime(),to=new Date(row.service_window_end_utc).getTime();
   need(/^[A-Z]{4}$/.test(row.airport_icao??"")&&sha(row.provider_contract_sha256)&&from<to&&to-from<=s.maxRangeMinutes*60000,"ROW");
-  return outcomeRequestParts(from,to,minutes,s).map(part=>({row,...part}));
+  return clearLocalParts(outcomeRequestParts(from,to,minutes,s),row.airport_iana_timezone).map(part=>({row,...part}));
  });
  const fine=split(s.queryMinutes),parts=fine.length<=MAXIMUM_REQUESTS_A_DAY?fine:split(120);
  for(const {row,from,to} of parts){

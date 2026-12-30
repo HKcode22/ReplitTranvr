@@ -331,6 +331,17 @@ test("the free quota check is dispatched only when due, cycle or no cycle",async
  assert.ok(selectIndependentBranchWakeModes({...x,UV022_BUDGET_AUDIT_DUE:"1"},code).some(v=>v.confirm==="UV022_AUDIT_PROVIDER_QUOTA_FREE"));
 });
 
+test("every lane can be due at once without the wake calling itself failed",async()=>{
+ // Cycle 3's rollover would have been the tenth lane against a limit of nine.
+ const x=env();for(const k of Object.keys(x))if(/^(V39_|P5_|P6_)/.test(k))delete x[k];
+ Object.assign(x,{UV022_BRANCH_WAKE_INTENT_ONLY:"1",UV022_BUDGET_AUDIT_DUE:"1",UV022_HOURLY_WATCH_DUE:"1",UV022_ROLLOVER_INTENT_ENABLED:"1",
+  UV022_PRE_ATTESTATION_INTENT_ENABLED:"1",UV022_POST_LIFECYCLE_INTENT_ENABLED:"1"});
+ const out=await dispatchIndependentBranchWake(x,code,{fetcher:mock().fetcher});
+ assert.equal(out.selected,11);assert.ok(out.children.some(c=>c.lane==="WATCH"));assert.equal(branchWakeExitCode(out),0);
+ const quiet=await dispatchIndependentBranchWake(x,code,{fetcher:mock().fetcher,window:{open:false}});
+ assert.ok(!quiet.children.some(c=>c.lane==="WATCH"),"no watch between cycles");
+});
+
 test("F037: a lane whose dispatch never answers does not delay the other lanes",async()=>{
  const x=env(),m=mock(),release=[];let sent=0;
  const fetcher=async(url,options)=>{

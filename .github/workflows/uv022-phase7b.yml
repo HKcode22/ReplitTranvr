@@ -1,0 +1,25 @@
+name: UV022 Phase 7B training software (made-up data)
+# Tests the training and evaluation program on generated rows. No secret,
+# database or provider data.
+on:
+  push:
+    branches: [phase6b/uv022-clean-restart]
+    paths:
+      - 'scripts/uv022-phase7b-train.py'
+      - 'tests/uv022_phase7b_train_test.py'
+      - 'config/phase6b/extended-features*.json'
+      - '.github/workflows/uv022-phase7b.yml'
+permissions:
+  contents: read
+jobs:
+  train:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          python3.11 -m venv "$RUNNER_TEMP/v" 2>/dev/null || python3 -m venv "$RUNNER_TEMP/v"
+          "$RUNNER_TEMP/v/bin/pip" install --quiet 'numpy>=1.24,<3' 'scikit-learn>=1.3,<2' 'xgboost>=3,<4'
+          "$RUNNER_TEMP/v/bin/python" tests/uv022_phase7b_train_test.py
