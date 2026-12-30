@@ -168,6 +168,7 @@ const REVIEWED_DESTRUCTIVE = new Map([
  ["scripts/uv022-coverage.mjs", "removes only expired rows of the coverage counts table it writes"],
  ["scripts/uv022-owner-research-tables.mjs", "creates a new schema only; its one DROP line is the undo note in the header comment"],
  ["scripts/uv022-cycle-turnover.mjs", "moves a finished cycle's day-numbered rows to history before removing them; refusals and exact restore proved on PostgreSQL"],
+  ["scripts/uv022-blank-copied-times.mjs", "owner-switched: inside one transaction locks a table, switches its guards off, blanks only two time columns, restores them and rolls back on any other change; proved on PostgreSQL"],
  ["server/collection/closed-epoch-retirement.mjs", "fenced, exact closed-day retirement with inventory and count checks"],
  ["server/lib/disruption/phase6PrivateSourcePostReadOnce_v39.mjs", "ported from main: unlinks only the private 0600 packet file it just created with flag wx"],
  ...DDL_EMITTERS.map((f) => [f, "emits reviewed DDL text only; see the no-execution test"]),

@@ -859,6 +859,36 @@ try{
   const {readLabelCounts}=await import("../scripts/uv022-collection-yield.mjs");
   assert.deepEqual(await readLabelCounts(admin,stable.manifestSha256),{outcomeUnitsReserved:4,labelBundlesStored:1});
  }
+ // Blanking the copied times, as the table owner that is not a superuser, must
+ // leave every row, record and count as it was.
+ {
+  const {blankCopiedTimes,COPIED_TIMES,notBlanked}=await import("../scripts/uv022-blank-copied-times.mjs");
+  const {readDataset}=await import("../scripts/uv022-phase7b-dataset.mjs");
+  const {readCycleCounts}=await import("../scripts/uv022-cycle-counts.mjs");
+  const {readSafety}=await import("../scripts/uv022-safety-stop.mjs");
+  const present=[];
+  for(const t of COPIED_TIMES)if((await q("SELECT to_regclass($1) AS t",[t.table])).rows[0].t)present.push(t);
+  for(const t of present)await q("ALTER TABLE "+t.table+" OWNER TO neondb_owner");
+  await q("GRANT USAGE ON SCHEMA clean TO neondb_owner");
+  const exact=async()=>{const out={};for(const t of present)out[t.table]=Number((await q("SELECT count(*) AS n FROM "+t.table+" WHERE "+notBlanked(t.time))).rows[0].n);return out};
+  const kept=async()=>JSON.stringify([await readDataset({query:q}),await readCycleCounts({query:q})]);
+  const before=await kept(),due=await exact();
+  assert.ok(due["clean.phase5_cd_pre_task_v39"]>0&&due["clean.flight_snapshots"]>0,"nothing to blank: "+JSON.stringify(due));
+  const owner=new pg.Client({...config,user:"neondb_owner",password});await owner.connect();
+  try{
+   // Everything here is minutes old, so reach 30 days ahead to include it.
+   assert.equal((await blankCopiedTimes(owner,{keepDays:-30})).status,"UV022_COPIED_TIMES_DRY_RUN_ROLLED_BACK");
+   assert.deepEqual(await exact(),due,"a dry run changed something");
+   const done=await blankCopiedTimes(owner,{apply:true,keepDays:-30});
+   assert.ok(Object.values(await exact()).every(n=>n===0),"an exact time is left");
+   assert.equal(await kept(),before,"blanking changed a record or a count");
+   const again=await blankCopiedTimes(owner,{apply:true,keepDays:-30});
+   assert.ok(Object.values(again.tables).every(n=>n===0||n==="ABSENT"),"a second run changed rows");
+   await assert.rejects(owner.query("UPDATE clean.phase5_cd_pre_task_v39 SET selected_native_t_utc=selected_native_t_utc+interval '1 day',prediction_cutoff_utc=prediction_cutoff_utc+interval '1 day'"),/P5_CD_/,"the guard did not come back");
+   assert.equal((await readSafety({query:q},{blankingOn:true})).status,"UV022_SAFETY_CLEAR");
+   console.log("UV022_LATER_CHAIN_BLANKED",JSON.stringify(done.tables));
+  }finally{await owner.end()}
+ }
 }finally{
  await Promise.allSettled([...pools,admin].map(p=>p.end()));
 }

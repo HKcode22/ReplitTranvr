@@ -2129,12 +2129,24 @@ jobs:
           set +x
           node --import tsx scripts/uv022-collection-yield.mjs
 
+      # Amendment E: copied provider values are kept at most 7 days. Runs only
+      # after the owner has rehearsed it once and switched it on.
+      - name: Blank copied flight times older than 6 days
+        if: ${{ !cancelled() && vars.UV022_BLANK_COPIED_TIMES == '1' }}
+        env:
+          UV022_OWNER_DATABASE_URL: ${{ secrets.V39_PRODUCTION_DATABASE_OWNER_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-blank-copied-times.mjs --apply
+
       # A safety stop or a late deletion blocks every paid request without a
       # message of its own. This fails the run so the owner is emailed.
       - name: Check nothing is blocking paid requests
         if: ${{ !cancelled() }}
         env:
           UV022_OWNER_DATABASE_URL: ${{ secrets.V39_PRODUCTION_DATABASE_OWNER_URL }}
+          UV022_BLANK_COPIED_TIMES: ${{ vars.UV022_BLANK_COPIED_TIMES }}
         run: |
           set -Eeuo pipefail
           set +x

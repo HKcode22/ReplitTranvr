@@ -33,3 +33,7 @@ test("a link left past its expiry alarms; old task rows are counted, not alarmed
  const out=await readSafety(fake({old:9}));
  assert.equal(out.alarm,false);assert.equal(out.taskRowsPastSevenDays,9);
 });
+test("once blanking is on, an exact time past seven days alarms",async()=>{
+ const out=await readSafety(fake({old:1}),{blankingOn:true});
+ assert.equal(out.status,"UV022_COPIED_TIMES_NOT_BLANKED");assert.equal(out.alarm,true);
+});
