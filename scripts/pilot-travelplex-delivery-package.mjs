@@ -107,9 +107,38 @@ export function makeL0ResearchPreview(internal){
  };
 }
 export function makeL0ResearchReadme(x){
+ // The Markdown preview can be shared; an externally assembled packet must
+ // not launder private booking text or inflated "fictional" evidence into it.
+ // The producer emits fixed string arrays, not customer-supplied policy notes.
+ const fixedShadow=[
+   'TravelPlex partner consent and specific traveler opt-in',
+   'lawful original operating-flight and source receipts for claimed live fields',
+   'secured private intake, data rights and accountable human-only workflow'];
+ const fixedRelease=[
+   'independent prospective frozen forecasts and matured outcomes',
+   'matched performance/calibration/uncertainty and supported scope',
+   'separately approved operational release'];
+ const matches=(actual,expected)=>Array.isArray(actual)&&actual.length===expected.length&&
+   expected.every((v,i)=>actual[i]===v);
+ const e=x?.evidence;
  requireEvidence(x?.schema==='travnr-travelplex-l0-research-preview-v1'&&
-   x.livePredictionOrAccuracyClaim===false&&x.liveCustomerTrialAuthorized===false,
-   'Research-only L0 readme cannot be promoted');
+   x.handoffScope==='L0_HISTORICAL_RESEARCH_AND_SYNTHETIC_ADVISOR_WALKTHROUGH'&&
+   x.deadlineUtc===DEADLINE.utc&&
+   (x.exactPilotGitSha===null||
+    typeof x.exactPilotGitSha==='string'&&/^[a-f0-9]{40}$/.test(x.exactPilotGitSha))&&
+   x.independentCustomerAcceptance===false&&
+   x.livePredictionOrAccuracyClaim===false&&x.liveCustomerTrialAuthorized===false&&
+   x.dataOrigin==='REGISTERED_HISTORICAL_BTS_MODEL_PLUS_SYNTHETIC_ITINERARIES'&&
+   x.advisorAction==='HUMAN_VERIFIES_ALL_TICKET_WAIVER_FARE_SEAT_AND_CONNECTION_FACTS'&&
+   x.rebookingEnabled===false&&x.automatedTravelerMessages===false&&x.paidProviderCalls===false&&
+   e?.historicalModelRunId===50011607358&&
+   e.fictionalItineraries===2&&e.fictionalLegs===3&&
+   e.fictionalAdvisorScenarios===5&&
+   Number.isSafeInteger(e.fictionalRuleOptions)&&e.fictionalRuleOptions>=1&&
+   matches(x.requiresBeforeAuthorizedRealShadow,fixedShadow)&&
+   matches(x.requiresBeforeValidatedPredictiveRelease,fixedRelease)&&
+   x.disclaimer==='Research preview only. Never claim current airline flight status, verified customer probability, available seats/fare, licensed waiver or partner approval.',
+   'Research-only L0 readme cannot be promoted or populated with untrusted packet content');
  return '# TravelPlex — L0 historical research and synthetic advisor preview\n\n'+
   '**Scope:** L0 only, not an authorized real traveler trial or predictive product.\n\n'+
   '**Repository commit:** '+(x.exactPilotGitSha??'unbound')+'\n\n'+

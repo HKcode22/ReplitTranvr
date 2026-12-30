@@ -74,6 +74,8 @@ First improve source quality/identity, legitimate data support and missingness; 
 
 - [ ] **IN PROGRESS (scoped E12 predictive feature eligibility evidence for optional 60-minute today-cancellation counter, exact CI pending):** Four new synthetic regression cases verify inclusive -60-minute boundary/exclusive -59, no later-received or uncertain cancellation evidence, board coverage unknown/null, and default-off/range-limited feed settings. This protects the historical candidate's training/serving input semantics without selecting it, changing original model weights, creating real source receipts or authorizing a future live customer score. [checkpoint](../../checkpoints-progress/2026-12-30/2026-12-30T05-11-39-269Z-00f1f0f8cf47.md).
 
+- [ ] **IN PROGRESS (scoped L0 shareable handoff privacy/research-evidence guard; exact CI pending):** The public research README generator now rejects caller-forged PNR/free-text prerequisite strings, inflated fictional pilot counts, fake commit/release/date or paid/provider claims and incomplete source scope; authentic verified historical/synthetic L0 preview output retains the exact original wording. No customer authorization/promotion; private/real L1 trial still HOLD. [checkpoint](../../checkpoints-progress/2026-12-30/2026-12-30T05-13-15-235Z-a3da1504a897.md).
+
 ## 5. P0 readiness evidence — release-critical checklist
 
 | Area | Done when | If missing | Current status |

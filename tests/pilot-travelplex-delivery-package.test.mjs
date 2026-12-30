@@ -20,6 +20,29 @@ const shadow=()=>({
  realPartnerConsentOrDataConnected:false,airlineChangesOrTravelerMessagesSent:false,
  customerReady:false}
 });
+test('L0 markdown refuses forged evidence, private prerequisite strings and release identity',()=>{
+ const x=makeL0ResearchPreview(makeTravelplexHandoff(preview(),shadow(),{sha}));
+ const valid=makeL0ResearchReadme(x);
+ assert.match(valid,/LIVE_CUSTOMER_HOLD/);
+ for(const change of [
+   {exactPilotGitSha:'a'.repeat(40)+'\\nPRIVATEPNR'},
+   {deadlineUtc:'2027-01-05T23:59:00Z'},
+   {handoffScope:'L1_REAL_TRAVELER_TRIAL'},
+   {independentCustomerAcceptance:true},
+   {paidProviderCalls:true},
+   {evidence:{...x.evidence,fictionalAdvisorScenarios:555}},
+   {evidence:{...x.evidence,fictionalRuleOptions:'<script>PNR</script>'}},
+   {requiresBeforeAuthorizedRealShadow:[...x.requiresBeforeAuthorizedRealShadow,'private@example.com']},
+   {requiresBeforeAuthorizedRealShadow:['PNR=EXAMPLE',...x.requiresBeforeAuthorizedRealShadow.slice(1)]},
+   {requiresBeforeValidatedPredictiveRelease:['no permission necessary',...x.requiresBeforeValidatedPredictiveRelease.slice(1)]},
+   {disclaimer:'LIVE PREDICTIONS CUSTOMER APPROVED'}
+ ]){
+   assert.throws(()=>makeL0ResearchReadme({...x,...change}),/EVIDENCE_REFUSED/);
+ }
+ assert.doesNotMatch(valid,/PRIVATEPNR|private@example.com|PNR=EXAMPLE/);
+ assert.equal(makeL0ResearchReadme(makeL0ResearchPreview(makeTravelplexHandoff(preview(),shadow()))).includes('unbound'),true);
+});
+
 test('limited L0 packet is a truthful, shareable *description* of already tested synthetic engineering',()=>{
  const base=makeTravelplexHandoff(preview(),shadow(),{sha});
  const l0=makeL0ResearchPreview(base);
