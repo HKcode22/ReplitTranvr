@@ -34,7 +34,7 @@ collected a flight in production yet; the first paid request is Tue Jan 5.
 | R1 | Starts and runs with no command or signature from you | clock jobs, wake lanes; window opens Jan 2 00:00 UTC | draw and day-preparation lanes run in production Dec 30 (nothing due) | 141, 143 |
 | R2 | Provider key and units are there | free check every six hours; `pilot` audit (item 83) | production | 142 |
 | R3 | Records written before their cutoff | load test, 96 flights on one cutoff | tested, real flights | 100 (first real record) |
-| R4 | Labels made and matched | rehearsal | request: real flights. Matching: fixtures only | 100 (first real label) |
+| R4 | Labels made and matched | label test, run 52679850457 | real flights, 3 matched labels, clock moved | 100 (first Cycle 2 label) |
 | R5 | What is kept survives deletion of the source | kept records hold no source values | tested, real flights | 100 |
 | R6 | Nothing stops or loses data without an email to you | stall alert; yield, label, input-source and safety-stop alarms | tested; daily report in production | none known |
 | R7 | A safety stop can be seen and cleared | `uv022-safety-stop.mjs` (item 145) | check run in production Dec 30; clear tested only | none known |
@@ -83,6 +83,11 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
       the empty ones need earlier boards, a second reading, or weather and airport events that were not
       happening). **Not proven on real flights:** matching a label, which needs the flight to have left; it
       is proven on fixtures. Database was a throwaway. *real flights*
+      **Added Dec 29: matching is now proven on real flights too** (run 52679850457, release 101). A real
+      board whose flights had already left, on a clock started 12 hours back: 67 records enrolled, 8
+      written before their cutoffs, 3 attested, 3 matched with the real outcome and exported with labels.
+      All 3 labels were 0, as expected: the first reading already showed the final schedule, so this
+      proves the machinery and says nothing about label quality. *real flights, moved clock*
 - [ ] 141. **Airport draw.** **Done when:** the draw job after Jan 3 4 PM shows a drawn day. **If it
       fails:** you get GitHub's email; nothing is drawn until fixed, and Day 1 would be lost after Jan 5.
 - [ ] 142. **Units renewed.** The provider month ends Jan 4 02:21 UTC (Sun Jan 3, 6:21 PM). On Dec 30:

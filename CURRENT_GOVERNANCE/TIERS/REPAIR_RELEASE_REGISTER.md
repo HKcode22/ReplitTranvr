@@ -1760,3 +1760,6 @@ failed on release 99; 52674172936 passed). Adds `uv022-blank-copied-times.mjs` f
 2026-12-29, release 101: adds the real-flight label test (`uv022-live-label.yml`), which runs the chain on
 real departure boards with a clock started 12 hours back. The owner blanked the copied times and switched
 the six-hourly run on (checklist 152, run 52679172250).
+
+2026-12-29, release 102: records only. The real-flight label test passed on release 101 (run 52679850457):
+3 real flights matched and labelled.
