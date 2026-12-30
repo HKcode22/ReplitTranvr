@@ -478,7 +478,8 @@ captured before its cutoff cannot be added later.
 - [ ] 131. **A weekly report on what the data contains** (f.8 section 17.2): distinct airlines and
       destinations, share of airports, hours and days, late and cancelled events, from the history
       tables and the records. Aircraft chains cannot be counted, since no aircraft identity is kept
-      long term; the report says so. Build in the first week of Cycle 2. *missing*
+      long term; the report says so. Built Dec 29: stage mode `content-report` (last seven days, counts only). Tick when it has read
+      real Cycle 2 boards. *written*
 
 ## 9. Your directions of Dec 28 and 29: counts, inputs, Packet B, rights, plans, team
 

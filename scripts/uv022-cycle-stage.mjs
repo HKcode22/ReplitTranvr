@@ -31,6 +31,7 @@ import {pathToFileURL} from "node:url";
 import {buildActualCycleTwoReviewCandidate} from "./uv022-cycle2-review-candidate.mjs";
 import {inspectCycleTwoFrame} from "./uv022-cycle2-frame-readonly.mjs";
 import {writerClient,checkWriter} from "./uv022-notes-publish.mjs";
+import {readContentReport} from "./uv022-content-report.mjs";
 import {P5_TWO_STAGE_ROLES,verifyP5TwoStageOneLiveSession} from "./v39_phase5_two_stage_logins_independent_live_readonly_once.mjs";
 import {completeCycleStageInput} from "../server/collection/cycle-stage-input.mjs";
 import {inspectSwitchOn,switchCycleOn,switchCycleOff,verifyCalendarApproval} from "../server/collection/cycle-switch.mjs";
@@ -47,7 +48,7 @@ import {computeGeneratorSha256} from "./uv022-standing-generator-digest.mjs";
 const HEX=/^[0-9a-f]{64}$/;
 const need=(v,c)=>{if(!v)throw Error("UV022_CYCLE_STAGE_"+c)};
 const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
-export const STAGE_MODES=Object.freeze(["preview","check-logins","calendar","cost","readback-calendar","readback","check-turnover","turnover","turnover-restore","check-preservation","preservation","check-enable","enable","disable","frame-readback","check-research-writer"]);
+export const STAGE_MODES=Object.freeze(["preview","check-logins","content-report","calendar","cost","readback-calendar","readback","check-turnover","turnover","turnover-restore","check-preservation","preservation","check-enable","enable","disable","frame-readback","check-research-writer"]);
 const [CALENDAR_ROLE,COST_ROLE]=P5_TWO_STAGE_ROLES;
 
 // A later cycle adds a source here (or emits a package file); the stage rules above do not change.
@@ -183,6 +184,13 @@ export async function runCycleStage(env,{root,settingsPath,codeSha40}){
     abandonUnfinished:env.UV022_ABANDON_UNFINISHED_CYCLE==="1"})};}
    finally{client.release();}
   });
+ if(mode==="content-report"){
+  const client=await writerClient(env.UV022_NOTES_DB);
+  try{
+   await client.query("SET default_transaction_read_only=on");
+   return {mode,...await readContentReport(client,new Date(Date.now()-7*86400000).toISOString())};
+  }finally{await client.end();}
+ }
  if(mode==="check-research-writer"){
   const client=await writerClient(env.UV022_NOTES_DB);
   try{return {mode,...await checkWriter(client)};}finally{await client.end();}
