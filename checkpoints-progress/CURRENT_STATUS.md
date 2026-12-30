@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 08 PM PST — E12 unscored model-head no-policy-handoff implemented (native CI pending).** Actual V3.1 saved 3/40 synthetic source-missing incoherences have no rulesCheck on new/legacy cards. No customer/model GO. [checkpoint](./2026-12-30/2026-12-30T04-44-47-757Z-90b283ae1a8c.md).
+
 **Dec 29, 2026, 08:43 PM PST — scoped E08 native saved V3.1 NON-FAA family stress verified [x].** New original counterfactual has T6 national-feed Material60 shift .617948 and 3/40 nested-head violations, T6 predecessor 3/40, T2 national-feed 6/40. This is numerical OOD stress, not real accuracy or provider outage; original exact CI #52680845841, full offline #52680845724, governance #52680845702, blind #52680845699 all SUCCESS. [Checkpoint](./2026-12-30/2026-12-30T04-43-04-020Z-8d46ef8b0e9d.md).
 
 

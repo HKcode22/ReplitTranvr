@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec 29, 2026, 08 PM PST — E12 ACTUAL NATIVE V3.1 INCOHERENCE NO-POLICY-HANDOFF DEFENSE IMPLEMENTED; SOURCE CI PENDING.** New regressions replay archived T6 national-feed-null original saved-weight cases with 3/40 cancel>Material60 and prove unscored/null prediction-based rules handoff/no email; old archived unscored rules refused on readback, valid watch preserved. [checkpoint](./2026-12-30/2026-12-30T04-44-47-757Z-90b283ae1a8c.md). No model fitting/release, E05 training #52679888762 unaffected. LIVE_CUSTOMER_HOLD.
+
 **Dec 29, 2026, 08:43 PM PST — E08/E11 ACTUAL ORIGINAL NINE-WEIGHT V3.1 NON-FAA FAMILY STRESS VERIFIED [x], NEGATIVE COHERENCE EVIDENCE (NOT GO).** Original native [#52680845841](https://github.com/HKcode22/ReplitTranvr/actions/runs/52680845841) SUCCESS 2/2, aggregate artifact 18210653680; exact full offline #52680845724, governance #52680845702, blind #52680845699 SUCCESS. On selected saved 40 vectors/horizon, synthetic national-feed input loss T6 Material60 mean abs shift .617948, 3/40 nested-head violations; predecessor-leg T6 3/40 violations and T2 national-feed 6/40. No original source outage or real accuracy inferred, no model fits. See [verified scientific report](../docs/PILOT_E08_NONFAA_FAMILY_STRESS_VERIFIED_RESULT_2026_12_29.md) and [checkpoint](./2026-12-30/2026-12-30T04-43-04-020Z-8d46ef8b0e9d.md). Both plans only scoped new task [x]; E05 actual source-backed fits still in progress; L1/L2 HOLD. `LIVE_CUSTOMER_HOLD` unchanged.
 
 

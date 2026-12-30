@@ -146,7 +146,10 @@ export function researchOnlyAdvisorCard(alert) {
   if (!alert || typeof alert !== 'object') throw Error('PILOT_ADVISOR_CARD_INVALID');
   const original = alert.rulesCheck;
   const check = original?.check;
-  const rulesCheck = original && typeof original === 'object' && check && typeof check === 'object'
+  const level = Object.hasOwn(LEVELS, alert.level) ? alert.level : 'unscored';
+  // An unscored model must not carry a prediction-based ticket-policy handoff,
+  // including when a legacy archived card retained an earlier rulesCheck.
+  const rulesCheck = level !== 'unscored' && original && typeof original === 'object' && check && typeof check === 'object'
     ? {
         tripId: original.tripId,
         ...(typeof original.scheduleBinding==='string'&&/^[a-f0-9]{64}$/.test(original.scheduleBinding)?{scheduleBinding:original.scheduleBinding}:{}),
@@ -174,7 +177,6 @@ export function researchOnlyAdvisorCard(alert) {
       alert.headline.startsWith('Historical research model scores only—not validated live flight probabilities:') ||
       alert.headline.startsWith('Not scored:') ||
       !/%/.test(alert.headline));
-  const level = Object.hasOwn(LEVELS, alert.level) ? alert.level : 'unscored';
   return {...alert,
     level,
     headline: safeHeadline ? alert.headline :
@@ -273,7 +275,7 @@ export function buildAlert({ trip, flightIndex, leg, score, input, missing, scor
     coverageByHead: score?.coverageByHead ?? null,
     modelInputEvidence:advisorModelInputEvidence(score?.coverageByHead,missing),
     actions: actionsFor(level, lowData),
-    rulesCheck: trip ? {
+    rulesCheck: trip && level!=='unscored' ? {
       // Handed to the private booking review's rules check (server/booking/rules-routes.mjs); the advisor adds the
       // ticket facts and the options they find in the GDS. Nothing is booked or changed.
       tripId: trip.id,
