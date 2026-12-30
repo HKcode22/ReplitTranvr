@@ -11,14 +11,15 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | PHASE_6B.md | all, long lines cut; December 15 to 16 candidate notes yield no new Cycle 2 requirement | ends of long paragraphs |
 | PHASE_7B.md | all | none |
 | TIERS/WHY_HOW_CAUSAL_REGISTER.md | the 62 failure families and W063 to W076 | W077 onward, dated appendices |
-| TIERS/RECOVERY_REGISTER.md | open failure rows, see UV022_OPEN_FAILURE_ROWS.md | I, T and C entries |
+| TIERS/RECOVERY_REGISTER.md | open failure rows (UV022_OPEN_FAILURE_ROWS.md), C001 to C010, I and T rows marked open | closed I and T rows, dated notes |
 | TIERS/SIMPLIFICATION_REGISTER.md | closure count table only | the S items |
 | TIERS/TIER_I_IMPLEMENTATIONS.md, TIER_T_REGRESSIONS.md | layout only | all entries |
 | PACKET_B_DERIVED_RELEASE.md | all | none |
-| AMENDMENT_E_CANONICAL.md | section A | sections B to H except headings |
+| AMENDMENT_E_CANONICAL.md | A, B, C, D and the source-rights warning in H | E, F, G |
 | AMENDMENT_E_PAIRED_OBSERVABILITY.md | all | ends of long paragraphs |
 | C_PLUS_D_ARCHITECTURE.md | requirement lines, section 8 (watcher, weather) and section 8 tests, section 10 | plain-language guide and sections 1 to 7 |
-| PHASE_5B.md, PACKET_A_SOURCE_CUSTODY_DESIGN.md | no record | all |
+| PACKET_A_SOURCE_CUSTODY_DESIGN.md | all | none |
+| PHASE_5B.md | sections 3, 5 heading, the December 13 alternatives policy, the December 14 simplicity rules, opening of sections 1 and 2 | dated UV022 candidate notes |
 
 ## Findings, December 30 UTC, 2026
 
@@ -40,3 +41,8 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 14 | C+D watcher | tell the owner about stalled jobs, backlog, unknown writes, budgets and STOP; never buy requests | stall alert, yield, quota and safety-stop checks, all without paid requests | none |
 | 15 | Amendment E A | preferred target is actual departure delay; inputs include airline, airports and route | no actual gate-out time from this source, and records hold no identity. Already stated in the analysis plan | none new |
 | 16 | Amendment E A | report by tier, region, carrier, identity tier, weather coverage and day, with full denominators | region and identity tier are in records; carrier and airport coverage counts are kept daily | none |
+| 17 | C001 to C010, T022, T023 | real originals, custody and split acceptance | all wait on real Cycle 2 data | checklist 100 covers the first read |
+| 18 | I244 | ADSB.lol position polling | staged only | already checklist 18 (Cycle 3) |
+| 19 | I254 | delete private content before its deadline, not at it | the expiry job runs about every 14 minutes, so private content can be late by that much | recorded; not changed |
+| 20 | Packet A control 3 | a kept record cannot be joined back once the source expires | the record holds no identity; its temporary link is deleted by the expiry job; a link left 2 hours late now alarms | built |
+| 21 | Amendment E H; Packet A | copied provider fields (not only raw responses) follow the 7-day limit, and every table is mapped before paid collection | `phase5_cd_pre_task_v39` keeps a hashed flight ID and the scheduled time and forbids deletion; `flight_snapshots` receives copied schedule values | counted in the safety check; needs the owner's decision (checklist 152) |

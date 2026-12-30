@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **151 items: 87 done, 64 open.** Before launch: 5 (115 is yours; 140 rehearsal; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 33. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **152 items: 87 done, 65 open.** Before launch: 6 (115 is yours; 140 rehearsal; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 33. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -127,6 +127,15 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
 - [x] 147. **Whole-cycle counts.** Planned, asked, stored, enrolled, preserved and missed by study day,
       airport slot, horizon and split, printed by the daily report job (Phase 6B section 3).
       `scripts/uv022-cycle-counts.mjs`. *tested; its queries are not yet proven in production*
+- [ ] 152. **Decide what happens to copied schedule values after 7 days.** Raw provider responses are
+      deleted on time. The task table still keeps each flight's hashed ID and scheduled departure time,
+      and the database refuses to delete those rows; the snapshot table also receives copied schedule
+      values. Your Amendment E (section H) counts copied fields under the provider's 7-day limit. The
+      daily safety check now counts rows older than 7 days. The first Cycle 2 rows reach 7 days about
+      Jan 13. **Your decision, by Jan 12:**
+      (a) add a reviewed delete job for rows 6 days after departure, with the counts saved first
+      (recommended; it changes the production database, so it needs your yes and one Replit command), or
+      (b) keep them and accept the risk in writing.
 
 ## B. Happens by itself after launch, and can only be checked then
 

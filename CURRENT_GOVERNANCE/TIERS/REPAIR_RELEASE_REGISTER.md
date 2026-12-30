@@ -1745,3 +1745,6 @@ audit ledger of governing sources read and unread.
 
 2026-12-29, release 98: completes release 97, which stopped at a GitHub request limit after the branch was
 pushed and before the relay pin moved. No job started on the unpinned head. Adds the audit ledger entries.
+
+2026-12-29, release 98 also carries: an alarm for record links left past expiry and counts of task and
+snapshot rows past the 7-day source limit.
