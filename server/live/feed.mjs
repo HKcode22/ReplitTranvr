@@ -92,6 +92,10 @@ export function settings(env = process.env) {
     // Dec 29: a forecast group with visibility "" (not given) is read as no value, as training did (weather.mjs);
     // LIVE_TAF_EMPTY_VISIB_ABSENT=0 restores the original rule (such a group is refused)
     tafEmptyVisibAbsent: env.LIVE_TAF_EMPTY_VISIB_ABSENT !== '0',
+    // Dec 30: LIVE_CANC_TODAY_MIN_PAST=60 counts a cancel in x_o/x_oc/x_d_canc_today only once its scheduled
+    // departure is 60+ min before T, as the leak-fixed training does; off (0) by default, for models trained
+    // the original way
+    cancTodayMinPastMin: (v => Number.isFinite(v) && v >= 0 && v <= 600 ? Math.floor(v) : 0)(Number(env.LIVE_CANC_TODAY_MIN_PAST ?? 0)),
     // Dec 30: pull the destination's next-day boards for a flight that lands after local midnight there
     // (LIVE_PULL_ARRIVAL_DAY=0 turns it off)
     pullArrivalDay: env.LIVE_PULL_ARRIVAL_DAY !== '0',
@@ -1050,7 +1054,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         } : null;
         const { input, missing, sourceTimes } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
           planeLegs: matchedToday, planeLegsYesterday: matchedYesterday,
-          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national, tafTrainingTail: cfg.tafTrainingTail, tafEmptyVisibAbsent: cfg.tafEmptyVisibAbsent, nwsTrainingRows: cfg.nwsTrainingRows, v3InboundTrainingNaN: cfg.v3InboundTrainingNaN, xUpTrainingZero: cfg.xUpTrainingZero,
+          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national, tafTrainingTail: cfg.tafTrainingTail, tafEmptyVisibAbsent: cfg.tafEmptyVisibAbsent, cancTodayMinPastMin: cfg.cancTodayMinPastMin, nwsTrainingRows: cfg.nwsTrainingRows, v3InboundTrainingNaN: cfg.v3InboundTrainingNaN, xUpTrainingZero: cfg.xUpTrainingZero,
           registry: faaReg ?? null });
         // For the board-selected path, re-read only the four existing relevant
         // local board originals. No extra provider request. This witnesses
