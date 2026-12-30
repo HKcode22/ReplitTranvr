@@ -1,5 +1,8 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec29 PST / Dec30 UTC — verified E12 observation versus receipt clock separation.** Implemented source `b73101ef`, [full offline CI #52677714192](https://github.com/HKcode22/ReplitTranvr/actions/runs/52677714192) **1,192/1,192 PASS**, ML governance #52677714142, blind #52677714089, Raya/Mahid advisor #52677714096, V3.1 no-paid shadow #52677714145 and preview #52677714053 all passed on that same source SHA. [New evidence checkpoint](2026-12-30/2026-12-30T04-18-57-269Z-b73101ef17ca.md) updates both governing plans' finite scoped E12 checkbox to PASS and preserves larger E04/E05/E11/E12, original licensed as-of source/partner consent and L1/L2 as **HOLD**. New evidence-only commit's CI pending separately. No new fit/score/provider call/partner activation.
+
+
 **Dec29 PST / Dec30 UTC — scoped E12 original data clock versus receipt clock repair (IMPLEMENTED, exact CI pending).** New checkpoint [2026-12-30T04-17-16-122Z-47de8914dc4a.md](./2026-12-30/2026-12-30T04-17-16-122Z-47de8914dc4a.md) binds parent `47de8914dc4aa48187468183d6460d397783ae15`. Frozen score provenance now refuses to present source fetching as original FAA/weather/airline issuance or observation, and target flight schedule original dataTime stays unknown until supported. Four new tests in `tests/live-original-time-vs-receipt-provenance.test.mjs`; predecessor 1,188/1,188 offline green, but newly authored source commit CI PENDING. No model changes, source qualification, customer GO, paid calls, or partner authority. Keep full E04/E05/E11/E12 and L1/L2 holds.
 
 
