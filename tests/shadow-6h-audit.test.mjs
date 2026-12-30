@@ -45,3 +45,19 @@ test('invalid or legacy rows stay unqualified; no future or missing clock',()=>{
  assert.equal(out.invalidScoreRecords,2);assert.equal(out.conflictingScoreFlights,1);assert.equal(out.byModel.length,0);
  assert.throws(()=>auditShadow6({scores:[],grades:[]}),/REFUSED/);
 });
+
+test('raw score and grade dispositions reconcile even across rejected score groups',()=>{
+ const a=score(),a2={...a,p:{dot:.9,cancel:.2,material:.3}},b=score(2),c=score(3),d=score(4),e=score(5,{scoreStatus:'ABSTAINED_RESEARCH_ONLY',abstain:true});
+ const bad={...b,modelArtifactSetSha256:undefined};
+ const scores=[a,a,a2,b,bad,c,c,d,e,null];
+ const grades=[grade(a),grade(a),grade(a2),grade(b),grade(c),grade(c),grade(d),grade(d,{gradedAt:asOf+1}),grade(e),null,{scoreRecordSha256:'c'.repeat(64)}];
+ const out=auditShadow6({scores,grades,asOf});
+ assert.equal(out.invalidScoreRecords,2);assert.equal(out.rejectedValidScoreRecords,4);
+ assert.equal(out.duplicateScoreRecords,1);assert.equal(out.admittedScoreRecords,3);
+ assert.equal(out.quarantinedScoreConflictGradeRecords,4);assert.equal(out.conflictingValidGradeRecords,1);
+ assert.equal(out.invalidGradeRecords,3);assert.equal(out.orphanGradeRecords,1);
+ assert.equal(out.duplicateGradeRecords,1);assert.equal(out.admittedGradeRecords,1);
+ assert.equal(out.scoreRecordsAccounted,scores.length);assert.equal(out.gradeRecordsAccounted,grades.length);
+ assert.equal(out.byModel[0].metrics.cancel.count,1);
+ assert.equal(JSON.stringify(out).includes(a.flightKey),false);
+});

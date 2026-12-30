@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**E11 aggregate auditor verified 1248/1248; receipt-conservation hardening implemented, exact CI pending.** All six parent workflows green. E09 frozen transfer still running; no additional fits or promotion. [Checkpoint](./2026-12-30/2026-12-30T07-57-00-000Z-c59bf488aa2d.md).
+
 **E11/E12 six-hour shadow guard verified 1239/1239; aggregate-only readback implemented, CI pending.** E09 frozen transfer preflight and archive pin green; actual replay/transfer running at inspection. [Checkpoint](./2026-12-30/2026-12-30T07-53-00-000Z-6b2c00bccb53.md).
 
 **E09 frozen cancellation bank transfer implemented; exact CI pending.** Seven frozen weights, earlier replay and later comparison; no training. Shadow successor five workflows green, offline running at initial inspection. [Checkpoint](./2026-12-30/2026-12-30T07-50-00-000Z-32da40a0e15d.md).

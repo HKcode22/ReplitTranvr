@@ -55,10 +55,14 @@ export function auditShadow6({scores,grades,asOf}={}){
   if(!gradeGroups.has(g.scoreRecordSha256))gradeGroups.set(g.scoreRecordSha256,[]);
   gradeGroups.get(g.scoreRecordSha256).push(g);
  }
+ let rejectedValidScoreRecords=0,quarantinedScoreConflictGradeRecords=0,conflictingValidGradeRecords=0;
  for(const group of scoreGroups.values()){
   const first=group[0];
   if(group.some(v=>!v.valid||v.hash!==first.hash)){
    if(group.length>1)conflictingScoreFlights++;
+   rejectedValidScoreRecords+=group.filter(v=>v.valid).length;
+   for(const h of new Set(group.filter(v=>v.valid).map(v=>v.hash)))
+    quarantinedScoreConflictGradeRecords+=(gradeGroups.get(h)??[]).length;
    continue;
   }
   duplicateScoreRecords+=group.length-1;
@@ -79,6 +83,7 @@ export function auditShadow6({scores,grades,asOf}={}){
   const valid=gs.filter(g=>gradeMatches(g,s,hash,asOf));
   invalidGradeRecords+=gs.length-valid.length;
   if(valid.length!==gs.length||valid.some(g=>digest(g)!==digest(valid[0]))){
+   conflictingValidGradeRecords+=valid.length;
    m.conflictingGrades++;conflictingGradeFlights++;continue;
   }
   duplicateGradeRecords+=valid.length-1;
@@ -89,8 +94,18 @@ export function auditShadow6({scores,grades,asOf}={}){
  const byModel=[...models.values()].map(({rows,...m})=>({...m,
   observedGradeShareOfRecorded:m.recordedFlights?m.graded/m.recordedFlights:null,
   metrics:gradeRows(rows).byHorizon[6]})).sort((a,b)=>a.modelArtifactSetSha256.localeCompare(b.modelArtifactSetSha256)||a.model.localeCompare(b.model));
+ const admittedScoreRecords=byModel.reduce((n,m)=>n+m.recordedFlights,0);
+ const admittedGradeRecords=byModel.reduce((n,m)=>n+m.graded,0);
+ // Mutually exclusive raw-record dispositions; do not confuse records with unique flights.
+ const scoreRecordsAccounted=invalidScoreRecords+rejectedValidScoreRecords+duplicateScoreRecords+admittedScoreRecords;
+ const gradeRecordsAccounted=invalidGradeRecords+orphanGradeRecords+quarantinedScoreConflictGradeRecords+
+  conflictingValidGradeRecords+duplicateGradeRecords+admittedGradeRecords;
+ if(scoreRecordsAccounted!==scores.length||gradeRecordsAccounted!==grades.length)
+  throw Error('PILOT_SHADOW_6H_AUDIT_REFUSED: record reconciliation failed');
  return {schema:'travnr-pilot-shadow-6h-aggregate-audit-v1',asOf,rawScoreRecords:scores.length,rawGradeRecords:grades.length,
   invalidScoreRecords,duplicateScoreRecords,conflictingScoreFlights,invalidGradeRecords,orphanGradeRecords,duplicateGradeRecords,conflictingGradeFlights,
+  rejectedValidScoreRecords,quarantinedScoreConflictGradeRecords,conflictingValidGradeRecords,
+  admittedScoreRecords,admittedGradeRecords,scoreRecordsAccounted,gradeRecordsAccounted,
   byModel,denominator:'RECORDED_SHADOW_FLIGHTS_ONLY',totalEligibleFlights:null,pooledModelMetrics:null,
   sourceTruthVerified:false,physicalGateOutLabelsVerified:false,independentProspectiveValidation:false,customerReady:false,promotionAllowed:false};
 }
