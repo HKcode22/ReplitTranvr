@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-29. **139 items: 80 done, 59 open.** Before launch: 4 (yours: 115, 79, 83; agent: 139). After launch, automatic: 19. Before Cycle 3: 6. Later: 30.
+Updated 2026-12-29. **139 items: 81 done, 58 open.** Before launch: 3, all yours (115, 79, 83). After launch, automatic: 19. Before Cycle 3: 6. Later: 30.
 
 | Term | When (Pacific) |
 |---|---|
@@ -25,11 +25,12 @@ on your direction, after a second reading of `uv022-4.txt`. They replace the for
 
 ## A. Before the first request
 
-Item 139 is the agent's; 115, 79 and 83 are yours.
+115, 79 and 83 are yours. The agent's re-audit of the server code and Cycle 3 steps is still running and may add items.
 
-- [ ] 139. **Old failures with no test.** 16 NOT_CLOSED rows are named by no test. Add a test or written
-      proof for each, starting with F019 (clock used for source age), F023 (idle lock) and F038 (read retry),
-      which have nothing specific yet. Found by the Dec 29 audit. **Before the first request (agent)**
+- [x] 139. **Old failures with no test.** Each of the 16 rows now has a test, a code reading or a stated
+      reason in [UV022_OPEN_FAILURE_ROWS.md](UV022_OPEN_FAILURE_ROWS.md). F019 and F038 are tested; F023's
+      lock does not exist. Four old rows (F008, F044, F045, F054) concern past releases or UV020 history and
+      were not re-verified. Real closure stays with item 135. **Done Dec 29**
 - [x] 91. **Your acceptance of the release that collects.** Read
       [UV022_CYCLE2_RELEASE_ACCEPTANCE.md](UV022_CYCLE2_RELEASE_ACCEPTANCE.md), then say you accept it, including what is off: 24-hour records,
       ADS-B, real departure delay. Needed by Jan 4. **Your step** **Done Dec 29:** accepted by you in chat.

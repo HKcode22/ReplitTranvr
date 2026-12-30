@@ -60,7 +60,7 @@ test("cycle facts come only from the pinned, approved daily policy",()=>{
  assert.throws(()=>facts({frameSha256:"short"}),/LATER_REVIEW_DIGESTS/);
 });
 
-test("only flights that can still be proven are prepared, each once",()=>{
+test("F019 only flights that can still be proven are prepared, each once; source age counts from arrival, not binding",()=>{
  const f=facts(),taken=new Set(),good=candidate();
  assert.equal(laterLeadMs(f,"T-6h",true),900000);
  assert.equal(laterLeadMs(f,"T-6h",false),300000);

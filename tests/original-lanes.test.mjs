@@ -37,7 +37,7 @@ test("S019 multi-source overlap is deadlock-free and never retries an unknown co
  assert.equal(later,1);
  assert.equal(calls.filter(x=>x==="first").length,1);
 });
-test("S014/S019 refuses forged or divergent signed original before executing work",async()=>{
+test("F038 S014/S019 refuses forged or divergent signed original before executing work",async()=>{
  const waves=createOriginalWaveCoordinator();let writes=0;
  for(const bad of [[],[p(1,{manifestSha256:"bad"})],[p(1),p(1,{expectedSourceResponseSha256:"d".repeat(64)})],
    Array.from({length:97},()=>p(1)),[p(1,{expectedSourcePopulationQueryId:"garbled"})]]){

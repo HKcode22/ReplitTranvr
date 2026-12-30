@@ -1728,3 +1728,8 @@ Production finding, run 52645579374: `uv022_research.board_group_summary` and `f
 
 ### 2026-12-29 6B-R003 UV022 releases 91 (80d7902b2) and 92 (7fd4ce54c)
 Release 92: CI 52648624192, actor audit 52649251517, later records 52649380387, attestation 52649499337, all succeeded. Scope: missing-label handling, one-record trace, dataset manifest, rehearsed cycle switch, and a repaired fault (a cycle stopped after collecting could not be switched on again). No matched yield comparison is possible: Cycle 2 has not collected yet. Rollback: repin the previous release and its role plan.
+
+2026-12-29, releases 93 and 94: a stopped cycle can be switched on again after collecting (defect found by the
+rehearsal); destination weather; automatic coverage counts; missing-label report; one-record trace (93, `0073120f3`).
+94: owner acceptance of the collecting release recorded, checklist and failure-row audit, two tests labelled F019 and F038.
+No collection code changed in 94.

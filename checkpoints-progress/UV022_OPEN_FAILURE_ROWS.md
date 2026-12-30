@@ -16,12 +16,12 @@ F042, F048, F060. A name in a test shows the case was considered. It does not by
 | F008 | unclear failure messages | jobs print a named error | not re-verified |
 | F011 | restricted login lacked outcome metadata | logins checked live (run 52652660835); database rehearsal | partly |
 | F012 | restricted writer lacked sequence rights | database rehearsals run as restricted roles; `check-research-writer` | partly |
-| F019 | source age measured from the wrong clock | nothing specific | **no** |
+| F019 | source age measured from the wrong clock | age counts from when the response arrived; test `uv022-later-producer` refuses a 4-hour-old board bound seconds ago | test |
 | F020 | second record after a retime | `packet.mjs` refuses a second record for one flight and horizon | code read |
-| F023 | idle publisher held a lock | nothing specific | **no** |
+| F023 | idle publisher held a lock | the UV022 record publisher takes no lock | code read |
 | F036 | cancelled wakes | production workflows set `cancel-in-progress: false` | code read |
 | F037 | one slow lane starved the others | wake lanes run in parallel (`uv022-branch-relay-wake.mjs`) | code read |
-| F038 | source swapped on a read retry | nothing specific | **no** |
+| F038 | source swapped on a read retry | a changed response hash is refused; tests in `original-lanes.test.mjs` | test |
 | F039 | parsed object differed from signed bytes | board frames are decoded from the pinned bytes (`fids.mjs`) | partly |
 | F044 | newer policy rejected older records | concerns UV020 history that Cycle 2 does not read | not re-verified |
 | F045 | newer clock applied to older records | same | not re-verified |
