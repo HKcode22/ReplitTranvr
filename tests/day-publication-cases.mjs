@@ -5,7 +5,7 @@ import {createHash,generateKeyPairSync} from "node:crypto";
 import {buildStage} from "../scripts/uv022-cycle-stage.mjs";
 import {packageFromStaged,readPreCapture,reviewerKey,REVIEWER_KEY_NAMES,LATER_REVIEWER_KEY_NAME} from "../scripts/uv022-cycle-package.mjs";
 import {buildCyclePackage} from "../server/collection/cycle-package.mjs";
-import {selectBranchConditionalPreScope} from "../scripts/uv022-prepare-runtime.mjs";
+import {selectBranchConditionalPreScope,selectBranchT24Enrollment} from "../scripts/uv022-prepare-runtime.mjs";
 import {nativeStandaloneLaterProtocol} from "../scripts/uv022-branch-pre-runtime.mjs";
 import {selectP6ProspectiveConditionalSourceScope} from "../server/lib/disruption/phase6ReviewedPreparedSourceShardSigner_v39.ts";
 import {admitPackage,findStageSettings,selectDueDays} from "../scripts/uv022-day-publication.mjs";
@@ -70,6 +70,18 @@ assert.equal(daily.nativeLaterReview.selectedTConfig.milestone,"departure.schedu
 assert.ok(Date.parse(daily.nativeLaterReview.validFromUtc)>=Date.parse(readPreCapture(root).settings.adoptedAtUtc),"never backdated");
 assert.throws(()=>buildCyclePackage({preCapture:{settings:{...readPreCapture(root).settings,reviewedRightsSha256:"0".repeat(64)},documentSha256:{}},
  ...packageInput}),/PRE_CAPTURE_RIGHTS_REVIEW_CHANGED/);
+
+// 24-hour records: refused by the current package, accepted once switched on.
+{
+ const gate=v=>({GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",P6_PRIVATE_T24_ENROLL_ENABLED:"1",
+  P5_CD_GH_T24_PREPARE_APPROVED:"1",P5_CD_GH_T24_WITNESS_APPROVED:"1",P6_NONPAID_DAILY_POLICY_SHA256:v.P6_NONPAID_DAILY_POLICY_SHA256});
+ const check=v=>selectBranchT24Enrollment(gate(v),{policyBytes:Buffer.from(v.P6_NONPAID_DAILY_POLICY_BASE64,"base64"),
+  policySha256:v.P6_NONPAID_DAILY_POLICY_SHA256},JSON.parse(Buffer.from(v.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64,"base64"))).status;
+ assert.equal(readPreCapture(root).settings.t24Records.enabled,false,"off until the owner says so");
+ assert.equal(check(values),"T24_ENROLLMENT_CONFIGURATION_HELD");
+ const pre=readPreCapture(root),preCapture={...pre,settings:{...pre.settings,t24Records:{enabled:true}}};
+ assert.equal(check(buildCyclePackage({preCapture,...packageInput})),"T24_ENROLLMENT_REVIEW_CONFIGURED");
+}
 
 const plans=stage.files.map(f=>JSON.parse(f.bytes));
 const first=Math.min(...plans[0].templates.map(t=>Date.parse(t.scheduledRequestUtc))),H=3600000;

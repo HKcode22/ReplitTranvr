@@ -178,6 +178,10 @@ async function installAttestationRead(){
   await q("GRANT EXECUTE ON FUNCTION phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text,text) TO "+role);
   const {scientificReaderInstallSql}=await import("../scripts/uv022-owner-scientific-readers.mjs");
   await installer.query(scientificReaderInstallSql("pre"));
+  // The successor that also reads beside a 24-hour record. The chain below
+  // must behave exactly as before with it.
+  await installer.query(readFileSync("migrations/staged/V0132__phase7_detached_t6_read_beside_t24_v39.sql","utf8"));
+  assert.doesNotMatch((await installer.query("SELECT pg_get_functiondef('phase7_private.read_detached_t6_pre_commit_v39(text,text,text,text,integer,text,text,text,text)'::regprocedure) d")).rows[0].d,/T-24h|t24_postcommit/);
  }finally{await installer.end()}
  return pool;
 }

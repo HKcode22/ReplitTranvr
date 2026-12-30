@@ -2,6 +2,7 @@
 // Phase7 contract/profile. The original operational Packet A remains
 // authoritative for source custody. This module never writes or grants
 // rights. Only the independently reviewed derived representation leaves it.
+import {isT24Class} from "./t24-wording.mjs";
 import {createHash,randomUUID} from "node:crypto";
 import {productionActors,restrictedSessionDatabaseMatches} from "./roles.mjs";
 import {noteLabelStatus} from "./extended-features.mjs";
@@ -421,7 +422,7 @@ export async function readRetainedCanonicalPreFragment({reference,...config}){
 // this pure assembler checks association/shape, not signer authority.
 export function buildStandaloneConditionalBundle(policy,fragment,association){
  const fields=["policySha256","reviewEvidenceSha256","preReceiptSha256","postReceiptSha256","preCommitReceiptSha256","committedPostScopeSha256","sourceFreezeReviewSha256","missingT24ReviewSha256"];
- need(policies.has(policy)&&exact(association,[...fields,"originalPacketSha256","missingT24Class","value"])&&fields.every(k=>sha(association[k]))&&association.originalPacketSha256===fragment?.packetSha256&&association.preReceiptSha256!==association.postReceiptSha256&&association.missingT24Class==="HONEST_T24_UNOBSERVED_NOT_BACKFILLED"&&(association.value===0||association.value===1),"STANDALONE_RECEIPT_SCOPE");
+ need(policies.has(policy)&&exact(association,[...fields,"originalPacketSha256","missingT24Class","value"])&&fields.every(k=>sha(association[k]))&&association.originalPacketSha256===fragment?.packetSha256&&association.preReceiptSha256!==association.postReceiptSha256&&isT24Class(association.missingT24Class)&&(association.value===0||association.value===1),"STANDALONE_RECEIPT_SCOPE");
  const original=validateCanonicalPreFragment(policy,fragment);
  need(original.horizon==="T-6h","STANDALONE_T6_ONLY");
  const row={...original,censoring:"censored",qualityFlags:original.qualityFlags|0x10000000};

@@ -62,11 +62,19 @@ function preCaptureSections({preCapture,input,rightsSha256,study,laterReviewerKe
   ["T-24h","T-6h","T-90m"].every(h=>positive(s.proofReviewLeadSeconds?.[h],900)),"PRE_CAPTURE_LIMITS");
  const laterFingerprint=fingerprint(laterReviewerKey);
  need(!takenFingerprints.includes(laterFingerprint),"REVIEWER_KEYS_MUST_DIFFER");
+ // 24-hour records are off unless the settings turn them on and name the
+ // reviewed witness step. Off, the package is byte for byte what it was.
+ const t24=s.t24Records?.enabled===true;
+ need(!t24||HEX.test(d.t24Witness??""),"PRE_CAPTURE_DOCUMENTS");
+ const t24Review=t24?{nativeT24ReviewApproved:true,independentT24WitnessProtocolReviewed:true,
+  reviewedWitnessOnlyRole:productionActors.WITNESS.group,
+  conditionalT24Scope:{protocolSha256:d.conditionalScope,externalContentUseReviewSha256:d.contentUse}}:{};
  return {
   signing:{conditionalServicePolicy:{schema:"v39.phase5.conditional-source-signing-policy.v1",
    protocolSha256:d.conditionalScope,effectiveUtc,firstEligibleRunDayIndex:1,reviewedConditionalServiceScope:true}},
   daily:{conditionalPreFeatureReview:{schema:"v39.phase5.conditional-pre-feature-review-policy.v1",approved:true,
     protocolSha256:d.conditionalScope,externalContentUseReviewSha256:d.contentUse,rightsSha256},
+   ...(t24?{nativePreFeatureReview:{approved:true,externalContentUseReviewSha256:d.contentUse,rightsSha256}}:{}),
    nativeLaterReview:{approved:true,privatePublicationApproved:true,
     laterReviewerFingerprintSha256:laterFingerprint,laterReviewerPublicKeyPem:publicPem(laterReviewerKey),
     frameSha256:input.frameSha256,configSha256:input.configSha256,
@@ -77,7 +85,7 @@ function preCaptureSections({preCapture,input,rightsSha256,study,laterReviewerKe
     proofReviewLeadSecondsByHorizon:{...s.proofReviewLeadSeconds},
     selectedTConfig:{version:s.departureTimeVersion,artifactHash:d.departureTime,semanticsEvidenceSha256:d.departureTime,
      verifiedProviderNativeSchedule:true,milestone:"departure.scheduledTime.utc"},
-    standaloneNoT24ProtocolSha256:d.standaloneLater??null}},
+    standaloneNoT24ProtocolSha256:d.standaloneLater??null,...t24Review}},
   values:{P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:d.conditionalScope,
    P5_CD_GH_STANDALONE_LATER_APPROVED:d.standaloneLater?"1":"0",
    P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256:d.standaloneLater??d.conditionalScope}

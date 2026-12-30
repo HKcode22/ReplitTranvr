@@ -7,8 +7,10 @@
   "conditionalScope": "config/phase6b/reviews/conditional-service-scope.md",
   "contentUse": "config/phase6b/reviews/conditional-content-use.md",
   "standaloneLater": "config/phase6b/reviews/standalone-later.md",
-  "departureTime": "config/phase6b/reviews/selected-departure-time.md"
+  "departureTime": "config/phase6b/reviews/selected-departure-time.md",
+    "t24Witness": "config/phase6b/reviews/t24-witness.md"
  },
+  "t24Records": { "enabled": false },
  "departureTimeVersion": "provider-scheduled-departure-first-reported-v1",
  "sourceAccessSeconds": 82800,
  "maximumPopulationStalenessSeconds": 10800,

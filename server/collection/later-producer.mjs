@@ -13,6 +13,7 @@ import {productionActors} from "./roles.mjs";
 import {PRE_FEATURE_SOURCES,selectedPreFeatureDigest} from "./pre.mjs";
 import {isDerivedField} from "./derived-features.mjs";
 import {researchDigest} from "./packet.mjs";
+import {T24_WORDINGS} from "./t24-wording.mjs";
 import {conditionalReviewFloorMs} from "./policy.mjs";
 import {createPreReviewIssuer} from "./review.mjs";
 import {readProductionPrePermitReferences,readProductionPrePermitCandidates,readProductionPreReviewMaterial} from "./production.mjs";
@@ -41,6 +42,8 @@ const ms=text=>{const t=Date.parse(text);need(Number.isFinite(t),"CLOCK");return
 export const safeCode=e=>/(?:HOLD|UV022|PHASE\d)_[A-Z0-9_]+/.exec(String(e?.message??""))?.[0]??(/^[0-9A-Z]{5}$/.test(e?.code??"")?"POSTGRES_"+e.code:"UNCLASSIFIED");
 const count=(report,e)=>{const k=safeCode(e);report.failures[k]=(report.failures[k]??0)+1};
 
+const t24Wording=facts=>facts.t24Records?T24_WORDINGS[1]:T24_WORDINGS[0];
+
 /** The cycle facts, read from the signed daily policy and checked against the
  * two protocol digests the collector itself is configured with. */
 export function laterCycleFacts({dailyPolicyBytes,dailyPolicySha256,standaloneProtocolSha256,conditionalProtocolSha256}){
@@ -53,7 +56,7 @@ export function laterCycleFacts({dailyPolicyBytes,dailyPolicySha256,standalonePr
   v.selectedTConfig?.artifactHash,v.selectedTConfig?.semanticsEvidenceSha256,c.externalContentUseReviewSha256].every(x=>HEX.test(x??"")),"LATER_REVIEW_DIGESTS");
  need(Number.isSafeInteger(v.maximumPopulationStalenessSeconds)&&Number.isSafeInteger(v.maximumPrivateRetentionHours)&&
   Object.keys(OFFSETS).every(h=>Number.isSafeInteger(v.proofReviewLeadSecondsByHorizon?.[h]))&&ms(v.validFromUtc)<ms(v.validUntilUtc),"LATER_REVIEW_LIMITS");
- return Object.freeze({frameSha256:v.frameSha256,configSha256:v.configSha256,
+ return Object.freeze({t24Records:v.nativeT24ReviewApproved===true,frameSha256:v.frameSha256,configSha256:v.configSha256,
   runAndRetentionEvidenceSha256:v.runAndRetentionEvidenceSha256,selectedTConfig:Object.freeze({...v.selectedTConfig}),
   maximumPopulationStalenessSeconds:v.maximumPopulationStalenessSeconds,
   maximumPrivateRetentionHours:v.maximumPrivateRetentionHours,
@@ -124,10 +127,12 @@ export function buildLaterPacket({candidate:c,facts,codeSha,builderSha256,builde
      fields:[],observations:[],observationsSha256:hash("[]"),
      externalSourceAndContentsReviewReceiptSha256:facts.contentUseSha256}}
    :{externalNativeTPhysicalLegAndSourceUseReviewed:true}),
-  // T-24h was not observed for this packet, and is recorded as not observed.
-  reviewedStandaloneLaterNoT24:{schema:"v39.phase5.standalone-later-asof-no-t24.v1",
+  // Where 24-hour records are off, none was observed, and that is recorded.
+  // Where 24-hour records are on, a flight may have one, so this record only
+  // says that it was made without reading it.
+  reviewedStandaloneLaterNoT24:{schema:t24Wording(facts).schema,
    reviewedProtocolSha256:facts.standaloneProtocolSha256,reviewedOriginalResponseSha256:c.expectedSourceResponseSha256,
-   reviewedNativeTSemanticsSha256:semantics,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",
+   reviewedNativeTSemanticsSha256:semantics,missingT24Class:t24Wording(facts).missingT24Class,
    independentLaterAsOfAndMissingnessReviewAttested:true}};
  const packet=conditional?
   {schema:"v39.phase5.github-conditional-standalone-later-pre-asof-reviewed.v1",reviewedCodeSha:codeSha,reviewArtifactSha256,

@@ -320,6 +320,9 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       `reviewedWitnessOnlyRole`, `conditionalT24Scope`), so enrollment refuses. Adding them changes the
       policy digest that the Cycle 2 package and the preservation review are bound to, after Day 1 was
       published under it. Waiting for your choice: Cycle 3, or move Cycle 2.
+      Dec 30, release 119: the cycle package adds the 24-hour review fields when
+      `t24Records.enabled` is on in `pre-capture.json` (off; the witness review is a draft). Open: the job
+      that publishes and signs the 24-hour packets, resuming the requests, the practice run.
 - [ ] 15. A 24-hour failure never blocks 6-hour or 90-minute records. *check with item 16*
       Dec 29: see item 93 for the three places that must change first.
 - [ ] 16. Practice run for the 24-hour path. *missing*
@@ -449,6 +452,10 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       Dec 30: you said yes to the database change. It is not applied, because applying it alone is wrong:
       every 6-hour record the producer writes says the flight had no 24-hour observation. The database
       read, the record's wording and the outcome match have to change together.
+      Dec 30, release 119: written. A cycle with 24-hour records on writes "the 24-hour record was not
+      read" instead of "none observed", signing and matching carry it, and V0132 is the database read
+      without the three clauses. Not applied to production, and no database test yet has a flight with
+      both records.
 - [ ] 94. **More from AeroDataBox than the departure board gives now: arrivals and aircraft
       position.** The signed requests ask for departures only and no position. Arrivals would give
       incoming delays and turnaround (item 61) at the same 2 units a call (provider specification;

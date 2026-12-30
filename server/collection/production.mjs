@@ -15,6 +15,7 @@ import {refreshDestinationWeather,destinationWeatherFeatures} from "./destinatio
 import {licensedObservation} from "./retention-policy.mjs";
 import {rememberExtended,boardFeatures,weatherFeatures,runwayWindFeatures,forecastFeatures,airportFeatures,noteBoard,updateAgeFeatures,readingAgeFeatures,flightMarks} from "./extended-features.mjs";
 import {loadPausedHorizons,HORIZONS} from "./paused-horizons.mjs";
+import {isT24WordingPair} from "./t24-wording.mjs";
 import {snapshotReviewedPostRouteRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {authorizeRestrictedRoleClientReuse,isDirectRestrictedRoleClient,productionActors,restrictedSessionDatabaseMatches} from "./roles.mjs";
 const digest=x=>createHash("sha256").update(x).digest("hex");
@@ -1052,7 +1053,7 @@ export async function readProductionEnrollmentPacket(entry,scope,authenticatePac
  if(mode.t24){
   if(!packet.witnessReview||standalone||w)fail("ENROLLMENT_T24_SCOPE");
  }else if(mode.standalone){
-  if(w||!standalone||standalone.schema!=="v39.phase5.standalone-later-asof-no-t24.v1"||standalone.reviewedOriginalResponseSha256!==v.expectedSourceResponseSha256||standalone.reviewedNativeTSemanticsSha256!==v.independentlyReviewedNativeTEvidenceSha256||standalone.missingT24Class!=="HONEST_T24_UNOBSERVED_NOT_BACKFILLED"||standalone.independentLaterAsOfAndMissingnessReviewAttested!==true)fail("ENROLLMENT_STANDALONE_SCOPE");
+  if(w||!standalone||!isT24WordingPair(standalone.schema,standalone.missingT24Class)||standalone.reviewedOriginalResponseSha256!==v.expectedSourceResponseSha256||standalone.reviewedNativeTSemanticsSha256!==v.independentlyReviewedNativeTEvidenceSha256||standalone.independentLaterAsOfAndMissingnessReviewAttested!==true)fail("ENROLLMENT_STANDALONE_SCOPE");
   let approved=scope.independentlyApprovedStandaloneProtocolSha256;
   const a=scope.conditionalPreScope?.standaloneApproval;
   if(conditional&&a!==undefined){
