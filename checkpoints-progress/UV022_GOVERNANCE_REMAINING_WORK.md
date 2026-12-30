@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **152 items: 90 done, 62 open.** Before launch: 4 (115 is yours; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **153 items: 90 done, 63 open.** Before launch: 5 (153 and 115 are yours; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -58,11 +58,24 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
 
 | Item | What | Who | By |
 |---|---|---|---|
+| 153 | Start Cycle 2 on January 2 instead of January 6 | you sign, agent loads it | sign by Wed Dec 30, noon |
 | 115 | Store the clock's GitHub token (does not block collection; only an expiry warning) | you | Sun Jan 3 |
 | 141 | Airport draw confirmed | agent reads; it runs by itself | Sun Jan 3, after 4 PM |
 | 142 | Units renewed for the new month | agent reads; it renews by itself | Mon Jan 4 |
 | 143 | Day 1 prepared before its first request | agent reads; it runs by itself | Tue Jan 5, before 9:45 AM |
 
+- [ ] 153. **Start Cycle 2 on January 2 (UTC) instead of January 6.** Your direction of Dec 29 evening.
+      **Ready (release 104):** the January 2 dates, airport check (run 52687429326, same airports), seed
+      (same original draw) and signing path, rehearsed with throwaway keys: 41,954 units, last run day
+      February 14, first possible request Jan 1 9:45 AM.
+      **Yours:** sign in Replit, by noon on Dec 30:
+      ```bash
+      cd ~/workspace/uv022-run && git pull --ff-only && npm ci --ignore-scripts && node --import tsx scripts/uv022-owner-recalendar.mjs config/phase6b/cycle-02/stage-settings.json ~/workspace/uv022-keys
+      ```
+      **Then the agent:** records the signature, replaces the production calendar (the January 6 one is
+      kept and restorable), installs the new package (needs your yes to download it), releases and
+      switches on, all before 3:10 PM on Dec 30. The airport draw is then Dec 30 after 4 PM.
+      **If it is not signed in time, nothing changes:** Cycle 2 starts January 6 as already set.
 - [ ] 115. **Store the clock's GitHub token.** The stored secret `TRAVNR_CRON_RELAY_TOKEN` is refused by
       GitHub (HTTP 401, "token form UNEXPECTED", run of Dec 30 01:20 UTC), so what was pasted is not a
       token. Collection does not use this copy; it only lets the daily check warn you before the clock's

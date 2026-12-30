@@ -59,3 +59,5 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 32 | label test, run 52679850457 | real provider response to matched label | 455 flights, 67 enrolled, 8 kept, 3 matched and labelled (all 0) | checklist 140, launch requirement R4 |
 | 33 | owner run and run 52679172250 | copied times in production | 563, 316, 352 and 276 rows blanked; 0 past seven days | checklist 152 done |
 | 34 | dates | where Cycle 2 dates live | signed settings files made by the generator, not code; the generator also accepts Dec 31, Jan 1 and Jan 2 as a first day. Moving needs a new signature, a new seed and frame reading, re-staging production and a release | not changed; owner's decision |
+| 35 | wake coverage | does every flight deadline get a worker (a record can only be written in its last 3 minutes) | yes: write, attest, prepare and record jobs stay on 12 minutes and check every 30 seconds; longest gap between wakes in the last 600 was 10.1 minutes. Not yet seen on a live cycle | read on the first day (item 143) |
+| 36 | January 2 | dates, airport frame, seed and signing path | ready and rehearsed; awaits the owner's signature | checklist 153 |

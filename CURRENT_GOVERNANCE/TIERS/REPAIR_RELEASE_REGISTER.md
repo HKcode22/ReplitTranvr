@@ -1766,3 +1766,6 @@ the six-hourly run on (checklist 152, run 52679172250).
 
 2026-12-29, release 103: adds the 2 January date file as the next calendar, for a read-only airport
 check. The signed 6 January calendar is unchanged and stays in force until the owner signs a replacement.
+
+2026-12-29, release 104: adds the 2 January airport check (run 52687429326) and seed record, named as the
+next calendar. Nothing is signed or switched; 6 January stays in force.
