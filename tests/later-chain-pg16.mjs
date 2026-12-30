@@ -60,13 +60,15 @@ const LIVE=process.env.UV022_LIVE_PROVIDER_KEY??"";
 const LOAD=LIVE?0:Number(process.env.UV022_LOAD_FLIGHTS??0),FLIGHTS=LOAD||2;
 // With a clock file (Postgres and this process both read it), the chain goes on
 // past departure plus two hours, to the kept bundle and its label.
-const CLOCK=!LIVE&&HORIZON==="T-6h"?process.env.UV022_CLOCK_FILE??"":"";
+// With a real provider key and a clock started hours back, the flights bought
+// have already left, so their real outcome can be asked for and matched at once.
+const CLOCK=HORIZON==="T-6h"?process.env.UV022_CLOCK_FILE??"":"";
 // With a movable clock the hours are skipped; without one they are waited for.
-let moved=0;
+let moved=CLOCK?Number(readFileSync(CLOCK,"utf8").trim()):0;
 async function waitUntil(target){
  if(!CLOCK){const wait=target-await dbNow();if(wait>0)await sleep(wait);return}
  const ahead=target-Date.now();
- if(ahead>0){moved+=Math.ceil(ahead/1000)+1;writeFileSync(CLOCK,"+"+moved+"\n");}
+ if(ahead>0){moved+=Math.ceil(ahead/1000)+1;writeFileSync(CLOCK,(moved<0?"":"+")+moved+"\n");}
  assert.ok(Date.now()>=target,"this process's clock did not move");
  assert.ok(await dbNow()>=target,"the database clock did not move");
 }
@@ -586,8 +588,7 @@ try{
   report("CUTOFFS",{distinct:cutoffs.length,followed:chosen.length,firstInSeconds:Math.round((cutoffs[0]-await dbNow())/1000)});
   let preserved=0,attested=false;
   for(const cutoff of chosen){
-   const wait=cutoff-170000-await dbNow();
-   if(wait>0)await sleep(wait);
+   await waitUntil(cutoff-170000);
    // As production does: two at a time, again and again until nothing is left.
    let got,passes=0;
    do{got=await preOnce();preserved+=got;passes++;}while(got>0&&await dbNow()<cutoff-5000);
@@ -799,12 +800,13 @@ try{
   // SQ 123's scheduled departure moved 20 minutes (a positive); SQ 789's did not.
   const body=Buffer.from(JSON.stringify({departures:[answer("SQ 123",service+20*60000),answer("SQ 789",service+4*60000)]}));
   let calls=0;
-  const lane=createProductionDetachedPostLane({sourcePool,reviewPool,reservePool,credential:"fixture-only",assertCommissioned:async()=>true,
+  const lane=createProductionDetachedPostLane({sourcePool,reviewPool,reservePool,credential:LIVE||"fixture-only",assertCommissioned:async()=>true,
    liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("unexpected non-200")},signal,githubRunId:"123456790",intervalMs:100,limit:8,parallelism:1,
    readReviewedRoutes:createProductionDetachedPostRouteReader({pool:store.reader,trust:routeTrustStore,references:[reference],mode:"ACQUIRE",githubRunId:"123456790"}),
-   requestImpl:(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{calls++;const response=Readable.from([body]);response.statusCode=200;response.headers={};callback(response)};return req}});
+   ...(LIVE?{}:{requestImpl:(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{calls++;const response=Readable.from([body]);response.statusCode=200;response.headers={};callback(response)};return req}})});
   const sent=await lane.tick();
-  assert.equal(sent.captured,1,JSON.stringify(sent));assert.equal(calls,1);
+  if(LIVE)report("LABEL_REQUEST_SENT",{captured:sent.captured,outcomes:sent.outcomes,non200:sent.non200HttpStatusCounts});
+  assert.equal(sent.captured,1,JSON.stringify(sent));if(!LIVE)assert.equal(calls,1);
   step("OUTCOME_ANSWER_STORED_ON_TIME");
   // Two hours after the later flight's departure, the answer is matched.
   await waitUntil(service+4*60000+7200000+60000);
@@ -823,7 +825,8 @@ try{
    postSigningKey:createPrivateKey(Buffer.from(secretKey("post"),"base64")),assertCommissioned:async()=>true,signal,limit:32});
   const reviewed=await survivesDeath("MATCH_SWEEP",()=>sweep());
   console.log(JSON.stringify({status:reviewed.status,selected:reviewed.selected,issued:reviewed.issued,notDue:reviewed.notDue,unverified:reviewed.unverified,unverifiedStages:reviewed.unverifiedStages}));
-  assert.equal(reviewed.issued,1,"the attested flight was not matched with its outcome "+JSON.stringify({...reviewed,privateWires:undefined,
+  if(LIVE){report("MATCHED",{selected:reviewed.selected,issued:reviewed.issued,notDue:reviewed.notDue,unverified:reviewed.unverified});assert.ok(reviewed.issued>=1,"no real flight was matched with its outcome");}
+  else assert.equal(reviewed.issued,1,"the attested flight was not matched with its outcome "+JSON.stringify({...reviewed,privateWires:undefined,
    sent:route.postDispatchEarliestUtc,flight:iso(service+4*60000),now:iso(Date.now())}));
   const publish=createProductionDetachedSettlementPublisher({...archive,writerPool:store.publisher,readerPool:store.reader});
   for(const item of reviewed.privateWires)assert.match((await survivesDeath("MATCH_PUBLISH",()=>publish(item))).status,/VERIFIED/);
@@ -853,6 +856,16 @@ try{
    return;
   }
   const rows=(await q("SELECT payload_bytes FROM phase7_private.derived_release_bundle_v39")).rows.map(r=>JSON.parse(r.payload_bytes.toString("utf8")));
+  if(LIVE){
+   assert.ok(rows.length>=1,"no real labelled bundle");
+   const found={};
+   for(const bundle of rows)for(const r of bundle.conditional.rows){const k=r.censoring+":"+r.value;found[k]=(found[k]??0)+1}
+   const {readDataset:exported}=await import("../scripts/uv022-phase7b-dataset.mjs");
+   const data=await exported({query:q});
+   report("LABELLED",{bundles:rows.length,labelsByState:found,datasetRecords:data.summary.records,datasetLabelled:data.rows.filter(r=>r.label!==null).length});
+   assert.ok(data.rows.some(r=>r.label!==null),"the dataset export holds no real label");
+   return;
+  }
   assert.equal(rows.length,1,"no kept bundle");
   assert.deepEqual(rows[0].conditional.rows.map(r=>[r.value,r.censoring]),[[1,"observed"]]);
   for(const value of ["WSSS","OMAA","SIA","SQ 123","SQ123"])assert.ok(!JSON.stringify(rows).includes(value),"a source value is in the bundle");

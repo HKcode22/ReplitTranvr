@@ -1,0 +1,67 @@
+name: UV022 live label (real flights to a matched label, disposable database)
+# Starts a moved clock 12 hours back, buys a real departure board whose flights
+# have already left, records them before departure on that clock, then advances
+# it, asks the provider for the real outcome and matches it. About 6 provider
+# units, a database thrown away with the runner, and no production access.
+# Nothing from a flight is printed. Raise "run" in live-rehearsal.json to repeat.
+on:
+  push:
+    branches: [phase6b/uv022-clean-restart, 'uv022-scratch/live-label']
+    paths: ['config/phase6b/live-rehearsal.json', '.github/workflows/uv022-live-label.yml', 'tests/later-chain-pg16.mjs']
+permissions:
+  contents: read
+concurrency:
+  group: uv022-live-label
+  cancel-in-progress: false
+jobs:
+  live-label:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Retrieve exact prior production SQL contracts (fixtures only)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016
+          path: .uv022-contracts
+          persist-credentials: false
+          sparse-checkout: |
+            migrations/baseline
+            migrations/staged
+            data-collection/phase5/review-tools
+      - name: Start a local Postgres whose clock the test can move
+        env:
+          PGPASSWORD: uv022_disposable_fixture_only
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq faketime >/dev/null
+          lib=$(find /usr/lib -name 'libfaketime.so.1' | head -1)
+          test -n "$lib"
+          echo "UV022_FAKETIME_LIB=$lib" >> "$GITHUB_ENV"
+          echo -43200 > /tmp/uv022clock
+          bin=/usr/lib/postgresql/16/bin
+          echo "$PGPASSWORD" > /tmp/uv022pw
+          "$bin/initdb" -D /tmp/uv022pg -U postgres --pwfile=/tmp/uv022pw --auth=scram-sha-256 >/dev/null
+          LD_PRELOAD="$lib" FAKETIME_TIMESTAMP_FILE=/tmp/uv022clock FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1 \
+            "$bin/pg_ctl" -D /tmp/uv022pg -w -l /tmp/uv022pg.log -o '-p 5432 -k /tmp -c max_connections=200' start >/dev/null
+          psql -X -h 127.0.0.1 -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE uv022_offline' >/dev/null
+      - name: Real flights from provider response to a matched label
+        env:
+          UV022_LIVE_PROVIDER_KEY: ${{ secrets.AERODATABOX_API_KEY }}
+          UV022_LATER_HORIZON: T-6h
+          UV022_CLOCK_FILE: /tmp/uv022clock
+          FAKETIME_TIMESTAMP_FILE: /tmp/uv022clock
+          FAKETIME_NO_CACHE: '1'
+          FAKETIME_DONT_FAKE_MONOTONIC: '1'
+          PGPASSWORD: uv022_disposable_fixture_only
+          UV022_PG16_ONLY: later-chain
+          UV022_FAA_STATUS: '1'
+          UV022_DESTINATION_WEATHER: '1'
+        run: LD_PRELOAD="$UV022_FAKETIME_LIB" bash tests/production-contract-pg16.sh
