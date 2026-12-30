@@ -1,0 +1,55 @@
+name: Pilot E05 — pinned stronger FAA dropout native archive and review audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e05-strong-dropout-readback.yml'
+      - 'scripts/audit_pilot_e05_strong_dropout_archive.py'
+      - 'scripts/test_audit_pilot_e05_strong_dropout_archive.py'
+concurrency:
+  group: pilot-e05-strong-dropout-pinned-audit
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archived-strong-vs-standard:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify immutable original training run commit and artifact id
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/52679888762" --jq .head_sha)" = "cb7f65e7c01b6179c4ea64ff4f5702b92bf2f1af"
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/52679888762" --jq .conclusion)" = "success"
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18212466468" --jq .workflow_run.id)" = "52679888762"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18212466468/zip" > original-e05-strong-dropout.zip
+      - name: Verify native saved weights, matched research losses and strict refusal tests
+        run: |
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e05_strong_dropout_archive.py -v
+          python scripts/audit_pilot_e05_strong_dropout_archive.py original-e05-strong-dropout.zip --out e05-strong-archive-readback.json
+      - name: Refuse prospective/customer or selection promotions
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('e05-strong-archive-readback.json'))
+          assert r['status']=='VERIFIED_ARCHIVED_TWELVE_NATIVE_FITS_NO_PROMOTION'
+          assert r['modelFitsTotal']==12 and r['newTrainingDesigns']==2
+          assert r['liveCustomerHold'] and not any(r[k] for k in (
+            'historicalSourceReceiverVerified','independentProspectiveValidation',
+            'canSelectOrPromoteFromExposedDevelopment','customerReady'))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e05-strong-dropout-verified-archive-readback
+          path: e05-strong-archive-readback.json
+          retention-days: 30
+          if-no-files-found: error
