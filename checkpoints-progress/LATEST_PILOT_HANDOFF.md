@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec 29, 2026, 09:11 PM PST — PR #1161 OPTIONAL 60-MIN TODAY-CANCELLATION CUT-OFF FOUR NEW SOURCE/FEATURE BOUNDARY REGRESSIONS CODED, exact CI PENDING.** Extends 3 teammate original tests with 60-minute inclusive and 59-minute exclusion, future-received and uncertain event refusal, uncovered airport board UNKNOWN, and default OFF/invalid settings refusal. Existing source computation and original official model unchanged, no trained feature approval or release. E05 early 2025 source-backed model trial #52683620977 still IN PROGRESS on its original branch commit. [checkpoint](./2026-12-30/2026-12-30T05-11-39-269Z-00f1f0f8cf47.md). LIVE_CUSTOMER_HOLD preserved.
+
 **Dec 29, 2026, 09:07 PM PST — E12 stored Not scored/stale act/policy and forged numeric percentage finite [x] VERIFIED after preserving concurrent PR #1161.** Exact original source a935e4e4 six workflows SUCCESS including [offline #52683839388](https://github.com/HKcode22/ReplitTranvr/actions/runs/52683839388), teammate advisor #52683839531, V3.1 no-paid shadow #52683839411. No customer/partner/source GO. [closure checkpoint](./2026-12-30/2026-12-30T05-07-35-715Z-afad0bca9ee6.md). Independent two 2025-only E05 forward model folds #52683620977 still source-backed IN PROGRESS. LIVE_CUSTOMER_HOLD unchanged.
 
 
