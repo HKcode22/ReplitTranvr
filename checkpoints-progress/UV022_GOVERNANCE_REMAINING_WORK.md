@@ -37,7 +37,7 @@ collected a flight in production yet; the first paid request is Tue Jan 5.
 | R4 | Labels made and matched | outcome requests armed; rehearsal | tested, real flights | 140 |
 | R5 | What is kept survives deletion of the source | kept records hold no source values | tested, real flights | 100 |
 | R6 | Nothing stops or loses data without an email to you | stall alert; yield, label, input-source and safety-stop alarms | tested; daily report in production | none known |
-| R7 | A safety stop can be seen and cleared | `uv022-safety-stop.mjs` (item 145) | tested | none known |
+| R7 | A safety stop can be seen and cleared | `uv022-safety-stop.mjs` (item 145) | check run in production Dec 30; clear tested only | none known |
 | R8 | Cycle 3 follows without rebuilding | generator, standing approval | tested only | 125, 126, 127, 80 |
 
 ### The causes of lost data in UV001 to UV020, and what stands against each now
@@ -121,7 +121,7 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
       ```bash
       cd ~/workspace/uv022-run && git pull --ff-only && UV022_OWNER_DATABASE_URL="$DATABASE_URL" node scripts/uv022-safety-stop.mjs --clear-deletion
       ```
-      *tested*
+      *tested; the report ran in production Dec 30, run 52659711928: no stops, nothing late. The clear command has not been needed.*
 - [x] 146. **Draw and day-preparation lanes run in production.** Dec 30, runs 52656106262 and
       52656178110: both reached the database and reported no day due, with no provider request. *production*
 - [x] 147. **Whole-cycle counts.** Planned, asked, stored, enrolled, preserved and missed by study day,
