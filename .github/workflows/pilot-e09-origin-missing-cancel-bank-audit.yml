@@ -1,0 +1,46 @@
+name: Pilot E09 — independent cancellation schedule-bank native audit
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/audit_pilot_e09_origin_missing_cancel_bank.py'
+      - 'scripts/test_audit_pilot_e09_origin_missing_cancel_bank.py'
+      - '.github/workflows/pilot-e09-origin-missing-cancel-bank-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  independent-readback:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test exact feature inventory refusal
+        run: |
+          python -m py_compile scripts/audit_pilot_e09_origin_missing_cancel_bank.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e09_origin_missing_cancel_bank.py -v
+      - name: Pin successful original artifacts
+        run: |
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52702050486 --jq .head_sha)" = 68fb90035e2798c4fd6d9f287791ef9aba12c487
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52702050486 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18220454316 --jq .workflow_run.id)" = 52702050486
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18220454316 --jq .digest)" = sha256:e1cb5cc6d62d109602846e8aba42ad15ef5436e688073a86ca08068be2e3faf6
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18220454316/zip > new.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296/zip > lgb.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18215554552/zip > cat.zip
+      - name: Verify six native weights, matched source and review accounting
+        run: PYTHONPATH=scripts python scripts/audit_pilot_e09_origin_missing_cancel_bank.py new.zip lgb.zip cat.zip --out audit.json
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e09-cancel-bank-independent-audit
+          path: audit.json
+          retention-days: 30
+          if-no-files-found: error

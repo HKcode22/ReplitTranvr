@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**E12 revision guard regression 1237/1237 green; E09 six fits completed.** Bank-enriched CatBoost improves origin-missing capture both folds, not every Brier/capture cell. Independent audit pending. Mahid PR 1167 six-hour shadow path default off, synthetic wiring verified only. [Checkpoint](./2026-12-30/2026-12-30T07-41-00-000Z-d24170bece23.md).
+
 **E12 initial CI 1231/1234; three deferred board mock failures repaired without changing production guard; new mismatch/missing token regression added.** Six other exact workflows green. E09 six specialist experiment still running at inspection. [Checkpoint](./2026-12-30/2026-12-30T07-35-00-000Z-3aa830646360.md).
 
 **E12 server display revision binding implemented; exact CI pending.** E09 ranking preflight/archive admission green, source reconstruction/training #52702050486 running. Prior exact offline/governance/blind SUCCESS. [Checkpoint](./2026-12-30/2026-12-30T07-26-00-000Z-68fb90035e27.md).
