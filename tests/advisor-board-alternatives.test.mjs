@@ -7,7 +7,7 @@ import {spawn} from 'node:child_process';
 import {runInNewContext} from 'node:vm';
 import {boardAlternatives,boardPathsFor,matchingBoardOptionIds,BOARD_SOURCE} from '../server/live/board-alternatives.mjs';
 import {advisorRebookingOptions} from '../server/booking/advisor-options.mjs';
-import {advisorScheduleBinding} from '../server/booking/advisor-schedule-binding.mjs';
+import {advisorScheduleBinding,parseAdvisorBoardQuery} from '../server/booking/advisor-schedule-binding.mjs';
 import {localDate,localMinutes} from '../server/live/util.mjs';
 
 // Entirely fictional schedules. No provider, GDS or airline is called.
@@ -175,6 +175,11 @@ test('advisor server serves board options read-only and labels them in the rules
  const auth={authorization:'Basic '+Buffer.from('advisor:'+token).toString('base64')};
  const base=`http://127.0.0.1:${port}`,q=new URLSearchParams({alertId:id,scoredAt:String(card.scoredAt),scheduleBinding:binding});
  assert.equal((await fetch(`${base}/api/board-alternatives?${q}`,{headers:auth})).status,403);
+ const duplicate=new URLSearchParams(q);duplicate.append('scoredAt',String(card.scoredAt));
+ const coercible=new URLSearchParams(q);coercible.set('scoredAt','0x'+card.scoredAt.toString(16));
+ for(const bad of [duplicate,coercible]){
+  assert.equal((await fetch(`${base}/api/board-alternatives?${bad}`,{headers:{...auth,'x-travnr-local':'1'}})).status,400);
+ }
  const stale=new URLSearchParams({alertId:id,scoredAt:String(card.scoredAt-1),scheduleBinding:binding});
  assert.equal((await fetch(`${base}/api/board-alternatives?${stale}`,{headers:{...auth,'x-travnr-local':'1'}})).status,409);
  const r=await fetch(`${base}/api/board-alternatives?${q}`,{headers:{...auth,'x-travnr-local':'1'}});
@@ -378,4 +383,29 @@ test('saved board fill preserves different schedule versions with the same fligh
  await b.api.fillFromBoard();
  assert.deepEqual(JSON.parse(b.get('options').value).map(o=>o.id),
   ['OPTION-1','OPTION-2','BOARD-1'],'repeat fill must not duplicate full schedule');
+});
+
+test('malformed duplicate current board IDs are quarantined regardless of order',()=>{
+ const board=boardAlternatives(alert,[{pulledAt:T0,legs:[leg('1006',T0+3*H),leg('1007',T0+4*H)]}],{now:T0});
+ const [a,b]=board.options;
+ for(const malformed of [{id:a.id},{...a,priceUsd:1},{...a,segments:null},{...a,source:'GDS_VERIFIED'}]){
+  for(const options of [[a,malformed,b],[malformed,a,b]])
+   assert.deepEqual([...matchingBoardOptionIds([a,b],{options})],[b.id]);
+  assert.deepEqual([...matchingBoardOptionIds([a,malformed,b],board)],[b.id]);
+ }
+});
+test('board query rejects omitted, duplicate, foreign and coercible snapshot values',()=>{
+ const valid={alertId:'a',scheduleBinding:'a'.repeat(64),scoredAt:'123456789'};
+ assert.deepEqual(parseAdvisorBoardQuery(new URLSearchParams(valid)),{alertId:'a',expectedScheduleBinding:'a'.repeat(64),expectedScoredAt:123456789});
+ for(const v of ['','0',' 123','123 ','+123','01','1e3','0x10','1.0','-1','9007199254740992']){
+  assert.equal(parseAdvisorBoardQuery(new URLSearchParams({...valid,scoredAt:v})),null);
+ }
+ for(const k of Object.keys(valid)){
+  const omitted=new URLSearchParams(valid);omitted.delete(k);
+  assert.equal(parseAdvisorBoardQuery(omitted),null);
+  const duplicate=new URLSearchParams(valid);duplicate.append(k,valid[k]);
+  assert.equal(parseAdvisorBoardQuery(duplicate),null);
+ }
+ assert.equal(parseAdvisorBoardQuery(new URLSearchParams({...valid,unknown:'1'})),null);
+ assert.equal(parseAdvisorBoardQuery(new URLSearchParams({...valid,scheduleBinding:'bad'})),null);
 });

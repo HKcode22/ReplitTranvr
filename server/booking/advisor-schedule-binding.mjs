@@ -78,6 +78,21 @@ export function uniqueAdvisorAlert(alerts,id){
  }
  return match;
 }
+// GET uses the same snapshot as POST. Refuse duplicate, unknown, omitted or
+// coercible query values; an ambiguous request must not select a board.
+export function parseAdvisorBoardQuery(q){
+ const names=['alertId','scheduleBinding','scoredAt'];
+ if(!q||typeof q.getAll!=='function'||typeof q.keys!=='function'||
+    [...q.keys()].some(k=>!names.includes(k))||names.some(k=>q.getAll(k).length!==1))return null;
+ const alertId=q.get('alertId'),expectedScheduleBinding=q.get('scheduleBinding'),clock=q.get('scoredAt');
+ if(typeof alertId!=='string'||!alertId.length||alertId.length>256||
+    typeof expectedScheduleBinding!=='string'||! /^[a-f0-9]{64}$/.test(expectedScheduleBinding)||
+    typeof clock!=='string'||! /^(0|[1-9][0-9]{0,15})$/.test(clock))return null;
+ const expectedScoredAt=Number(clock);
+ if(!Number.isSafeInteger(expectedScoredAt)||expectedScoredAt<=0)return null;
+ return {alertId,expectedScheduleBinding,expectedScoredAt};
+}
+
 const REVIEW_FIELDS=new Set(['alertId','expectedScheduleBinding','expectedScoredAt','ticket','client','agency','options','sameTicketFlights']);
 export function parseAdvisorReviewBody(bytes){
  try{

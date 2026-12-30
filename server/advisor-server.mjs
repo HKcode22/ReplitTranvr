@@ -14,7 +14,7 @@ import { verifyChain } from './live/scoring.mjs';
 import { LEVELS, researchOnlyAdvisorCard, advisorReadbackCard } from './live/alerts.mjs';
 import { readTrips } from './booking/store.mjs';
 import {resolveAdvisorTrip} from './booking/advisor-trip-lookup.mjs';
-import {matchesAdvisorSchedule,matchesAdvisorReview,matchesAdvisorPostRead,uniqueAdvisorAlert,parseAdvisorReviewBody,advisorReviewContext,advisorTicketScope} from './booking/advisor-schedule-binding.mjs';
+import {matchesAdvisorSchedule,matchesAdvisorReview,matchesAdvisorPostRead,uniqueAdvisorAlert,parseAdvisorBoardQuery,parseAdvisorReviewBody,advisorReviewContext,advisorTicketScope} from './booking/advisor-schedule-binding.mjs';
 import { rulesCheck, ENGINE_VERSION } from './booking/rules-engine.mjs';
 import { publicResult } from './booking/rules-routes.mjs';
 import { advisorRebookingOptions } from './booking/advisor-options.mjs';
@@ -93,9 +93,11 @@ const server = createServer(async (req, res) => {
       // Read-only: same-route nonstops from the departures boards the feed already saved. No provider call.
       if (req.headers['x-travnr-local'] !== '1') { json(res, 403, { error: 'Same-page request required' }); return; }
       const q = new URL(String(req.url), 'http://advisor.local').searchParams;
-      const alert = uniqueAdvisorAlert(await alertList(), q.get('alertId'));
+      const snapshot=parseAdvisorBoardQuery(q);
+      if(!snapshot){json(res,400,{error:'Invalid board review snapshot; refresh and reopen'});return;}
+      const alert = uniqueAdvisorAlert(await alertList(), snapshot.alertId);
       if (!alert?.rulesCheck) { json(res, 404, { error: 'No rules check for this alert' }); return; }
-      if (!matchesAdvisorReview(alert, { alertId: q.get('alertId'), expectedScheduleBinding: q.get('scheduleBinding'), expectedScoredAt: Number(q.get('scoredAt')) })) {
+      if (!matchesAdvisorReview(alert, snapshot)) {
         json(res, 409, { error: 'Alert changed; refresh and reopen the rules check' }); return; }
       // A saved board is not an independent agency booking revision witness.
       // Refuse options derived from the old alert after ANY booked itinerary
@@ -109,9 +111,7 @@ const server = createServer(async (req, res) => {
       // alert and private itinerary before returning earlier recommendations.
       const latest=uniqueAdvisorAlert(await alertList(),alert.id);
       const latestTrip=latest?.rulesCheck?currentAdvisorTrip(latest):null;
-      if(!matchesAdvisorPostRead(alert,trip,latest,latestTrip,{
-        alertId:q.get('alertId'),expectedScheduleBinding:q.get('scheduleBinding'),
-        expectedScoredAt:Number(q.get('scoredAt'))})){
+      if(!matchesAdvisorPostRead(alert,trip,latest,latestTrip,snapshot)){
         json(res,409,{error:'Alert or private booking changed while reading board; refresh and reopen'});return;
       }
       json(res,200,{alertId:alert.id,scoredAt:alert.scoredAt,scheduleBinding:alert.rulesCheck.scheduleBinding,...alternatives});

@@ -147,9 +147,11 @@ const exactBoardOption = o => {
 export function matchingBoardOptionIds(requested, current) {
   const candidates = new Map(), bad = new Set(), count = new Map();
   for (const o of Array.isArray(current?.options) ? current.options : []) {
+    if(typeof o?.id!=='string')continue;
     const signature = exactBoardOption(o);
-    if (signature === null) continue;
-    if (candidates.has(o.id) || bad.has(o.id)) {
+    // A malformed record with the same ID is still contradictory evidence.
+    // Quarantine it regardless of ordering; never recover from another copy.
+    if (signature===null || candidates.has(o.id) || bad.has(o.id)) {
       candidates.delete(o.id); bad.add(o.id);
     } else candidates.set(o.id,signature);
   }
