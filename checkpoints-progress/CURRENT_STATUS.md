@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**E11/E12 six-hour shadow guard verified 1239/1239; aggregate-only readback implemented, CI pending.** E09 frozen transfer preflight and archive pin green; actual replay/transfer running at inspection. [Checkpoint](./2026-12-30/2026-12-30T07-53-00-000Z-6b2c00bccb53.md).
+
 **E09 frozen cancellation bank transfer implemented; exact CI pending.** Seven frozen weights, earlier replay and later comparison; no training. Shadow successor five workflows green, offline running at initial inspection. [Checkpoint](./2026-12-30/2026-12-30T07-50-00-000Z-32da40a0e15d.md).
 
 **E09 six native fits independently verified; E11/E12 exact 6h shadow artifact and grade guards implemented, CI pending.** Original E09 source and independent audit green; CatBoost bank capture improves 3/4, Brier 2/4. [Checkpoint](./2026-12-30/2026-12-30T07-49-00-000Z-3797fd63e02c.md).
