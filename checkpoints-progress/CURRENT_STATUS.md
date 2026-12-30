@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 09:47 PM PST — E05 full original NovDec2025 historical ten frozen saved-model source CI now SUCCESS #52688376307 with independent source-free report #52688510588 also SUCCESS; identical model science vs originally saved source failure, no new native fitting, finite E12 stale advisor safety verified.** Broad TravelPlex source/partner/L1/L2 HOLD. [checkpoint](./2026-12-30/2026-12-30T05-47-25-894Z-2e73e34e28e8.md).
+
 **Dec 29, 2026, 09:43 PM PST — independent source-free original saved NovDec E05 frozen-model report audit [x] SUCCESS #52688510588, 52,472 original historical scheduled rows, ten old weights scored, zero training.** Source original CI failed after original saved report, original rerun pending; L1/L2 and actual source rights still HOLD. [checkpoint](./2026-12-30/2026-12-30T05-43-34-295Z-3b81675a2020.md).
 
 **Dec 29, 2026, 09:40 PM PST — Independent pinned original NovDec 2025 frozen-native source report audit implemented; recovered original completed report after stdout-only failure.** 52,472 historical schedules and zero native fits; original report/raw SHA, 5 negative tests locally pass; exact GitHub CI pending. No partner GO. [checkpoint](./2026-12-30/2026-12-30T05-40-02-883Z-64331eb15c7a.md).
