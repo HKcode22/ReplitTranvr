@@ -137,10 +137,15 @@ export function researchOnlyAdvisorCard(alert) {
   // old cached readback). Redact only demonstrably unsupported certainty:
   // nonempty pre-qualification percentage/probability, confirmation or
   // asserted live status. Source flags and policy causes still always downgrade.
-  const safeHeadline = typeof alert.headline === 'string' && alert.headline.trim().length > 0 && (
-    alert.headline.startsWith('Historical research model scores only—not validated live flight probabilities:') ||
-    alert.headline.startsWith('Not scored:') ||
-    !/(%|\bconfirmed\b|\bguaranteed\b|\bverified live\b|\breal.time forecast\b|\bcertain cancellation\b)/i.test(alert.headline));
+  // A research/no-score prefix never authenticates appended certainty or booking claims.
+  // This is a read-only display downgrade: the archived source stays immutable.
+  const unsafeCertainty = typeof alert.headline === 'string' &&
+    /\b(?:confirmed|guaranteed|definitely|verified live|real.time forecast|certain cancellation|customer approved|production ready|book now|rebook automatically)\b/i.test(alert.headline);
+  const safeHeadline = typeof alert.headline === 'string' && alert.headline.trim().length > 0 &&
+    alert.headline.length <= 1000 && !unsafeCertainty && (
+      alert.headline.startsWith('Historical research model scores only—not validated live flight probabilities:') ||
+      alert.headline.startsWith('Not scored:') ||
+      !/%/.test(alert.headline));
   const level = Object.hasOwn(LEVELS, alert.level) ? alert.level : 'unscored';
   return {...alert,
     level,

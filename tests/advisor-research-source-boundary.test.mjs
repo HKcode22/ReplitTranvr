@@ -165,3 +165,27 @@ test('E12 advisor displays bounded model coverage with original source caveat',(
  assert.ok(src.includes('does not verify airline/weather source timing'));
  assert.ok(src.includes('ev.originalSourceClocksVerified!==false'));
 });
+
+// A stored legacy headline prefix must not license unsupported operational claims.
+test('E12 legacy research/no-score headline prefix never launders live or guaranteed certainty',()=>{
+ const built=alert({...base,dot:.85,material:.55,cancel:.3});
+ assert.match(researchOnlyAdvisorCard(built).headline,/Historical research model scores only/);
+ for(const headline of [
+  'Historical research model scores only—not validated live flight probabilities: 100% guaranteed cancellation.',
+  'Historical research model scores only—not validated live flight probabilities: production ready, book now.',
+  'Not scored: verified live flight status; rebook automatically.',
+  'Not scored: definitely confirmed airline cancellation.'
+ ]) {
+  const old={id:'legacy',level:'act',headline,lowData:false};
+  const original=JSON.stringify(old),safe=researchOnlyAdvisorCard(old);
+  assert.equal(JSON.stringify(old),original);
+  assert.notEqual(safe.headline,headline);
+  assert.match(safe.headline,/Archived unqualified model alert:/);
+  assert.equal(safe.lowData,true);
+  assert.equal(safe.researchOnly,true);
+  assert.equal(safe.qualifiedLivePrediction,false);
+  assert.equal(safe.partnerOutboundApproved,false);
+  assert.deepEqual(researchOnlyAdvisorCard(safe),safe);
+ }
+ assert.equal(researchOnlyAdvisorCard({headline:'old neutral research note'}).headline,'old neutral research note');
+});

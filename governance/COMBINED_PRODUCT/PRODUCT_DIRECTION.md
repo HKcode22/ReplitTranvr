@@ -56,6 +56,8 @@ First improve source quality/identity, legitimate data support and missingness; 
 - [ ] **IN PROGRESS — E11 archived input-gap intersection and strict witness validation:** Added exact disjoint missing-family signatures and hypothetical single-family-only gap counts, with adversarial equal-length duplicate/malformed reason-array refusals and conservation tests. These are diagnostic counts only, not recovered sources, qualified forecasts, new fits or promotion. Exact saved-weight and offline CI pending. [Checkpoint](../../checkpoints-progress/2026-12-30/2026-12-30T04-20-08-000Z-31b9f233051f.md).
 
 
+- [ ] **IN PROGRESS — scoped E12 legacy research-label boundary (exact CI pending):** Reject appended unsupported certainty/booking claims after research/no-score prefix on advisor readback. Preserve genuine historical percentages, benign legacy notes, frozen records, source/partner holds. [checkpoint](../../checkpoints-progress/2026-12-30/2026-12-30T04-23-37-948Z-b2affe16a6c9.md).
+
 ## 5. P0 readiness evidence — release-critical checklist
 
 | Area | Done when | If missing | Current status |

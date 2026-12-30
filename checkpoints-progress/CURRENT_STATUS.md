@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 08:23 PM PST — E12 legacy advisor research headline certainty guard implemented, new CI pending.** No original data/model/customer approval altered. [Checkpoint](./2026-12-30/2026-12-30T04-23-37-948Z-b2affe16a6c9.md).
+
 **Dec 29 Pacific — E07 preflight defect repaired; E09 aggregate readback implemented.** Exact e6790feb 1112/1112, 670 reports and three software CI green; E07 research CI failed date parsing before archive access. Exact January whitelist repair and fourth test. E09 pinned aggregate readback verifies all partitions/subgroups; two tests pending. E02/E08 active. Both plans 25/18 scoped checks, no new closure. [Checkpoint 671](2026-12-29/2026-12-29T10-55-00-000Z-e6790febb88c.md). LIVE_CUSTOMER_HOLD.
 
 **Dec 29 Pacific — team PR1150 verified; E07 natural FAA-support calibration advanced.** Exact 4c136bac 1112/1112, five workflows green, 669 reports. Team inbound structural missingness and pre-capture weather change preserved; actual source qualification remains open. New E07 two pinned native weights, January-only shrinkage calibration, three tests and retrospective replay pending. E02/E08 running. Both plans 25/18 checked. [Checkpoint 670](2026-12-29/2026-12-29T10-50-00-000Z-4c136bac0191.md). LIVE_CUSTOMER_HOLD.
