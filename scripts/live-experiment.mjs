@@ -12,7 +12,7 @@ import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, readdir
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { experimentSettings, nextWaitMs, estimateUnits, unitsSpent, classifyCycle, clearDeadLease, deadLease, acquireSupervisorLock,
-  storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, objectStorageClient, backupOnce, auditBackupSnapshot, restoreIfEmpty, defaultBucketId } from '../server/live/experiment.mjs';
+  storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, sameDayLaneOpen, objectStorageClient, backupOnce, auditBackupSnapshot, restoreIfEmpty, defaultBucketId } from '../server/live/experiment.mjs';
 import { planRetention, applyRetention } from '../server/live/retention.mjs';
 import { pickDepartures, sameDayPickTime, sameDaySelection, watchlistTrip, mergeWatchlist, pruneDeparted, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
 import { readExperimentEvidence } from '../server/live/experiment-evidence.mjs';
@@ -235,6 +235,9 @@ async function sampleFlights(pickDate = null) {
 const WATCH_MAX = 400;
 const SAMEDAY_PER_HOUR = Math.max(0, Math.min(30, Math.floor(Number(env.LIVE_SAMEDAY_PER_HOUR ?? 10)) || 0));
 const SAMEDAY_LEAD = [140, 200];
+// Dec 30 (Karim: always keep units left): the lane pauses once the run's units left under its own total
+// cap fall to LIVE_SAMEDAY_STOP_UNITS_LEFT (default 2000), so the watched flights keep the rest.
+const SAMEDAY_STOP_UNITS_LEFT = Math.max(0, Math.floor(Number(env.LIVE_SAMEDAY_STOP_UNITS_LEFT ?? 2000)) || 0);
 const SAMEDAY_BOARD_MAX_AGE = 30 * 60_000; // minutes before departure
 function historyReady(now) {
   const days = Math.floor(Number(env.LIVE_NATIONAL_BACKFILL_DAYS || 0));
@@ -381,8 +384,10 @@ while (!stopping) {
         save();
       }
       // Dec 29: same-day 2 h lane, once an hour (see sameDayPick)
+      const laneSpent = unitsSpent(cfg.dataDir, state.startDay);
       if (SAMEDAY_PER_HOUR > 0 && now - (state.lastSameDayAt ?? 0) >= 60 * 60_000 && historyReady(now) &&
-          (unitsSpent(cfg.dataDir, state.startDay).byDay[today()] ?? 0) < 0.7 * cfg.dailyUnitCap) {
+          sameDayLaneOpen({ spentToday: laneSpent.byDay[today()] ?? 0, spentTotal: laneSpent.total ?? 0,
+            dailyCap: cfg.dailyUnitCap, experimentCap: cfg.experimentUnitCap, stopUnitsLeft: SAMEDAY_STOP_UNITS_LEFT })) {
         state.lastSameDayAt = now;
         try { await sameDayPick(); }
         catch (e) { say('same-day lane: skipped this hour: ' + String(e?.message ?? e).slice(0, 200)); }
