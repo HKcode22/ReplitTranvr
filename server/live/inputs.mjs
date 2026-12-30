@@ -694,7 +694,8 @@ export function buildInput(ctx) {
   if (!faa || ctx.faa?.complete === false) missing.push('FAA advisories');
   // Dec 27: FAA plan inputs count only when every plan carries the FAA posting time and our receipt time.
   const planClock = Boolean(faa) && planClockQualified(ctx.faa, T);
-  if (faa && !planClock) { faa.z_o_plan = null; faa.z_d_plan = null; missing.push('FAA plan posting times'); }
+  if (faa && !planClock) { faa.z_o_plan = null; faa.z_d_plan = null; missing.push('FAA plan posting times');
+    if ('z_o_plan_now' in faa) { faa.z_o_plan_now = null; faa.z_d_plan_now = null; } }
   // Dec 28: ctx.nwsTrainingRows reads Iowa State rows as training did (nws.mjs spcRow/vtecRow)
   const nwsOpt = { trainingRows: ctx.nwsTrainingRows === true };
   const nwsO = nwsFeatures(ctx.nws?.[target.origin], target.schedDep, T, nwsOpt), nwsD = nwsFeatures(arrivalKnown ? ctx.nws?.[target.dest] : null, arrT, T, nwsOpt);
