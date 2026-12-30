@@ -177,9 +177,30 @@ test('contradictory equal-time board copies never select an arbitrary alternativ
   assert.deepEqual(boardAlternatives(alert,pair,{now:T0}).options.map(x=>x.segments[0].flightNumber),['1007']);
  }
  assert.deepEqual(boardAlternatives(alert,[board([valid,valid])],{now:T0}).options.map(x=>x.segments[0].flightNumber),['1006']);
- assert.deepEqual(boardAlternatives(alert,[board([valid,cancelled]),{pulledAt:T0,legs:[valid]}],{now:T0}).options.map(x=>x.segments[0].flightNumber),['1006']);
+ assert.deepEqual(boardAlternatives(alert,[board([valid,cancelled]),{pulledAt:T0,legs:[{...valid,seenAt:T0-M}]}],{now:T0}).options.map(x=>x.segments[0].flightNumber),['1006']);
  assert.equal(boardAlternatives(alert,[board([valid]),{pulledAt:T0,legs:[cancelled]}],{now:T0}).options.length,0);
 });
+test('equal source-observation clocks with contradictory status are quarantined across wrapper refreshes',()=>{
+ const valid=leg('1006',T0+3*H,{seenAt:T0-8*M});
+ const cancelled={...valid,cancelled:true,status:'Canceled'};
+ const earlier={pulledAt:T0-6*M,legs:[valid]};
+ const later={pulledAt:T0-2*M,legs:[cancelled]};
+ for(const copies of [[earlier,later],[later,earlier]]){
+  const out=boardAlternatives(alert,copies,{now:T0});
+  assert.deepEqual(out.options,[],'new wrapper must not resolve a same-source-clock contradiction');
+  assert.equal(out.reason,'NO_LATER_NONSTOP_ON_SAVED_BOARD');
+ }
+ const same=boardAlternatives(alert,[earlier,{pulledAt:T0-2*M,legs:[valid]}],{now:T0});
+ assert.deepEqual(same.options.map(o=>o.segments[0].flightNumber),['1006']);
+ assert.equal(same.details[0].legObservedAt,T0-8*M);
+ assert.equal(same.details[0].boardReadAt,T0-2*M);
+ const trulyNewer={...valid,seenAt:T0-M};
+ const recovered=boardAlternatives(alert,[earlier,later,{pulledAt:T0,legs:[trulyNewer]}],{now:T0});
+ assert.deepEqual(recovered.options.map(o=>o.segments[0].flightNumber),['1006']);
+ assert.equal(recovered.details[0].legObservedAt,T0-M);
+ assert.equal(recovered.bookingActionAuthorized,false);
+});
+
 test('invalid saved board time zone and out-of-range clock do not disrupt valid options',()=>{
  const valid=leg('1007',T0+5*H),bad=leg('1006',T0+3*H,{destTz:'INVALID/TIMEZONE'}),huge=leg('1008',T0+4*H,{schedArr:1e30});
  const out=boardAlternatives(alert,[{pulledAt:T0,legs:[bad,huge,valid]}],{now:T0,limit:1});
