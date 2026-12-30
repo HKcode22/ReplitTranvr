@@ -53,7 +53,9 @@ jobs:
           r=json.load(open('verified-e05-forward-2025.json'))
           assert r['schema']=='travnr-e05-two-2025-fold-independent-audit-v1'
           assert r['sourceRunId']==52683620977
-          assert r['liveCustomerHold'] and r['noPromotion'] and r['actualNativeFits'] in (0,20)
+          assert r['liveCustomerHold'] and r['canPromote'] is False and r['customerReady'] is False
+          assert r['originalProviderReceiverClocksVerified'] is False and r['independentProspectiveValidation'] is False
+          assert r['actualNativeFits'] in (0,20)
           assert (r['actualNativeFits']==0)==(r['status']=='SOURCE_SUPPORT_HOLD_NO_FIT_VERIFIED')
           PY
       - uses: actions/upload-artifact@v4
