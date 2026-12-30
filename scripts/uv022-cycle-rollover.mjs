@@ -66,7 +66,7 @@ export async function cycleStageRollover(env,{root,codeSha40,now=()=>Date.now()}
  const {lastServiceEnd}=await import("./uv022-cycle-successor.mjs");
  const settingsPath=nextSettingsPath(root);
  const run=(mode,extra={})=>stageModule.runCycleStage({...env,...extra,UV022_STAGE_MODE:mode},{root,settingsPath,codeSha40});
- let next=null,approved=false,previousEndMs=NaN,turnedOver=null;
+ let next=null,approved=false,previousEndMs=NaN;
  if(settingsPath){
   const stage=stageModule.buildStage({root,settingsPath,codeSha40});
   next={manifestSha256:stage.input.manifestSha256,stageSha256:stage.stageSha256,costSha256:stage.costSha256,cycle:stage.settings.cycle,
@@ -76,6 +76,12 @@ export async function cycleStageRollover(env,{root,codeSha40,now=()=>Date.now()}
    approved=verifyCalendarApproval(env.UV022_CALENDAR_SIGNATURE,stage.input,stage.settings.calendarSignerFingerprintSha256,stage.standing,now()).admit===true;
   }catch{approved=false}
  }
+ return rollOver(rolloverAdapters({next,approved,previousEndMs,run,now}));
+}
+
+/** What to read and what to do, given something that runs one stage step. */
+export function rolloverAdapters({next,approved,previousEndMs,run,now=()=>Date.now()}){
+ let turnedOver=null;
  const matches=async mode=>{try{await run(mode);return true}catch{return false}};
  const observe=async()=>{
   const s={next,approved,previousEndMs,nowMs:now(),stageBeforeMs:next?.stageBeforeMs,current:null,turnoverBlockers:[]};
@@ -97,7 +103,7 @@ export async function cycleStageRollover(env,{root,codeSha40,now=()=>Date.now()}
  const perform=step=>run(step,step==="turnover"?{UV022_APPROVED_STAGE_SHA256:turnedOver.cycle.manifestSha256}:
   step==="preservation"?{UV022_APPROVED_STAGE_SHA256:next.manifestSha256}:
   {UV022_APPROVED_STAGE_SHA256:next.stageSha256,UV022_APPROVED_COST_SHA256:next.costSha256});
- return rollOver({observe,perform});
+ return {observe,perform};
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){

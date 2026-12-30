@@ -22,6 +22,7 @@ import {runDueDraw} from "../scripts/uv022-cycle-draw.mjs";
 import {readStagedCodeSha} from "../scripts/uv022-cycle-stage.mjs";
 import {inspectSwitchOn,switchCycleOn,switchCycleOff,requirePhysicalRestGuard} from "../server/collection/cycle-switch.mjs";
 import {canonicalCalendarSignaturePreimage} from "../server/collection/cycle2-calendar-signature.mjs";
+import {rollOver,rolloverAdapters} from "../scripts/uv022-cycle-rollover.mjs";
 
 const url=process.env.UV022_STAGE_PG_URL;
 assert.ok(url&&["localhost","127.0.0.1"].includes(new URL(url).hostname),"disposable localhost database only");
@@ -220,6 +221,40 @@ try{
  assert.equal((await commitEarlyPhase5Draw(writer,pins)).status,"EARLY_DRAW_IDEMPOTENT_READBACK");
  assert.equal((await admin.query("SELECT COUNT(*)::int n FROM clean.adb_sampling_draw WHERE run_day_index=1")).rows[0].n,4);
  assert.notEqual((await runDueDraw(writerForDue)).runDayIndex,1,"a drawn day is not drawn again");
+ assert.equal((await switchCycleOff(owner)).status,"CYCLE_SWITCHED_OFF");
+ // The unattended switch to a third cycle, over the same real steps. The
+ // second cycle is switched on and, on this disposable database, moved into
+ // the past. The preservation row and the standing approval are stood in for:
+ // each has its own test.
+ assert.equal((await switchCycleOn(owner,on)).status,"CYCLE_SWITCHED_ON");
+ await admin.query("SET session_replication_role=replica");
+ await admin.query("UPDATE clean.adb_phase6_calendar_day SET scheduled_start_utc=scheduled_start_utc-interval '90 days'");
+ await admin.query("SET session_replication_role=origin");
+ const third=syntheticCycle(10,dateAfter(20));
+ let preserved=false;
+ const thirdOn={...on,input:third.input,stageSha256:third.stageSha256,signature:signed(third.input),
+  readback:async()=>{if(full)await inspectP5V0093IndependentExactPostStage(reader,third.input,third.review,third.freeze)}};
+ const run=async(mode,extra={})=>{
+  if(mode==="check-turnover"||mode==="turnover")
+   return runTurnoverStep(admin,{step:mode,approvedManifestSha256:extra.UV022_APPROVED_STAGE_SHA256});
+  if(mode==="disable")return switchCycleOff(owner);
+  if(mode==="calendar")return commitP5InertB0062UtcStageOnce(calendarPool,third.input,third.review);
+  if(mode==="cost")return full?commitP5V0093CostOnlySevenRestOnce(costPool,third.input,third.review,third.freeze):null;
+  if(mode==="check-enable")return inspectSwitchOn(reader,{input:third.input,readback:thirdOn.readback,...(full?{}:{checkGuard:on.checkGuard})});
+  if(mode==="readback")return full?inspectP5V0093IndependentExactPostStage(reader,third.input,third.review,third.freeze):null;
+  if(mode==="readback-calendar")return inspectP5B0062IndependentCalendarStage(reader,third.input,third.review,costRole.role);
+  if(mode==="check-preservation")return {status:preserved?"MATCH":"ABSENT"};
+  if(mode==="preservation"){preserved=true;return {}}
+  if(mode==="enable")return switchCycleOn(owner,thirdOn);
+  throw Error("UNEXPECTED_STEP_"+mode);
+ };
+ const adapters=()=>rolloverAdapters({next:{manifestSha256:third.input.manifestSha256,stageSha256:third.stageSha256,
+  costSha256:third.costSha256,stageBeforeMs:Date.parse(third.input.calendarDays[0].startUtc)-(24*60+50)*60000},
+  approved:true,previousEndMs:Date.now()-30*D,run});
+ const rolled=await rollOver(adapters());
+ assert.deepEqual(rolled,{status:"UV022_ROLLOVER_DONE",reason:null,
+  performed:["disable","turnover","calendar",...(full?["cost"]:[]),"preservation","enable"]},JSON.stringify(rolled));
+ assert.deepEqual((await rollOver(adapters())).performed,[],"a second run does nothing");
  assert.equal((await switchCycleOff(owner)).status,"CYCLE_SWITCHED_OFF");
  console.log("CYCLE_STAGE_PG_PASS "+(full?"calendar, cost, readbacks, switch on/off and day 1 draw for two successive cycles":"calendar, switch and day 1 draw only: PostgreSQL below 16"));
 }finally{
