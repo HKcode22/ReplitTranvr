@@ -319,13 +319,31 @@ export function protectedBranchSourceExitCode(r){
   r?.originalVerified===false&&r?.providerCalls===0&&
   r?.phase6PaidGoCertifiedHere===false?0:2;
 }
+// Names of the switches and pins that would refuse the paid job; never values.
+export function sourceGatesNotMet(e){
+ const one=["V39_P5_SOURCE_OWNER_APPROVED","P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED",
+  "P6_PRIVATE_SOURCE_TRANSPORT_APPROVED","V39_PHASE5_FREEZE_SIGNED","V39_PHASE5_SOURCE_RIGHTS_APPROVED",
+  "V39_P5_SEVEN_REST_BUDGET_SIGNED","V39_P5_REST_UNIT_PRICE_APPROVED","V39_P5_SOURCE_DB_ROLE_REVIEWED",
+  "V39_PHASE6_PROCESS_ARMED"].filter(k=>e[k]!=="1");
+ const pins=["V39_P5_MANIFEST_SHA256","V39_P5_RELEASE_SHA256","V39_P5_RIGHTS_SHA256",
+  "V39_P5_PROVIDER_CONTRACT_SHA256","V39_P5_VERIFIED_PROVIDER_RANGE_EVIDENCE_SHA256",
+  "P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256"].filter(k=>!sha64(e[k]));
+ const present=["AERODATABOX_API_KEY","V39_P5_SOURCE_DATABASE_URL","P6_PRIVATE_READER_DATABASE_URL"].filter(k=>!e[k]);
+ const range=/^[1-9][0-9]{0,2}$/.test(e.V39_P5_VERIFIED_PROVIDER_MAX_RANGE_MINUTES??"")?[]:["V39_P5_VERIFIED_PROVIDER_MAX_RANGE_MINUTES"];
+ const code=e.V39_P5_APPROVED_CODE_SHA===e.GITHUB_SHA?[]:["V39_P5_APPROVED_CODE_SHA"];
+ return [...one,...pins,...present,...range,...code];
+}
 async function main(){
  if(process.argv.length!==3||process.argv[2]!=="--once-signed-source")fail("USAGE_NO_GO");
+ const preflight=process.env.UV022_SOURCE_SIGNED_CONFIRM===SOURCE_PREFLIGHT_CONFIRM;
+ if(preflight)console.log(JSON.stringify({status:"SOURCE_PREFLIGHT_SWITCHES",notMet:sourceGatesNotMet(process.env)}));
  const r=await runProtectedBranchSignedSourceOnce();
  console.log(JSON.stringify(r));
  process.exitCode=protectedBranchSourceExitCode(r);
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
- main().catch(()=>{console.error("UV022_BRANCH_SIGNED_SOURCE_REFUSED_NO_REPLAY");
+ main().catch(e=>{console.error("UV022_BRANCH_SIGNED_SOURCE_REFUSED_NO_REPLAY");
+  // Fixed upper-case codes only; anything else could carry data.
+  if(/^[A-Z][A-Z0-9_]{2,95}$/.test(e?.message??""))console.error(e.message);
   process.exitCode=2});
 }

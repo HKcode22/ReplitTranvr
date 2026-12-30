@@ -1784,3 +1784,6 @@ day 14 February). Source access now ends 2027-02-17T06:00Z, 72 hours after the l
 2026-12-30, release 108: the paid request job gets a pre-check (`UV022_SOURCE_PREFLIGHT_NO_PROVIDER`)
 that runs its switches, pins, role logins and due query, and returns before any signed packet,
 reservation or provider call. No behaviour of a real request changes.
+
+2026-12-30, release 109: the pre-check names the switches that are not met and prints the fixed
+refusal code (run 52743194347 refused without saying why).

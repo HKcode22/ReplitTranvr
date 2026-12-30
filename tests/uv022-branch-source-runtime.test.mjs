@@ -220,4 +220,7 @@ test("the preflight runs the paid job's checks and returns before any request",a
  assert.ok(at>0&&get>at);
  assert.equal(m.protectedBranchSourceExitCode({status:"SOURCE_PREFLIGHT_GATES_OPEN_NO_PROVIDER",providerCalls:0}),0);
  assert.equal(m.protectedBranchSourceExitCode({status:"SOURCE_PREFLIGHT_GATES_OPEN_NO_PROVIDER",providerCalls:1}),2);
+ const open=m.sourceGatesNotMet({V39_PHASE6_PROCESS_ARMED:"yes",AERODATABOX_API_KEY:"secret-value"});
+ assert.ok(open.includes("V39_PHASE6_PROCESS_ARMED"));
+ assert.ok(!JSON.stringify(open).includes("secret-value"));
 });
