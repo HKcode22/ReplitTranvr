@@ -13,11 +13,21 @@ const STOPS="SELECT cause,count(*)::int n,min(occurred_at_utc) since FROM clean.
 const LATE="SELECT count(*)::int n FROM clean.fids_query_response WHERE raw_payload IS NOT NULL AND "+
  "(raw_expired_at_utc IS NOT NULL OR raw_persisted_at_utc<=clock_timestamp()-interval '23 hours 30 minutes')";
 
+// The temporary link from a source row to its kept record. While it exists the
+// record can be joined back, so one left two hours past its expiry is an alarm.
+const LINKS="SELECT count(*)::int n FROM phase7_private.pre_source_link_v39 WHERE expires_at_utc<=clock_timestamp()-interval '2 hours'";
+// Task rows keep a hashed flight ID and the scheduled time, and nothing removes
+// them. Counted so the number past the 7-day source limit is never a surprise.
+const OLD_TASKS="SELECT count(*)::int n FROM clean.phase5_cd_pre_task_v39 WHERE selected_native_t_utc<=clock_timestamp()-interval '7 days'";
+
 export async function readSafety(client){
  const stops=(await client.query(STOPS)).rows.map(r=>({cause:r.cause,count:r.n,sinceUtc:new Date(r.since).toISOString()}));
  const deletionLate=(await client.query(LATE)).rows[0].n;
- const alarm=stops.length>0||deletionLate>0;
- return {status:stops.length?"UV022_SAFETY_STOP_BLOCKS_COLLECTION":deletionLate?"UV022_DELETION_IS_LATE":"UV022_SAFETY_CLEAR",alarm,stops,deletionLate};
+ const lateLinks=(await client.query(LINKS)).rows[0].n;
+ const taskRowsPastSevenDays=(await client.query(OLD_TASKS)).rows[0].n;
+ const alarm=stops.length>0||deletionLate>0||lateLinks>0;
+ return {status:stops.length?"UV022_SAFETY_STOP_BLOCKS_COLLECTION":deletionLate?"UV022_DELETION_IS_LATE":
+  lateLinks?"UV022_RECORD_LINKS_NOT_DELETED":"UV022_SAFETY_CLEAR",alarm,stops,deletionLate,lateLinks,taskRowsPastSevenDays};
 }
 
 export async function clearDeletionStop(client){

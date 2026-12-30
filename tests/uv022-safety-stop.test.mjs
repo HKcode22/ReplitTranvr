@@ -2,12 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readSafety,clearDeletionStop} from "../scripts/uv022-safety-stop.mjs";
 
-const fake=({stops=[],late=0}={})=>{
+const fake=({stops=[],late=0,links=0,old=0}={})=>{
  const seen=[];
  return {seen,query:async sql=>{
   seen.push(sql);
   if(sql.startsWith("SELECT cause"))return {rows:stops};
   if(sql.startsWith("SELECT count(*)::int n FROM clean.fids"))return {rows:[{n:late}]};
+  if(sql.includes("pre_source_link"))return {rows:[{n:links}]};
+  if(sql.includes("phase5_cd_pre_task"))return {rows:[{n:old}]};
   return {rows:[],rowCount:sql.startsWith("UPDATE")?1:0};
  }};
 };
@@ -24,4 +26,9 @@ test("F015 a deletion stop is cleared only when nothing is overdue",async()=>{
  const fine=fake();
  assert.equal((await clearDeletionStop(fine)).status,"UV022_DELETION_STOP_CLEARED");
  assert.ok(fine.seen.find(s=>s.startsWith("UPDATE")).includes("cause='deletion'"));
+});
+test("a link left past its expiry alarms; old task rows are counted, not alarmed",async()=>{
+ assert.equal((await readSafety(fake({links:3}))).status,"UV022_RECORD_LINKS_NOT_DELETED");
+ const out=await readSafety(fake({old:9}));
+ assert.equal(out.alarm,false);assert.equal(out.taskRowsPastSevenDays,9);
 });
