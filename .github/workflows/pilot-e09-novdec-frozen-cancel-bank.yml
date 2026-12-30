@@ -1,0 +1,72 @@
+name: Pilot E09 — frozen cancellation schedule-bank Nov-Dec transfer
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/pilot_e09_novdec_frozen_cancel_bank.py'
+      - 'scripts/test_pilot_e09_novdec_frozen_cancel_bank.py'
+      - '.github/workflows/pilot-e09-novdec-frozen-cancel-bank.yml'
+  workflow_dispatch:
+concurrency:
+  group: pilot-e09-frozen-novdec-bank
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  frozen-transfer:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test exact frozen roles
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          python -m py_compile scripts/pilot_e09_novdec_frozen_cancel_bank.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e09_novdec_frozen_cancel_bank.py -v
+      - name: Pin original independently audited artifacts
+        run: |
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52704652795 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52697444370 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18220454316 --jq .workflow_run.id)" = 52702050486
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18220454316 --jq .digest)" = sha256:e1cb5cc6d62d109602846e8aba42ad15ef5436e688073a86ca08068be2e3faf6
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18217202573 --jq .digest)" = sha256:5efe353f1169f8bf417e7f735355a0d105cbb56f4747e7c651f70d74418a850f
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296/zip > lgb.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18215554552/zip > cat.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18220454316/zip > special.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18214777154/zip > later.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18217202573/zip > ensemble.zip
+      - name: Reproduce earlier specialist scores and transfer seven frozen models
+        run: PYTHONPATH=scripts python scripts/pilot_e09_novdec_frozen_cancel_bank.py lgb.zip cat.zip special.zip later.zip ensemble.zip frozen-bank
+      - name: Verify no fitting, fixed population and complete comparisons
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('frozen-bank/report.json'))
+          assert r['status']=='FROZEN_CANCEL_BANK_TRANSFER_NO_NEW_FITS'
+          assert r['nativeWeightsRead']==7 and r['actualNewModelFitCount']==0 and r['originalSpecialistReplayPassed']
+          assert r['scheduledRows']==52472 and r['replayRows']==54092
+          assert not any(r[k] for k in ('bankUsesValidationSchedulesOrLabels','globallySealedHoldout','originalSourceClocksVerified','protectedMonthsOpened','any2026Opened','calibrationPerformed','selectionPerformed','promotionAllowed','customerReady'))
+          assert set(r['scenarios'])=={'ORIGIN_UNAVAILABLE','ALL_FAA_UNAVAILABLE'}
+          for c in r['scenarios'].values():
+            assert len(c['metrics'])==9 and not c['capacity']['selectedUsingLabels']
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-e09-frozen-cancel-bank-transfer
+          path: frozen-bank/report.json
+          retention-days: 30
+          if-no-files-found: warn

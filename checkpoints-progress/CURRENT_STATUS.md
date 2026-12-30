@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**E09 frozen cancellation bank transfer implemented; exact CI pending.** Seven frozen weights, earlier replay and later comparison; no training. Shadow successor five workflows green, offline running at initial inspection. [Checkpoint](./2026-12-30/2026-12-30T07-50-00-000Z-32da40a0e15d.md).
+
 **E09 six native fits independently verified; E11/E12 exact 6h shadow artifact and grade guards implemented, CI pending.** Original E09 source and independent audit green; CatBoost bank capture improves 3/4, Brier 2/4. [Checkpoint](./2026-12-30/2026-12-30T07-49-00-000Z-3797fd63e02c.md).
 
 **E12 revision guard regression 1237/1237 green; E09 six fits completed.** Bank-enriched CatBoost improves origin-missing capture both folds, not every Brier/capture cell. Independent audit pending. Mahid PR 1167 six-hour shadow path default off, synthetic wiring verified only. [Checkpoint](./2026-12-30/2026-12-30T07-41-00-000Z-d24170bece23.md).
