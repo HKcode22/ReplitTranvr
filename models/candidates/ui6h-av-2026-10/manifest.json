@@ -1,0 +1,45 @@
+{
+ "version": "travnr-combined-ui6h-av-2026-10",
+ "created": "2026-12-30",
+ "candidate": true,
+ "shadowOnly": true,
+ "liveTrainedThrough": "2026-10-31",
+ "label": {
+  "dot": "arrived 15+ min late, cancelled or diverted",
+  "cancel": "cancelled",
+  "material": "cancelled or departed 60+ min late"
+ },
+ "trainedOn": "v3 6 h recipe without the 41 inputs that need the flight plane, yesterday outcomes only once the national record is final (scripts/build_extra_hist_av.py), plus 17 usual-inbound inputs: BTS Nov 2025 to Sep 2026; isotonic calibration on Oct 2026",
+ "inputs": "the live 6 h input built with LIVE_LAG_RULE availability minus the plane inputs, plus z_ui* usual-inbound inputs (server/live/usual-inbound.mjs, z_ prefix)",
+ "horizons": [
+  {
+   "hours": 6,
+   "heads": {
+    "dot": [
+     {
+      "kind": "lgbm",
+      "model": "h6_dot_ui6av.model.json",
+      "meta": "h6_dot_ui6av.meta.json",
+      "trainingRun": "ui6av"
+     }
+    ],
+    "cancel": [
+     {
+      "kind": "lgbm",
+      "model": "h6_cancel_ui6av.model.json",
+      "meta": "h6_cancel_ui6av.meta.json",
+      "trainingRun": "ui6av"
+     }
+    ],
+    "material": [
+     {
+      "kind": "lgbm",
+      "model": "h6_material_ui6av.model.json",
+      "meta": "h6_material_ui6av.meta.json",
+      "trainingRun": "ui6av"
+     }
+    ]
+   }
+  }
+ ]
+}
