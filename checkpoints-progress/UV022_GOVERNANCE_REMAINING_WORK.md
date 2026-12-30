@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **152 items: 87 done, 65 open.** Before launch: 6 (115 is yours; 140 rehearsal; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 33. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **152 items: 88 done, 64 open.** Before launch: 6 (115 is yours; 140 rehearsal; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -462,11 +462,11 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       Cycle 3 design choice.
 - [ ] 150. Finish reading the sources marked unread in `UV022_AUDIT_LEDGER.md` (I, T, S and C tier entries,
       the rest of f.8). Anything found that affects Cycle 2 moves up to section A.
-- [ ] 151. **No history of earlier days as an input.** The data plan (f.8 section 12.2) asks for a store of
-      recent delay by airport, route and aircraft, filled before day 1. Cycle 2 records hold only what the
-      departure board shows at the time (the previous hours at that airport). Records carry no airport
-      identity, so this cannot be added to Cycle 2 later. Adding it needs a content-use decision and is a
-      Cycle 3 design choice.
+- [x] 151. **History of earlier days as an input: built. This item was wrong when added.** Records get the
+      airport's late and cancelled shares over the past 6 hours to 30 days, and the airline's and route's
+      over 24 hours to 7 days, from the counts of earlier boards
+      (`extended-features-history.json` and `extended-features-3.json`, both approved). They start empty on
+      day 1 and fill as boards are collected. Only per-aircraft history is missing (item 148).
 
 ## 1. Dates that cannot move
 
