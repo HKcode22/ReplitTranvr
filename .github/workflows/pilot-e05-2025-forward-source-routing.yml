@@ -1,0 +1,86 @@
+name: Pilot E05 — two 2025-only chronological source-compatible model routing folds
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e05-2025-forward-source-routing.yml'
+      - 'scripts/pilot_e05_2025_forward_source_routing.py'
+      - 'scripts/test_pilot_e05_2025_forward_source_routing.py'
+concurrency:
+  group: pilot-e05-two-2025-forward-source-routing
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  historical-source-compatible-2025:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Run chronology, model-routing and source-support refusal tests
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          python -m py_compile scripts/pilot_e05_2025_forward_source_routing.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e05_2025_forward_source_routing.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e05_full_year_faa_robustness.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e04_full_year_rich.py -v
+      - name: Reconstruct only Jan-Oct 2025 original BTS/FAA proxy-source cohort and fit two forward folds
+        run: PYTHONPATH=scripts python scripts/pilot_e05_2025_forward_source_routing.py e05-forward-2025
+      - name: Verify exact historical-only original sources, 20 native fits or no-fit hold
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          x=json.load(open('e05-forward-2025/report.json'))
+          assert x['schema']=='travnr-e05-2025-two-forward-fold-source-compatible-review-v1'
+          assert x['sourceMonths']==[f'2025-{m:02d}' for m in range(1,11)]
+          assert x['fixedForwardFolds']==[['2025-06','2025-07','2025-08'],['2025-08','2025-09','2025-10']]
+          assert x['fixedCandidates']==['CLEAN_FULL','DROPOUT_FULL','ORIGIN_SPECIALIST','PEER_SPECIALIST','STATIC']
+          assert x['sourceScenarios']==['NOMINAL','ORIGIN_UNAVAILABLE','PEER_UNAVAILABLE','ALL_FAA_UNAVAILABLE']
+          assert x['sourcePopulationIsSampled'] and not x['sixHubEligibleCensusEstablished']
+          assert x['sourceMasksAreHypothetical']
+          assert not any(x[k] for k in ('originalSourceReceiptClocksVerified','realProviderOutageRateMeasured',
+             'faaPlansUsedAsFeatures','protectedMonthsOpened','january2026Opened','febMarch2026Opened',
+             'independentHoldoutEvaluated','developmentUsedForSelection','januaryUsedForSelection',
+             'partnerApproved','customerReady','promotionAllowed'))
+          if x['status']=='SOURCE_SUPPORT_HOLD_NO_FIT':
+              assert x['actualModelFitCount']==0 and not x['sourceEligibility']['passed']
+          else:
+              assert x['status']=='MATCHED_2025_FORWARD_RESEARCH'
+              assert x['actualModelFitCount']==20 and x['sourceEligibility']['passed']
+              assert set(x['targetsByFold'])=={'fold1','fold2'}
+              for i,fold in enumerate(('fold1','fold2')):
+                  for target in ('cancellation','material_60'):
+                      r=x['targetsByFold'][fold][target]
+                      assert r['fold']==i+1 and r['actualModelFitCount']==5
+                      assert len(r['fits'])==5 and all(z['nativeReloadParity'] for z in r['fits'])
+                      assert all(z['lastFitDate']<z['firstValidationDate'] and z['lastFitDate']<='2025-08-31' for z in r['fits'])
+                      assert set(r['byScenario'])==set(x['sourceScenarios'])
+                      for scenario,c in r['byScenario'].items():
+                          assert c['pairedCompatibleMinusDropoutBrier']['notProspective']
+                          assert c['capacity']['selectedUsingLabels'] is False
+              assert not list(Path('e05-forward-2025').rglob('*2026*'))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-e05-2025-forward-two-fold-source-routing
+          path: |
+            e05-forward-2025/*.json
+            e05-forward-2025/*/*.json
+            e05-forward-2025/*/*/*.json
+            e05-forward-2025/*/*/*.txt
+          retention-days: 30
+          if-no-files-found: warn
