@@ -9,6 +9,8 @@ on:
       - 'scripts/test_pilot_e07_faa_regime_calibration.py'
       - 'scripts/pilot_e07_calibrator_challenge.py'
       - 'scripts/test_pilot_e07_calibrator_challenge.py'
+      - 'scripts/pilot_e07_january_subfold.py'
+      - 'scripts/test_pilot_e07_january_subfold.py'
 permissions:
   contents: read
   actions: read
@@ -36,6 +38,7 @@ jobs:
           python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e07_faa_regime_calibration.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e07_calibrator_challenge.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e07_january_subfold.py -v
       - name: Retrieve original E06 archive
         env:
           GH_TOKEN: ${{ github.token }}
@@ -50,6 +53,8 @@ jobs:
           assert r['sourceMonths']==['2026-01','2026-02','2026-03']
           assert r['newBaseModelFits']==0 and r['reusedModelWeights']==2 and r['exactOriginalSourceAndDerivedCsvVerified']
           assert r['newJanuaryCalibrationFits']==4 and r['calibrationCandidateSelectionUsedDevelopment'] is False
+          assert r['newJanuarySubfoldCalibrationFits']==4
+          assert r['totalNewJanuaryCalibrationOptimizerFits']==8
           assert not any(r[k] for k in ('protectedMonthsOpened','developmentUsedForSelection','independentHoldoutEvaluated','customerReady','promotionAllowed'))
           for t in r['targets'].values():
               assert t['originalMetricsReproduced'] and not t['maps']['developmentLabelsUsed']
@@ -59,6 +64,16 @@ jobs:
               assert all(m['fitMonth']=='2026-01' and not m['developmentLabelsUsed']
                          and m['monotoneByConstruction'] for m in t['calibrationFits'].values())
               assert set(t['metrics'])=={'GLOBAL','REGIME_SHRUNK','PLATT_LOGIT','BETA_MONOTONE'}
+              j=t['januarySubfold']
+              assert j['status']=='RETROSPECTIVE_JANUARY_WITHIN_MONTH_STABILITY_ONLY'
+              assert j['trainEnd']=='2026-01-20' and j['validationStart']=='2026-01-21'
+              assert j['validationDayCount']>=7 and j['newCalibrationOptimizerFits']==2
+              assert j['trainRows']>0 and j['validationRows']>0
+              assert not any(j[k] for k in ('labelPublicationClocksQualified',
+                    'independentBlindValidation','developmentLabelsUsedForFitting','modelPromotionAllowed'))
+              assert set(j['metrics'])=={'EARLY_GLOBAL','PLATT_LOGIT','BETA_MONOTONE'}
+              assert set(j['calibrationFits'])=={'PLATT_LOGIT','BETA_MONOTONE'}
+              assert set(j['pairedCandidateMinusEarlyGlobal'])=={'PLATT_LOGIT','BETA_MONOTONE'}
           PY
       - uses: actions/upload-artifact@v4
         if: always()

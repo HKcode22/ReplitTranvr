@@ -14,6 +14,7 @@ from pilot_e09_followup_archives import PINS
 from pilot_e09_artifact_diagnostics import require,sha
 from compare_family_catboost import probability_vector
 from pilot_e07_calibrator_challenge import fit_january_calibrators,apply_calibrator,FAMILIES
+from pilot_e07_january_subfold import january_chronological_diagnostic
 MONTHS=('2026-01','2026-02','2026-03')
 REGIMES=('NEITHER','ORIGIN_ONLY','PEER_ONLY','BOTH')
 JANUARY_DATES=frozenset(f'2026-01-{day:02d}' for day in range(1,32))
@@ -100,7 +101,12 @@ def run(path,out):
             # Four new, prespecified JANUARY-ONLY calibration fits total:
             # Platt-logit and monotone beta per existing unchanged native head.
             # Feb/Mar exposed labels are diagnostic only; never select/publish.
-            calibrators=fit_january_calibrators(raw[ck],yc,d.loc[ck,'date'].to_numpy())
+            calibration_dates=d.loc[ck,'date'].to_numpy()
+            calibrators=fit_january_calibrators(raw[ck],yc,calibration_dates)
+            # Independent within-January chronological diagnostic: fit only
+            # Jan 1–20, evaluate Jan 21–31, with no February/March outcomes.
+            # Two extra optimizer fits per head; no live label-clock claim.
+            subfold=january_chronological_diagnostic(raw[ck],yc,calibration_dates)
             pred={'GLOBAL':ref,'REGIME_SHRUNK':q}
             for family in FAMILIES:
                 pred[family]=apply_calibrator(raw[dv],calibrators[family])
@@ -113,7 +119,7 @@ def run(path,out):
             results[t]={'modelSha256':fit['modelSha256'],'originalMetricsReproduced':True,'maps':m,
                 'metrics':{k:metrics(yd,v[good]) for k,v in pred.items()},'sourceRegimeSlices':slices,
                 'pairedRegimeMinusGlobal':paired_day_ci(dev.date.to_numpy()[good],yd,ref[good],q[good]),
-                'calibrationFits':calibrators,
+                'calibrationFits':calibrators,'januarySubfold':subfold,
                 'pairedNewCalibrationMinusGlobal':{
                     family:paired_day_ci(dev.date.to_numpy()[good],yd,ref[good],pred[family][good])
                     for family in FAMILIES},
@@ -123,7 +129,10 @@ def run(path,out):
         'referenceArtifactId':pin[1],'referenceZipSha256':pin[2],'exactOriginalSourceAndDerivedCsvVerified':True,
         'developmentIdentitySha256':hashlib.sha256('\n'.join(dev.identity).encode()).hexdigest(),
         'historicalFullRosterHashIndependentlyRecomputed':False,'reusedModelWeights':2,'newBaseModelFits':0,
-        'newJanuaryCalibrationFits':2*len(FAMILIES),'calibrationCandidateSelectionUsedDevelopment':False,
+        'newJanuaryCalibrationFits':2*len(FAMILIES),
+        'newJanuarySubfoldCalibrationFits':2*len(FAMILIES),
+        'totalNewJanuaryCalibrationOptimizerFits':4*len(FAMILIES),
+        'calibrationCandidateSelectionUsedDevelopment':False,
         'regimeDefinition':'RETAINED_NOTICE_FEATURE_SUPPORT_NOT_OPERATIONAL_SOURCE_HEALTH','protectedMonthsOpened':False,
         'developmentUsedForSelection':False,'independentHoldoutEvaluated':False,'customerReady':False,'promotionAllowed':False,'targets':results}
     write(out/'source-receipts.json',{'records':receipts});write(out/'report.json',report)
