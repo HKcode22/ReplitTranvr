@@ -132,3 +132,20 @@ This covers f.8 section 13.6.
   trees take missing values as they are and are also run with the f.8 median-plus-indicator setting.
   Whichever scores better on validation is used for the test.
 - **Uncertainty:** 1,000 bootstrap replicates of whole study days, 95% intervals, random seed 20270106.
+
+## 9. When a model may be called usable (added December 29, 2026; no outcome had been seen)
+
+Phase 6B section 3 asks for release criteria, calibration and subgroup uncertainty before outcomes are
+examined. All of these must hold on the sealed test days, or the result is reported as exploratory:
+
+1. The sample floors in section 4 are met.
+2. **Better than guessing the base rate:** Brier skill score against model 1 of section 5 is above 0, and
+   its 95% day-bootstrap interval lies wholly above 0.
+3. **Calibrated:** expected calibration error is 0.05 or less. If the base rate is under 0.05, it must also be
+   no more than the base rate, so that a model cannot pass by predicting almost nothing.
+4. **No group made worse:** in every compared group (section 4 floor of 30 positives), the Brier skill score
+   against that group's own base rate is not below 0.
+
+Also reported: Wilson 95% intervals for each coverage ratio and base rate, and the design effect
+`1 + (m - 1) * rho` with `m` the mean rows per study day and `rho` the within-day correlation of the label,
+so that the effective sample size is stated next to the row count.

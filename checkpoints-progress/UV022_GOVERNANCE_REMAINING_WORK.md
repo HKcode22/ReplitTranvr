@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-29. **129 items, 69 done, 60 open: 6 to do before the first request, 54 later.**
+Updated 2026-12-29. **130 items, 70 done, 60 open: 6 to do before the first request, 54 later.**
 
 | Term | When (Pacific) |
 |---|---|
@@ -379,6 +379,10 @@ captured before its cutoff cannot be added later.
       ([UV022_CYCLE2_PREDECLARED_ANALYSIS.md](UV022_CYCLE2_PREDECLARED_ANALYSIS.md)): the label and
       its backup, splits, smallest samples, models in order, metrics, and what may be done with
       unlabelled records.
+
+- [x] 130. **Release criteria for a model, fixed before any outcome** (Phase 6B section 3): better
+      than the base rate, calibrated, no group made worse, effective sample size stated. Section 9 of
+      the analysis plan.
 
 ## 7. Safety and records
 
