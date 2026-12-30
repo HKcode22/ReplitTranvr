@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **154 items: 91 done, 63 open.** Before launch: 5 (115 is yours; 141 to 143 happen by themselves and are read; 154 is being run). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **154 items: 92 done, 62 open.** Before launch: 4 (154 needs your one command; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -58,7 +58,7 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
 
 | Item | What | Who | By |
 |---|---|---|---|
-| 115 | Store the clock's GitHub token (does not block collection; only an expiry warning) | you | any day |
+| 154 | Set the unit-price approval switch; without it every paid request is refused | you, then agent re-checks | before Jan 1, 9:45 AM |
 | 141 | Airport draw confirmed | agent reads; it runs by itself | Wed Dec 30, after 4 PM |
 | 142 | Units renewed for the new month | agent reads; it renews by itself | Sun Jan 3, after 6:21 PM |
 | 143 | Day 1 prepared before its first request | agent reads; it runs by itself | Fri Jan 1, before 9:45 AM |
@@ -68,36 +68,16 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
       New calendar, budget and read-back: runs 52697253687, 52697341749, 52697442824. Package
       52697557247 installed, preservation row 52697808771, release `168cf1712`, switch-on 52698897175.
       41,954 units, 31 run days to February 14.
-- [ ] 154. **Pre-check the paid request job.** The job that spends units reads extra switches that no
-      run had read, because nothing was due. **Done when:** `UV022_SOURCE_PREFLIGHT_NO_PROVIDER` runs
-      green in production (no request, no write). *written*
-- [ ] 115. **Store the clock's GitHub token.** The stored secret `TRAVNR_CRON_RELAY_TOKEN` is refused by
-      GitHub (HTTP 401, "token form UNEXPECTED", run of Dec 30 01:20 UTC), so what was pasted is not a
-      token. Collection does not use this copy; it only lets the daily check warn you before the clock's
-      real token expires. **Needed:** copy the token from either cron-job.org job (header
-      `Authorization`, the part after `Bearer`), then run this on your Mac and paste at the prompt (nothing is shown as you paste):
+- [ ] 154. **Pre-check the paid request job. It found a blocker.** Production run 52744532765:
+      `V39_P5_REST_UNIT_PRICE_APPROVED` is not `1`, so every paid request would be refused. Every other
+      switch and pin passed. It is your approval of the unit cost (2 units per request), on your Mac:
       ```bash
-      read -rs "T?Paste the token and press Enter: "; echo; T="$(printf %s "$T" | tr -d '[:space:]' | sed 's/^Bearer//')"; case "$T" in github_pat_*|ghp_*) printf %s "$T" | gh secret set TRAVNR_CRON_RELAY_TOKEN --env travnr-cron-lease-renewal -R HKcode22/TravnrClockRelay;; *) echo "That was not a GitHub token; nothing stored";; esac; unset T
+      printf 1 | gh secret set V39_P5_REST_UNIT_PRICE_APPROVED --env phase6-protected-runtime -R HKcode22/ReplitTranvr
       ```
-      Dec 29, later: a token was stored (run 52690999334) and GitHub answers HTTP 401, so it is an old
-      or cut-off token. Try the `Authorization` header of the other cron-job.org job.
-      **Done when:** `gh workflow run token-expiry-check.yml -R HKcode22/TravnrClockRelay` succeeds.
-- [x] 83. **Shared units with `pilot`: audited Dec 29, no agreement needed to launch.** No GitHub job on
-      `pilot` uses the provider key. Its client spends only when run by hand with
-      `PILOT_LIVE_PAID_AUTHORIZED=YES`, defaults to the api.market marketplace, and caps itself at 1,200
-      units a day. Even on your RapidAPI key at that cap for a month (36,000) plus Cycle 2 (about 5,800),
-      use stays under 60,000. The six-hourly check emails you if units fall short.
-- [x] 140. **End-to-end rehearsal on the collecting code.** Run 52654298230, Dec 30, success. One real
-      board (59 records enrolled, 4 followed to their cutoffs and written on time), attestation, and one
-      real outcome request sent and captured; extra inputs present on all 4 records (up to 100 of 170;
-      the empty ones need earlier boards, a second reading, or weather and airport events that were not
-      happening). **Not proven on real flights:** matching a label, which needs the flight to have left; it
-      is proven on fixtures. Database was a throwaway. *real flights*
-      **Added Dec 29: matching is now proven on real flights too** (run 52679850457, release 101). A real
-      board whose flights had already left, on a clock started 12 hours back: 67 records enrolled, 8
-      written before their cutoffs, 3 attested, 3 matched with the real outcome and exported with labels.
-      All 3 labels were 0, as expected: the first reading already showed the final schedule, so this
-      proves the machinery and says nothing about label quality. *real flights, moved clock*
+      **Done when:** `UV022_SOURCE_PREFLIGHT_NO_PROVIDER` runs green (no request, no write).
+- [x] 115. **Clock's GitHub token stored.** Dec 30: GitHub accepts it, expires 2027-03-20 (token check
+      run 52741991151). Correction: it is also what renews the two clock jobs, which lapse Jan 17, so it
+      was needed, not only a warning. Renewal dry run 52742112910: both jobs renewable.
 - [ ] 141. **Airport draw.** **Done when:** the draw job after Dec 30 4 PM shows a drawn day. **If it
       fails:** you get GitHub's email; nothing is drawn until fixed, and Day 1 is lost after Jan 1.
 - [ ] 142. **Units renewed.** The provider month ends Jan 4 02:21 UTC (Sun Jan 3, 6:21 PM). On Dec 30:

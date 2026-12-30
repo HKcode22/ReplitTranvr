@@ -66,4 +66,6 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 39 | F020, F036, F037 | open failure rows without a test | tests added: unique flight and horizon index, no cancel of a working run, a silent dispatch does not delay other lanes | release 105 |
 | 40 | release 105 real-flight tests | does the production loop catch every deadline | run 52691469192: 4 of 4; run 52691469169: 2 of 2, 9 records with all six core inputs, 105 extra inputs on the best record | launch requirement R3 |
 | 41 | production swap | January 2 calendar | loaded and switched on; clock-started jobs all green at 07:08 UTC Dec 30 | checklist 153 done |
+| 42 | paid request job switches | would the job that spends units run | no: `V39_P5_REST_UNIT_PRICE_APPROVED` not `1` (run 52744532765); it is the only unmet one | checklist 154 |
+| 43 | clock token | what uses `TRAVNR_CRON_RELAY_TOKEN` | lease renewal, not only the expiry warning; stored token valid to 2027-03-20 | checklist 115 done |
 

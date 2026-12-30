@@ -1787,3 +1787,6 @@ reservation or provider call. No behaviour of a real request changes.
 
 2026-12-30, release 109: the pre-check names the switches that are not met and prints the fixed
 refusal code (run 52743194347 refused without saying why).
+
+2026-12-30, release 110: records only. The pre-check (run 52744532765) found
+`V39_P5_REST_UNIT_PRICE_APPROVED` not set; checklist item 154.
