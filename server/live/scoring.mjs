@@ -204,7 +204,7 @@ export function score(bundle, input, hoursLeft, fixedH) {
   // Dec 27: plan inputs are kept only when the FAA posting time and our receipt time
   // prove each plan was public before the cutoff (faa.mjs planClockQualified).
   const planOk=input.faaPlanClock==='POSTED_BY_CUTOFF',inboundPlanOk=input.faaInboundPlanClock==='POSTED_BY_CUTOFF';
-  if(!planOk){extra.z_o_plan=null;extra.z_d_plan=null;}
+  if(!planOk){extra.z_o_plan=null;extra.z_d_plan=null;if('z_o_plan_now' in extra){extra.z_o_plan_now=null;extra.z_d_plan_now=null;}}
   if(!inboundPlanOk)extra.z_in_o_plan=null;
   // Dec 27: strict-all-inputs-v1. Nothing is filled in. missingInputs lists every model
   // value that is unknown or silently defaulted; the feed decides from its source gaps.

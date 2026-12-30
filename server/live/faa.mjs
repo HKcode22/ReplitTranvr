@@ -63,8 +63,21 @@ function nums(lines, k) {
   return null;
 }
 
+/** Dec 30: LIVE_FAA_UNTIL=on also reads the operations plan's TERMINAL PLANNED lines that start with
+ * UNTIL (a program possible or in force now, until HHMM UTC). They go into plans with until:true and
+ * feed only the new z_o_plan_now / z_d_plan_now inputs; z_o_plan / z_d_plan stay exactly as before.
+ * Off by default: no model uses the new inputs until a retrain with the matching training parser. */
+export const faaUntilOn = (env = process.env) => env.LIVE_FAA_UNTIL === 'on';
+// Next UTC time at or after the plan's signature with the given HHMM.
+export function untilTime(sig, hhmm) {
+  const h = Math.floor(hhmm / 100), m = hhmm % 100;
+  if (!Number.isFinite(sig) || !(h >= 0 && h <= 24 && m >= 0 && m <= 59)) return null;
+  const d = new Date(sig), base = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0) + (h * 60 + m) * 60000;
+  return base >= sig ? base : base + 86_400_000;
+}
+
 /** One advisory's lines -> {events:[...], plans:[...]} (times in epoch ms UTC). */
-export function parseAdvisory(rawLines) {
+export function parseAdvisory(rawLines, { untilPlans = false } = {}) {
   const L = rawLines.filter(x => x !== 'ATCSCC Advisory');
   const res = { events: [], plans: [] };
   if (!L.length) return res;
@@ -87,6 +100,12 @@ export function parseAdvisory(rawLines) {
       if (m) {
         const lvl = /EXPECTED|PROBABLE|LIKELY/.test(X) ? 2 : 1;
         for (const a of m[2].trim().split(/[/ ]+/)) if (/^[A-Z]{3}$/.test(a)) res.plans.push({ sig, apt: a, lvl });
+        continue;
+      }
+      const u = untilPlans ? /^UNTIL\s+(\d{4})\s*-?\s*([A-Z0-9/ ]+?)\s+(GROUND STOP|DELAY PROGRAM|GROUND DELAY|GS|GDP|AFP|CTOP)(.*)/.exec(X) : null;
+      if (u) {
+        const lvl = /EXPECTED|PROBABLE|LIKELY/.test(X) ? 2 : 1, end = untilTime(sig, Number(u[1]));
+        if (end !== null) for (const a of u[2].trim().split(/[/ ]+/)) if (/^[A-Z]{3}$/.test(a)) res.plans.push({ sig, apt: a, lvl, until: true, end });
       }
     }
     on = false;
@@ -197,7 +216,7 @@ const FAM2 = { ARR: 'DLY', SCH: 'DLY', AFP: 'GDP', CTOP: 'GDP', GS: 'GS', GDP: '
  * z_ inputs for one flight at scoring time T. dep / arr: scheduled departure and arrival instants.
  * Mirrors build_extra_live.py; an advisory sent after T is invisible.
  */
-export function faaFeatures(source, { origin, dest, T, dep, arr }) {
+export function faaFeatures(source, { origin, dest, T, dep, arr, planNow = faaUntilOn() }) {
   // Failed FAA list/detail requests can omit a real ground stop. The response
   // is incomplete and must not become a confident zero-program feature set.
   if (!source || source.complete === false ||
@@ -212,10 +231,11 @@ export function faaFeatures(source, { origin, dest, T, dep, arr }) {
         if(family!=='dly')unknown[k+'_staff']=null;
       }
       unknown[`z_${side}_prog24`]=null; unknown[`z_${side}_plan`]=null;
+      if (planNow) unknown[`z_${side}_plan_now`]=null;
     }
     return unknown;
   }
-  const {events,plans}=source;
+  const {events}=source, allPlans=source.plans, plans=allPlans.filter(p => !p.until);
   const z = {};
   const seen = events.filter(e => Number.isFinite(e.sig) && e.sig <= T);
   const tgt = { o: dep, d: Number.isFinite(arr) && arr > dep ? arr : null };
@@ -269,6 +289,18 @@ export function faaFeatures(source, { origin, dest, T, dep, arr }) {
     const lv = plans.filter(p => p.sig === latest && p.apt === apt).map(p => p.lvl + 1);
     z[`z_${side}_plan`] = lv.length ? lv.reduce((a, b) => (b > a ? b : a)) : 0;
   }
+  if (planNow) {
+    // Latest plan posted by T across AFTER, UNTIL and constraint lines; 18 h freshness as above.
+    // Value: 1 + level of an UNTIL program at the airport whose end is still ahead of T, else 0.
+    const ok = allPlans.filter(p => p.sig <= T && (!Number.isFinite(p.postedAt) || p.postedAt <= T));
+    const lastAll = ok.reduce((a, p) => (a === undefined || p.sig > a ? p.sig : a), undefined);
+    const freshAll = lastAll !== undefined && T - lastAll <= 18 * HR;
+    for (const [side, apt] of [['o', origin], ['d', dest]]) {
+      if (!freshAll) { z[`z_${side}_plan_now`] = null; continue; }
+      const lv = ok.filter(p => p.until && p.sig === lastAll && p.apt === apt && p.end >= T).map(p => p.lvl + 1);
+      z[`z_${side}_plan_now`] = lv.length ? Math.max(...lv) : 0;
+    }
+  }
   return z;
 }
 
@@ -307,7 +339,7 @@ export function advisoryListSendTimes(html) {
 export async function fetchAdvisories(now, {
   fetch = globalThis.fetch, cache, maxPages = 400,
   collectionDeadlineMs = 20000, requestDeadlineMs = 6000,
-  receivedAt = () => Date.now(), utcDays = 2
+  receivedAt = () => Date.now(), utcDays = 2, untilPlans = faaUntilOn()
 } = {}) {
   if (!Number.isSafeInteger(collectionDeadlineMs) || collectionDeadlineMs < 25 ||
       collectionDeadlineMs > 60000 || !Number.isSafeInteger(requestDeadlineMs) ||
@@ -349,7 +381,7 @@ export async function fetchAdvisories(now, {
       }
       const id=advisoryIdentity(lines);
       if(!id||id.day!==d||id.number!==Number(link.split('advn=')[1])){failed++;continue;}
-      const r = parseAdvisory(lines);
+      const r = parseAdvisory(lines, { untilPlans });
       events.push(...r.events);
       const postedAt = sent.get(link);
       plans.push(...r.plans.map(p => ({ ...p, postedAt: Number.isFinite(postedAt) ? postedAt : null,
