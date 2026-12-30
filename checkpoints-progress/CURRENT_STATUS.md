@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 09:27 PM PST — Source-backed two-earlier-2025-fold E05 20 actual native LightGBM fit study independently verified, finite [x] PASS, NO improved universal router or promoted model.** Original source #52683620977 and native SHA/research #52686618074 both SUCCESS; source time-validity/partner and prospective predictive acceptance remain HOLD. [checkpoint](./2026-12-30/2026-12-30T05-27-44-045Z-e335a057095a.md).
+
 **Dec 29, 2026, 09:25 PM PST — 2025 native original 20-fit source artifact verified by Python SHA/census/paired review checks, CI final schema guard bug repaired, overall rerun pending.** Source-trained model release still HOLD; no promotion, E05 research unchecked until successful exact CI. [checkpoint](./2026-12-30/2026-12-30T05-25-15-767Z-2b3c8e631214.md).
 
 **Dec 29, 2026, 09:23 PM PST — Source-backed E05 2025-only native training 20 actual fit executions DONE #52683620977, 20 saved weights pending independent SHA/paired result audit after ZIP reader shadow fix.** Original source Brier routing comparison mixed across two earlier chronological validation folds; no model promoted. [checkpoint](./2026-12-30/2026-12-30T05-23-08-615Z-e1a2f03bdc90.md).
