@@ -7,7 +7,7 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 
 | Source (CURRENT_GOVERNANCE/) | Read | Unread |
 |---|---|---|
-| V3.9_F8_FULL_PLAN.md | partly: 6.0, 6.1, 7.3, 7.4, 8.1, 10.2, 13.6, 16, 17.2, 18 | the other sections have no record here |
+| V3.9_F8_FULL_PLAN.md | partly: 6.0, 6.1, 6.5, 7.3, 7.4, 7.5, 8.1, 10.2, 12.2, 13.6, 16, 17.2, 18 | the other sections have no record here |
 | PHASE_6B.md | all, long lines cut; December 15 to 16 candidate notes yield no new Cycle 2 requirement | ends of long paragraphs |
 | PHASE_7B.md | all | none |
 | TIERS/WHY_HOW_CAUSAL_REGISTER.md | the 62 failure families and W063 to W076 | W077 onward, dated appendices |
@@ -28,3 +28,6 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 6 | F047, F055 | no redirect follow; only HTTP 200 is a response | `fids.mjs` uses a single request, no redirect, non-200 has no body | none |
 | 7 | W067 | deletion must run before the deadline, not only after it | due at 23 h, refused at 24 h, late alarm at 23 h 30 m | none |
 | 8 | Phase 7B 3 | dataset inventory and QA from the start | export and missing-label scripts exist | first run after the first records |
+| 9 | f.8 6.5 | each record says which code and builder made it | packets carry the reviewed code SHA and builder digest (`later-producer.mjs`) | none |
+| 10 | f.8 12.2 | recent airport delay, known before the cutoff | from the same departure board: late, cancelled and revision shares for the previous one and three hours. These are schedule revisions, not actual delays | none |
+| 11 | f.8 12.2 | a history store over earlier days (airport, route, tail), filled before day 1 | not built. Records hold no airport identity, so it cannot be added afterwards from them | recorded as a limit (checklist 151) |
