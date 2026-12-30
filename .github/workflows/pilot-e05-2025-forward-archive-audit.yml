@@ -26,7 +26,9 @@ jobs:
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e05_2025_forward_archive.py -v
   original-saved-model-audit:
     needs: source-free-audit-contract
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/pilot'
+    # One explicitly labeled pilot push after source #52683620977 finished, or
+    # a manually authorized dispatch. Ordinary future pushes only run unit tests.
+    if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[e05-forward-native-readback]'))) && github.ref == 'refs/heads/pilot'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

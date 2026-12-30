@@ -302,13 +302,15 @@ def inspect_archive(path):
                         mods=x.get("models")
                         must(isinstance(mods,dict) and set(mods)==set(m),
                              "same three predictors and reviewer slots")
-                        for k,z in mods.items():
+                        # Do not shadow the outer ZIP handle 'z' while
+                        # checking nested reviewer model dictionaries.
+                        for model_name,model_counts in mods.items():
                             keys=("caughtKnownEvents","knownFalseReviews","unknownOutcomeReviews")
-                            must(all(integer(z.get(key),0,slots) for key in keys) and
-                                 sum(z[key] for key in keys)==slots and
-                                 z.get("missedKnownEvents")==x["knownPositiveEvents"]-z["caughtKnownEvents"] and
-                                 z["caughtKnownEvents"]<=x["knownPositiveEvents"] and
-                                 z["unknownOutcomeReviews"]<=x["unknownOutcomes"],
+                            must(all(integer(model_counts.get(key),0,slots) for key in keys) and
+                                 sum(model_counts[key] for key in keys)==slots and
+                                 model_counts.get("missedKnownEvents")==x["knownPositiveEvents"]-model_counts["caughtKnownEvents"] and
+                                 model_counts["caughtKnownEvents"]<=x["knownPositiveEvents"] and
+                                 model_counts["unknownOutcomeReviews"]<=x["unknownOutcomes"],
                                  "false/missed/unknown reviewer-slot accounting")
                         if budget=="0.1":
                             ten={"slots":slots,
