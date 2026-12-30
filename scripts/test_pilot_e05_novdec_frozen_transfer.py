@@ -1,8 +1,10 @@
 import unittest
+import io,json
+from contextlib import redirect_stdout
 import numpy as np,pandas as pd
 from pilot_e05_novdec_frozen_transfer import (
  preflight_transfer,frozen_fold2_receipt,TRANSFER_MONTHS,SOURCE_RUN,SOURCE_SHA,
- ALLOWED,TARGETS)
+ ALLOWED,TARGETS,emit_completion)
 from pilot_e05_full_year_faa_robustness import SCENARIOS,COMPATIBLE
 
 class NovemberDecemberFrozenNativeTransferTests(unittest.TestCase):
@@ -66,5 +68,17 @@ class NovemberDecemberFrozenNativeTransferTests(unittest.TestCase):
    with self.assertRaises(ValueError):frozen_fold2_receipt(other,saved)
   self.assertEqual(COMPATIBLE["ALL_FAA_UNAVAILABLE"],"STATIC")
   self.assertEqual(COMPATIBLE["ORIGIN_UNAVAILABLE"],"PEER_SPECIALIST")
+
+ def test_completion_stdout_strict_json_and_flush(self):
+  data={t:{s:{"pairedCompatibleMinusDropoutBrier":{"catboostMinusNodeBrierPoint":-0.001}}
+           for s in SCENARIOS} for t in TARGETS}
+  out=io.StringIO()
+  with redirect_stdout(out):emit_completion(400,data)
+  marker,payload=out.getvalue().strip().split(" ",1)
+  self.assertEqual(marker,"E05_NOVDEC_FROZEN_TRANSFER_COMPLETED")
+  self.assertEqual(json.loads(payload),{"scheduledRows":400,"newFits":0,
+   "fold2OriginalWeights":10,"pairedBrier":{t:{s:-0.001 for s in SCENARIOS} for t in TARGETS}})
+  data[TARGETS[0]][SCENARIOS[0]]["pairedCompatibleMinusDropoutBrier"]["catboostMinusNodeBrierPoint"]=float("nan")
+  with self.assertRaises(ValueError),redirect_stdout(io.StringIO()):emit_completion(400,data)
 
 if __name__=="__main__":unittest.main()

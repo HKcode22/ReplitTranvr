@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29 Pacific — E05/E12 repair batch.** E05 frozen transfer [run 52687266807](https://github.com/HKcode22/ReplitTranvr/actions/runs/52687266807) failed at final stdout serialization after writing report (`flush=True` passed to JSON encoder); artifact 18214777154 exists but final validation was skipped. Corrected print flush and strict JSON output, added regression. E12 same-timestamp persisted-alert changes during async board reads now refuse stale review, with risk/headline/reasons/frozen-evidence and serialization-error tests. Successor CI pending; no new fits, promotion or live GO. [Checkpoint](./2026-12-30/2026-12-30T05-36-00-000Z-52860d4d82c7.md). LIVE_CUSTOMER_HOLD.
+
 **Dec 29, 2026, 09:30 PM PST — New frozen original 2025 Aug-trained LightGBM expert NovDec temporal transfer trial implemented, no new fitting, source-backed CI pending.** Strict retrospective source-only, no 2026/Apr2024 outcomes, no customer GO. Prior two-fold native 20-fit study completed independently. [checkpoint](./2026-12-30/2026-12-30T05-30-19-422Z-f158cc16de43.md).
 
 **Dec 29, 2026, 09:27 PM PST — Source-backed two-earlier-2025-fold E05 20 actual native LightGBM fit study independently verified, finite [x] PASS, NO improved universal router or promoted model.** Original source #52683620977 and native SHA/research #52686618074 both SUCCESS; source time-validity/partner and prospective predictive acceptance remain HOLD. [checkpoint](./2026-12-30/2026-12-30T05-27-44-045Z-e335a057095a.md).

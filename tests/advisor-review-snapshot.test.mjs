@@ -40,6 +40,15 @@ test('post-board read rejects changed alert and same-schedule private booking re
   {...card,origin:'ORD'},{...card,rulesCheck:{...card.rulesCheck,
    check:{affectedFlight:0,disruption:{kind:'other'}}}}])
   assert.equal(matchesAdvisorPostRead(card,trip,changed,same,body),false);
+ const rich={...card,risk:{cancellation:0.12},headline:'Research only',
+  reasons:['source unavailable'],frozenHorizons:[{horizon:'T6',risk:0.12}]};
+ assert.equal(matchesAdvisorPostRead(rich,trip,structuredClone(rich),same,body),true);
+ for(const revised of [{...rich,risk:{cancellation:0.20}},
+  {...rich,headline:'Different research headline'},{...rich,reasons:['different source']},
+  {...rich,frozenHorizons:[{horizon:'T6',risk:0.20}]}])
+  assert.equal(matchesAdvisorPostRead(rich,trip,revised,same,body),false);
+ const cyclic={...rich};cyclic.self=cyclic;
+ assert.equal(matchesAdvisorPostRead(rich,trip,cyclic,same,body),false);
  assert.equal(matchesAdvisorPostRead(card,trip,null,same,body),false);
  assert.equal(matchesAdvisorPostRead(card,trip,card,null,body),false);
  assert.equal(matchesAdvisorPostRead(card,trip,card,same,{...body,expectedScoredAt:0}),false);

@@ -81,6 +81,15 @@ def source_native(z,report,target,candidate,prefix):
         "original weight bytes not pinned to source SHA")
     return b,old
 
+def emit_completion(scheduled_rows, targets):
+    """Flush stdout, not the JSON encoder; refuse nonfinite summary values."""
+    summary={"scheduledRows":scheduled_rows,"newFits":0,"fold2OriginalWeights":10,
+        "pairedBrier":{t:{k:round(v["pairedCompatibleMinusDropoutBrier"]
+            ["catboostMinusNodeBrierPoint"],9) for k,v in rows.items()}
+            for t,rows in targets.items()}}
+    print("E05_NOVDEC_FROZEN_TRANSFER_COMPLETED",
+          json.dumps(summary,allow_nan=False),flush=True)
+
 def run(source_zip,out):
     out.mkdir(parents=True,exist_ok=False)
     start=time.perf_counter()
@@ -191,11 +200,7 @@ def run(source_zip,out):
         result["status"]="EXPLORE_HISTORICAL_NOVDEC_TRANSFER_NO_NEW_FITS"
         result["durationSeconds"]=time.perf_counter()-start
         write(out/"report.json",result)
-        print("E05_NOVDEC_FROZEN_TRANSFER_COMPLETED",json.dumps({
-          "scheduledRows":len(d),"newFits":0,"fold2OriginalWeights":10,
-          "pairedBrier":{t:{k:round(v["pairedCompatibleMinusDropoutBrier"]
-             ["catboostMinusNodeBrierPoint"],9) for k,v in rows.items()}
-             for t,rows in out_by_target.items()}},flush=True))
+        emit_completion(len(d),out_by_target)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
