@@ -834,6 +834,7 @@ jobs:
       UV022_POST_SETTLEMENT_INTENT_ENABLED: ${{ vars.UV022_POST_SETTLEMENT_INTENT_ENABLED }}
       UV022_PRE_ATTESTATION_INTENT_ENABLED: ${{ vars.UV022_PRE_ATTESTATION_INTENT_ENABLED }}
       UV022_DRAW_INTENT_DISABLED: ${{ vars.UV022_DRAW_INTENT_DISABLED }}
+      UV022_ROLLOVER_INTENT_ENABLED: ${{ vars.UV022_ROLLOVER_INTENT_ENABLED }}
       UV022_SOURCE_DAY_INTENT_DISABLED: ${{ vars.UV022_SOURCE_DAY_INTENT_DISABLED }}
       UV022_LATER_RECORDS_INTENT_DISABLED: ${{ vars.UV022_LATER_RECORDS_INTENT_DISABLED }}
       UV022_BUDGET_AUDIT_DISABLED: ${{ vars.UV022_BUDGET_AUDIT_DISABLED }}
@@ -2172,6 +2173,49 @@ jobs:
           path: ${{ runner.temp }}/uv022-cycle-package
           if-no-files-found: error
           retention-days: 1
+
+  protected-branch-cycle-rollover:
+    # Finished cycle to next cycle with nobody typing a step. Writes nothing
+    # unless the signed standing approval admits a released successor cycle.
+    # No provider credential.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_CYCLE_ROLLOVER_NO_PROVIDER' }}
+    concurrency:
+      group: uv022-cycle-rollover
+      cancel-in-progress: false
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      ADB_AUTO_COLLECT: '0'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - name: Do the next safe switch-over step
+        env:
+          UV022_STAGE_CODE_SHA: ${{ github.sha }}
+          UV022_RELEASE_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          UV022_CALENDAR_SIGNATURE: ${{ vars.UV022_STANDING_APPROVAL }}
+          P5_V39_B0062_PRELAUNCH_STAGE_DATABASE_URL: ${{ secrets.P5_V39_B0062_PRELAUNCH_STAGE_DATABASE_URL }}
+          P5_V39_V0093_COST_ONLY_BUDGET_DATABASE_URL: ${{ secrets.P5_V39_V0093_COST_ONLY_BUDGET_DATABASE_URL }}
+          UV022_READBACK_DATABASE_URL: ${{ secrets.V39_PRODUCTION_DATABASE_OWNER_URL }}
+          UV022_OWNER_DATABASE_URL: ${{ secrets.V39_PRODUCTION_DATABASE_OWNER_URL }}
+          P6_PHASE7_PRE_POLICY_BASE64: ${{ secrets.P6_PHASE7_PRE_POLICY_BASE64 }}
+          P6_PHASE7_PRE_CYCLE_REVIEW_BASE64: ${{ secrets.P6_PHASE7_PRE_CYCLE_REVIEW_BASE64 }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node --import tsx scripts/uv022-cycle-rollover.mjs
 
   protected-branch-cycle-stage:
     # Stages one cycle's calendar and cost ceilings, disabled and unpaid. A

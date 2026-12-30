@@ -436,20 +436,25 @@ captured before its cutoff cannot be added later.
 - [ ] 34. Package, stage, turnover, preservation row and switch-on for later cycles from one
       standing authorization. Split Dec 29 into items 123 to 128; tick when those are done.
 - [x] 123. **Cycle 3 dates and day plans built by rule** (`scripts/uv022-cycle-successor.mjs`): start a
-      fixed six days after the previous cycle, the airport frame read before the seed exists, then a
+      fixed 13 days after the previous cycle (it was six, too soon: signed private packets are held
+      up to 7 days and must be deleted before switching), the airport frame read before the seed exists, then a
       public randomness round as the seed, so nobody chooses it. Tested end to end on a copy of the
       repository. *tested offline*
 - [x] 124. **One standing approval instead of a signature per cycle.** Switch-on accepts it only for a
       cycle built by rule, within its unit cap and quota floor, with unchanged generator code and
       rights review. Cycle 2 is unchanged. *tested offline*
 - [ ] 125. Cycle 3's files generated, checked against the live airport frame and released, before
-      Cycle 2's last window (Feb 18). Its first window is about Feb 24.
+      Cycle 2's last window (Feb 18). Its first window is about Mar 3.
 - [ ] 126. Cycle 3's protected values, role plan and date limits (clock lease ceiling, rolling policy,
       source access end, epoch deletion manifest) moved in a release. No signature.
 - [ ] 127. **Your step, once:** sign the standing approval, after the Cycle 3 code is final and before
       Feb 18. It covers three cycles for a year. One command; I give it when the code is final.
-- [ ] 128. Switching from one cycle to the next with nobody starting it: turnover, calendar, cost,
-      preservation and switch-on run in order on their own, rehearsed first. *missing*
+- [ ] 128. Switching from one cycle to the next with nobody starting it. Built Dec 29
+      (`scripts/uv022-cycle-rollover.mjs`, job `protected-branch-cycle-rollover`): switch off, turn
+      over, calendar, cost, preservation row, switch on, each with the existing checks. It waits 72
+      hours after the last window and until held private packets are deleted, and writes nothing
+      without your standing approval. Unit tested; off (`UV022_ROLLOVER_INTENT_ENABLED` not set).
+      Left: a rehearsal on the practice database. *written*
 - [ ] 106. Phase 7B beyond the export: eligibility rules for a row, the model input contract, training and
       held-out evaluation. Needs real labelled rows. **After Cycle 2**
       Dec 29: eligibility rules and the model input contract are built and unit tested
