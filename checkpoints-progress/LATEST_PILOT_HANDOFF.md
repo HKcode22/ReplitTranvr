@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**E09 independent frozen transfer readback green; E07/E09 earlier-only individual CatBoost calibration experiment implemented.** 1251/1251 parent regression, 4 intended native fits and 16 maps pending, no new verified fits yet. [Checkpoint](./2026-12-30/2026-12-30T08-12-00-000Z-9db49984d11a.md).
+
 **E11 actual candidate feed + receipt conservation verified 1251/1251; E09 frozen transfer shows negative bank ranking transfer.** Four parent workflows green. Source 52,472 schedules, zero new fits; independent artifact audit implemented, pending. [Checkpoint](./2026-12-30/2026-12-30T08-08-00-000Z-3eec4c55f234.md).
 
 **E11 checkpoint format failure diagnosed; actual saved six-hour candidate feed regression added, CI pending.** Five parent workflows green; full offline #52707799042 blocked by missing heading in original checkpoint 820, original bytes retained; only exact original dependency-heading exception permitted. E09 frozen transfer running. [Checkpoint](./2026-12-30/2026-12-30T08-05-00-000Z-a5d8642262b1.md).

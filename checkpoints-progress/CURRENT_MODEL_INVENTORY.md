@@ -1,5 +1,7 @@
 # Travnr pilot — current model inventory and research evidence
 
+**E09 independent frozen transfer readback green; E07/E09 earlier-only individual CatBoost calibration experiment implemented.** 1251/1251 parent regression, 4 intended native fits and 16 maps pending, no new verified fits yet. [Checkpoint](./2026-12-30/2026-12-30T08-12-00-000Z-9db49984d11a.md).
+
 **E11 actual candidate feed + receipt conservation verified 1251/1251; E09 frozen transfer shows negative bank ranking transfer.** Four parent workflows green. Source 52,472 schedules, zero new fits; independent artifact audit implemented, pending. [Checkpoint](./2026-12-30/2026-12-30T08-08-00-000Z-3eec4c55f234.md).
 
 **Inspection:** Dec 28, 2026, Pacific. Exact source parent: `571212985fcbef41365b7e81b02f591ae4f94379`. This is a rolling evidence snapshot, not a fifth governing plan. [Execution plan](../governance/COMBINED_PRODUCT/EXECUTION_PLAN.md) · [Product direction](../governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md) · [ML methods](../governance/ML_SCIENCE/ML_METHODS.md) · [Data/evaluation](../governance/ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md).
