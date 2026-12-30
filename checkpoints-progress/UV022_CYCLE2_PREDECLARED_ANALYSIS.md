@@ -113,3 +113,22 @@ later) and weak labels from the provider's revised departure time. Each needs it
 
 Which extra inputs to keep, how to encode categories, the decision threshold (from the cost of a missed
 delay against a false alarm), and whether any method in section 6 beyond complete cases is used.
+
+## 8. Settings fixed before any model (added December 29, 2026; no outcome had been seen)
+
+This covers f.8 section 13.6.
+
+- **Rolling development folds**, inside training and validation days only. Each fold trains on every
+  earlier day and scores the next block: train 1 to 10 score 11 to 15; train 1 to 15 score 16 to 20;
+  train 1 to 20 score 21 to 25. Test days 26 to 31 appear in no fold.
+- **Unseen-region check:** each `origin_world_region` with at least 30 labelled rows in days 1 to 25 is
+  left out in turn. A region with fewer is reported with its count and no score.
+- **Unseen airport, route and aircraft checks** cannot be run: records hold none of the three. This is
+  reported as a limit, not replaced by another split.
+- **Age of information:** error is reported in these buckets of `reading_minutes_before_cutoff`: under 5,
+  5 to 9, 10 to 14, 15 to 29, 30 or more. (f.8's buckets run from 10 minutes to 48 hours; readings here
+  are all minutes old, so its upper buckets would be empty.)
+- **Missing values:** logistic regression uses median imputation with a missing indicator; boosted
+  trees take missing values as they are and are also run with the f.8 median-plus-indicator setting.
+  Whichever scores better on validation is used for the test.
+- **Uncertainty:** 1,000 bootstrap replicates of whole study days, 95% intervals, random seed 20270106.

@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-29. **129 items, 68 done, 61 open: 6 to do before the first request, 55 later.**
+Updated 2026-12-29. **129 items, 69 done, 60 open: 6 to do before the first request, 54 later.**
 
 | Term | When (Pacific) |
 |---|---|
@@ -454,9 +454,10 @@ captured before its cutoff cannot be added later.
       "exploratory only" below 2,000 training and 500 validation labels. Training and evaluation are
       not built. *written*
 
-- [ ] 129. Fixed before the first model is fitted (f.8 section 13.6): holdout settings for unseen
+- [x] 129. Fixed before the first model is fitted (f.8 section 13.6): holdout settings for unseen
       regions, rolling development folds inside days 1 to 25, age buckets for the staleness curve.
-      Bootstrap, metrics and missing values are already in the analysis plan. **After Cycle 2**
+      Bootstrap, metrics and missing values are already in the analysis plan.
+      Done Dec 29, before any outcome: section 8 of the analysis plan.
 
 ## 9. Your directions of Dec 28 and 29: counts, inputs, Packet B, rights, plans, team
 
