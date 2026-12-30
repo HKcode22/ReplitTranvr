@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **157 items: 94 done, 63 open.** Before launch: 3 (155 is run after the next release; 141 and 143 happen by themselves and are read). After launch: 22. Before Cycle 3: 7. Later: 31. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **157 items: 95 done, 62 open.** Before launch: 2 (141 and 143 happen by themselves and are read). After launch: 22. Before Cycle 3: 7. Later: 31. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -36,7 +36,7 @@ collected a flight in production yet; the first paid request is Fri Jan 1.
 | R3 | Records written before their cutoff | load test, 96 flights on one cutoff | tested, real flights | 100 (first real record) |
 | R4 | Labels made and matched | label test, run 52679850457 | real flights, 3 matched labels, clock moved | 100 (first Cycle 2 label) |
 | R5 | What is kept survives deletion of the source | kept records hold no source values | tested, real flights | 100 |
-| R6 | Nothing stops or loses data without an email to you | stall alert; yield, label, input-source and safety-stop alarms; hourly watch for lost requests and records (item 155) | tested; six-hourly report in production; GitHub's failure emails seen in your inbox about a minute after a failure | 155 (hourly watch, first production run) |
+| R6 | Nothing stops or loses data without an email to you | stall alert; yield, label, input-source and safety-stop alarms; hourly watch for lost requests and records (item 155) | tested; six-hourly report in production; GitHub's failure emails seen in your inbox about a minute after a failure | none known |
 | R7 | A safety stop can be seen and cleared | `uv022-safety-stop.mjs` (item 145) | check run in production Dec 30; clear tested only | none known |
 | R8 | Cycle 3 follows without rebuilding | generator, standing approval | tested only | 125, 126, 127, 80 |
 
@@ -58,7 +58,6 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
 
 | Item | What | Who | By |
 |---|---|---|---|
-| 155 | Outcome job pre-checked and hourly watch run, both in production | agent | before Jan 1, 9:45 AM |
 | 141 | Airport draw confirmed | agent reads; it runs by itself | Wed Dec 30, after 4 PM |
 | 143 | Day 1 prepared before its first request | agent reads; it runs by itself | Fri Jan 1, before 9:45 AM |
 
@@ -77,13 +76,13 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
       printf 1 | gh secret set V39_P5_REST_UNIT_PRICE_APPROVED --env phase6-protected-runtime -R HKcode22/ReplitTranvr
       ```
       **Done when:** `UV022_SOURCE_PREFLIGHT_NO_PROVIDER` runs green (no request, no write).
-- [ ] 155. **Outcome job pre-checked, and lost data noticed within the hour.** Two gaps found Dec 30.
+- [x] 155. **Outcome job pre-checked, and lost data noticed within the hour.** Two gaps found Dec 30.
       (1) The outcome job's own admission was never run before something was due; a new step runs its real
       gate and signs in with its five logins, with no request and no write. (2) A missed request was looked
       for every six hours and a missed record only a day later; `scripts/uv022-hourly-watch.mjs` now looks
       every hour and fails, which emails you, when a day is unpublished, or requests, answers, records,
-      attestations or outcomes are missing. *written*
-      **Done when:** both have run green in production.
+      attestations or outcomes are missing. *live*
+      Dec 30, release 115: outcome job run 52761719525, every gate open, no request; watch run 52761723863, clear.
 - [x] 115. **Clock's GitHub token stored.** Dec 30: GitHub accepts it, expires 2027-03-20 (token check
       run 52741991151). Correction: it is also what renews the two clock jobs, which lapse Jan 17, so it
       was needed, not only a warning. Renewal dry run 52742112910: both jobs renewable.

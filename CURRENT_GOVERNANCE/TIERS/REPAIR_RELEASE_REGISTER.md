@@ -1809,3 +1809,7 @@ training program is added, tested on made-up rows only. No collection rule, labe
 2026-12-30, release 115: release 114 stopped in CI (run 52757795018) and was never approved to run. This
 release holds its changes, corrects a wrong note about Morocco's clocks, and makes the six-hourly check
 fail when the running Node has outdated time zone rules.
+
+2026-12-30, release 116: documents only. Release 115 (`c0a340f8d4d954cadb725d949c0cac44328a8188`, CI 52760973584)
+passed its production checks: outcome gate 52761719525, hourly watch 52761723863, paid request gate
+52761728425, switches and units 52761733183. Checklist 155 closed.

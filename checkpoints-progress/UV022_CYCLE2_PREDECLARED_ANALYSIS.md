@@ -1,10 +1,10 @@
 # Cycle 2: analysis plan written before any outcome is seen
 
-Written Tuesday, December 29, 2026. The first Cycle 2 flight request is Tuesday, January 5, 2027, so
+Written Tuesday, December 29, 2026. The first Cycle 2 flight request is Friday, January 1, 2027, so
 nothing in this plan was chosen after looking at Cycle 2 results. Git history carries the date.
 
 Why this file exists: Phase 6B section 3 requires target coverage, minimum sample sizes and the handling of
-missing data to be written down before protected outcomes are examined. Changes after January 5 are
+missing data to be written down before protected outcomes are examined. Changes after January 1 are
 allowed only as a new dated section at the end, saying what had already been seen.
 
 ## 1. What is being predicted
