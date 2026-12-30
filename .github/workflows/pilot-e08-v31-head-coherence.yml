@@ -1,0 +1,63 @@
+name: Pilot E08 — official V3.1 archived head coherence and FAA source-mask audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e08-v31-head-coherence.yml'
+      - 'scripts/audit-pilot-e08-v31-head-coherence.mjs'
+      - 'tests/pilot-e08-v31-head-coherence.test.mjs'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archived-model-head-coherence:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PILOT_LIVE_PAID_AUTHORIZED: 'NO'
+      PILOT_ADB_ORIGINAL_RETENTION_AUTHORIZED: 'NO'
+      AERODATABOX_API_KEY: ''
+      ALERT_EMAIL_MODE: shadow
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Negative model-head corruption and actual saved-weight/source mask tests
+        run: |
+          node --check scripts/audit-pilot-e08-v31-head-coherence.mjs
+          node --test tests/pilot-e08-v31-head-coherence.test.mjs
+      - name: Exact official native saved V3.1 frozen horizon, source-only readback
+        run: |
+          mkdir -p research-e08
+          node scripts/audit-pilot-e08-v31-head-coherence.mjs --out research-e08/v31-archived-head-coherence.json
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const r=JSON.parse(readFileSync('research-e08/v31-archived-head-coherence.json','utf8'));
+          assert.equal(r.schema,'travnr-e08-official-v31-archived-head-coherence-v1');
+          assert.equal(r.modelBinding.artifactSetSha256,'49789cc5ebad6a09615bade42c827d027a36c8e653d807d41b17fd11f7593693');
+          assert.deepEqual(r.byHorizon.map(b=>b.horizonHours),[24,6,2]);
+          assert.equal(r.actualNewModelFitCount,0);
+          for(const b of r.byHorizon){
+            assert.ok(b.archivedMaterialHeadInputRows>=30);
+            assert.ok(b.sourceMaskCells>=b.sourceMaskOriginallyFiniteCells);
+            for(const group of [b.originalSavedModel,b.officialV31PlanQuarantine,b.syntheticFaaUnavailability]){
+              assert.equal(group.rows,b.archivedMaterialHeadInputRows);
+              assert.equal(group.projectionOrScoreCorrectionApplied,false);
+            }
+          }
+          for(const key of ['customerReady','modelPromotionAllowed','actualOriginalSourceReceiptVerified',
+                'independentProspectiveAccuracyMeasured','performanceBenefitFromSourceMaskClaimed'])
+            assert.equal(r[key],false);
+          console.log('E08_NATIVE_V31_ARCHIVAL_COHERENCE_AUDIT_NO_PROMOTION_SUCCESS');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e08-official-v31-archived-head-coherence-source-only
+          path: research-e08/v31-archived-head-coherence.json
+          if-no-files-found: error
+          retention-days: 30
