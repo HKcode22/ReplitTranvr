@@ -77,8 +77,10 @@ test('board source attribution requires exact current unedited board id and fiel
  const cabinSpoof={...copy,segments:[{...copy.segments[0],cabin:'economy'}]};
  const foreignField={...copy,source:'GDS_VERIFIED'};
  const editedSchedule={...copy,segments:[{...copy.segments[0],arrivalLocal:'19:55'}]};
+ assert.deepEqual([...matchingBoardOptionIds([copy],original)],['BOARD-1']);
+ // Colliding requested board IDs are ambiguous and therefore all refused.
  assert.deepEqual([...matchingBoardOptionIds([copy,manual,idSpoof,priceSpoof,seatsSpoof,
-   cabinSpoof,foreignField,editedSchedule],original)],['BOARD-1']);
+   cabinSpoof,foreignField,editedSchedule],original)],[]);
  for(const item of [manual,idSpoof,priceSpoof,seatsSpoof,cabinSpoof,foreignField,editedSchedule])
    assert.deepEqual([...matchingBoardOptionIds([item],original)],[]);
  // Neither duplicate requests nor contradictory current records prove one
@@ -301,7 +303,8 @@ test('a newer saved board wrapper cannot relabel an old merged flight observatio
  assert.equal(out.details[0].legObservedAt,T0-5*M);
  assert.equal(out.maxSourceAgeMinutes,120);
  assert.equal(out.bookingActionAuthorized,false);
- assert.deepEqual([...matchingBoardOptionIds([{...out.options[0],id:'BOARD-NEW'}],out)],['BOARD-NEW']);
+ assert.deepEqual([...matchingBoardOptionIds([out.options[0]],out)],['BOARD-1']);
+ assert.deepEqual([...matchingBoardOptionIds([{...out.options[0],id:'BOARD-NEW'}],out)],[]);
  const staleOnly=boardAlternatives(alert,[{...wrapped,legs:[old,missing,future]}],{now:T0});
  assert.deepEqual(staleOnly.options,[]);
  assert.equal(staleOnly.reason,'NO_RECENT_SOURCE_LEGS');
