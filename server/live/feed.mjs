@@ -27,6 +27,12 @@ import { sourceReceiptFor } from './source-receipt-link.mjs';
 import { verifyBoardScheduleWitness } from './board-schedule-witness.mjs';
 import {recoverGradeReceipts} from './grade-receipt-recovery.mjs';
 import { dayPairs, usualInboundInputs, UI_PAIR_DAYS } from './usual-inbound.mjs';
+import { fetchLampRuns, lampFeatures, lampOn, lampRunFor, LAMP_KEYS } from './lamp.mjs';
+// Dec 30: the 39 airports the LAMP training files cover (plane-source-research lamp/lav_<IATA>.csv)
+export const LAMP_AIRPORTS = Object.freeze(['ATL', 'AUS', 'BNA', 'BOS', 'BWI', 'CLT', 'DAL', 'DCA', 'DEN', 'DFW', 'DTW', 'EWR', 'FLL',
+  'HOU', 'IAD', 'IAH', 'IND', 'JFK', 'LAS', 'LAX', 'LGA', 'MCI', 'MCO', 'MDW', 'MIA', 'MSP', 'MSY', 'ORD', 'PDX', 'PHL', 'PHX', 'RDU',
+  'SAN', 'SEA', 'SFO', 'SLC', 'SMF', 'STL', 'TPA']);
+const LAMP_AIRPORT_SET = new Set(LAMP_AIRPORTS);
 
 const HALVES = [['00:00', '11:59', 0], ['12:00', '23:59', 720]];
 // Dec 28: the fields of a merged log leg that logFeatures (inputs.mjs) and its helpers read.
@@ -88,6 +94,9 @@ export function settings(env = process.env) {
     // Dec 30: LIVE_SHADOW_6H_MODEL names a 6 h candidate folder (no plane, availability lag, usual-inbound inputs)
     // scored beside the run at each flight's 6 h point (shadow/ui6h/). Never changes a live score.
     shadow6Model: env.LIVE_SHADOW_6H_MODEL || null,
+    // Dec 30: LIVE_LAMP=on adds NOAA GFS-LAMP forecasts (lamp.mjs, free IEM source, no API units) to the 6 h
+    // shadow candidate's input. Training had them only at LAMP_AIRPORTS; elsewhere they are NaN, as in training.
+    lamp: lampOn(env),
     // days of the usual-inbound pairs index built per cycle (0..30), at the end of the cycle
     usualInboundBuildDays: Math.max(0, Math.min(30, Math.floor(Number(env.LIVE_USUAL_INBOUND_BUILD_DAYS ?? 3)) || 0)),
     // Dec 29: drop a later, not-yet-flown leg that overlaps the plane's day (a copy of yesterday's
@@ -215,6 +224,18 @@ export function arrivalDayAtDest(arrivalLocal, dep, destTz) {
   const arrMin = Number(m[1]) * 60 + Number(m[2]);
   if (arrMin >= 24 * 60) return null;
   return arrMin < localMinutes(dep, destTz) ? addDays(localDate(dep, destTz), 1) : null;
+}
+/** Dec 30: the 22 LAMP inputs for one flight at T, and the gaps that block a LAMP-reading candidate. At an
+ * airport outside LAMP_AIRPORTS the values are null, as training's NaN; at a covered airport a run missing or
+ * received after T is a gap. */
+export function lampInputs(runs, leg, T) {
+  const z = lampFeatures(runs, { origin: leg.origin, dest: leg.dest, T, dep: leg.schedDep, arr: leg.schedArr }), gaps = [];
+  for (const [side, apt] of [['o', leg.origin], ['d', leg.dest]]) {
+    if (!LAMP_AIRPORT_SET.has(apt)) { for (const k of LAMP_KEYS) if (k.startsWith(`z_${side}_`)) z[k] = null; continue; }
+    const r = runs?.[apt];
+    if (!(r && r.runtime === lampRunFor(T) && Number.isFinite(r.receivedAt) && r.receivedAt <= T)) gaps.push(`z_${side}_lamp_* (LAMP run not received by T)`);
+  }
+  return { z, gaps };
 }
 /** Dec 30: true when a board copy was fetched before its half began and the half has now begun. */
 export function prestartBoardCopy(pulledAt, halfStart, T) {
@@ -838,6 +859,15 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     stage(`free sources done for ${active.length} watched flights`);
 
     // 3. per flight
+    // Dec 30: NOAA LAMP runs for the 6 h shadow candidate, fetched once per run and kept in the store.
+    let lampRuns = null;
+    if (cfg.lamp && cfg.usualInbound && cfg.shadow6Model) {
+      try {
+        lampRuns = await fetchLampRuns(LAMP_AIRPORTS, T, { fetch, receivedAt: now,
+          cache: { get: k => readJson(store, `${k}.json`), set: (k, v) => writeJson(store, `${k}.json`, v) } });
+        report.lampRuns = Object.keys(lampRuns).length;
+      } catch (e) { log('note: LAMP runs: ' + e.message); lampRuns = {}; }
+    }
     for (const a of active) {
       // Once an immutable score append begins, ANY storage error must abort
       // this cycle. Continuing to another flight after an uncertain head or
@@ -1123,7 +1153,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
             const pairDays = await uiPairDays(oDate);
             const ui6 = usualInboundInputs({ target: leg, T: capturedAt, legs: network, pairDays });
             const b6 = buildInput({ ...inputCtx, lagFinalAt: d => finalPullAfter(d, 'America/Los_Angeles', cfg.nationalFinalMin) });
-            await shadow6Score({ a, leg, input: b6.input, missing: b6.missing, capturedAt, leadAtCapture, uiInputs: ui6.inputs,
+            const lamp = lampRuns ? lampInputs(lampRuns, leg, capturedAt) : null;
+            await shadow6Score({ a, leg, input: b6.input, missing: b6.missing, capturedAt, leadAtCapture, uiInputs: ui6.inputs, lamp,
               liveGaps: relevantGaps([...new Set(missing)], horizonFeatures(bundle, 6)), report });
           } catch (e) { log('note: 6 h shadow score: ' + e.message); }
         }
@@ -1273,7 +1304,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     }
     return model6;
   }
-  async function shadow6Score({ a, leg, input, missing, capturedAt, leadAtCapture, uiInputs, liveGaps, report }) {
+  async function shadow6Score({ a, leg, input, missing, capturedAt, leadAtCapture, uiInputs, lamp = null, liveGaps, report }) {
     const p = `shadow/ui6h/${a.f.date}/${a.f.carrier}${a.f.flightNumber}-${a.f.origin}.json`;
     if (await readJson(store, p)) return;
     const m = shadow6Bundle();
@@ -1281,12 +1312,17 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     for (const [k, v] of Object.entries(uiInputs ?? {})) extra['z_' + k] = v ?? null;
     const hz=exactShadow6Horizon(m);
     const binding=shadow6Binding(m,loadedModelIdentity(m));
-    const gaps = relevantGaps([...new Set(missing)], new Set(Object.values(hz.heads).flat().flatMap(c=>c.meta.features)));
+    const feats6 = new Set(Object.values(hz.heads).flat().flatMap(c=>c.meta.features));
+    const gaps = relevantGaps([...new Set(missing)], feats6);
+    // Dec 30: a candidate that reads LAMP needs the run at each covered airport; no run means no score (no fill-in).
+    if (LAMP_KEYS.some(k => feats6.has(k))) {
+      if (!lamp) gaps.push('z_*_lamp_* (LIVE_LAMP off)'); else { Object.assign(extra, lamp.z); gaps.push(...lamp.gaps); }
+    }
     const rec = { schema: 'travnr-shadow-6h-score-v1', ...binding, flightKey: leg.key,
       flight: `${a.f.carrier}${a.f.flightNumber}`, date: a.f.date, origin: a.f.origin, dest: a.f.dest,
       departure: leg.schedDep, scheduledArrival: leg.schedArr, scoredAt: capturedAt, hoursLeft: leadAtCapture,
       identity: { origin: input.origin, dest: input.dest, flight: input.flight, carrier: input.carrier },
-      liveComplete: !liveGaps.length, gaps, uiInputs };
+      liveComplete: !liveGaps.length, gaps, uiInputs, lamp: lamp ? lamp.z : null };
     Object.assign(rec,shadow6ScoreState(gaps.length?null:scoreCombined(m,{...input,extra},6),gaps));
     if(rec.scoreStatus==='SCORED_RESEARCH_ONLY')report.shadow6Scored=(report.shadow6Scored??0)+1;
     else if(rec.scoreStatus==='ABSTAINED_RESEARCH_ONLY')report.shadow6Abstained=(report.shadow6Abstained??0)+1;
