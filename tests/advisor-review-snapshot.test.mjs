@@ -233,3 +233,19 @@ test('review revision rejects same-time corrections and ignores a forged embedde
  assert.equal(matchesAdvisorReview(a,{...body,expectedReviewRevision:undefined}),false);
  assert.equal(matchesAdvisorReview({...a,reviewRevision:rev,frozenHorizons:[{risk:.4}]},body),false);
 });
+
+test('advisor JSON refuses duplicate decoded keys at any depth without confusing quoted text or sibling objects',()=>{
+ const parse=s=>parseAdvisorReviewBody(Buffer.from(s));
+ const good='{"alertId":"a","ticket":{"cabin":"economy","note":"quote: \\"{x}\\""},"options":[{"id":"a"},{"id":"b"}]}';
+ assert.equal(parse(good).ticket.note,'quote: "{x}"');
+ assert.equal(parse(good).options.length,2);
+ for(const bad of [
+  '{"alertId":"a","alertId":"b"}',
+  '{"alertId":"a","\\u0061lertId":"b"}',
+  '{"alertId":"a","ticket":{"cabin":"economy","\\u0063abin":"business"}}',
+  '{"alertId":"a","options":[{"id":"x","id":"y"}]}',
+  '{"alertId":"a","ticket":{"x":{"__proto__":1,"__proto__":2}}}',
+  '{"alertId":"a","ticket":'+ '['.repeat(33)+'0'+']'.repeat(33)+'}',
+  '{"alertId":"'+ 'a'.repeat(65536)+'"}'
+ ])assert.equal(parse(bad),null);
+});

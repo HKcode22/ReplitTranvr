@@ -45,6 +45,11 @@ test('actual private advisor HTTP: exact itinerary context, ticket selection, ru
   assert.equal((await post('/api/review-context',snapshot,{authorization:'Basic invalid'})).status,401);
   assert.equal((await post('/api/review-context',{...snapshot,expectedScoredAt:now-1})).status,409);
   assert.equal((await post('/api/review-context',{...snapshot,ticket:{}})).status,400);
+  const rawPost=(url,body)=>fetch(root+url,{method:'POST',headers:{authorization:auth,'content-type':'application/json','x-travnr-local':'1'},body});
+  const duplicateSnapshot=JSON.stringify(snapshot).replace(/^\{/,'{"alertId":"private-marker",');
+  const duplicateResponse=await rawPost('/api/review-context',duplicateSnapshot);
+  assert.equal(duplicateResponse.status,400);
+  assert.doesNotMatch(await duplicateResponse.text(),/private-marker/);
   const ctx=await post('/api/review-context',snapshot);assert.equal(ctx.status,200);
   const j=await ctx.json();assert.equal(j.ticketMembershipVerified,false);assert.equal(j.bookingActionAuthorized,false);
   assert.deepEqual(j.segments.map(x=>x.index),[0,1]);assert.equal(j.segments[1].origin,'ORD');
@@ -52,6 +57,11 @@ test('actual private advisor HTTP: exact itinerary context, ticket selection, ru
   const body={...snapshot,ticket:{validatingCarrier:'AA',issueDate:date,cabin:'economy',ticketType:'unknown',merchantOfRecord:'unknown'},options:[]};
   assert.equal((await post('/api/rules-check',{...body,sameTicketFlights:[1]})).status,422);
   assert.equal((await post('/api/rules-check',{...body,sameTicketFlights:[0,0]})).status,422);
+  const duplicateTicket=JSON.stringify(body).replace('"cabin":"economy"','"cabin":"private-marker","\\u0063abin":"economy"');
+  const refused=await rawPost('/api/rules-check',duplicateTicket);
+  assert.equal(refused.status,400);
+  assert.doesNotMatch(await refused.text(),/private-marker/);
+  assert.equal(readFileSync(index,'utf8'),original);
   const checked=await post('/api/rules-check',{...body,sameTicketFlights:[0,1]});
   const result=await checked.json();assert.equal(checked.status,200,JSON.stringify(result));
   assert.deepEqual(result.sameTicketFlights,[0,1]);assert.equal(result.ticketMembershipVerified,false);assert.equal(result.bookingActionAuthorized,false);

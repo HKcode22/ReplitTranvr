@@ -111,9 +111,37 @@ export function parseAdvisorBoardQuery(q){
 }
 
 const REVIEW_FIELDS=new Set(['alertId','expectedScheduleBinding','expectedScoredAt','expectedReviewRevision','ticket','client','agency','options','sameTicketFlights']);
+// JSON.parse silently keeps the last duplicate object member. After syntax
+// validation, scan structural tokens and decoded keys at every object depth.
+// Quoted strings (including escaped quotes/braces) are consumed as one token.
+// Scope keys to their object; bound nesting for this shallow request contract.
+function uniqueReviewJsonMembers(text){
+ const tokens=/"(?:\\[\s\S]|[^"\\])*"|[{}\[\]]/g;
+ const stack=[];
+ for(const token of text.matchAll(tokens)){
+  const value=token[0];
+  if(value==='{'||value==='['){
+   stack.push(value==='{'?new Set():null);
+   if(stack.length>32)return false;
+  }else if(value==='}'||value===']'){
+   stack.pop();
+  }else if(stack.at(-1) instanceof Set){
+   let end=token.index+value.length;
+   while(end<text.length&&/[ \t\r\n]/.test(text[end]))end++;
+   if(text[end]!==':')continue;
+   const key=JSON.parse(value),keys=stack.at(-1);
+   if(keys.has(key))return false;
+   keys.add(key);
+  }
+ }
+ return stack.length===0;
+}
 export function parseAdvisorReviewBody(bytes){
  try{
-  const body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+  if(!ArrayBuffer.isView(bytes)||bytes.byteLength>65536)return null;
+  const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  const body=JSON.parse(text);
+  if(!uniqueReviewJsonMembers(text))return null;
   if(!body||typeof body!=='object'||Array.isArray(body)||
    Object.keys(body).some(k=>!REVIEW_FIELDS.has(k))||
    typeof body.alertId!=='string'||body.alertId.length===0||body.alertId.length>256)return null;
