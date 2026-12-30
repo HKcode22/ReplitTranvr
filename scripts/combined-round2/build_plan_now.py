@@ -1,5 +1,5 @@
 """Dec 30: z_o_plan_now / z_d_plan_now for training, the twin of faaFeatures(planNow) in server/live/faa.mjs.
-Needs data/faa_plans.parquet and data/faa_plans_until.parquet (FAA_UNTIL=1 python3 faa_adv_parse.py).
+Needs data/faa_plans.parquet (faa_adv_parse.py) and data/faa_plans_until.parquet (faa_until_parse.py).
 Latest operations plan sent by T (AFTER, UNTIL or constraint lines), at most 18 h old; value is
 1 + level of an UNTIL program at the airport whose end is at or after T, else 0; NaN when no fresh plan.
 Usage: python3 build_plan_now.py KEYS.parquet OUT.parquet   (KEYS has T (UTC, datetime or ns), origin, dest)"""

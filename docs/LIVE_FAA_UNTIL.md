@@ -5,9 +5,10 @@ The FAA operations plan lists planned programs under TERMINAL PLANNED. Lines tha
 (a program possible or in force now, until HHMM UTC) were dropped by both the training parser and
 the live parser. In 34 sampled plans (Oct 2025 and Oct 2026) they were 18 of 145 planned-program lines.
 
-Switches (both off by default; with them off every output is byte-identical to before):
-- Training: `FAA_UNTIL=1 python3 scripts/combined-round2/faa_adv_parse.py` also writes
-  `data/faa_plans_until.parquet` (sig, apt, lvl, end). `faa_plans.parquet` and `faa_events.parquet` do not change.
+Switch (off by default; with it off every output is byte-identical to before):
+- Training: `python3 scripts/combined-round2/faa_until_parse.py` writes `data/faa_plans_until.parquet`
+  (sig, apt, lvl, end) from the same `data/faa_adv/*.jsonl`. `faa_adv_parse.py` is a preserved team original
+  and is not changed, so `faa_plans.parquet` and `faa_events.parquet` do not change.
   `scripts/combined-round2/build_plan_now.py KEYS.parquet OUT.parquet` adds `z_o_plan_now` and `z_d_plan_now`.
 - Live: `LIVE_FAA_UNTIL=on` makes `server/live/faa.mjs` read UNTIL lines and adds `z_o_plan_now` and
   `z_d_plan_now` to the FAA inputs. `z_o_plan`, `z_d_plan` and `z_in_o_plan` are computed exactly as before.
