@@ -84,6 +84,8 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
       ```bash
       read -rs "T?Paste the token and press Enter: "; echo; T="$(printf %s "$T" | tr -d '[:space:]' | sed 's/^Bearer//')"; case "$T" in github_pat_*|ghp_*) printf %s "$T" | gh secret set TRAVNR_CRON_RELAY_TOKEN --env travnr-cron-lease-renewal -R HKcode22/TravnrClockRelay;; *) echo "That was not a GitHub token; nothing stored";; esac; unset T
       ```
+      Dec 29, later: a token was stored (run 52690999334) and GitHub answers HTTP 401, so it is an old
+      or cut-off token. Try the `Authorization` header of the other cron-job.org job.
       **Done when:** `gh workflow run token-expiry-check.yml -R HKcode22/TravnrClockRelay` succeeds.
 - [x] 83. **Shared units with `pilot`: audited Dec 29, no agreement needed to launch.** No GitHub job on
       `pilot` uses the provider key. Its client spends only when run by hand with

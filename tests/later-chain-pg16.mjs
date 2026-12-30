@@ -388,6 +388,10 @@ try{
  const tasks=await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39");
  if(!LIVE)assert.equal(tasks,FLIGHTS);else{report("ENROLLED",{tasks,published});assert.ok(tasks>=1);}
  step("BOTH_FLIGHTS_ENROLLED");
+ // F020: one record per flight and horizon is the database's own rule, so a
+ // retimed flight cannot be given a second one.
+ assert.ok((await q("SELECT indexdef FROM pg_indexes WHERE schemaname='clean' AND tablename='phase5_cd_pre_task_v39'")).rows
+  .some(r=>/^CREATE UNIQUE INDEX .*\(flight_instance_id, horizon\)$/.test(r.indexdef)),"no unique flight and horizon rule");
 
  // The PRE writer, as the protected PRE job calls it, with its two roles.
  const preRole="phase5_fids_pre_writer_prod_20261107",preLogin="phase5_p30_pre_login_20261107",p7Role="phase7_pre_reader_prod20261120",p7Login="phase7_pre_reader_uv022_fixture";
@@ -582,20 +586,27 @@ try{
  }
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots WHERE prediction_state='PRE_DEPARTURE' AND created_at<prediction_cutoff_utc"),2);
  }else{
-  // Follow the flights as their cutoffs arrive, for the next quarter hour.
+  // Follow the flights with the loop production uses (same length, same
+  // 30-second tick). Nothing here waits for a particular flight's deadline.
   const cutoffs=(await q("SELECT DISTINCT prediction_cutoff_utc c FROM clean.phase5_cd_pre_task_v39 ORDER BY 1")).rows.map(r=>new Date(r.c).getTime());
-  const chosen=cutoffs.filter(c=>c<=cutoffs[0]+15*60000);
-  report("CUTOFFS",{distinct:cutoffs.length,followed:chosen.length,firstInSeconds:Math.round((cutoffs[0]-await dbNow())/1000)});
+  const {runSession}=await import("../scripts/uv022-session-loop.mjs");
+  const {loadDispatchTiming}=await import("../scripts/uv022-dispatch-timing.mjs");
+  await waitUntil(cutoffs[0]-240000);
+  const startedAt=await dbNow();
+  report("CUTOFFS",{distinct:cutoffs.length,firstInSeconds:Math.round((cutoffs[0]-startedAt)/1000)});
   let preserved=0,attested=false;
-  for(const cutoff of chosen){
-   await waitUntil(cutoff-170000);
-   // As production does: two at a time, again and again until nothing is left.
-   let got,passes=0;
-   do{got=await preOnce();preserved+=got;passes++;}while(got>0&&await dbNow()<cutoff-5000);
+  const session=await runSession({timing:loadDispatchTiming(),active:true,tick:async()=>{
+   let got;do{got=await preOnce();preserved+=got;}while(got>0);
    if(!attested&&preserved&&HORIZON==="T-6h"){await attest();attested=true;}
-   report("AT_CUTOFF",{due:await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE prediction_cutoff_utc=to_timestamp("+Math.floor(cutoff/1000)+")"),
-    keptSoFar:preserved,batches:passes,secondsLeft:Math.round((cutoff-await dbNow())/1000)});
-  }
+   return 0;
+  }});
+  const endedAt=await dbNow();
+  // Every deadline whose whole three-minute window fell inside the session.
+  const inside="FROM clean.phase5_cd_pre_task_v39 WHERE prediction_cutoff_utc>=to_timestamp("+Math.ceil(startedAt/1000+180)+") AND prediction_cutoff_utc<=to_timestamp("+Math.floor(endedAt/1000)+")";
+  const eligible=await n("SELECT count(*) "+inside),missed=await n("SELECT count(*) "+inside+" AND state<>'VERIFIED_ON_TIME'");
+  report("SESSION",{ticks:session.ticks,seconds:Math.round((endedAt-startedAt)/1000),deadlinesInside:eligible,written:eligible-missed,missed});
+  assert.ok(eligible>=1,"the session covered no deadline");
+  assert.equal(missed,0,"the production loop missed a deadline");
   report("KEPT",{preserved,fragments:await n("SELECT count(*) FROM phase7_private.pre_fragment_v39"),
    states:(await q("SELECT horizon,state,count(*)::int n FROM clean.phase5_cd_pre_task_v39 GROUP BY 1,2 ORDER BY 1,2")).rows});
   assert.ok(preserved>=1,"no real flight was preserved before its cutoff");

@@ -330,3 +330,27 @@ test("the free quota check is dispatched only when due, cycle or no cycle",async
  assert.ok(!selectIndependentBranchWakeModes(x,code).some(v=>v.lane==="BUDGET"));
  assert.ok(selectIndependentBranchWakeModes({...x,UV022_BUDGET_AUDIT_DUE:"1"},code).some(v=>v.confirm==="UV022_AUDIT_PROVIDER_QUOTA_FREE"));
 });
+
+test("F037: a lane whose dispatch never answers does not delay the other lanes",async()=>{
+ const x=env(),m=mock(),release=[];let sent=0;
+ const fetcher=async(url,options)=>{
+  if(options.method!=="POST")return m.fetcher(url,options);
+  // The first lane stays unanswered until every other lane has been sent.
+  if(++sent===1){await new Promise(done=>release.push(done))}
+  const answer=await m.fetcher(url,options);
+  if(sent===3)release.splice(0).forEach(done=>done());
+  return answer;
+ };
+ const out=await dispatchIndependentBranchWake(x,code,{fetcher});
+ assert.equal(sent,3);
+ assert.equal(out.selected,3);
+});
+
+test("F036: no UV022 workflow cancels a run that is already working",async()=>{
+ const {readFileSync,readdirSync}=await import("node:fs");
+ const dir=new URL("../.github/workflows/",import.meta.url);
+ const production=["phase6-private-transport-two-login-readonly-manual.yml","phase6-autonomous-gh-controller-heartbeat-no-provider.yml"];
+ for(const name of readdirSync(dir).filter(n=>production.includes(n)||n.startsWith("uv022-live"))){
+  assert.doesNotMatch(readFileSync(new URL(name,dir),"utf8"),/cancel-in-progress:\s*true/,name);
+ }
+});

@@ -11,7 +11,7 @@ export async function runSession({tick,timing,active,now=Date.now,wait=sleep}){
  const end=now()+(active?timing.sessionSeconds*1000:0);
  let ticks=0,failed=0,streak=0,last=0;
  for(;;){
-  const code=tick();ticks++;
+  const code=await tick();ticks++;
   if(code===0)streak=0;else{failed++;streak++;last=code;}
   if(streak>=timing.maxConsecutiveFailures||now()+timing.tickSeconds*1000>=end)break;
   await wait(timing.tickSeconds*1000);

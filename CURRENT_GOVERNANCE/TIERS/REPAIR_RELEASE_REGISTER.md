@@ -1769,3 +1769,7 @@ check. The signed 6 January calendar is unchanged and stays in force until the o
 
 2026-12-29, release 104: adds the 2 January airport check (run 52687429326) and seed record, named as the
 next calendar. Nothing is signed or switched; 6 January stays in force.
+
+2026-12-29, release 105: the real-flight tests follow flights with the production 30-second loop instead of
+waiting for each deadline, and fail if a deadline inside the session is missed. Tests added for F020, F036
+and F037. The session loop now waits for an asynchronous tick.
