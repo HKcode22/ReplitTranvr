@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**E12 browser refresh correction verified 1227/1227 on PR #1165 successor; E09 cross-window stability implemented, CI pending.** CatBoost source/training #52690241990 still running at inspection; no new fit claim. [Checkpoint](./2026-12-30/2026-12-30T06-11-00-000Z-0d005c0879f7.md).
+
 **E12 browser alert revision safety implemented, CI pending.** E06 training preflight green, original archive downloaded and source reconstruction running #52690241990; exact E06 offline/governance/blind green. Browser same-time evidence correction clears prior review; three regressions added. [Checkpoint](./2026-12-30/2026-12-30T06-03-00-000Z-3250c107b324.md).
 
 **E06 new CatBoost fixed research implemented, CI pending.** Eight intended native fits; no customer release. [Checkpoint](./2026-12-30/2026-12-30T05-49-00-000Z-d3a4dfb4eabd.md).

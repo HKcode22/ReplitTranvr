@@ -1,0 +1,55 @@
+name: Pilot E09 — historical three-window source routing stability
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/audit_pilot_e09_cross_window_faa_stability.py'
+      - 'scripts/test_audit_pilot_e09_cross_window_faa_stability.py'
+      - '.github/workflows/pilot-e09-cross-window-faa-stability.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source-free-stability:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify arithmetic and refusal behavior
+        run: |
+          python -m py_compile scripts/audit_pilot_e09_cross_window_faa_stability.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e09_cross_window_faa_stability.py -v
+      - name: Pin original historical archive and independent verification
+        run: |
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52683620977 --jq .head_sha)" = b928afc65318057e635e84ac409e52c91aa7e2ba
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52683620977 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52686618074 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52688510588 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296 --jq .workflow_run.id)" = 52683620977
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18214777154 --jq .workflow_run.id)" = 52687266807
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296/zip > forward.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18214777154/zip > later.zip
+      - name: Re-audit both original archives and calculate three-window stability
+        run: |
+          PYTHONPATH=scripts python scripts/audit_pilot_e09_cross_window_faa_stability.py forward.zip later.zip --out cross-window-stability.json
+          python - <<'PY'
+          import json
+          x=json.load(open('cross-window-stability.json'))
+          assert x['totalScheduledWindowRows']==160071 and x['scenarioCells']==24 and x['newModelFits']==0
+          assert x['scorecard']['material_60']['ORIGIN_UNAVAILABLE']['opposedDescriptiveIntervals']
+          assert x['liveCustomerHold'] and not any(x[k] for k in ('modelSelectionPerformed','pooledConfidenceIntervalComputed','promotionAllowed','customerReady','independentProspectiveValidation'))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e09-cross-window-historical-stability
+          path: cross-window-stability.json
+          retention-days: 30
+          if-no-files-found: error
