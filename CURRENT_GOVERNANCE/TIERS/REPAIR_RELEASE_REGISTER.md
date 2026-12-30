@@ -1773,3 +1773,7 @@ next calendar. Nothing is signed or switched; 6 January stays in force.
 2026-12-29, release 105: the real-flight tests follow flights with the production 30-second loop instead of
 waiting for each deadline, and fail if a deadline inside the session is missed. Tests added for F020, F036
 and F037. The session loop now waits for an asynchronous tick.
+
+2026-12-29, release 106: Cycle 2 moved to start on 2 January UTC by the owner's direction and signature
+(manifest 4641c661, calendar f8bed3a2, first possible request 2026-12-31T23:45Z, 41,954 units, last run
+day 14 February). Source access now ends 2027-02-17T06:00Z, 72 hours after the last window.

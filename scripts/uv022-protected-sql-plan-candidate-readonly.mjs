@@ -20,14 +20,14 @@ const freeze=x=>Object.freeze(x);
 const SRC="V39_P5_SOURCE_DATABASE_URL",READER="P6_PRIVATE_READER_DATABASE_URL",
  PRE="P5_V39_PRE_DATABASE_URL",FRAGMENT="P6_PHASE7_PRE_READBACK_DATABASE_URL";
 // The SOURCE rights window ends 72 hours after the cycle's last service end
-// (Cycle 2: 2027-02-18T06:00Z, so 2027-02-21T06:00Z), because outcomes are asked
+// (Cycle 2: 2027-02-14T06:00Z, so 2027-02-17T06:00Z), because outcomes are asked
 // for and matched after the last flights leave. Ending at the last service end
 // skipped the final day's outcome requests.
 // A later cycle moves this with the UV022_SOURCE_ACCESS_NOT_AFTER_UTC repository
 // variable, not with a code change.
 // Database role expiry is separate and is set when the owner renews the roles.
 export function resolveSourceEndUtc(env=process.env){
- const value=env.UV022_SOURCE_ACCESS_NOT_AFTER_UTC||"2027-02-21T06:00:00.000Z";
+ const value=env.UV022_SOURCE_ACCESS_NOT_AFTER_UTC||"2027-02-17T06:00:00.000Z";
  const at=Date.parse(value);
  if(!Number.isFinite(at)||new Date(at).toISOString()!==value)throw new Error("HOLD_UV022_SOURCE_ACCESS_NOT_AFTER_INVALID");
  return value;

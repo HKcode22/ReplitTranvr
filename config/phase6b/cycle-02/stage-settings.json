@@ -1,15 +1,15 @@
 {
   "schema": "travnr.uv022.cycle-stage-settings.v1",
   "cycle": 2,
-  "signedManifestSha256": "058b5b34d84b9a54710b922b6091a7ef4b8e5d64453a9465001f6a8eda335b7e",
-  "signedCalendarSha256": "5bd06d114bc60ab9f3a7097f01983a5abe93b2907eb8e0cd8a3ba21a907ceaea",
-  "signedCostSha256": "d02f7bc59fca8c939502600917fd8e6f638511cb9f32e7be75f048076f66dfa4",
+  "signedManifestSha256": "4641c6616713caa94405b40627feec953dbe791ca45feac15956263efaba5742",
+  "signedCalendarSha256": "f8bed3a27f5601de1ca88c36d706c780c3652d70de3011778beb5cb4808b3d2c",
+  "signedCostSha256": "811a1db5996676380feab32bbb7741580696f2aaf39e2d42896be44603c692dd",
   "packageSource": "cycle2-review-candidate",
   "apiUnitsRemainingAtReview": 57995,
-  "seedWitness": "config/phase6b/cycle-02/seed-witness-2027-01-06.json",
-  "seed": "config/phase6b/cycle-02/prospective-seed-2027-01-06.json",
+  "seedWitness": "config/phase6b/cycle-02/seed-witness-2027-01-02.json",
+  "seed": "config/phase6b/cycle-02/prospective-seed-2027-01-02.json",
   "providerRights": "CURRENT_GOVERNANCE/REFERENCE/PROVIDER_RIGHTS_REVIEW.md",
-  "geometry": "config/phase6b/cycle-02/date-geometry-2027-01-06.json",
+  "geometry": "config/phase6b/cycle-02/date-geometry-2027-01-02.json",
   "pairSelection": "config/phase6b/pairs/owner-corrected-five-pair-selection.json",
   "calendarSignerFingerprintSha256": "7479a7f80a3634e7711928405772158bf7079f8505a63d05a6a6736c22ccfd92",
   "publication": {
@@ -37,11 +37,5 @@
     "settlementStableReadCount": 3,
     "settlementTimeoutSeconds": 600
   },
-  "frame": "config/phase6b/cycle-02/frame-readback-2027-01-06.json",
-  "nextGeometry": "config/phase6b/cycle-02/date-geometry-2027-01-02.json",
-  "next": {
-    "geometry": "config/phase6b/cycle-02/date-geometry-2027-01-02.json",
-    "frame": "config/phase6b/cycle-02/frame-readback-2027-01-02.json",
-    "seed": "config/phase6b/cycle-02/prospective-seed-2027-01-02.json"
-  }
+  "frame": "config/phase6b/cycle-02/frame-readback-2027-01-02.json"
 }

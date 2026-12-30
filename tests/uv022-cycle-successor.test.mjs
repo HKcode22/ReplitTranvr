@@ -55,10 +55,10 @@ test("cycle 3 is built by rule from cycle 2 and switches on only under a matchin
   assert.equal(out.days,31);
   assert.equal(out.cycle,3);
   assert.equal(out.checked,true);
-  assert.equal(out.frozen.firstRunDateUtc,"2027-03-03");
-  assert.ok(Date.parse(out.first)>Date.parse("2027-03-03T00:00:00Z")-1);
+  assert.equal(out.frozen.firstRunDateUtc,"2027-02-27");
+  assert.ok(Date.parse(out.first)>Date.parse("2027-02-27T00:00:00Z")-1);
   // Inside the 14-day limit of the standing approval, and after packets held 7 days are due.
-  assert.ok(Date.parse(out.first)-Date.parse("2027-02-18T04:00:00Z")<=336*3600000);
+  assert.ok(Date.parse(out.first)-Date.parse("2027-02-14T04:00:00Z")<=336*3600000);
   assert.ok(out.planned>0&&out.planned<=45000);
   assert.equal(out.admit,"ADMIT");
   assert.match(out.capped,/STANDING_APPROVAL_REFUSED_PLAN_EXCEEDS_UNIT_CAP/);

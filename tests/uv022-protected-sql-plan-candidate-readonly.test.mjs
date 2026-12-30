@@ -250,8 +250,8 @@ test("G14 existing WITNESS candidate requires exact profile function and witness
 });
 
 test("a later cycle moves the access end by setting, and a malformed one refuses",()=>{
- assert.equal(resolveSourceEndUtc({}),"2027-02-21T06:00:00.000Z");
- assert.equal(resolveSourceEndUtc({UV022_SOURCE_ACCESS_NOT_AFTER_UTC:""}),"2027-02-21T06:00:00.000Z");
+ assert.equal(resolveSourceEndUtc({}),"2027-02-17T06:00:00.000Z");
+ assert.equal(resolveSourceEndUtc({UV022_SOURCE_ACCESS_NOT_AFTER_UTC:""}),"2027-02-17T06:00:00.000Z");
  assert.equal(resolveSourceEndUtc({UV022_SOURCE_ACCESS_NOT_AFTER_UTC:"2027-03-20T06:00:00.000Z"}),"2027-03-20T06:00:00.000Z");
  for(const bad of ["2027-03-20","soon","2027-13-01T00:00:00.000Z"])
   assert.throws(()=>resolveSourceEndUtc({UV022_SOURCE_ACCESS_NOT_AFTER_UTC:bad}),/ACCESS_NOT_AFTER_INVALID/);
