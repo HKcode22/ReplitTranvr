@@ -17,7 +17,9 @@ import {proposeP5RealCorrectedPairDateGeometry} from "../server/lib/disruption/p
 import {DRAND_DEFAULT_CHAIN,deriveCycleSeed,fetchAgreedBeacon,roundTimeMs,selectSeedRound,verifyBeaconAgreement} from "../server/collection/cycle-seed-beacon.mjs";
 import {buildActualCycleTwoReviewCandidate} from "./uv022-cycle2-review-candidate.mjs";
 
-export const GAP_DAYS=6;
+// Signed private packets may be held 7 days after they are made, and switching
+// cycles needs them gone, so the next cycle cannot start sooner than that.
+export const GAP_DAYS=13;
 export const PAIR_SELECTION="config/phase6b/pairs/owner-corrected-five-pair-selection.json";
 const DAY=86400000;
 const need=(v,c)=>{if(!v)throw Error("UV022_SUCCESSOR_"+c)};
