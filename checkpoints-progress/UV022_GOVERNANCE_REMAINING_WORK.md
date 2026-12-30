@@ -128,15 +128,26 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
 - [x] 147. **Whole-cycle counts.** Planned, asked, stored, enrolled, preserved and missed by study day,
       airport slot, horizon and split, printed by the daily report job (Phase 6B section 3).
       `scripts/uv022-cycle-counts.mjs`. *tested; its queries are not yet proven in production*
-- [ ] 152. **Decide what happens to copied schedule values after 7 days.** Raw provider responses are
-      deleted on time. The task table still keeps each flight's hashed ID and scheduled departure time,
-      and the database refuses to delete those rows; the snapshot table also receives copied schedule
-      values. Your Amendment E (section H) counts copied fields under the provider's 7-day limit. The
-      daily safety check now counts rows older than 7 days. **Production on Dec 30 (run 52667694510): 563 task rows and 352
-      snapshot rows are already past 7 days, all from Cycle 1.** Cycle 2 rows start passing it about Jan 13. **Your decision, by Jan 12:**
-      (a) add a reviewed delete job for rows 6 days after departure, with the counts saved first
-      (recommended; it changes the production database, so it needs your yes and one Replit command), or
-      (b) keep them and accept the risk in writing.
+- [ ] 152. **Blank copied flight times older than 6 days (built; needs one rehearsal and a switch).**
+      Raw responses and the population table are already blanked on time. The queue and snapshot tables
+      still hold each flight's exact scheduled time, past your Amendment E 7-day limit: 563 task rows and
+      352 snapshot rows on Dec 30, all from Cycle 1. `uv022-blank-copied-times.mjs` replaces each old time
+      with the next day's midnight plus one microsecond. **No row is deleted** and no other column
+      changes; the run rolls itself back otherwise. Proven on a real PostgreSQL that records, the Phase 7B
+      dataset and the cycle counts are identical before and after. **Do, once, by Jan 12:**
+      On Replit, first the rehearsal (changes nothing):
+      ```bash
+      cd ~/workspace/uv022-run && git pull --ff-only && npm ci --ignore-scripts && UV022_OWNER_DATABASE_URL="$DATABASE_URL" node scripts/uv022-blank-copied-times.mjs
+      ```
+      If it prints `UV022_COPIED_TIMES_DRY_RUN_ROLLED_BACK`, run it for real:
+      ```bash
+      cd ~/workspace/uv022-run && UV022_OWNER_DATABASE_URL="$DATABASE_URL" node scripts/uv022-blank-copied-times.mjs --apply
+      ```
+      Then on your Mac, switch on the six-hourly run:
+      ```bash
+      gh variable set UV022_BLANK_COPIED_TIMES --body 1 -R HKcode22/ReplitTranvr
+      ```
+      **Done when:** the next daily check shows 0 rows past seven days. **You**
 
 ## B. Happens by itself after launch, and can only be checked then
 

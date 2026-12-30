@@ -53,3 +53,6 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 26 | C+D one row per flight and horizon | unique key on flight ID and horizon; IDs without a provider ID carry no date field | the ID includes the day's start time, so a flight seen on another day gets another ID; first eligible run day is 1 | checked; no action |
 | 27 | f.8 14 and 17.1 | value per unit of data | not in the analysis plan | added as its section 12 |
 | 28 | TIERS simplification register | open entries S040 (delete before the deadline) and S014 (no duplicate raw copies) | S040 is finding 19; S014 holds | none |
+| 29 | Amendment E H; production | every table holding copied provider values | population: blanked by database trigger when the response expires; fragments: hold none; task, admission, snapshot and T-24 witness tables: exact scheduled time kept | blanking tool built (checklist 152); nothing reads those times more than minutes after the write |
+| 30 | release 99 chain run 52668566230 | the daily checks on real tables | counts query compared uuid with text | fixed; the labelled-bundle chain passed with the fix. Note: `uv022-offline.yml` does not run this chain; `uv022-later-chain.yml` does |
+| 31 | extra input registry | number of derived inputs | 170 registered extra inputs beside the record's own features; blanking removes none | none |
