@@ -100,9 +100,16 @@ export function boardAlternatives(alert, boards, { now = Date.now(), limit = 6, 
     Number.isFinite(l.schedDep) && Number.isFinite(l.schedArr) && l.schedArr > l.schedDep &&
     !l.cancelled && !l.cancelUncertain && !l.diverted && !l.identityConflict && !l.sourceStateConflict &&
     l.actDep == null && !terminalStatus(l.status) &&
-    l.schedDep >= earliest && l.schedDep <= latest)
+    l.schedDep >= earliest && l.schedDep <= latest &&
+    // A revised departure can reduce practical lead time or move the flight
+    // outside the bounded suggestion window. Do not let the nominal schedule
+    // override a known revised time; missing estimates remain schedule-only.
+    (l.estDep == null || (validInstant(l.estDep) && l.estDep >= earliest && l.estDep <= latest)))
     .map(entry => ({...entry, local:localSchedule(entry.leg)})).filter(entry=>entry.local!==null)
-    .sort((a, b) => (sameMarketing(b.leg) - sameMarketing(a.leg)) || a.leg.schedDep - b.leg.schedDep)
+    // Stable tie-break independent of board wrapper/leg order, including at
+    // the bounded option cutoff. IDs are local to this exact read only.
+    .sort((a, b) => (sameMarketing(b.leg) - sameMarketing(a.leg)) || a.leg.schedDep - b.leg.schedDep ||
+      (a.leg.key < b.leg.key ? -1 : a.leg.key > b.leg.key ? 1 : 0))
     .slice(0, Math.max(0, Math.min(limit, 10)));
   const options = [], details = [];
   pool.forEach(({ leg: l, readAt, local }, i) => {

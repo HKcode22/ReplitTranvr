@@ -429,3 +429,28 @@ test('board response with mismatched or omitted display revision cannot alter th
   assert.match(b.get('option-message').textContent,/Departures board unavailable/);
  }
 });
+
+test('saved board refuses a known revised departure outside the practical lead or suggestion window',()=>{
+ const rows=[
+  leg('2001',T0+3*H,{estDep:T0+44*M}),
+  leg('2002',T0+3*H,{estDep:T0-M}),
+  leg('2003',T0+3*H,{estDep:alert.schedDep+24*H+M}),
+  leg('2004',T0+3*H,{estDep:1e30}),
+  leg('2005',T0+3*H,{estDep:'unverified'}),
+  leg('2006',T0+4*H,{estDep:T0+45*M}),
+  leg('2007',T0+5*H,{estDep:null}),
+  leg('2008',T0+20*M,{estDep:T0+4*H})
+ ];
+ const out=boardAlternatives(alert,[{pulledAt:T0,legs:rows}],{now:T0});
+ assert.deepEqual(out.options.map(o=>o.segments[0].flightNumber),['2006','2007']);
+ assert.equal(out.options[0].segments[0].departureLocal,hhForTest(rows[5].schedDep));
+ assert.equal(out.inventoryVerified,false);assert.equal(out.bookingActionAuthorized,false);
+});
+function hhForTest(ms){const m=localMinutes(ms,'America/Chicago');return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');}
+test('same-time board ranking and option cutoff are invariant to wrapper and leg ordering',()=>{
+ const a=leg('1006',T0+3*H),b=leg('1007',T0+3*H),c=leg('1008',T0+3*H);
+ const build=legs=>boardAlternatives(alert,legs.map(l=>({pulledAt:T0,legs:[l]})),{now:T0,limit:2});
+ const first=build([a,b,c]);
+ assert.deepEqual(first.options.map(o=>o.segments[0].flightNumber),['1006','1007']);
+ for(const order of [[c,b,a],[b,c,a],[a,c,b]])assert.deepEqual(build(order),first);
+});

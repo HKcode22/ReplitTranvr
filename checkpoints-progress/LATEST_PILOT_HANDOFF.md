@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**E12 request ambiguity refusal verified 1252/1252; revised-departure and stable saved-board ranking implemented.** All five parent workflows green, CatBoost study still active. Exact new CI pending. [Checkpoint](./2026-12-30/2026-12-30T08-24-00-000Z-04cea4c407bb.md).
+
 **E12 ambiguous advisor JSON refusal implemented, CI pending.** Parent offline/governance/blind green; earlier-only four-model CatBoost calibration #52710139409 running. No new fit count or release. [Checkpoint](./2026-12-30/2026-12-30T08-16-00-000Z-4ce71ee6003b.md).
 
 **E09 independent frozen transfer readback green; E07/E09 earlier-only individual CatBoost calibration experiment implemented.** 1251/1251 parent regression, 4 intended native fits and 16 maps pending, no new verified fits yet. [Checkpoint](./2026-12-30/2026-12-30T08-12-00-000Z-9db49984d11a.md).
