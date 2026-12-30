@@ -84,6 +84,9 @@ export function settings(env = process.env) {
     // reads the usual-inbound inputs instead of the plane. Scored beside the run at each 2 h point and graded
     // from the run's own boards (shadow/ui2h/). Never changes a live score, frozen record or alert.
     uiShadowModel: env.LIVE_UI_SHADOW_MODEL || null,
+    // Dec 30: LIVE_SHADOW_6H_MODEL names a 6 h candidate folder (no plane, availability lag, usual-inbound inputs)
+    // scored beside the run at each flight's 6 h point (shadow/ui6h/). Never changes a live score.
+    shadow6Model: env.LIVE_SHADOW_6H_MODEL || null,
     // days of the usual-inbound pairs index built per cycle (0..30), at the end of the cycle
     usualInboundBuildDays: Math.max(0, Math.min(30, Math.floor(Number(env.LIVE_USUAL_INBOUND_BUILD_DAYS ?? 3)) || 0)),
     // Dec 29: drop a later, not-yet-flown leg that overlaps the plane's day (a copy of yesterday's
@@ -1066,10 +1069,11 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
             : [...new Set((history ?? []).map(l => l.model).filter(Boolean))],
           modelKey: faaReg ? `faa-registry ${faaReg.fileDate}` : 'adb',
         } : null;
-        const { input, missing, sourceTimes } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
+        const inputCtx = { T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
           planeLegs: matchedToday, planeLegsYesterday: matchedYesterday,
           aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national, tafTrainingTail: cfg.tafTrainingTail, tafEmptyVisibAbsent: cfg.tafEmptyVisibAbsent, cancTodayMinPastMin: cfg.cancTodayMinPastMin, lagFinalAt: cfg.lagRule === 'availability' ? (d => finalPullAfter(d, 'America/Los_Angeles', cfg.nationalFinalMin)) : null, nwsTrainingRows: cfg.nwsTrainingRows, v3InboundTrainingNaN: cfg.v3InboundTrainingNaN, xUpTrainingZero: cfg.xUpTrainingZero,
-          registry: faaReg ?? null });
+          registry: faaReg ?? null };
+        const { input, missing, sourceTimes } = buildInput(inputCtx);
         // For the board-selected path, re-read only the four existing relevant
         // local board originals. No extra provider request. This witnesses
         // schedule identity alone, not every feature of the merged leg.
@@ -1110,6 +1114,18 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         // is a real value; a source that never arrived is a gap, and the flight is not scored.
         // Only gaps in inputs the head at this horizon actually uses count (provenance.mjs relevantGaps).
         const sourceGaps = relevantGaps([...new Set(missing)], horizonFeatures(bundle, due ?? s.horizonHours));
+        // Dec 30: 6 h shadow candidate (LIVE_SHADOW_6H_MODEL): no plane inputs, yesterday's outcomes only once the
+        // national record is final (availability lag), plus the 17 usual-inbound inputs. Its own input is built from
+        // the same stored boards (no provider call); never changes a live score, frozen record or alert.
+        if (due === 6 && cfg.usualInbound && cfg.shadow6Model && shadow6Bundle()) {
+          try {
+            const pairDays = await uiPairDays(oDate);
+            const ui6 = usualInboundInputs({ target: leg, T: capturedAt, legs: network, pairDays });
+            const b6 = buildInput({ ...inputCtx, lagFinalAt: d => finalPullAfter(d, 'America/Los_Angeles', cfg.nationalFinalMin) });
+            await shadow6Score({ a, leg, input: b6.input, missing: b6.missing, capturedAt, leadAtCapture, uiInputs: ui6.inputs,
+              liveGaps: relevantGaps([...new Set(missing)], horizonFeatures(bundle, 6)), report });
+          } catch (e) { log('note: 6 h shadow score: ' + e.message); }
+        }
         if (uiShadowInputs && uiModelBundle()) {
           try { await shadowUiScore({ a, leg, input, missing, capturedAt, leadAtCapture, uiInputs: uiShadowInputs, liveGaps: sourceGaps, report }); }
           catch (e) { log('note: usual-inbound shadow score: ' + e.message); }
@@ -1206,7 +1222,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     if (cfg.usualInbound) {
       try { await uiIndexTick(T, report); } catch (e) { log('note: usual-inbound index: ' + e.message); }
     }
-    if (cfg.usualInbound && uiModelBundle()) {
+    if (cfg.usualInbound && (uiModelBundle() || shadow6Bundle())) {
       try { await shadowUiGrade(T, report); } catch (e) { log('note: usual-inbound shadow grades: ' + e.message); }
     }
     await writeJson(store, 'status/last-cycle.json', report);
@@ -1244,12 +1260,44 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     } else report.uiShadowIncomplete = (report.uiShadowIncomplete ?? 0) + 1;
     await writeJson(store, p, rec);
   }
+  // Dec 30: 6 h shadow candidate (cfg.shadow6Model), scored once per flight at its 6 h point; graded with the 2 h ones.
+  let model6;
+  function shadow6Bundle() {
+    if (model6 === undefined) {
+      try { model6 = cfg.shadow6Model ? loadCombined(resolve(cfg.shadow6Model)) : null; }
+      catch (e) { log('note: 6 h shadow model not loaded: ' + e.message); model6 = null; }
+    }
+    return model6;
+  }
+  async function shadow6Score({ a, leg, input, missing, capturedAt, leadAtCapture, uiInputs, liveGaps, report }) {
+    const p = `shadow/ui6h/${a.f.date}/${a.f.carrier}${a.f.flightNumber}-${a.f.origin}.json`;
+    if (await readJson(store, p)) return;
+    const m = shadow6Bundle();
+    const extra = { ...(input.extra ?? {}) };
+    for (const [k, v] of Object.entries(uiInputs ?? {})) extra['z_' + k] = v ?? null;
+    const gaps = relevantGaps([...new Set(missing)], horizonFeatures(m, 6));
+    const rec = { schema: 'travnr-shadow-6h-score-v1', model: m.manifest.version, flightKey: leg.key,
+      flight: `${a.f.carrier}${a.f.flightNumber}`, date: a.f.date, origin: a.f.origin, dest: a.f.dest,
+      departure: leg.schedDep, scheduledArrival: leg.schedArr, scoredAt: capturedAt, hoursLeft: leadAtCapture,
+      identity: { origin: input.origin, dest: input.dest, flight: input.flight, carrier: input.carrier },
+      liveComplete: !liveGaps.length, gaps, uiInputs };
+    if (!gaps.length) {
+      const c = scoreCombined(m, { ...input, extra }, 6);
+      rec.p = { dot: c.dot, cancel: c.cancel, material: c.material }; rec.abstain = c.abstain;
+      report.shadow6Scored = (report.shadow6Scored ?? 0) + 1;
+    } else report.shadow6Incomplete = (report.shadow6Incomplete ?? 0) + 1;
+    await writeJson(store, p, rec);
+  }
   async function shadowUiGrade(T, report) {
+    if (uiModelBundle()) await shadowGradeDir('ui2h', T, report);
+    if (shadow6Bundle()) await shadowGradeDir('ui6h', T, report);
+  }
+  async function shadowGradeDir(dir, T, report) {
     const today = new Date(T).toISOString().slice(0, 10);
     const open = [];
     for (const d of [addDays(today, -2), addDays(today, -1), today])
-      for (const f of await store.list(`shadow/ui2h/${d}/`)) {
-        const g = f.replace('shadow/ui2h/', 'shadow/ui2h-grades/');
+      for (const f of await store.list(`shadow/${dir}/${d}/`)) {
+        const g = f.replace(`shadow/${dir}/`, `shadow/${dir}-grades/`);
         if (await readJson(store, g)) continue;
         const rec = await readJson(store, f);
         if (rec?.p && Number.isFinite(rec.scheduledArrival) && T > rec.scheduledArrival + HOUR) open.push({ g, rec });
