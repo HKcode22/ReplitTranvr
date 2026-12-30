@@ -1,0 +1,58 @@
+name: Pilot E05 — pinned Nov-Dec frozen 2025 result archive readback
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e05-novdec-archive-readback.yml'
+      - 'scripts/audit_pilot_e05_novdec_frozen_archive.py'
+      - 'scripts/test_audit_pilot_e05_novdec_frozen_archive.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  independent-original-result:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Independent adversarial report-audit tests, without model weights or provider calls
+        run: |
+          python -m py_compile scripts/audit_pilot_e05_novdec_frozen_archive.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e05_novdec_frozen_archive.py -v
+      - name: Pin original completed-but-terminal-log-failed source and unique saved report
+        run: |
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/52687266807" --jq .head_sha)" = "9c588e98f68c7bf4ef9137733644d70a3e3254e7"
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/52687266807" --jq .conclusion)" = "failure"
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/52683620977" --jq .conclusion)" = "success"
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/52686618074" --jq .conclusion)" = "success"
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18214777154" --jq .workflow_run.id)" = "52687266807"
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18214777154" --jq .name)" = "pilot-e05-original-frozen-2025-novdec-transfer-no-fit"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18214777154/zip" > original-novdec-report.zip
+      - name: Verify original persisted Nov-Dec aggregate report bytes and complete historical paired budget results
+        run: |
+          python scripts/audit_pilot_e05_novdec_frozen_archive.py original-novdec-report.zip --out e05-novdec-verified.json
+          python - <<'PY'
+          import json
+          r=json.load(open('e05-novdec-verified.json'))
+          assert r['status']=='VERIFIED_COMPLETED_ORIGINAL_REPORT_FAILED_ONLY_AFTER_LAST_OUTPUT'
+          assert r['sourceRunId']==52687266807 and r['sourceArtifactId']==18214777154
+          assert r['scheduledRows']==52472 and r['newModelFits']==0
+          assert r['nativeOriginalFold2WeightsRead']==10
+          assert r['liveCustomerHold'] and not any(r[k] for k in (
+            'globallyUnexposedHoldout','originalReceivedAtClocksVerified',
+            'independentProspectiveValidation','customerReady','promotionAllowed'))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e05-novdec-frozen-original-saved-report-verified
+          path: e05-novdec-verified.json
+          retention-days: 30
+          if-no-files-found: error
