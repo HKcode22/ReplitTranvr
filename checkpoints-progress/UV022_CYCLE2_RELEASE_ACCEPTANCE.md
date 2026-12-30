@@ -142,3 +142,11 @@ seed, and one standing approval instead of a signature per cycle
 - sign the standing approval once, after that code is final.
 
 Cycle 3 is therefore not yet hands-free.
+
+## 12. Owner's acceptance
+
+Accepted by the owner in chat on 2026-12-29: "I ACCEPT EVERYTHINGFOR 91 ON THE LIST".
+
+The sections above were written at release 89. Releases 90 to 93 (now `0073120f3ebe`) added destination
+weather inputs, the automatic coverage counts, the missing-label report, the one-record trace and a fix
+that lets a stopped cycle be switched on again. Nothing listed as off in section 5 was switched on.

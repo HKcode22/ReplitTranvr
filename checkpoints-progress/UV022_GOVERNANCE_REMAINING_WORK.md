@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-29. **138 items: 77 done, 61 open.** Before launch: 6, all yours. After launch, automatic: 19. Before Cycle 3: 6. Later: 30.
+Updated 2026-12-29. **139 items: 80 done, 59 open.** Before launch: 4 (yours: 115, 79, 83; agent: 139). After launch, automatic: 19. Before Cycle 3: 6. Later: 30.
 
 | Term | When (Pacific) |
 |---|---|
@@ -23,13 +23,16 @@ Dec 29 after a new audit of the code, the backup clock and the plan. Items 91 to
 on your direction, after a second reading of `uv022-4.txt`. They replace the former section 12
 (`U4.01` to `U4.52`, commit `cc89758d`); where each went is in the table near the end.
 
-## A. Before the first request: your steps
+## A. Before the first request
 
-These are all that remain before launch. No engineering item is waiting on the agent.
+Item 139 is the agent's; 115, 79 and 83 are yours.
 
-- [ ] 91. **Your acceptance of the release that collects.** Read
+- [ ] 139. **Old failures with no test.** 16 NOT_CLOSED rows are named by no test. Add a test or written
+      proof for each, starting with F019 (clock used for source age), F023 (idle lock) and F038 (read retry),
+      which have nothing specific yet. Found by the Dec 29 audit. **Before the first request (agent)**
+- [x] 91. **Your acceptance of the release that collects.** Read
       [UV022_CYCLE2_RELEASE_ACCEPTANCE.md](UV022_CYCLE2_RELEASE_ACCEPTANCE.md), then say you accept it, including what is off: 24-hour records,
-      ADS-B, real departure delay. Needed by Jan 4. **Your step**
+      ADS-B, real departure delay. Needed by Jan 4. **Your step** **Done Dec 29:** accepted by you in chat.
 - [ ] 115. **Two GitHub access tokens must outlive the cycle** (to Feb 21 or later). The relay now
       reads their expiry dates daily and fails, with an email to you, if one is too short (relay PRs
       56 and 57). `TRAVNR_TARGET_ACTIONS_TOKEN`: expires 2027-03-20, fine. The stored copy
@@ -38,12 +41,12 @@ These are all that remain before launch. No engineering item is waiting on the a
       cron-job.org jobs' `Authorization` header as that secret. A second try on Dec 29 stored a
       44-character value, which is not this kind of token (about 93 characters). Store the token (without the word `Bearer`):
       `gh secret set TRAVNR_CRON_RELAY_TOKEN -R HKcode22/TravnrClockRelay --env travnr-cron-lease-renewal`
-- [ ] 137. **Destination weather and forecast** (24 inputs). Records keep no destination, so it cannot
+- [x] 137. **Destination weather and forecast** (24 inputs). Records keep no destination, so it cannot
       be added later. Built and read from the live NOAA feed Dec 29. **Your step:** approve the
-      input file (one command). *written*
-- [ ] 138. **Coverage counts kept before the source rows expire** (Packet B): seen, enrolled and kept by
+      input file (one command). *written* **Done Dec 29:** you approved the input file (variable read back, `d294fe428d1e…`). First real values come after launch.
+- [x] 138. **Coverage counts kept before the source rows expire** (Packet B): seen, enrolled and kept by
       airport, airline and destination. The script existed but ran only by hand. Now the daily report
-      job stores them. **Your step:** run the research tables command once more. *written*
+      job stores them. **Your step:** run the research tables command once more. *written* **Done Dec 29:** table installed by you; writer check 52652345761 passed and rolled back. First real counts come after launch.
 - [ ] 79. Your plan's price, name and auto-renewal read on the RapidAPI billing page. The January date is when units reset. **Your step**
 - [ ] 83. Agreement with Mahid and Almurtada on shared units and records, so the same boards are not bought twice. A top-30 US feed is a sample, not the whole country. **Your step**
 
@@ -142,7 +145,7 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
 - [ ] 135. **Close the old open failure families with Cycle 2 evidence** (recovery register: F010
       collection, F017 uncertain reserved requests, F026 scientific yield, F033 timing, F034 and F041
       schedule reliability). Record for each what the first week showed. Engineering alone does not
-      close them. **First week of Cycle 2**
+      close them. All 36 rows are listed in [UV022_OPEN_FAILURE_ROWS.md](UV022_OPEN_FAILURE_ROWS.md). **First week of Cycle 2**
 - [ ] 58. Airport and route facts from independent reference data: size, position, distance, domestic or international. **Cycle 3**
       Dec 28: the provider's departure rows carry the destination's position and country
       (published schema; not yet seen in a real response). Departures and delays by destination
