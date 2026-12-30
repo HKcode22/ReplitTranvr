@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**E07 four base fits and sixteen maps completed; E12 guard verified seven exact workflows.** New E07 independent audit pending. [Checkpoint](./2026-12-30/2026-12-30T07-12-00-000Z-27af05ce4675.md).
+
 **E12 strict board request and duplicate provenance guard implemented; CI pending.** E07 early calibration preflight and archive admission green, source reconstruction/training #52699403216 running; predecessor regression/governance/blind green. [Checkpoint](./2026-12-30/2026-12-30T07-06-00-000Z-f7984d89b181.md).
 
 **E07 early-only ensemble calibration implemented; exact CI pending.** Prior evidence closure offline/governance/blind SUCCESS. Four intended base fits, eight Platt and eight intercept maps; May–June calibration only, July–August exposed evaluation, no selection. [Checkpoint](./2026-12-30/2026-12-30T06-52-00-000Z-c45376a5867e.md).

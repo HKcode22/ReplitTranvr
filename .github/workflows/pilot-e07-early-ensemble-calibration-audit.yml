@@ -1,0 +1,45 @@
+name: Pilot E07 — independent early calibration native and score readback
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/audit_pilot_e07_early_ensemble_calibration.py'
+      - 'scripts/test_audit_pilot_e07_early_ensemble_calibration.py'
+      - '.github/workflows/pilot-e07-early-ensemble-calibration-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-calibration-audit:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test chronological map and reliability refusal
+        run: |
+          python -m py_compile scripts/audit_pilot_e07_early_ensemble_calibration.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e07_early_ensemble_calibration.py -v
+      - name: Pin original completed native source archive
+        run: |
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52699403216 --jq .head_sha)" = f7984d89b18101ea5a17cf30719d663826e766b7
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52699403216 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18219571858 --jq .workflow_run.id)" = 52699403216
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18219571858 --jq .digest)" = sha256:be67f30aafcc5aa3eb5531b6c417d4f4d44c994ea2c82a89e028d16d68cff99d
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18219571858/zip > early.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296/zip > original.zip
+      - name: Independent saved weight and calibration scorecard verification
+        run: PYTHONPATH=scripts python scripts/audit_pilot_e07_early_ensemble_calibration.py early.zip original.zip --out audit.json
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e07-early-ensemble-independent-audit
+          path: audit.json
+          retention-days: 30
+          if-no-files-found: error
