@@ -54,6 +54,17 @@ export function matchesAdvisorReview(alert,body){
   body?.expectedScoredAt===alert.scoredAt;
 }
 
+// Fail closed after async saved-board I/O: the private itinerary may change
+// without a new public flight schedule (client / agency revision).
+export function matchesAdvisorPostRead(openAlert,openTrip,newAlert,newTrip,request){
+ if(!matchesAdvisorReview(openAlert,request)||!matchesAdvisorReview(newAlert,request)||
+    !matchesAdvisorSchedule(openAlert,openTrip)||!matchesAdvisorSchedule(newAlert,newTrip))return false;
+ const stamp=a=>JSON.stringify([a.id,a.scoredAt,a.level,a.tripId,a.flightIndex,
+  a.flight,a.origin,a.dest,a.schedDep,a.rulesCheck?.tripId,
+  a.rulesCheck?.scheduleBinding,a.rulesCheck?.check]);
+ return stamp(openAlert)===stamp(newAlert)&&JSON.stringify(openTrip)===JSON.stringify(newTrip);
+}
+
  // An ambiguous alert ID must never resolve to the first record.
 export function uniqueAdvisorAlert(alerts,id){
  if(!Array.isArray(alerts)||typeof id!=='string'||id.length===0||id.length>256)return null;

@@ -14,7 +14,7 @@ import { verifyChain } from './live/scoring.mjs';
 import { LEVELS, researchOnlyAdvisorCard, advisorReadbackCard } from './live/alerts.mjs';
 import { readTrips } from './booking/store.mjs';
 import {resolveAdvisorTrip} from './booking/advisor-trip-lookup.mjs';
-import {matchesAdvisorSchedule,matchesAdvisorReview,uniqueAdvisorAlert,parseAdvisorReviewBody,advisorReviewContext,advisorTicketScope} from './booking/advisor-schedule-binding.mjs';
+import {matchesAdvisorSchedule,matchesAdvisorReview,matchesAdvisorPostRead,uniqueAdvisorAlert,parseAdvisorReviewBody,advisorReviewContext,advisorTicketScope} from './booking/advisor-schedule-binding.mjs';
 import { rulesCheck, ENGINE_VERSION } from './booking/rules-engine.mjs';
 import { publicResult } from './booking/rules-routes.mjs';
 import { advisorRebookingOptions } from './booking/advisor-options.mjs';
@@ -104,7 +104,17 @@ const server = createServer(async (req, res) => {
       if(!trip||!matchesAdvisorSchedule(alert,trip)){
         json(res,409,{error:'Itinerary or booking revision changed; refresh the watched flight before viewing alternatives'});return;
       }
-      json(res, 200, { alertId: alert.id, scoredAt: alert.scoredAt, scheduleBinding: alert.rulesCheck.scheduleBinding, ...(await savedBoardAlternatives(alert)) });
+      const alternatives=await savedBoardAlternatives(alert);
+      // A saved board read spans asynchronous I/O. Re-check the exact current
+      // alert and private itinerary before returning earlier recommendations.
+      const latest=uniqueAdvisorAlert(await alertList(),alert.id);
+      const latestTrip=latest?.rulesCheck?currentAdvisorTrip(latest):null;
+      if(!matchesAdvisorPostRead(alert,trip,latest,latestTrip,{
+        alertId:q.get('alertId'),expectedScheduleBinding:q.get('scheduleBinding'),
+        expectedScoredAt:Number(q.get('scoredAt'))})){
+        json(res,409,{error:'Alert or private booking changed while reading board; refresh and reopen'});return;
+      }
+      json(res,200,{alertId:alert.id,scoredAt:alert.scoredAt,scheduleBinding:alert.rulesCheck.scheduleBinding,...alternatives});
       return;
     }
     if (req.method === 'POST' && ['/api/rules-check','/api/review-context'].includes(url)) {
@@ -137,9 +147,17 @@ const server = createServer(async (req, res) => {
       const out = rulesCheck(trip, check);
       if (!out.ok) { json(res, 422, { error: 'Check refused', details: [...advisorCheckHints(out.errors), 'Verify the permitted ticket, option and client fields. Do not enter traveler identifiers.'] }); return; }
       const safeResult=publicResult(out.result);
+      const alternatives=await savedBoardAlternatives(alert);
+      const latest=uniqueAdvisorAlert(await alertList(),alert.id);
+      const latestTrip=latest?.rulesCheck?currentAdvisorTrip(latest):null;
+      // Rules were evaluated on the opening trip. Never return that outcome
+      // if a private booking or alert changed during the board read.
+      if(!matchesAdvisorPostRead(alert,trip,latest,latestTrip,body)){
+        json(res,409,{error:'Alert or private booking changed during rules check; refresh and reopen'});return;
+      }
       json(res,200,{status:out.status,engineVersion:ENGINE_VERSION,result:safeResult,
         reviewSnapshot:{alertId:alert.id,scoredAt:alert.scoredAt,scheduleBinding:alert.rulesCheck.scheduleBinding},
-        rebookingOptions:advisorRebookingOptions(safeResult,check.options,{boardOptionIds:matchingBoardOptionIds(check.options,await savedBoardAlternatives(alert))}),
+        rebookingOptions:advisorRebookingOptions(safeResult,check.options,{boardOptionIds:matchingBoardOptionIds(check.options,alternatives)}),
         sameTicketFlights,ticketMembershipVerified:false,inventoryVerified:false,bookingActionAuthorized:false});
       return;
     }

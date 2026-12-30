@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {matchesAdvisorReview,uniqueAdvisorAlert,parseAdvisorReviewBody} from '../server/booking/advisor-schedule-binding.mjs';
+import {advisorScheduleBinding,matchesAdvisorReview,matchesAdvisorPostRead,uniqueAdvisorAlert,parseAdvisorReviewBody} from '../server/booking/advisor-schedule-binding.mjs';
 const card=(id='a',scoredAt=100,binding='a'.repeat(64))=>({id,scoredAt,level:'act',flight:'EX123',origin:'STL',dest:'ATL',
  schedDep:1000,headline:'Research only',reasons:[],actions:[],frozenHorizons:[],
  rulesCheck:{scheduleBinding:binding,causeNote:'Unknown'}});
@@ -20,6 +20,31 @@ test('server refuses a previously displayed alert when its level is no longer re
  for(const level of ['normal','unscored',null,undefined,'ACT'])
   assert.equal(matchesAdvisorReview({...a,level},body),false);
 });
+test('post-board read rejects changed alert and same-schedule private booking revision',()=>{
+ const trip={id:'a'.repeat(24),flights:[{carrier:'WN',flightNumber:'1234',
+  date:'2026-12-29',origin:'STL',dest:'DEN',departureLocal:'10:00',arrivalLocal:'11:50',
+  status:'UNVERIFIED',source:'operator-file'}]};
+ const binding=advisorScheduleBinding(trip,0);
+ assert.match(binding,/^[0-9a-f]{64}$/);
+ const card={id:trip.id+':0:WN1234|STL|2026-12-29',tripId:trip.id,
+  flightIndex:0,flight:'WN1234',origin:'STL',dest:'DEN',schedDep:Date.parse('2026-12-29T16:00:00Z'),
+  scoredAt:123456789,level:'act',rulesCheck:{tripId:trip.id,scheduleBinding:binding,
+   check:{affectedFlight:0,disruption:{kind:'predicted_disruption',status:'predicted',cause:'unknown'}}}};
+ const body={alertId:card.id,expectedScoredAt:card.scoredAt,expectedScheduleBinding:binding};
+ const same=structuredClone(trip);
+ assert.equal(matchesAdvisorPostRead(card,trip,card,same,body),true);
+ // Client metadata only: no change to public operating flight geometry.
+ assert.equal(matchesAdvisorPostRead(card,trip,card,{...same,clientRevision:2},body),false);
+ assert.equal(matchesAdvisorPostRead(card,trip,card,{...same,flights:[{...same.flights[0],source:'booking-mailbox'}]},body),false);
+ for(const changed of [{...card,scoredAt:card.scoredAt+1},{...card,level:'normal'},
+  {...card,origin:'ORD'},{...card,rulesCheck:{...card.rulesCheck,
+   check:{affectedFlight:0,disruption:{kind:'other'}}}}])
+  assert.equal(matchesAdvisorPostRead(card,trip,changed,same,body),false);
+ assert.equal(matchesAdvisorPostRead(card,trip,null,same,body),false);
+ assert.equal(matchesAdvisorPostRead(card,trip,card,null,body),false);
+ assert.equal(matchesAdvisorPostRead(card,trip,card,same,{...body,expectedScoredAt:0}),false);
+});
+
 function browser(){
  let roster=[card(),card('b',200,'b'.repeat(64))],pending=[];
  const elements=new Map(),listeners=new Map();
