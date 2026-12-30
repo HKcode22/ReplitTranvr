@@ -8,8 +8,7 @@ One immutable Markdown checkpoint per substantive engineering commit, timestampe
 
 | Date | Reports | Open the day |
 |---|---:|---|
-| checkpoint | 0 | [Browse latest first](checkpoint/README.md) |
-| 2026-12-30 | 10 | [Browse latest first](2026-12-30/README.md) |
+| 2026-12-30 | 12 | [Browse latest first](2026-12-30/README.md) |
 | 2026-12-29 | 81 | [Browse latest first](2026-12-29/README.md) |
 | 2026-12-28 | 29 | [Browse latest first](2026-12-28/README.md) |
 | 2026-12-27 | 41 | [Browse latest first](2026-12-27/README.md) |
@@ -24,7 +23,8 @@ One immutable Markdown checkpoint per substantive engineering commit, timestampe
 
 ## Most recent reports
 
-- [2026-12-30](checkpoints-progress/2026-12-30/2026-12-30T01-41-05-249Z-fc6c493e589c.md)
+- [2026-12-30T01-43-51-518Z-d31218a5d641.md](2026-12-30/2026-12-30T01-43-51-518Z-d31218a5d641.md)
+- [2026-12-30T01-41-05-249Z-fc6c493e589c.md](2026-12-30/2026-12-30T01-41-05-249Z-fc6c493e589c.md)
 - [2026-12-30T01-39-03-772Z-e8d2d109ef43.md](2026-12-30/2026-12-30T01-39-03-772Z-e8d2d109ef43.md)
 - [2026-12-30T01-36-36-015Z-37b02bc509cd.md](2026-12-30/2026-12-30T01-36-36-015Z-37b02bc509cd.md)
 - [2026-12-30T00-45-03-439Z-801ec47c84f4.md](2026-12-30/2026-12-30T00-45-03-439Z-801ec47c84f4.md)
@@ -48,11 +48,11 @@ One immutable Markdown checkpoint per substantive engineering commit, timestampe
 - [2026-12-29T14-49-17-059Z-f182f67c45bc.md](2026-12-29/2026-12-29T14-49-17-059Z-f182f67c45bc.md)
 - [2026-12-29T14-47-12-132Z-a8652e3d113c.md](2026-12-29/2026-12-29T14-47-12-132Z-a8652e3d113c.md)
 - [2026-12-29T14-44-45-561Z-ead64d7ceac9.md](2026-12-29/2026-12-29T14-44-45-561Z-ead64d7ceac9.md)
-- [2026-12-29T14-39-19-203Z-ecbcbf591787.md](2026-12-29/2026-12-29T14-39-19-203Z-ecbcbf591787.md)
 
-## Complete immutable index (734 reports)
+## Complete immutable index (735 reports)
 
-- [checkpoints-progress/2026-12-30/2026-12-30T01-41-05-249Z-fc6c493e589c.md](checkpoints-progress/2026-12-30/2026-12-30T01-41-05-249Z-fc6c493e589c.md)
+- [2026-12-30/2026-12-30T01-43-51-518Z-d31218a5d641.md](2026-12-30/2026-12-30T01-43-51-518Z-d31218a5d641.md)
+- [2026-12-30/2026-12-30T01-41-05-249Z-fc6c493e589c.md](2026-12-30/2026-12-30T01-41-05-249Z-fc6c493e589c.md)
 - [2026-12-30/2026-12-30T01-39-03-772Z-e8d2d109ef43.md](2026-12-30/2026-12-30T01-39-03-772Z-e8d2d109ef43.md)
 - [2026-12-30/2026-12-30T01-36-36-015Z-37b02bc509cd.md](2026-12-30/2026-12-30T01-36-36-015Z-37b02bc509cd.md)
 - [2026-12-30/2026-12-30T00-45-03-439Z-801ec47c84f4.md](2026-12-30/2026-12-30T00-45-03-439Z-801ec47c84f4.md)
