@@ -591,6 +591,8 @@ captured before its cutoff cannot be added later.
       Dec 29: BTS tried again; its policy pages and DOT's refuse automated reading. The general US
       government-works page says federal works are usually free to reuse, but does not name BTS. No
       BTS data is collected, so nothing waits on this for Cycle 2.
+      Dec 29 evening: the ODbL text is read (private training allowed; a published dataset built with
+      it must be shared). BTS's policy page still refuses automated reading; it is not used.
 - [ ] 70. Basis for commercial product use of kept data. Training rests on your Packet B decision; product use is not decided. **Your decision**
 - [ ] 72. A versioned feature dictionary in place of the 16 names fixed in `pre.mjs`, the bands in `packet.mjs`, `preservation-row.mjs` and `research-baseline.mjs`. A new input should not mean rewriting the checks. Each cycle keeps its frozen version. **Cycle 3** *missing*
       Dec 28: versioned dictionary written and held to the code by a test. The code still uses its

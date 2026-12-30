@@ -22,3 +22,17 @@ states no further condition for the status feed, and no feed-specific terms were
 
 The BTS policy page refused an automated request (HTTP 403), so its terms have not been read.
 It is not used. As item 63 records, it could not label individual Cycle 2 records anyway.
+
+## ADSB.lol: the licence text, read December 29, 2026 (later the same day)
+
+From https://opendatacommons.org/licenses/odbl/1-0/ (an engineering reading, not legal advice):
+
+- Commercial use is expressly included (section 3.1).
+- Share-alike applies to a **Derivative Database that is used publicly** (4.4). A **Produced Work** does not
+  create a derivative database (4.5b), and use inside an organisation is exempt (4.5c).
+- A publicly used Produced Work needs a notice naming the database and the licence (4.3).
+- The licence has no clause about model training. Treating a trained model as a Produced Work is an
+  inference, not something the text says.
+
+So private training is allowed with little duty; publishing or selling a dataset built with it would not
+be. Not turned on in Cycle 2 either way: the collecting job for it does not exist (item 18).
