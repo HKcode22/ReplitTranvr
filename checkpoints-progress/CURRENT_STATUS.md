@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**E07 early-only ensemble calibration implemented; exact CI pending.** Prior evidence closure offline/governance/blind SUCCESS. Four intended base fits, eight Platt and eight intercept maps; May–June calibration only, July–August exposed evaluation, no selection. [Checkpoint](./2026-12-30/2026-12-30T06-52-00-000Z-c45376a5867e.md).
+
 **E06 independent frozen transfer/stability SUCCESS; mean Brier 23/24, capture 21/24, ECE 16/24.** CatBoost Brier 22/24, capture 20/24; origin-missing cancellation remains a scientific tradeoff, not release. [Checkpoint](./2026-12-30/2026-12-30T06-46-59-000Z-606bc0d59d56.md).
 
 **Frozen E06 transfer SUCCESS; CatBoost dropout lower Brier and higher capture all eight later cells.** Independent three-window stability and all-budget audit implemented, CI pending. All four exact transfer workflows green. [Checkpoint](./2026-12-30/2026-12-30T06-43-30-000Z-e926912fb235.md).

@@ -1,0 +1,72 @@
+name: Pilot E07 — early chronological ensemble calibration and source-mask challenge
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/pilot_e07_early_ensemble_calibration.py'
+      - 'scripts/test_pilot_e07_early_ensemble_calibration.py'
+      - '.github/workflows/pilot-e07-early-ensemble-calibration.yml'
+  workflow_dispatch:
+concurrency:
+  group: pilot-e07-early-ensemble-calibration
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  earlier-calibration:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test chronological roles and monotone calibration refusal
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          python -m py_compile scripts/pilot_e07_early_ensemble_calibration.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e07_early_ensemble_calibration.py -v
+      - name: Pin original source and chronology archive
+        run: |
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52686618074 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296 --jq .workflow_run.id)" = 52683620977
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296/zip > original.zip
+      - name: Four early native fits, May-June calibration and July-August diagnostics
+        run: PYTHONPATH=scripts python scripts/pilot_e07_early_ensemble_calibration.py original.zip early-calibration
+      - name: Verify exact native bytes, role isolation and calibration fit receipts
+        run: |
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          p=Path('early-calibration');r=json.loads((p/'report.json').read_text())
+          assert r['status']=='EARLY_CHRONOLOGICAL_CALIBRATION_RESEARCH'
+          assert r['actualBaseFitCount']==4 and r['actualPlattFitCount']==8 and r['actualInterceptMapCount']==8
+          assert r['evaluationMonths']==['2025-07','2025-08'] and r['calibrationMonths']==['2025-05','2025-06']
+          assert not any(r[k] for k in ('globallySealedHoldout','protectedMonthsOpened','any2026Opened','calibrationUsesEvaluationLabels','selectionPerformed','promotionAllowed','customerReady'))
+          for t,v in r['targets'].items():
+            assert len(v['nativeFits'])==2 and len(v['calibrationMaps'])==4
+            for n in v['nativeFits']:
+              assert n['nativeReloadParity'] and n['lastFitDate']<='2025-04-30'
+              assert hashlib.sha256((p/t/n['artifact']).read_bytes()).hexdigest()==n['sha256']
+            for m in v['calibrationMaps'].values():
+              assert m['fitOnlyMayJune2025'] and not m['evaluationLabelsUsed']
+            for s,q in v['scores'].items():
+              assert len(q['metrics'])==6 and not q['capacity']['selectedUsingLabels']
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-e07-early-ensemble-calibration-native
+          path: early-calibration/
+          retention-days: 30
+          if-no-files-found: warn
