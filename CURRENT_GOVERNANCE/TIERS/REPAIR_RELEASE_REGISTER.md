@@ -1790,3 +1790,5 @@ refusal code (run 52743194347 refused without saying why).
 
 2026-12-30, release 110: records only. The pre-check (run 52744532765) found
 `V39_P5_REST_UNIT_PRICE_APPROVED` not set; checklist item 154.
+
+2026-12-30, release 111: release 110 had dropped checklist items 83 and 140 by mistake; restored.

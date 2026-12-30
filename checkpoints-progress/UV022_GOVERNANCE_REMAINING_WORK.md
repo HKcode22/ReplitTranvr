@@ -78,6 +78,22 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
 - [x] 115. **Clock's GitHub token stored.** Dec 30: GitHub accepts it, expires 2027-03-20 (token check
       run 52741991151). Correction: it is also what renews the two clock jobs, which lapse Jan 17, so it
       was needed, not only a warning. Renewal dry run 52742112910: both jobs renewable.
+- [x] 83. **Shared units with `pilot`: audited Dec 29, no agreement needed to launch.** No GitHub job on
+      `pilot` uses the provider key. Its client spends only when run by hand with
+      `PILOT_LIVE_PAID_AUTHORIZED=YES`, defaults to the api.market marketplace, and caps itself at 1,200
+      units a day. Even on your RapidAPI key at that cap for a month (36,000) plus Cycle 2 (about 5,800),
+      use stays under 60,000. The six-hourly check emails you if units fall short.
+- [x] 140. **End-to-end rehearsal on the collecting code.** Run 52654298230, Dec 30, success. One real
+      board (59 records enrolled, 4 followed to their cutoffs and written on time), attestation, and one
+      real outcome request sent and captured; extra inputs present on all 4 records (up to 100 of 170;
+      the empty ones need earlier boards, a second reading, or weather and airport events that were not
+      happening). **Not proven on real flights:** matching a label, which needs the flight to have left; it
+      is proven on fixtures. Database was a throwaway. *real flights*
+      **Added Dec 29: matching is now proven on real flights too** (run 52679850457, release 101). A real
+      board whose flights had already left, on a clock started 12 hours back: 67 records enrolled, 8
+      written before their cutoffs, 3 attested, 3 matched with the real outcome and exported with labels.
+      All 3 labels were 0, as expected: the first reading already showed the final schedule, so this
+      proves the machinery and says nothing about label quality. *real flights, moved clock*
 - [ ] 141. **Airport draw.** **Done when:** the draw job after Dec 30 4 PM shows a drawn day. **If it
       fails:** you get GitHub's email; nothing is drawn until fixed, and Day 1 is lost after Jan 1.
 - [ ] 142. **Units renewed.** The provider month ends Jan 4 02:21 UTC (Sun Jan 3, 6:21 PM). On Dec 30:
