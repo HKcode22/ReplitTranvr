@@ -19,15 +19,18 @@ const LINKS="SELECT count(*)::int n FROM phase7_private.pre_source_link_v39 WHER
 // Task rows keep a hashed flight ID and the scheduled time, and nothing removes
 // them. Counted so the number past the 7-day source limit is never a surprise.
 const OLD_TASKS="SELECT count(*)::int n FROM clean.phase5_cd_pre_task_v39 WHERE selected_native_t_utc<=clock_timestamp()-interval '7 days'";
+// Snapshots hold values copied from the provider too.
+const OLD_SNAPSHOTS="SELECT count(*)::int n FROM clean.flight_snapshots WHERE selected_t_milestone_utc<=clock_timestamp()-interval '7 days'";
 
 export async function readSafety(client){
  const stops=(await client.query(STOPS)).rows.map(r=>({cause:r.cause,count:r.n,sinceUtc:new Date(r.since).toISOString()}));
  const deletionLate=(await client.query(LATE)).rows[0].n;
  const lateLinks=(await client.query(LINKS)).rows[0].n;
  const taskRowsPastSevenDays=(await client.query(OLD_TASKS)).rows[0].n;
+ const snapshotRowsPastSevenDays=(await client.query(OLD_SNAPSHOTS)).rows[0].n;
  const alarm=stops.length>0||deletionLate>0||lateLinks>0;
  return {status:stops.length?"UV022_SAFETY_STOP_BLOCKS_COLLECTION":deletionLate?"UV022_DELETION_IS_LATE":
-  lateLinks?"UV022_RECORD_LINKS_NOT_DELETED":"UV022_SAFETY_CLEAR",alarm,stops,deletionLate,lateLinks,taskRowsPastSevenDays};
+  lateLinks?"UV022_RECORD_LINKS_NOT_DELETED":"UV022_SAFETY_CLEAR",alarm,stops,deletionLate,lateLinks,taskRowsPastSevenDays,snapshotRowsPastSevenDays};
 }
 
 export async function clearDeletionStop(client){

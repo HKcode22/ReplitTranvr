@@ -10,6 +10,7 @@ const fake=({stops=[],late=0,links=0,old=0}={})=>{
   if(sql.startsWith("SELECT count(*)::int n FROM clean.fids"))return {rows:[{n:late}]};
   if(sql.includes("pre_source_link"))return {rows:[{n:links}]};
   if(sql.includes("phase5_cd_pre_task"))return {rows:[{n:old}]};
+  if(sql.includes("flight_snapshots"))return {rows:[{n:0}]};
   return {rows:[],rowCount:sql.startsWith("UPDATE")?1:0};
  }};
 };
