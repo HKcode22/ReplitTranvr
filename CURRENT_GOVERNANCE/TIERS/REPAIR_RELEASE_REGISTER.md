@@ -1721,3 +1721,7 @@ Release ID under Phase 6B section 9: the UV022 cumulative releases entered here,
 CI [52640890793](https://github.com/HKcode22/ReplitTranvr/actions/runs/52640890793), actor audit 52642462150, later records 52642591071, attestation 52642770028: all succeeded. Scope: label alarm, Cycle 3 builder, standing approval, outcome pickup test, register entries. Rollback: repin 678d4ac8 and its role plan.
 
 **Incident, same day (backup clock):** relay PR 55 merged at 23:53 UTC changed the relay commit while `P6_RELAY_APPROVED_EXECUTABLE_SHA` stayed at c10b8431, so the independent wake was skipped until the value was moved at about 00:07 UTC December 30. No provider request was due. Rule: move the value with every relay merge.
+
+### 2026-12-29 6B-R003 UV022 release 00846f1c969bac039a822c6396096af38a8e3e98 (release 90)
+CI [52643483062](https://github.com/HKcode22/ReplitTranvr/actions/runs/52643483062), actor audit 52644222857, later records 52644444583, attestation 52644562552: all succeeded. Scope: resume after a stop, reading age (extra input list 3 approved again, 0581b612), history-table check, switch to the next cycle (off), longer gap between cycles. Rollback: repin 32147897 and its role plan.
+Production finding, run 52645579374: `uv022_research.board_group_summary` and `flight_observation` are absent.
