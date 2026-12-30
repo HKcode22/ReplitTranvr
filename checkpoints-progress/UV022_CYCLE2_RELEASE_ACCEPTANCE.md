@@ -28,11 +28,11 @@ How to read the state words:
 | Node tests, local | 1,660 passed, 0 failed, 11 skipped |
 | Producer tests, local | 291 passed, 30 skipped |
 | Governance and branch audit, local | passed, no unclassified file |
-| CI on the released commit | RELEASE89_CI |
+| CI on the released commit | [52640890793](https://github.com/HKcode22/ReplitTranvr/actions/runs/52640890793): green |
 
 ## 3. Protected runtime admission
 
-RELEASE89_JOBS
+actor audit 52642462150, later records 52642591071, attestation 52642770028: all succeeded
 
 ## 4. Budget, rights, stop switch and retention
 

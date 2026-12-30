@@ -350,6 +350,8 @@ captured before its cutoff cannot be added later.
       repository after 60 days without activity, which would have stopped lease renewal between
       cycles. The relay now re-enables its three scheduled jobs daily (relay PR 55, merged Dec 29).
       Tick after its first scheduled run. *merged*
+      Dec 29: that merge also stopped the clock's UV022 wake for about 15 minutes until the approved
+      relay value was moved to the new commit. Fixed; nothing was due.
 - [ ] 116. **The daily report raises the alarm when a finished day asked for no outcomes or matched
       none** while records were being kept: the labels would be lost silently. Three error names, set
       in `config/phase6b/yield-alarm.json` (`labels`). Tick when a production report has counted

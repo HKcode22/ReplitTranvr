@@ -1715,3 +1715,9 @@ Each moved both code pins and the role plan after its offline CI succeeded. No p
 | 678d4ac82 | 3dfa64486 | that field withdrawn (a wide origin region instead); departure estimate and identity tier kept; analysis plan written; source access now ends 72 hours after the last service end, so the final day's outcomes are asked for | [52573953871](https://github.com/HKcode22/ReplitTranvr/actions/runs/52573953871) | [52577766489](https://github.com/HKcode22/ReplitTranvr/actions/runs/52577766489), [52580590164](https://github.com/HKcode22/ReplitTranvr/actions/runs/52580590164), [52580759333](https://github.com/HKcode22/ReplitTranvr/actions/runs/52580759333) |
 
 Observed: all listed jobs succeeded. 678d4ac8 changed one repository variable, UV022_SOURCE_ACCESS_NOT_AFTER_UTC, from 2027-02-18T06:00Z to 2027-02-21T06:00Z.
+
+### 2026-12-29 6B-UV022 release 32147897f59168d07113449d1b40e323bbf883a6 (release 89)
+Release ID under Phase 6B section 9: the UV022 cumulative releases entered here, earlier ones included, are one batch, **6B-R003**.
+CI [52640890793](https://github.com/HKcode22/ReplitTranvr/actions/runs/52640890793), actor audit 52642462150, later records 52642591071, attestation 52642770028: all succeeded. Scope: label alarm, Cycle 3 builder, standing approval, outcome pickup test, register entries. Rollback: repin 678d4ac8 and its role plan.
+
+**Incident, same day (backup clock):** relay PR 55 merged at 23:53 UTC changed the relay commit while `P6_RELAY_APPROVED_EXECUTABLE_SHA` stayed at c10b8431, so the independent wake was skipped until the value was moved at about 00:07 UTC December 30. No provider request was due. Rule: move the value with every relay merge.
