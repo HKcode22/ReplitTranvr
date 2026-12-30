@@ -1,5 +1,7 @@
 # Travnr pilot — current model inventory and research evidence
 
+**E07/E09 four actual CatBoost fits and sixteen calibration maps completed; independent archive audit pending.** 18 previously independently verified fits plus 4 new source-CI verified fits; 16 prior maps plus 16 new source-CI verified maps (recent batch counts, not deduplicated lifetime). E12 board guards verified 1254/1254; all six parent workflows green. [Checkpoint](./2026-12-30/2026-12-30T08-32-00-000Z-6f81a4b74581.md).
+
 **E09 independent frozen transfer readback green; E07/E09 earlier-only individual CatBoost calibration experiment implemented.** 1251/1251 parent regression, 4 intended native fits and 16 maps pending, no new verified fits yet. [Checkpoint](./2026-12-30/2026-12-30T08-12-00-000Z-9db49984d11a.md).
 
 **E11 actual candidate feed + receipt conservation verified 1251/1251; E09 frozen transfer shows negative bank ranking transfer.** Four parent workflows green. Source 52,472 schedules, zero new fits; independent artifact audit implemented, pending. [Checkpoint](./2026-12-30/2026-12-30T08-08-00-000Z-3eec4c55f234.md).

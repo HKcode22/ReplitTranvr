@@ -1,0 +1,42 @@
+name: Pilot E07 — independent individual CatBoost calibration archive audit
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/audit_pilot_e07_early_individual_catboost.py'
+      - 'scripts/test_audit_pilot_e07_early_individual_catboost.py'
+      - '.github/workflows/pilot-e07-early-individual-catboost-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-readback:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test paired arithmetic and pin refusal
+        run: PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e07_early_individual_catboost.py -v
+      - name: Authenticate source archive
+        run: |
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52710139409 --jq .head_sha)" = 4ce71ee6003b4f30159423bd8a952a6a6ae2d46a
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52710139409 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18224142730 --jq .workflow_run.id)" = 52710139409
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18224142730 --jq .digest)" = sha256:535a5486515514fccd1ebbe5af8026ae4354d3fc1361f6c90d10c35667690302
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18224142730/zip > individual.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296/zip > original.zip
+      - name: Independent native byte and aggregate readback
+        run: PYTHONPATH=scripts python scripts/audit_pilot_e07_early_individual_catboost.py individual.zip original.zip --out audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-e07-individual-catboost-independent-audit
+          path: audit.json
+          retention-days: 30
+          if-no-files-found: error

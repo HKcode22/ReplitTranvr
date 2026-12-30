@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**E07/E09 four actual CatBoost fits and sixteen calibration maps completed; independent archive audit pending.** 18 previously independently verified fits plus 4 new source-CI verified fits; 16 prior maps plus 16 new source-CI verified maps (recent batch counts, not deduplicated lifetime). E12 board guards verified 1254/1254; all six parent workflows green. [Checkpoint](./2026-12-30/2026-12-30T08-32-00-000Z-6f81a4b74581.md).
+
 **E12 request ambiguity refusal verified 1252/1252; revised-departure and stable saved-board ranking implemented.** All five parent workflows green, CatBoost study still active. Exact new CI pending. [Checkpoint](./2026-12-30/2026-12-30T08-24-00-000Z-04cea4c407bb.md).
 
 **E12 ambiguous advisor JSON refusal implemented, CI pending.** Parent offline/governance/blind green; earlier-only four-model CatBoost calibration #52710139409 running. No new fit count or release. [Checkpoint](./2026-12-30/2026-12-30T08-16-00-000Z-4ce71ee6003b.md).
