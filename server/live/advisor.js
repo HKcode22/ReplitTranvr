@@ -81,6 +81,25 @@ function addOption(){
  $('options').value=JSON.stringify(opts,null,1);invalidateReview();$('option-message').textContent='Alternative added. Run the rules check to see its review.';
  for(const k of OPT_FIELDS)$('opt-'+k).value='';
 }
+// Native model feature coverage is not actual airline/weather source freshness.
+function modelCoverageMarkup(a){
+ const ev=a?.modelInputEvidence,heads=ev?.heads;
+ if(ev?.kind!=='RETROSPECTIVE_MODEL_FEATURE_COMPLETENESS_ONLY'||
+   ev.originalSourceClocksVerified!==false||ev.providerRightsVerified!==false||
+   ev.prospectiveProbabilityValidated!==false||ev.bookingAuthority!==false||
+   !heads||typeof heads!=='object')
+  return '<p class="muted">Model input completeness unavailable; verify actual source receipts independently.</p>';
+ const labels=[['cancel','Cancellation'],['material','Material60'],['dot','DOT 15+']];
+ const pct=k=>Number.isInteger(heads[k]?.modelFeatureCoveragePct)&&
+   heads[k].modelFeatureCoveragePct>=0&&heads[k].modelFeatureCoveragePct<=100
+    ?heads[k].modelFeatureCoveragePct+'%':'unknown';
+ const detail=labels.map(([key,label])=>label+' '+pct(key)).join(' · ');
+ const gaps=Number.isSafeInteger(ev.distinctMissingInputIndicators)&&
+   ev.distinctMissingInputIndicators>=0&&ev.distinctMissingInputIndicators<=1000
+    ?' · '+ev.distinctMissingInputIndicators+' model input gap indicators':'';
+ return '<p class="muted">Retrospective model feature completeness: '+esc(detail+gaps)+
+  '. This does not verify airline/weather source timing, provider rights or live prediction validity.</p>';
+}
 function optionMarkup(o){
  const segments=Array.isArray(o.segments)?o.segments:[];
  const quote=Number.isFinite(o.enteredPriceUsd)?'Advisor-entered quote: $'+o.enteredPriceUsd.toFixed(2):'Quote not entered';
@@ -153,6 +172,7 @@ function renderAlerts(){
     <span class="badge ${a.level}">${LABEL[a.level]}</span></div>
     <p>${esc(a.headline)}${a.lowData?' <span class="muted">Some inputs may be missing or invalid; source timing is unverified.</span>':''}</p>
     ${a.precisionNote?`<p class="muted">${esc(a.precisionNote)}</p>`:''}
+    ${modelCoverageMarkup(a)}
     ${a.reasons.length?`<ul>${a.reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
     <ol>${a.actions.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>
     <p class="muted">Scored ${esc(when(a.scoredAt))} with ${esc(a.modelVersion??'unbound historical model')} · ${esc(a.horizonHours)} h. Saved before departure: ${a.frozenHorizons.length?a.frozenHorizons.map(h=>h+' h').join(', '):'none yet'}. ${a.faaPlanStatus==='UNKNOWN_POSTING_CLOCK'?'FAA plan levels withheld (posting chronology unknown).':''}</p>

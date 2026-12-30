@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildAlert,deliveries,emailText,reasons,suggestedCause,researchOnlyAdvisorCard} from '../server/live/alerts.mjs';
+import {readFileSync} from 'node:fs';
+import {buildAlert,deliveries,emailText,reasons,suggestedCause,researchOnlyAdvisorCard,advisorModelInputEvidence} from '../server/live/alerts.mjs';
 const leg={key:'fake-leg',flight:'EX123',carrier:'EX',marketing:'EX',
  origin:'STL',dest:'ATL',schedDep:Date.parse('2026-12-23T20:00:00Z')};
 const base={dot:.2,material:.1,cancel:.02,horizonHours:6};
@@ -127,4 +128,40 @@ test('advisor alert binds full ordered itinerary and selected index; revised tri
  assert.equal(advisorScheduleBinding({...trip,ignored:'unrelated',flights:[{...f,extra:'ignored'},g]},0),a.rulesCheck.scheduleBinding);
  assert.notEqual(advisorScheduleBinding(trip,0),advisorScheduleBinding(trip,1));
  assert.equal(a.qualifiedLivePrediction,false);
+});
+
+test('E12 bounded model feature completeness never claims verified source; readback rebuilds untrusted claims',()=>{
+ const coverage={dot:{share:.884,explicitInputShare:.75,structuralWarningCount:0,nonFiniteFeatureCount:1},
+   material:{share:.501,explicitInputShare:.4,structuralWarningCount:3,nonFiniteFeatureCount:0},
+   cancel:{share:NaN,explicitInputShare:Infinity,structuralWarningCount:-1}};
+ const ev=advisorModelInputEvidence(coverage,['wx_o','wx_o','airport','secret@example.com',null]);
+ assert.equal(ev.kind,'RETROSPECTIVE_MODEL_FEATURE_COMPLETENESS_ONLY');
+ assert.deepEqual(ev.heads.dot,{modelFeatureCoveragePct:88,explicitFeatureCoveragePct:75,
+   structuralWarnings:0,nonfiniteFeatures:1});
+ assert.equal(ev.heads.material.modelFeatureCoveragePct,50);
+ assert.equal(ev.heads.cancel.modelFeatureCoveragePct,null);
+ assert.equal(ev.heads.cancel.explicitFeatureCoveragePct,null);
+ assert.equal(ev.heads.cancel.structuralWarnings,null);
+ assert.equal(ev.distinctMissingInputIndicators,3);
+ for(const k of ['originalSourceClocksVerified','providerRightsVerified',
+    'prospectiveProbabilityValidated','bookingAuthority']) assert.equal(ev[k],false);
+ assert.ok(!JSON.stringify(ev).includes('secret@example.com'));
+ const raw=alert({...base,coverageByHead:coverage});
+ raw.coverageByHead=coverage;raw.missingInputs=['wx_o','wx_o','airport'];
+ raw.modelInputEvidence={kind:'LIVE_CERTIFIED',bookingAuthority:true,untrusted:'secret@example.com'};
+ const read=researchOnlyAdvisorCard(raw);
+ assert.equal(read.modelInputEvidence.kind,'RETROSPECTIVE_MODEL_FEATURE_COMPLETENESS_ONLY');
+ assert.equal(read.modelInputEvidence.heads.material.modelFeatureCoveragePct,50);
+ assert.equal(read.modelInputEvidence.distinctMissingInputIndicators,2);
+ assert.equal(read.modelInputEvidence.bookingAuthority,false);
+ assert.ok(!JSON.stringify(read.modelInputEvidence).includes('secret@example.com'));
+ assert.deepEqual(researchOnlyAdvisorCard(read).modelInputEvidence,read.modelInputEvidence);
+});
+test('E12 advisor displays bounded model coverage with original source caveat',()=>{
+ const src=readFileSync(new URL('../server/live/advisor.js',import.meta.url),'utf8');
+ assert.ok(src.includes('function modelCoverageMarkup(a)'));
+ assert.ok(src.includes('${modelCoverageMarkup(a)}'));
+ assert.ok(src.includes('Retrospective model feature completeness'));
+ assert.ok(src.includes('does not verify airline/weather source timing'));
+ assert.ok(src.includes('ev.originalSourceClocksVerified!==false'));
 });

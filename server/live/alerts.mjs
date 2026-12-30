@@ -12,6 +12,28 @@ export const THRESHOLDS = {
   watch: { material: 0.3, cancel: 0.12, dot: 0.6 },
   lowCoverage: 0.75,
 };
+// Model input completeness is an advisor-facing descriptive property only.
+// No original source-issued/received clock, vendor rights or live GO follows.
+const COVERAGE_HEADS=['dot','material','cancel'];
+const asPct=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1?Math.round(100*v):null;
+const asCount=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000?v:null;
+export function advisorModelInputEvidence(coverageByHead,missingInputs){
+ const raw=coverageByHead&&typeof coverageByHead==='object'&&!Array.isArray(coverageByHead)?coverageByHead:{};
+ const heads={};
+ for(const name of COVERAGE_HEADS){
+  const h=raw[name]&&typeof raw[name]==='object'&&!Array.isArray(raw[name])?raw[name]:{};
+  heads[name]={modelFeatureCoveragePct:asPct(h.share),
+   explicitFeatureCoveragePct:asPct(h.explicitInputShare),
+   structuralWarnings:asCount(h.structuralWarningCount),
+   nonfiniteFeatures:asCount(h.nonFiniteFeatureCount)};
+ }
+ const gaps=Array.isArray(missingInputs)&&missingInputs.length<=1000
+   ?new Set(missingInputs.filter(x=>typeof x==='string'&&x.length<=80)).size:null;
+ return {kind:'RETROSPECTIVE_MODEL_FEATURE_COMPLETENESS_ONLY',heads,
+  distinctMissingInputIndicators:gaps,originalSourceClocksVerified:false,
+  providerRightsVerified:false,prospectiveProbabilityValidated:false,bookingAuthority:false};
+}
+
 // Honest contemporary research status, not per-flight precision borrowed from old
 // DOT-only retrospective cohorts. Actual airline/source receipts are unqualified.
 const RESEARCH_PRECISION_NOTE =
@@ -136,6 +158,7 @@ export function researchOnlyAdvisorCard(alert) {
       reason.endsWith('Confirm with current airline or original issued/received source.') &&
       !/\b(?:confirmed|guaranteed|certified|proven)\b/i.test(reason)).slice(0,4) : [],
     actions: actionsFor(level, safeHeadline ? Boolean(alert.lowData) : true),
+    modelInputEvidence:advisorModelInputEvidence(alert.coverageByHead,alert.missingInputs),
     researchOnly:true,
     qualifiedLivePrediction:false,
     sourceReceiptsIndependentlyVerified:false,
@@ -215,6 +238,7 @@ export function buildAlert({ trip, flightIndex, leg, score, input, missing, scor
     missingInputs: missing ?? [],
     coverage: score?.coverage ?? null,
     coverageByHead: score?.coverageByHead ?? null,
+    modelInputEvidence:advisorModelInputEvidence(score?.coverageByHead,missing),
     actions: actionsFor(level, lowData),
     rulesCheck: trip ? {
       // Handed to the private booking review's rules check (server/booking/rules-routes.mjs); the advisor adds the
