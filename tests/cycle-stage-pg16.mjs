@@ -226,8 +226,9 @@ try{
  // second cycle is switched on and, on this disposable database, moved into
  // the past. The preservation row and the standing approval are stood in for:
  // each has its own test.
- assert.equal((await switchCycleOn(owner,on)).status,"CYCLE_SWITCHED_ON");
+ // A drawn cycle is not switched on afresh, so the row is set directly here.
  await admin.query("SET session_replication_role=replica");
+ await admin.query("UPDATE clean.adb_phase6_authorization SET enabled=true");
  await admin.query("UPDATE clean.adb_phase6_calendar_day SET scheduled_start_utc=scheduled_start_utc-interval '90 days'");
  await admin.query("SET session_replication_role=origin");
  const third=syntheticCycle(10,dateAfter(20));
