@@ -72,12 +72,17 @@ export function missingFamilies(names) {
 
 /** Per-family provenance for a frozen score: source, endpoint, fetched-at and data time (ISO UTC). */
 export function inputProvenance(sourceTimes, boardReceipts = []) {
-  const iso = t => Number.isFinite(t) ? new Date(t).toISOString() : null;
+  // Source receipt and original data/issuance times are distinct evidence.
+  // Invalid JavaScript dates cannot be rendered as a truthful ISO UTC clock.
+  const iso = t => Number.isSafeInteger(t) && t >= 0 && t <= 8_640_000_000_000_000
+    ? new Date(t).toISOString() : null;
   const out = {};
   for (const [family, times] of Object.entries(sourceTimes ?? {})) {
     const meta = INPUT_FAMILIES[family] ?? { source: 'unknown', endpoint: 'unknown' };
-    const fetchedAt = times.fetchedAt ?? times.observedAt ?? null;
-    const dataTime = times.dataTime ?? times.observedAt ?? times.latestSignedAt ?? times.fetchedAt ?? null;
+    // Never rewrite a METAR observation as a provider receipt, or infer an
+    // original source timestamp solely because the payload was fetched.
+    const fetchedAt = times.receivedAt ?? times.fetchedAt ?? null;
+    const dataTime = times.dataTime ?? times.observedAt ?? times.latestSignedAt ?? null;
     out[family] = { ...meta, ...(typeof times.source === 'string' ? { source: times.source } : {}),
       ...(typeof times.endpoint === 'string' ? { endpoint: times.endpoint } : {}),
       ...(typeof times.list === 'string' ? { list: times.list } : {}), fetchedAt: iso(fetchedAt), dataTime: iso(dataTime),

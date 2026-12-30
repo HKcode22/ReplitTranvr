@@ -752,7 +752,9 @@ export function buildInput(ctx) {
   // Dec 27: where each input family came from, when we received it, and the time the data
   // describes. Times are epoch ms UTC; null means the feed holds no receipt for that family.
   const sourceTimes = {
-    targetFlight: { fetchedAt: Number.isFinite(target.seenAt) ? target.seenAt : null, dataTime: Number.isFinite(target.seenAt) ? target.seenAt : null },
+    // seenAt is our first-known local receipt, not the airline-issued
+    // schedule version/observation clock. Keep original data time unknown.
+    targetFlight: { fetchedAt: Number.isFinite(target.seenAt) ? target.seenAt : null, dataTime: null },
     weatherOrigin: { observedAt: Number.isFinite(wxo.obsTime) ? wxo.obsTime : null, forecastIssuedAt: Number.isFinite(wxfo.issueTime) ? wxfo.issueTime : null },
     weatherDest: { observedAt: Number.isFinite(wxd.obsTime) ? wxd.obsTime : null, forecastIssuedAt: Number.isFinite(wxfd.issueTime) ? wxfd.issueTime : null },
     faaAdvisories: { fetchedAt: Number.isFinite(ctx.faa?.fetchedAt) ? ctx.faa.fetchedAt : null, latestSignedAt: faaSigned.length ? faaSigned.reduce((a, b) => (b > a ? b : a)) : null },
