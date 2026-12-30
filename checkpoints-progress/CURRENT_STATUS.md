@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 08:51 PM PST — new E09 native saved V3.1 source-fallback shortlist rank counterfactual implemented/CI PENDING:** fixed 4/40 selected archival review budget, network vs predecessor masks, three heads at T24/T6/T2; not actual customer precision or model GO. [checkpoint](./2026-12-30/2026-12-30T04-51-52-606Z-f954fd00749b.md).
+
 **Dec 29, 2026, 08:50 PM PST — E12 bounded actual saved V3.1 logically incoherent head policy refusal [x] verified.** Native unscored cards cannot give predicted ticket-policy handoffs, including old stored alerts. Final full offline #52681769597/blind #52681769592 SUCCESS; earlier failed legacy/format tests retained, source review still human-only. [checkpoint](./2026-12-30/2026-12-30T04-50-19-650Z-16df6eab7980.md).
 
 

@@ -1,0 +1,60 @@
+name: Pilot E09 — actual saved V3.1 family-missing review rank stability
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e09-v31-source-rank-stability.yml'
+      - 'scripts/audit-pilot-e09-v31-source-rank-stability.mjs'
+      - 'tests/pilot-e09-v31-source-rank-stability.test.mjs'
+permissions:
+  contents: read
+jobs:
+  saved-model-review-rank-audit:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PILOT_LIVE_PAID_AUTHORIZED: 'NO'
+      PILOT_ADB_ORIGINAL_RETENTION_AUTHORIZED: 'NO'
+      AERODATABOX_API_KEY: ''
+      ALERT_EMAIL_MODE: shadow
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Original saved model and capacity negative tests
+        run: |
+          node --check scripts/audit-pilot-e09-v31-source-rank-stability.mjs
+          node --test tests/pilot-e09-v31-source-rank-stability.test.mjs
+      - name: Historical source-null top 10 percent same-archive review order
+        run: |
+          mkdir -p research-e09-rank
+          node scripts/audit-pilot-e09-v31-source-rank-stability.mjs --out research-e09-rank/v31-review-rank-source-stress.json
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const r=JSON.parse(readFileSync('research-e09-rank/v31-review-rank-source-stress.json','utf8'));
+          assert.equal(r.schema,'travnr-pilot-e09-official-v31-archival-top10-source-rank-v1');
+          assert.equal(r.originalArchivedHorizonInputs,120);
+          assert.equal(r.actualNewBaseModelFits,0);
+          assert.deepEqual(r.horizons.map(x=>x.horizonHours),[24,6,2]);
+          for(const h of r.horizons)for(const f of Object.values(h.families)){
+            if(f.finiteMaskedExtraCells)for(const x of Object.values(f.byHead)){
+              assert.equal(x.topKRetained+x.topKDisplaced,4);
+              assert.ok(x.topKOverlapFraction>=0&&x.topKOverlapFraction<=1);
+            }
+          }
+          for(const k of ['sourceMasksSelectedFromOutcomeLabels','modelWeightsOrProbabilityMappingAltered',
+            'providerOutagesActuallyObserved','reviewCaptureAccuracyOrCommercialEfficacyMeasured',
+            'customerReady','modelPromotionAllowed'])assert.equal(r[k],false);
+          console.log('E09_NATIVE_SAVED_RANK_SOURCE_NULL_NO_PROMOTION_PASS');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e09-official-v31-historical-source-review-rank
+          path: research-e09-rank/v31-review-rank-source-stress.json
+          if-no-files-found: error
+          retention-days: 30
