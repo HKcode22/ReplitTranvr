@@ -1,0 +1,39 @@
+name: Pilot E09 — frozen cancellation transfer independent report audit
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/audit_pilot_e09_novdec_frozen_report.py'
+      - 'scripts/test_audit_pilot_e09_novdec_frozen_report.py'
+      - '.github/workflows/pilot-e09-novdec-frozen-report-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  report-audit:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e09_novdec_frozen_report.py -v
+      - name: Pin source run and artifact
+        run: |
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52705774798 --jq .head_sha)" = 1011148b012b43b7b25f1af339182affe584a5bb
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52705774798 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18222509513 --jq .workflow_run.id)" = 52705774798
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18222509513 --jq .digest)" = sha256:e73459ddaf46794a0ec63c67391114f1163f04f924821726ef62d389e9c85e7c
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18222509513/zip > transfer.zip
+      - run: PYTHONPATH=scripts python scripts/audit_pilot_e09_novdec_frozen_report.py transfer.zip --out audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-e09-frozen-report-independent-audit
+          path: audit.json
+          if-no-files-found: error
+          retention-days: 30

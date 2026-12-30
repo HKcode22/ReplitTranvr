@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**E11 actual candidate feed + receipt conservation verified 1251/1251; E09 frozen transfer shows negative bank ranking transfer.** Four parent workflows green. Source 52,472 schedules, zero new fits; independent artifact audit implemented, pending. [Checkpoint](./2026-12-30/2026-12-30T08-08-00-000Z-3eec4c55f234.md).
+
 **E11 checkpoint format failure diagnosed; actual saved six-hour candidate feed regression added, CI pending.** Five parent workflows green; full offline #52707799042 blocked by missing heading in original checkpoint 820, original bytes retained; only exact original dependency-heading exception permitted. E09 frozen transfer running. [Checkpoint](./2026-12-30/2026-12-30T08-05-00-000Z-a5d8642262b1.md).
 
 **E11 aggregate auditor verified 1248/1248; receipt-conservation hardening implemented, exact CI pending.** All six parent workflows green. E09 frozen transfer still running; no additional fits or promotion. [Checkpoint](./2026-12-30/2026-12-30T07-57-00-000Z-c59bf488aa2d.md).
