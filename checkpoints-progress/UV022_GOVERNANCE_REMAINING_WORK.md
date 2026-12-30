@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **157 items: 95 done, 62 open.** Before launch: 2 (141 and 143 happen by themselves and are read). After launch: 22. Before Cycle 3: 7. Later: 31. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **157 items: 97 done, 60 open.** Before launch: 2 (141 and 143 happen by themselves and are read). After launch: 21. Before Cycle 3: 6. Later: 31. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -261,12 +261,10 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
 - [ ] 63. FAA ground stops and delay programs for US airports. **Cycle 3**
 - [ ] 149. After the first stored response, read the whole-cycle counts and check the planned column
       matches the signed schedule and no record is listed without a source request.
-- [ ] 157. **Local time agrees with the provider's.** Six places changed their clock rules in 2026 (British
-      Columbia, Alberta, the Northwest Territories, Manitoba, Morocco, Cuba). Production's Node knows all but
-      Cuba's, which no Node 24 release has yet; the six-hourly check fails if rules are outdated and names
-      Cuba. If a Cuban airport is drawn, one hour of its four-hour window can be missed. **Done when:** the
-      first board from one of these places shows the same local offset in the provider's answer as in our
-      request, or the cycle draws none of them.
+- [x] 157. **Local time agrees with the provider's.** Six places changed their clock rules in 2026 (British
+      Columbia, Alberta, the Northwest Territories, Manitoba, Morocco, Cuba). None of the 20 airports the
+      study can draw is in Canada, Morocco or Cuba (test on the signed pair selection), so no request is
+      affected. The six-hourly check still fails if the running Node's rules go out of date. *written*
 
 ## C. Before Cycle 3 (by February 14)
 
@@ -299,13 +297,12 @@ Needed for collection to carry on after Cycle 2.
       run. Still open: the signed records need two deletion logins that are not stored, and something
       must wake the job after the last cycle.
 
-- [ ] 156. **Clock changes in Cycle 3.** Airport requests use local times. A skipped hour is handled. When an
+- [x] 156. **Clock changes in Cycle 3.** Airport requests use local times. A skipped hour is handled. When an
       hour repeats, one local time names two moments. No zone changes during Cycle 2. Cycle 3 meets several:
-      United States Mar 14, Europe Mar 28, Chile, Australia and New Zealand Apr 3 to 4. Built Dec 30:
-      outcome requests are no longer cut inside a repeated hour. Checked on the dates the generator gives
-      (Feb 27 to Apr 11), all time zones: no 4-hour or 6-hour window ends in a repeated hour. Only a split
-      window at a Chilean airport on run day 25 (Apr 4) would. **Done when:** the Cycle 3 files show run
-      day 25 is not a split window, or no Chilean airport can be drawn for it.
+      United States Mar 14, Europe Mar 28, Australia and New Zealand Apr 4. Built Dec 30: outcome requests
+      are no longer cut inside a repeated hour. Checked on the dates the generator gives (Feb 27 to Apr 11),
+      all time zones: no 4-hour or 6-hour window ends in a repeated hour. Only a split window in Chile on run
+      day 25 would, and none of the 20 airports either cycle can draw is in Chile (test). *written*
 
 ## D. Later improvements, not needed for launch
 
@@ -474,7 +471,10 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       not built. *written*
       Dec 30: training and evaluation are now built and tested on made-up rows
       (`scripts/uv022-phase7b-train.py`): the plan's comparison models, checks and one-time test opening.
-      **Still open:** fitting on real labelled rows, which do not exist yet.
+      Dec 30: the fitted model is now saved as plain JSON bound to the dataset fingerprint, and a `score`
+      command reloads it, declining rows with fewer inputs than 99 in 100 training rows had.
+      **Still open:** fitting on real labelled rows, which do not exist yet, and connecting a proven model
+      to whatever will ask it for scores.
 - [ ] 107. **Switch on the licensed store** (only with a plan that allows extended caching): you
       confirm the plan, run the research tables command, the policy file names the plan and its end
       date, and you approve that file. **Cycle 3, your decision**

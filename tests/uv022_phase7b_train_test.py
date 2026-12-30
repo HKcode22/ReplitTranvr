@@ -57,6 +57,37 @@ class Train(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "DATASET_CHANGED"):
                 T.main(["test", data, labels, out + ".frozen.json", final + "2"])
 
+    def test_every_model_kind_saves_loads_and_predicts_the_same(self):
+        rows, _ = dataset(per_day=40)
+        train = [r for r in rows if r["split"] == "train" and r["label"] is not None]
+        names, y = T.input_names(train), np.array([r["label"] for r in train], float)
+        for name in T.MODELS:
+            frozen = {"model": name, "missing_label_weights": False, "inputs": names, "dataset_sha256": "x"}
+            saved = json.loads(json.dumps(T.artifact_for(rows, frozen, "EXPLORATORY_ONLY"), allow_nan=False))
+            fitted = T.make(name, names).fit(train, y, np.ones(len(y)))
+            np.testing.assert_allclose(T.predict_saved(saved, rows[:200]), fitted.predict(rows[:200]), atol=1e-6, err_msg=name)
+            self.assertEqual(saved["model_id"], T.identity(saved))
+
+    def test_the_saved_model_scores_new_records_and_declines_thin_or_wrong_ones(self):
+        rows, _ = dataset(per_day=40)
+        with tempfile.TemporaryDirectory() as d:
+            data, out, new, scores = (os.path.join(d, n) for n in ("d.jsonl", "r.json", "n.jsonl", "s.jsonl"))
+            lines(data, rows)
+            T.main(["develop", data, out])
+            model = out + ".model.json"
+            thin = {"releaseRowId": "thin", "horizon": "T-6h", "features": {}, "extended": {}}
+            lines(new, [{**rows[0], "label": None}, thin, {**rows[1], "releaseRowId": "late", "horizon": "T-90m"}])
+            T.main(["score", model, new, scores])
+            got = [json.loads(x) for x in open(scores)]
+            self.assertEqual([x["not_scored"] for x in got], [None, "TOO_FEW_INPUTS", "OTHER_HORIZON"])
+            self.assertTrue(0 < got[0]["probability"] < 1)
+            self.assertEqual(got[0]["model_id"], json.load(open(out))["model_id"])
+            changed = json.load(open(model))
+            changed["fewest_inputs_to_score"] = 0
+            json.dump(changed, open(model, "w"))
+            with self.assertRaisesRegex(SystemExit, "MODEL_FILE_CHANGED"):
+                T.main(["score", model, new, scores + "2"])
+
     def test_noise_is_not_called_usable(self):
         rows, sealed = dataset(signal=0.0, seed=3)
         report, frozen = T.develop(rows, {})

@@ -1813,3 +1813,6 @@ fail when the running Node has outdated time zone rules.
 2026-12-30, release 116: documents only. Release 115 (`c0a340f8d4d954cadb725d949c0cac44328a8188`, CI 52760973584)
 passed its production checks: outcome gate 52761719525, hourly watch 52761723863, paid request gate
 52761728425, switches and units 52761733183. Checklist 155 closed.
+
+2026-12-30, release 117: the Phase 7B program saves its model and scores records; a test fixes that no
+airport either cycle can draw changed clock rules; checklist 156 and 157 closed. No collection code changed.

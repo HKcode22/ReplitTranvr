@@ -28,10 +28,10 @@ How to read the state words:
 |---|---|
 | Node tests, local | 1,721 passed, 0 failed |
 | Producer tests, local | 291 passed, 30 skipped |
-| Phase 7B training program on made-up rows, local | 8 passed |
+| Phase 7B training, saved model and scoring on made-up rows, local | 10 passed (release 117; 8 on release 115) |
 | Governance and branch audit, local | passed, no unclassified file |
 | CI on the released commit | run 52760973584, success |
-| Database tests (PostgreSQL 16) | part of that run and of `uv022-later-chain.yml`; throwaway databases, not production |
+| Database tests (PostgreSQL 16) | part of that run and of `uv022-later-chain.yml` (run 52760973092, six of six jobs); throwaway databases, not production |
 
 ## 3. Protected runtime admission
 
@@ -74,7 +74,7 @@ reviews, each equal to its file.
 | 170 extra inputs in seven approved lists | Real gate-departure delay as a label (no lawful source yet; item 84) |
 | Weather (NOAA), airport reference (OurAirports), FAA status for US airports | Licensed store for exact values (needs a plan that allows it; item 107) |
 | Deletion of expired source data | Arrivals board and aircraft position (signed plan asks for departures; item 94) |
-| Daily yield report and alarms | Model training: the program is written and tested on made-up rows; it needs real labelled rows |
+| Daily yield report and alarms | Model training: the program fits, saves and scores, tested on made-up rows; it needs real labelled rows |
 | Backup clock and stall alert; hourly watch for lost data | Hands-free start of Cycle 3 (section 11) |
 
 ## 6. Preservation and label paths

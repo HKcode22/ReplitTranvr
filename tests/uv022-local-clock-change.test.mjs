@@ -57,3 +57,15 @@ test("outcome requests are never cut inside a repeated hour, and still cover the
  for(const p of clearLocalParts(parts,zone))assert.ok(localMinute(p.from,zone)<localMinute(p.to,zone));
  for(const same of ["Asia/Dubai","America/Los_Angeles"])assert.deepEqual(clearLocalParts(parts,same),parts);
 });
+
+// Both cycles draw only from the signed pair selection, so this is every airport
+// whose local time a request can be written in.
+test("no airport that can be drawn changed its clock rules in 2026 or lies in Chile",()=>{
+ const read=f=>fs.readFileSync(new URL("../config/phase6b/"+f,import.meta.url),"utf8");
+ const codes=[...new Set([...read("pairs/owner-corrected-five-pair-selection.json").matchAll(/"([A-Z]{4})"/g)].map(m=>m[1]))];
+ const reference=JSON.parse(read("reference/airports.json")),at_=reference.columns.indexOf("country");
+ assert.equal(codes.length,20);
+ const countries=codes.map(c=>reference.airports[c][at_]);
+ assert.deepEqual(countries.filter(c=>["CA","CU","MA","EH","CL"].includes(c)),[]);
+ assert.equal(countries.every(Boolean),true);
+});

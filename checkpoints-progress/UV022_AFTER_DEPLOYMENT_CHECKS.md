@@ -9,6 +9,9 @@ of the pre-deployment list.
 - [ ] First real T-6h and T-90m records read back. No 24-hour record is expected in Cycle 2: that path is
       paused (checklist 14 to 16 and 93). A first one is checked only after it is switched on.
 - [ ] First Packet B bundle read back before the source copy expires.
+- [ ] Read the share of enrolled records kept each day. The alarm emails only below half
+      (`config/phase6b/yield-alarm.json`); every miss is counted in the report. Raise the share to what the
+      first week shows is normal.
 - [ ] Count flights lost to the 15-minute review rule (tier references S024, F033).
 - [ ] Real no-leg-ID flights accepted through the conditional route (F005, F027, F030).
 - [ ] Scheduled wake runs the worker, not only an acknowledgement (F007, F034, F036, F041).

@@ -2,10 +2,15 @@
 
     python3 scripts/uv022-phase7b-train.py develop DATASET.jsonl REPORT.json
     python3 scripts/uv022-phase7b-train.py test    DATASET.jsonl TEST_LABELS.jsonl FROZEN.json TEST_REPORT.json
+    python3 scripts/uv022-phase7b-train.py score   MODEL.json RECORDS.jsonl SCORES.jsonl
 
 `develop` reads train and validation days only and refuses a file whose test
 labels are not sealed. It writes REPORT.json and REPORT.json.frozen.json, the
 choice that `test` must use. `test` can be run once per output file.
+`develop` also writes REPORT.json.model.json, the fitted model as plain JSON (no
+pickle: loading it runs no code). `score` gives each 6-hour record a probability,
+or none when the record holds less than the model was fitted on. A score says
+nothing about whether the model is good: only the test report does.
 Section numbers in comments are sections of the plan.
 """
 import hashlib, json, os, sys
@@ -156,6 +161,83 @@ class Trees:
 
     def predict(self, rows):
         return self.model.predict_proba(self.encode(rows))[:, 1].astype(float) if self.model else np.full(len(rows), self.constant)
+
+
+# ---- the saved model ----------------------------------------------------------
+def present(row, names):
+    return sum(value(row, n) is not None for n in names)
+
+
+def pack(name, model):
+    """A fitted model as numbers and text."""
+    if name == "base_rate":
+        return {"p": model.p}
+    if name == "group_rate":
+        return {"base": model.base, "rate": [[list(k), v] for k, v in sorted(model.rate.items())]}
+    out = {"constant": model.constant, "impute": model.encode.impute, "plan": [list(x) for x in model.encode.plan]}
+    if model.model is not None and name.startswith("trees"):
+        out["booster"] = bytes(model.model.get_booster().save_raw(raw_format="json")).decode("utf8")
+    elif model.model is not None:
+        out["coefficients"], out["intercept"] = model.model.coef_[0].tolist(), float(model.model.intercept_[0])
+    return out
+
+
+def predict_saved(artifact, rows):
+    name, p = artifact["model"], artifact["parameters"]
+    if name == "base_rate":
+        return np.full(len(rows), p["p"])
+    if name == "group_rate":
+        rate = {tuple(k): v for k, v in p["rate"]}
+        return np.array([rate.get(GroupRate()._key(r), p["base"]) for r in rows])
+    encode = Encoder.__new__(Encoder)
+    encode.impute, encode.plan = p["impute"], [tuple(x) for x in p["plan"]]
+    if "booster" in p:
+        import xgboost
+        booster = xgboost.Booster()
+        booster.load_model(bytearray(p["booster"], "utf8"))
+        return booster.predict(xgboost.DMatrix(encode(rows), missing=np.nan)).astype(float)
+    if "coefficients" in p:
+        return 1 / (1 + np.exp(-(encode(rows) @ np.array(p["coefficients"]) + p["intercept"])))
+    return np.full(len(rows), p["constant"])
+
+
+def identity(artifact):
+    body = {k: v for k, v in artifact.items() if k != "model_id"}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+
+
+def artifact_for(rows, frozen, claim):
+    """The chosen model, fitted on the training days exactly as `test` fits it."""
+    train = [r for r in rows if r["horizon"] == HORIZON and r["split"] == "train" and r["label"] in (0, 1)]
+    y, w, _ = arrays(train, frozen["missing_label_weights"])
+    model = make(frozen["model"], frozen["inputs"]).fit(train, y, w)
+    # A record with fewer inputs than 99 in 100 training records had is not scored.
+    floor = int(np.percentile([present(r, frozen["inputs"]) for r in train], 1, method="lower"))
+    out = {"schema": "uv022.phase7b.model.v1", "horizon": HORIZON, "target": "departure schedule revised by 15 minutes or more",
+           "model": frozen["model"], "inputs": frozen["inputs"], "fewest_inputs_to_score": max(1, floor), "parameters": pack(frozen["model"], model),
+           "dataset_sha256": frozen["dataset_sha256"], "training_rows": len(train), "seed": SEED, "development_claim": claim}
+    # Loading it must give what was fitted.
+    if not np.allclose(predict_saved(out, train), model.predict(train), atol=1e-6):
+        fail("SAVED_MODEL_DIFFERS")
+    return {**out, "model_id": identity(out)}
+
+
+def load_model(path):
+    with open(path, encoding="utf8") as f:
+        artifact = json.load(f)
+    if artifact.get("schema") != "uv022.phase7b.model.v1" or artifact.get("model_id") != identity(artifact):
+        fail("MODEL_FILE_CHANGED")
+    return artifact
+
+
+def score(artifact, rows):
+    out = []
+    for r in rows:
+        have = present(r, artifact["inputs"])
+        why = "OTHER_HORIZON" if r.get("horizon") != artifact["horizon"] else "TOO_FEW_INPUTS" if have < artifact["fewest_inputs_to_score"] else None
+        out.append({"releaseRowId": r.get("releaseRowId"), "model_id": artifact["model_id"], "inputs_present": have,
+                    "inputs_used_by_model": len(artifact["inputs"]), "probability": None if why else float(predict_saved(artifact, [r])[0]), "not_scored": why})
+    return out
 
 
 def make(name, names):
@@ -374,13 +456,17 @@ def write_new(path, value):
 def main(argv):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if len(argv) in (3, 4) and argv[0] == "develop":
-        for p in (argv[2], argv[2] + ".frozen.json"):
+        for p in (argv[2], argv[2] + ".frozen.json", argv[2] + ".model.json"):
             if os.path.exists(p):
                 fail("OUTPUT_EXISTS")
         report, frozen = develop(load(argv[1]), registry_sources(root), window_shapes(argv[3]) if len(argv) == 4 else None)
         report["dataset_sha256"] = sha256(argv[1])
         if frozen:
-            write_new(argv[2] + ".frozen.json", {**frozen, "dataset_sha256": report["dataset_sha256"]})
+            frozen["dataset_sha256"] = report["dataset_sha256"]
+            artifact = artifact_for(load(argv[1]), frozen, report["claim"])
+            report["model_id"] = frozen["model_id"] = artifact["model_id"]
+            write_new(argv[2] + ".model.json", artifact)
+            write_new(argv[2] + ".frozen.json", frozen)
         write_new(argv[2], report)
         print(json.dumps({"status": report["status"], "claim": report["claim"], "chosen": report.get("chosen")}))
     elif len(argv) == 5 and argv[0] == "test":
@@ -395,6 +481,15 @@ def main(argv):
         report = test(load(argv[1]), labels, frozen)
         write_new(argv[4], {**report, "dataset_sha256": frozen["dataset_sha256"], "frozen_sha256": sha256(argv[3])})
         print(json.dumps({"status": report["status"], "claim": report["claim"], "gates": report["gates"]}))
+    elif len(argv) == 4 and argv[0] == "score":
+        if os.path.exists(argv[3]):
+            fail("OUTPUT_EXISTS")
+        with open(argv[2], encoding="utf8") as f:
+            rows = [json.loads(line) for line in f if line.strip()]
+        scored = score(load_model(argv[1]), rows)
+        with open(argv[3], "x", encoding="utf8") as f:
+            f.writelines(json.dumps(x, sort_keys=True, allow_nan=False) + "\n" for x in scored)
+        print(json.dumps({"rows": len(scored), "scored": sum(x["probability"] is not None for x in scored)}))
     else:
         fail("USAGE")
 
