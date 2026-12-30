@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **152 items: 90 done, 62 open.** Before launch: 4 (115 is yours; 140 rehearsal; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **152 items: 90 done, 62 open.** Before launch: 4 (115 is yours; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
