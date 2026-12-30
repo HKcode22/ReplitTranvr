@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {featureFamily,missingFamilies} from '../server/live/provenance.mjs';
 import {summarizeMissingSources,auditV31ArchivedInputGaps} from '../scripts/audit-pilot-e11-v31-input-gaps.mjs';
 
 function witness(nonfinite=[],defaulted=[],structural=[]){
@@ -52,4 +53,12 @@ test('E11 loaded official saved head inputs yield 120 bounded and unpromoted aud
  for(const key of ['weightsOrScoringAltered','customerReady','modelPromotionAllowed',
  'originalSourceReceiptVerified','independentProspectiveAccuracyMeasured','sourceQualifyingOutputProduced'])
   assert.equal(r[key],false);
+});
+
+test('E11 original and inbound FAA plan source families stay distinct from advisory events',()=>{
+ for(const k of ['z_o_plan','z_d_plan','z_in_o_plan'])assert.equal(featureFamily(k),'faaPlans');
+ for(const k of ['z_o_gs','z_d_gdp','z_in_o_dly'])assert.equal(featureFamily(k),'faaAdvisories');
+ const grouped=missingFamilies(['z_o_plan','z_d_plan','z_in_o_plan','z_o_gs']);
+ assert.deepEqual(grouped.faaPlans,['z_o_plan','z_d_plan','z_in_o_plan']);
+ assert.deepEqual(grouped.faaAdvisories,['z_o_gs']);
 });
