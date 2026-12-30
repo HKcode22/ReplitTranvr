@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 09:20 PM PST — Independent 2025 original E05/E06 saved-native model/fold/cohort reviewer-census verifier implemented, synthetic unit CI PENDING, 20 intended real fit runs still SOURCE-PENDING.** No model promotion; task stays open. [checkpoint](./2026-12-30/2026-12-30T05-20-56-454Z-d73ae57a886a.md).
+
 **Dec 29, 2026, 09:15 PM PST — four optional 60min input/source cutoff regressions plus L0 research markdown packet privacy guard verified in exact CI, only their finite tasks [x].** Current model unchanged; E05 2025-only earlier-fold fitting still in progress; L1/L2 HOLD. [checkpoint](./2026-12-30/2026-12-30T05-15-00-805Z-1e22180e440e.md).
 
 **Dec 29, 2026, 09:13 PM PST — TravelPlex public L0 README research-evidence input boundary strengthened against forged private text, count and release claims; exact CI PENDING.** No real customer data, no paid source, no model promotion. [checkpoint](./2026-12-30/2026-12-30T05-13-15-235Z-a3da1504a897.md).

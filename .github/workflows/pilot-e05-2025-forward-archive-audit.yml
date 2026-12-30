@@ -1,0 +1,63 @@
+name: Pilot E05 — independent 2025 forward-fold saved-model audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e05-2025-forward-archive-audit.yml'
+      - 'scripts/audit_pilot_e05_2025_forward_archive.py'
+      - 'scripts/test_audit_pilot_e05_2025_forward_archive.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source-free-audit-contract:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify archive acceptance, original weight SHA, chronology and adversarial refusals without source or model fitting
+        run: |
+          python -m py_compile scripts/audit_pilot_e05_2025_forward_archive.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e05_2025_forward_archive.py -v
+  original-saved-model-audit:
+    needs: source-free-audit-contract
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Pin original completed training run, source SHA and unique archived artifact
+        run: |
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/52683620977" --jq .head_sha)" = "b928afc65318057e635e84ac409e52c91aa7e2ba"
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/52683620977" --jq .conclusion)" = "success"
+          aid="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/52683620977/artifacts" --jq '[.artifacts[] | select(.name=="pilot-e05-2025-forward-two-fold-source-routing" and (.expired|not)) | .id] | if length == 1 then .[0] else empty end')"
+          test -n "$aid"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${aid}/zip" > original-e05-forward-2025.zip
+      - name: Independently hash every native saved model and validate prior-fold scorecards and full reviewer accounting
+        run: |
+          python scripts/audit_pilot_e05_2025_forward_archive.py original-e05-forward-2025.zip --out verified-e05-forward-2025.json
+          python - <<'PY'
+          import json
+          r=json.load(open('verified-e05-forward-2025.json'))
+          assert r['schema']=='travnr-e05-two-2025-fold-independent-audit-v1'
+          assert r['sourceRunId']==52683620977
+          assert r['liveCustomerHold'] and r['noPromotion'] and r['actualNativeFits'] in (0,20)
+          assert (r['actualNativeFits']==0)==(r['status']=='SOURCE_SUPPORT_HOLD_NO_FIT_VERIFIED')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e05-2025-forward-two-fold-verified-native-science
+          path: verified-e05-forward-2025.json
+          retention-days: 30
+          if-no-files-found: error
