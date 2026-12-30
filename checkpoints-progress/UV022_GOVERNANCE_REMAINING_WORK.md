@@ -317,10 +317,13 @@ captured before its cutoff cannot be added later.
 - [x] 114. **Every date limit covers the whole cycle**, read back Dec 29: last window Feb 18 (UTC),
       outcomes and source access to Feb 21 06:00, clock leases renew themselves up to Feb 21 08:00,
       rolling policy to Mar 10. *live settings*
-- [ ] 115. **Two GitHub access tokens must outlive the cycle** (to Feb 21 or later): the one in the two
-      cron-job.org jobs' `Authorization` header, and the relay secret `TRAVNR_TARGET_ACTIONS_TOKEN`.
-      If either expires, waking stops. Their dates can only be seen by you, at
-      github.com/settings/personal-access-tokens. **Your step, before launch**
+- [ ] 115. **Two GitHub access tokens must outlive the cycle** (to Feb 21 or later). The relay now
+      reads their expiry dates daily and fails, with an email to you, if one is too short (relay PRs
+      56 and 57). `TRAVNR_TARGET_ACTIONS_TOKEN`: expires 2027-03-20, fine. The stored copy
+      `TRAVNR_CRON_RELAY_TOKEN` is **not a valid token** (GitHub answers 401); the lease renewal does
+      not use it, so waking is not affected. **Your step:** store the token that is in the two
+      cron-job.org jobs' `Authorization` header as that secret (without the word `Bearer`):
+      `gh secret set TRAVNR_CRON_RELAY_TOKEN -R HKcode22/TravnrClockRelay --env travnr-cron-lease-renewal`
 
 ### Later
 
@@ -337,6 +340,8 @@ captured before its cutoff cannot be added later.
       `Authorization` to `Bearer ` followed by the same token you put in the secret.
       Dec 29: done, no step left. A read-only check says both clock jobs can be renewed with nothing
       differing (run 52557143406), and the daily renewal passes (run 52574571612).
+      Correction, Dec 29 evening: that read-only check left the token out of the comparison, so it did
+      not prove the stored secret right. It is not (item 115). The renewal does not need it.
 - [x] 42. The daily report reads with its own read-only database login instead of the owner's.
       Needs a new production role, so your approval. *missing*
       Dec 28: script and workflow built and practised. Needs your one command.
