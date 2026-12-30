@@ -207,6 +207,10 @@ try{
 
  // The historical ledger blacks out around UTC midnight, and this run lasts
  // about twenty minutes on the real database clock. Wait it out, never shift it.
+ // Outcome requests keep clear of UTC midnight, so a run that would ask for one
+ // there is held until after it and the second flight's cutoff has passed.
+ // With a movable clock, start the run on the far side instead.
+ if(CLOCK){const day=86400000,at=Date.now()%day;if(at>22.5*3600000||at<20*60000)await waitUntil(Date.now()-at+(at<20*60000?0:day)+20*60000)}
  let now=await dbNow();
  const midnight=Date.parse(day(now)+"T00:00:00.000Z")+86400000;
  if(midnight-now<40*60000){await sleep(midnight-now+1000);now=await dbNow()}
@@ -339,7 +343,7 @@ try{
   return Buffer.from(JSON.stringify({schema:"v39.phase6.reviewed-future-day-source-plan.v1",runDayIndex:i+1,templates:Array.from({length:12},()=>({runDayIndex:i+1,horizon:"T-6h",scheduledRequestUtc:iso(at-3600000),earliestPlannedCutoffUtc:iso(at+3600000),serviceWindowEndUtc:iso(at+10*3600000)}))}));
  });
  const content=h("content"),standalone=H("2"),conditional=h("fixture conditional protocol");
- const dailyPolicy=Buffer.from(JSON.stringify({schema:"v39.phase6.delegated-daily-source-review-policy.v1",delegatedDailyPacketProductionApproved:true,approvedCodeSha:code,manifestSha256:manifest,calendarSha256:cal,releaseSha256:release,rightsSha256:rights,
+ const dailyPolicy=Buffer.from(JSON.stringify({schema:"v39.phase6.delegated-daily-source-review-policy.v1",delegatedDailyPacketProductionApproved:true,...(EARLY?{frameSha256:frame,configSha256:cfg}:{}),approvedCodeSha:code,manifestSha256:manifest,calendarSha256:cal,releaseSha256:release,rightsSha256:rights,
   validFromUtc:iso(now-86400000),validUntilUtc:iso(now+40*86400000),dayPlanSha256s:dayPlans.map((b,i)=>({runDayIndex:i+1,sha256:hash(b)})),
   nativeLaterReview:{approved:true,privatePublicationApproved:true,laterReviewerFingerprintSha256:fp("later"),laterReviewerPublicKeyPem:pem("later"),standaloneNoT24ProtocolSha256:standalone,frameSha256:frame,configSha256:cfg,runAndRetentionEvidenceSha256:h("run"),
    ...(EARLY?{nativeT24ReviewApproved:true,independentT24WitnessProtocolReviewed:true,reviewedWitnessOnlyRole:"phase5_fids_t24_witness_prod_20261107",
