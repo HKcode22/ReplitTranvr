@@ -12,7 +12,7 @@ import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, readdir
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { experimentSettings, nextWaitMs, estimateUnits, unitsSpent, classifyCycle, clearDeadLease, deadLease, acquireSupervisorLock,
-  storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, sameDayLaneOpen, objectStorageClient, backupOnce, auditBackupSnapshot, restoreIfEmpty, defaultBucketId } from '../server/live/experiment.mjs';
+  storageFacts, capacityPreflight, readExperimentState, experimentLedger, verifyCycleReceipt, sameDayLaneOpen, sameDayCachedBoardFresh, objectStorageClient, backupOnce, auditBackupSnapshot, restoreIfEmpty, defaultBucketId } from '../server/live/experiment.mjs';
 import { planRetention, applyRetention } from '../server/live/retention.mjs';
 import { pickDepartures, sameDayPickTime, sameDaySelection, watchlistTrip, mergeWatchlist, pruneDeparted, cachedAirport, unknownDestinations, boardCensus, nextSampleAfterEmpty, dropReasons, shapeKeys } from '../server/live/sample.mjs';
 import { readExperimentEvidence } from '../server/live/experiment-evidence.mjs';
@@ -281,10 +281,14 @@ async function sameDayPick() {
         // the feed's own board first, then this lane's copy (kept apart, so the feed's board receipts
         // and stamps stay its own), then a paid pull. Dec 29: a copy counts only when it is at most
         // SAMEDAY_BOARD_MAX_AGE old, because AeroDataBox names a flight's plane only close to departure
-        const fresh = r => r?.legs?.length && Number.isFinite(r.pulledAt) && now - r.pulledAt <= SAMEDAY_BOARD_MAX_AGE;
+        const fresh = (r, source) => sameDayCachedBoardFresh(r,{airport:apt,date,half:Number(half),
+          now,maxAgeMs:SAMEDAY_BOARD_MAX_AGE,source});
         const feedRec = await readStoreJson(store, `boards/${date}/${apt}-${half}.json`);
-        const rec = fresh(feedRec) ? feedRec : await readStoreJson(store, `sameday/boards/${date}/${apt}-${half}.json`);
-        if (fresh(rec)) { legs.push(...rec.legs); continue; }
+        // An invalid or future-dated feed original must not silently fall
+        // through to another cache or an extra paid board purchase.
+        if (fresh(feedRec,'feed')) { legs.push(...feedRec.legs); continue; }
+        const rec = await readStoreJson(store, `sameday/boards/${date}/${apt}-${half}.json`);
+        if (fresh(rec,'sameday')) { legs.push(...rec.legs); continue; }
         const [from, to] = half === '0' ? ['00:00', '11:59'] : ['12:00', '23:59'];
         const r = await adb.board(apt, `${date}T${from}`, `${date}T${to}`); boardCalls++;
         if (!boardResponseScopeQualified(r, apt)) continue;

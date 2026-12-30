@@ -83,6 +83,39 @@ export function nextWaitMs(startedAt, now, tickMinutes) {
 /** Dec 30 (Karim: always keep units left): the same-day 2 h lane runs only while today's units are under
  * 70% of the daily cap and more than stopUnitsLeft units remain under the run's total cap, so the
  * watched flights keep what is left. */
+/**
+ * Fail closed on future or cross-airport cached same-day provider boards.
+ * Feed caches must retain the feed's positive source-scope qualifications;
+ * the separate same-day cache is written only after its own scope check.
+ * Never silently replace an invalid retained snapshot with a paid call.
+ */
+export function sameDayCachedBoardFresh(record,{airport,date,half,now,maxAgeMs=30*60_000,source}={}){
+ if(record===null||record===undefined)return false;
+ const validDate=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&
+   Number.isFinite(Date.parse(date+'T00:00:00Z'))&&
+   new Date(Date.parse(date+'T00:00:00Z')).toISOString().slice(0,10)===date;
+ if(!validDate||typeof airport!=='string'||!/^[A-Z]{3}$/.test(airport)||
+   ![0,1].includes(half)||!['feed','sameday'].includes(source)||
+   !Number.isSafeInteger(now)||now<0||
+   !Number.isSafeInteger(maxAgeMs)||maxAgeMs<0)
+   throw Error('SAME_DAY_BOARD_SOURCE_HOLD: invalid request scope or evaluation clock');
+ if(!record||typeof record!=='object'||Array.isArray(record)||
+   record.airport!==airport||record.date!==date||record.half!==half||
+   !Number.isSafeInteger(record.pulledAt)||record.pulledAt<0||record.pulledAt>now||
+   !Array.isArray(record.legs)||
+   record.responseShapeQualified===false||record.responseAirportScopeQualified===false||
+   (source==='feed'&&(record.responseShapeQualified!==true||
+                       record.responseAirportScopeQualified!==true)))
+   throw Error('SAME_DAY_BOARD_SOURCE_HOLD: cache timestamp, airport, date, half or source scope');
+ // A past wrapper may contain a future movement. It cannot be interpreted
+ // as an original observation at this source timestamp, even if the wrapper
+ // is too old to reuse. An invalid receipt requires operator reconciliation.
+ if(record.legs.some(l=>!l||typeof l!=='object'||
+    !Number.isSafeInteger(l.seenAt)||l.seenAt<0||l.seenAt>record.pulledAt))
+   throw Error('SAME_DAY_BOARD_SOURCE_HOLD: future or invalid leg receipt');
+ return record.legs.length>0&&now-record.pulledAt<=maxAgeMs;
+}
+
 export function sameDayLaneOpen({ spentToday, spentTotal, dailyCap, experimentCap, stopUnitsLeft = 2000 }) {
   if (![spentToday, spentTotal, dailyCap, experimentCap, stopUnitsLeft].every(Number.isFinite)) return false;
   return spentToday < 0.7 * dailyCap && experimentCap - spentTotal > stopUnitsLeft;
