@@ -45,12 +45,22 @@ export function lampSide(run, target) {
   return [...row, pyMax(win.map(w => w[4])), pyMax(win.map(w => w[5]))];
 }
 
+// Shared source admission for feature construction and shadow gap accounting.
+// The local receipt cannot precede the original run or follow the prediction cutoff.
+// A successful HTTP response without any matching rows is not an available run.
+export function lampRunAvailable(r, T) {
+  const want = lampRunFor(T);
+  return want !== null && r?.runtime === want &&
+    Number.isFinite(r.receivedAt) && r.receivedAt >= want && r.receivedAt <= T &&
+    r.run instanceof Map && r.run.size > 0;
+}
+
 /** runs: { [iata]: { runtime, receivedAt, run } }. Unknown values are null, never zero. */
 export function lampFeatures(runs, { origin, dest, T, dep, arr }) {
-  const want = lampRunFor(T), z = {};
+  const z = {};
   for (const [s, apt, target] of [['o', origin, dep], ['d', dest, arr]]) {
     const r = runs?.[apt];
-    const ok = r && r.runtime === want && Number.isFinite(r.receivedAt) && r.receivedAt <= T;
+    const ok = lampRunAvailable(r, T);
     const v = lampSide(ok ? r.run : null, target);
     LAMP_NAMES.forEach((n, i) => { z[`z_${s}_lamp_${n}`] = Number.isFinite(v[i]) ? v[i] : null; });
   }
@@ -65,17 +75,21 @@ export async function fetchLampRuns(apts, T, { fetch = globalThis.fetch, cache, 
   for (const apt of [...new Set(apts)].filter(a => /^[A-Z]{3}$/.test(a))) {
     const key = `lamp/${apt}/${runtime}`;
     let hit = cache ? await cache.get(key) : null;
-    if (!hit) {
+    const validCache = v => v?.runtime === runtime &&
+      Number.isFinite(v.receivedAt) && v.receivedAt >= runtime &&
+      Array.isArray(v.rows) && lampRun(v.rows, runtime).size > 0;
+    if (!validCache(hit)) {
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs);
       try {
-        const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs);
         const r = await fetch(lampUrl(apt, runtime), { headers: { 'user-agent': 'travnr-pilot-live-feed' }, signal: ctl.signal });
-        clearTimeout(timer);
         if (!r.ok) continue;
         const j = await r.json(), rows = Array.isArray(j?.data) ? j.data : [];
-        if (!rows.length) continue;
+        if (ctl.signal.aborted) continue;
         hit = { runtime, receivedAt: receivedAt(), rows };
+        if (!validCache(hit)) continue;
         if (cache) await cache.set(key, hit);
       } catch { continue; }
+      finally { clearTimeout(timer); }
     }
     out[apt] = { runtime, receivedAt: hit.receivedAt, run: lampRun(hit.rows, runtime) };
   }

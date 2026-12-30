@@ -44,3 +44,36 @@ test('fetch: one request per airport and run, cached, failures leave the airport
   await fetchLampRuns(['ORD'], T, { fetch, cache });
   assert.equal(seen.length, 2);
 });
+
+// Fail closed when a cache receipt claims to predate the actual forecast run.
+test('impossible pre-run receipt and empty matching run never become forecast values', () => {
+  const T = run0 + 5 * H, run = lampRun(rows, run0);
+  for (const r of [{ runtime: run0, receivedAt: run0 - 1, run }, { runtime: run0, receivedAt: run0 + H, run: new Map() }]) {
+    const z = lampFeatures({ ORD: r }, { origin: 'ORD', dest: 'SFO', T, dep: T + 2 * H, arr: T + 4 * H });
+    assert.ok(Object.values(z).every(v => v === null));
+  }
+});
+
+test('invalid cache envelope is refreshed, wrong-run body never cached', async () => {
+  const T = run0 + 5 * H, seen = [], store = new Map();
+  store.set('lamp/ORD/' + run0, { runtime: run0 - 6 * H, receivedAt: run0 + H, rows });
+  store.set('lamp/SFO/' + run0, { runtime: run0, receivedAt: run0 - 1, rows });
+  const cache = { get: async k => store.get(k), set: async (k, v) => { store.set(k, v); } };
+  const fetch = async url => { seen.push(url); return { ok: true, json: async () => ({ data: url.includes('KBAD') ? [row(2, { runtime_utc: '2026-12-29T18:00:00.000' })] : rows }) }; };
+  const out = await fetchLampRuns(['ORD', 'SFO', 'BAD'], T, { fetch, cache, receivedAt: () => run0 + H });
+  assert.deepEqual(Object.keys(out), ['ORD', 'SFO']); assert.equal(seen.length, 3);
+  assert.equal(store.get('lamp/ORD/' + run0).runtime, run0);
+  assert.equal(store.get('lamp/SFO/' + run0).receivedAt, run0 + H);
+  assert.equal(store.has('lamp/BAD/' + run0), false);
+});
+
+test('HTTP deadline covers response body and aborted bodies cannot enter cache', async () => {
+  const T = run0 + 5 * H, writes = [];
+  const fetch = async (_url, { signal }) => ({ ok: true, json: () => new Promise(resolve => {
+    signal.addEventListener('abort', () => resolve({ data: rows }), { once: true });
+    setTimeout(() => resolve({ data: rows }), 100);
+  }) });
+  const out = await fetchLampRuns(['ORD'], T, { fetch, timeoutMs: 5, receivedAt: () => run0 + H,
+    cache: { get: async () => null, set: async (...args) => { writes.push(args); } } });
+  assert.deepEqual(out, {}); assert.equal(writes.length, 0);
+});

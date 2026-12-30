@@ -36,3 +36,13 @@ test('the feed fetches LAMP only behind LIVE_LAMP=on with the 6 h shadow, and bl
   assert.match(src, /if \(cfg\.lamp && cfg\.usualInbound && cfg\.shadow6Model\) \{/);
   assert.match(src, /if \(!lamp\) gaps\.push\('z_\*_lamp_\* \(LIVE_LAMP off\)'\)/);
 });
+
+test('covered airport with impossible receipt or no matching rows is a shadow gap', () => {
+  for (const r of [{ ...runs.ORD, receivedAt: runtime - 1 }, { ...runs.ORD, run: new Map() }]) {
+    const out = lampInputs({ ...runs, ORD: r }, { origin: 'ORD', dest: 'DFW', schedDep: dep, schedArr: arr }, T);
+    assert.equal(out.gaps.length, 1);
+    assert.ok(out.gaps[0].startsWith('z_o_lamp_'));
+    for (const k of LAMP_KEYS.filter(k => k.startsWith('z_o_'))) assert.equal(out.z[k], null);
+    assert.equal(out.z.z_d_lamp_cig, 4);
+  }
+});

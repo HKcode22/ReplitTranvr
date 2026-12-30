@@ -27,7 +27,7 @@ import { sourceReceiptFor } from './source-receipt-link.mjs';
 import { verifyBoardScheduleWitness } from './board-schedule-witness.mjs';
 import {recoverGradeReceipts} from './grade-receipt-recovery.mjs';
 import { dayPairs, usualInboundInputs, UI_PAIR_DAYS } from './usual-inbound.mjs';
-import { fetchLampRuns, lampFeatures, lampOn, lampRunFor, LAMP_KEYS } from './lamp.mjs';
+import { fetchLampRuns, lampFeatures, lampOn, lampRunAvailable, LAMP_KEYS } from './lamp.mjs';
 // Dec 30: the 39 airports the LAMP training files cover (plane-source-research lamp/lav_<IATA>.csv)
 export const LAMP_AIRPORTS = Object.freeze(['ATL', 'AUS', 'BNA', 'BOS', 'BWI', 'CLT', 'DAL', 'DCA', 'DEN', 'DFW', 'DTW', 'EWR', 'FLL',
   'HOU', 'IAD', 'IAH', 'IND', 'JFK', 'LAS', 'LAX', 'LGA', 'MCI', 'MCO', 'MDW', 'MIA', 'MSP', 'MSY', 'ORD', 'PDX', 'PHL', 'PHX', 'RDU',
@@ -233,7 +233,7 @@ export function lampInputs(runs, leg, T) {
   for (const [side, apt] of [['o', leg.origin], ['d', leg.dest]]) {
     if (!LAMP_AIRPORT_SET.has(apt)) { for (const k of LAMP_KEYS) if (k.startsWith(`z_${side}_`)) z[k] = null; continue; }
     const r = runs?.[apt];
-    if (!(r && r.runtime === lampRunFor(T) && Number.isFinite(r.receivedAt) && r.receivedAt <= T)) gaps.push(`z_${side}_lamp_* (LAMP run not received by T)`);
+    if (!lampRunAvailable(r, T)) gaps.push(`z_${side}_lamp_* (LAMP run not received by T)`);
   }
   return { z, gaps };
 }
