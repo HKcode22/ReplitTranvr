@@ -80,6 +80,13 @@ export function nextWaitMs(startedAt, now, tickMinutes) {
   return Math.max(30_000, tickMinutes * 60_000 - Math.max(0, now - startedAt));
 }
 
+/** Dec 30 (Karim: always keep units left): the same-day 2 h lane runs only while today's units are under
+ * 70% of the daily cap and more than stopUnitsLeft units remain under the run's total cap, so the
+ * watched flights keep what is left. */
+export function sameDayLaneOpen({ spentToday, spentTotal, dailyCap, experimentCap, stopUnitsLeft = 2000 }) {
+  if (![spentToday, spentTotal, dailyCap, experimentCap, stopUnitsLeft].every(Number.isFinite)) return false;
+  return spentToday < 0.7 * dailyCap && experimentCap - spentTotal > stopUnitsLeft;
+}
 export function unitsSpent(dataDir, sinceDay = '0000-00-00') {
   const dir = join(dataDir, 'ledger');
   if (!existsSync(dir)) return { total: 0, byDay: {} };
