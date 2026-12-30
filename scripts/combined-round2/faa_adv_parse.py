@@ -31,17 +31,7 @@ def num(lines, k):
             m = re.findall(r'\d+', l.split(':', 1)[1]) if ':' in l else []
             if m: return m
     return None
-# Dec 30: FAA_UNTIL=1 also writes data/faa_plans_until.parquet from TERMINAL PLANNED lines that start
-# with UNTIL (program possible or in force now, until HHMM UTC). faa_plans.parquet and faa_events.parquet
-# are written exactly as before either way. Live twin: server/live/faa.mjs with LIVE_FAA_UNTIL=on.
-import os
-UNTIL_ON = os.environ.get('FAA_UNTIL') == '1'
-def until_time(sig, hhmm):
-    h, m = divmod(hhmm, 100)
-    if not (0 <= h <= 24 and 0 <= m <= 59): return None
-    t = dt.datetime(sig.year, sig.month, sig.day) + dt.timedelta(minutes=h * 60 + m)
-    return t if t >= sig else t + dt.timedelta(days=1)
-ev, plans, until_plans = [], [], []
+ev, plans = [], []
 for f in sorted(glob.glob('data/faa_adv/*.jsonl')):
     for line in open(f):
         r = json.loads(line)
@@ -77,14 +67,6 @@ for f in sorted(glob.glob('data/faa_adv/*.jsonl')):
                         lvl = 2 if re.search(r'EXPECTED|PROBABLE|LIKELY', X) else 1
                         for a in re.split(r'[/ ]+', m.group(2).strip()):
                             if re.fullmatch(r'[A-Z]{3}', a): plans.append((sig, a, lvl, int(m.group(1))))
-                        continue
-                    u = re.match(r'UNTIL\s+(\d{4})\s*-?\s*([A-Z0-9/ ]+?)\s+(GROUND STOP|DELAY PROGRAM|GROUND DELAY|GS|GDP|AFP|CTOP)(.*)', X) if UNTIL_ON else None
-                    if u:
-                        lvl = 2 if re.search(r'EXPECTED|PROBABLE|LIKELY', X) else 1
-                        end = until_time(sig, int(u.group(1)))
-                        if end is not None:
-                            for a in re.split(r'[/ ]+', u.group(2).strip()):
-                                if re.fullmatch(r'[A-Z]{3}', a): until_plans.append((sig, a, lvl, end))
             # airports named under terminal constraints
             on = False
             for x in L:
@@ -123,6 +105,3 @@ E = pd.DataFrame(ev); P = pd.DataFrame(plans, columns=['sig', 'apt', 'lvl', 'aft
 E.to_parquet('data/faa_events.parquet', index=False); P.to_parquet('data/faa_plans.parquet', index=False)
 print(E.shape, P.shape); print(E.groupby(['fam', 'kind']).size()); print(E[['start', 'end']].isna().mean())
 print(E.apt.value_counts().head(20).to_dict()); print(P.groupby('lvl').size())
-if UNTIL_ON:
-    U = pd.DataFrame(until_plans, columns=['sig', 'apt', 'lvl', 'end'])
-    U.to_parquet('data/faa_plans_until.parquet', index=False); print('until plans', U.shape, U.groupby('lvl').size().to_dict())
