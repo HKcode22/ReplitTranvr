@@ -26,4 +26,27 @@ class E05Tests(unittest.TestCase):
     def test_compatible_specialists_have_no_masked_family(self):
         from pilot_e05_full_year_faa_robustness import GROUPS
         for s in SCENARIOS:self.assertFalse(set(CANDIDATES[COMPATIBLE[s]])&set(GROUPS[s]))
+
+    def test_stronger_training_only_correlated_outage_mix_and_label_refusal(self):
+        from pilot_e05_full_year_faa_robustness import stress_outage_assignment,STRESS_BUCKETS
+        self.assertEqual(STRESS_BUCKETS.count('ALL_FAA_UNAVAILABLE'),4)
+        self.assertEqual(STRESS_BUCKETS.count('NOMINAL'),2)
+        self.assertEqual(STRESS_BUCKETS.count('ORIGIN_UNAVAILABLE'),1)
+        self.assertEqual(STRESS_BUCKETS.count('PEER_UNAVAILABLE'),1)
+        a=stress_outage_assignment(self.s)
+        self.assertEqual(a[0],a[1], 'same date and origin are a correlated source outage')
+        self.assertEqual(a[::-1].tolist(),stress_outage_assignment(self.s.iloc[::-1]).tolist())
+        for bad in (self.s.assign(label=[0,1,0,1]),self.s.assign(date='2024-04-01'),
+                    self.s.assign(origin='BAD')):
+            with self.assertRaises(ValueError):stress_outage_assignment(bad)
+        train=np.array([True,True,False,False])
+        stressed,c=training_view(self.x,self.s,train,'STRESS_DROPOUT_FULL')
+        self.assertEqual(sum(c.values()),2)
+        pd.testing.assert_frame_equal(stressed.iloc[2:],self.x.iloc[2:],
+            check_dtype=False)
+        self.assertEqual(list(stressed.columns),list(FIELDS)+list(FAA)+list(NET_FAA))
+        self.assertTrue(all(x>=0 for x in c.values()))
+        with self.assertRaises(ValueError):
+            training_view(self.x,self.s.assign(target=[1,0,0,1]),train,'STRESS_DROPOUT_FULL')
+
 if __name__=='__main__':unittest.main()

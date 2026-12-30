@@ -1,4 +1,4 @@
-name: Pilot ML — E05 full-year FAA source outage robustness
+name: Pilot ML — E05 stronger FAA source dropout comparison
 on:
   workflow_dispatch:
   push:
@@ -41,17 +41,23 @@ jobs:
           import json
           r=json.load(open('e05-results/report.json'))
           assert r['sourceMonths']==[f'2025-{m:02d}' for m in range(1,13)]+['2026-01','2026-02','2026-03']
+          assert r['schema']=='travnr-pilot-e05-full-year-faa-robustness-v2' and r['strongDropoutTrainOnly']
+          assert r['strongOutageBucketWeights']=={'NOMINAL':0.25,'ORIGIN_UNAVAILABLE':0.125,'PEER_UNAVAILABLE':0.125,'ALL_FAA_UNAVAILABLE':0.5}
+          assert not r['stressDropoutRealOutageFrequencyMeasured'] and not r['stressDropoutDevelopmentUsedForModelSelection']
           assert not any(r[k] for k in ('protectedMonthsOpened','independentHoldoutEvaluated','customerReady','promotionAllowed','historicalReceiverReceiptVerified','developmentUsedForSelection','outageAssignmentUsesLabels'))
           if r['status']=='SOURCE_SUPPORT_HOLD_NO_FIT':
               assert r['actualModelFitCount']==0
           else:
-              assert r['status']=='MATCHED_HISTORICAL_RESEARCH' and r['actualModelFitCount']==10
-              assert all(t['actualModelFitCount']==5 and all(f['nativeReloadParity'] for f in t['fits']) for t in r['targets'].values())
+              assert r['status']=='MATCHED_HISTORICAL_RESEARCH' and r['actualModelFitCount']==12
+              assert all(t['actualModelFitCount']==6 and all(f['nativeReloadParity'] for f in t['fits']) for t in r['targets'].values())
+              assert all(any(f['candidate']=='STRESS_DROPOUT_FULL' for f in t['fits']) for t in r['targets'].values())
+              assert all(set(t['scenarios'])=={'NOMINAL','ORIGIN_UNAVAILABLE','PEER_UNAVAILABLE','ALL_FAA_UNAVAILABLE'} for t in r['targets'].values())
+              assert all('pairedStrongMinusStandardGlobalBrier' in s for t in r['targets'].values() for s in t['scenarios'].values())
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pilot-e05-full-year-faa-robustness
+          name: pilot-e05-strong-vs-standard-faa-dropout
           path: |
             e05-results/*.json
             e05-results/*/*.json

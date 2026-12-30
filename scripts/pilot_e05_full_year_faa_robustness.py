@@ -17,7 +17,12 @@ from pilot_six_hub_methistory import HUBS
 SCENARIOS=('NOMINAL','ORIGIN_UNAVAILABLE','PEER_UNAVAILABLE','ALL_FAA_UNAVAILABLE')
 GROUPS=dict(zip(SCENARIOS,((),FAA,NET_FAA,FAA+NET_FAA)))
 CANDIDATES={'CLEAN_FULL':FAA+NET_FAA,'DROPOUT_FULL':FAA+NET_FAA,'ORIGIN_SPECIALIST':FAA,
-    'PEER_SPECIALIST':NET_FAA,'STATIC':()}
+    'PEER_SPECIALIST':NET_FAA,'STATIC':(),'STRESS_DROPOUT_FULL':FAA+NET_FAA}
+# Prespecified training-side correlated FAA outage mix, not a measured real feed rate.
+# Standard E05 dropout: 25% each scenario. This challenger has 25% nominal,
+# 12.5% origin-only, 12.5% peer-only, and 50% all-FAA unavailable by bucket.
+STRESS_BUCKETS=('NOMINAL','NOMINAL','ORIGIN_UNAVAILABLE','PEER_UNAVAILABLE',
+    'ALL_FAA_UNAVAILABLE','ALL_FAA_UNAVAILABLE','ALL_FAA_UNAVAILABLE','ALL_FAA_UNAVAILABLE')
 COMPATIBLE={'NOMINAL':'CLEAN_FULL','ORIGIN_UNAVAILABLE':'PEER_SPECIALIST',
     'PEER_UNAVAILABLE':'ORIGIN_SPECIALIST','ALL_FAA_UNAVAILABLE':'STATIC'}
 
@@ -45,6 +50,15 @@ def outage_assignment(s):
     return np.array([int(hashlib.sha256(('travnr-e05-v1|'+day+'|'+apt).encode()).hexdigest()[:8],16)%4
         for day,apt in s.itertuples(index=False,name=None)])
 
+def stress_outage_assignment(s):
+    """Fixed date+origin training-only scenario; never consult outcomes or source states."""
+    if (list(s.columns)!=['date','origin'] or not s.index.is_unique or
+        not s.date.str[:7].isin(MONTHS).all() or not s.origin.isin(HUBS).all()):
+        raise ValueError('E05 stress assignment requires original outcome-free role-safe dates/hubs')
+    return np.array([SCENARIOS.index(STRESS_BUCKETS[int(hashlib.sha256(
+        ('travnr-e05-stress-v1|'+day+'|'+apt).encode()).hexdigest()[:8],16)%8])
+        for day,apt in s.itertuples(index=False,name=None)],dtype=int)
+
 def validate_frame(x):
     if list(x.columns)!=list(FIELDS)+list(FAA)+list(NET_FAA) or not x.index.is_unique:
         raise ValueError('Exact E05 feature schema')
@@ -59,12 +73,16 @@ def training_view(x,s,train,mode):
     validate_frame(x)
     if mode not in CANDIDATES or not x.index.equals(s.index) or np.asarray(train).shape!=(len(x),):
         raise ValueError('Aligned train scope')
-    train=np.asarray(train,dtype=bool);out=x.copy();assignment=outage_assignment(s)
+    train=np.asarray(train,dtype=bool);out=x.copy()
+    dropout=mode in ('DROPOUT_FULL','STRESS_DROPOUT_FULL')
+    assignment=(stress_outage_assignment(s) if mode=='STRESS_DROPOUT_FULL'
+                else outage_assignment(s) if dropout else None)
     census={}
     for i,scenario in enumerate(SCENARIOS):
-        sel=train&(assignment==i)
-        census[scenario]=int(sel.sum()) if mode=='DROPOUT_FULL' else int(train.sum()) if i==0 else 0
-        if mode=='DROPOUT_FULL' and GROUPS[scenario]:out.loc[sel,list(GROUPS[scenario])]=np.nan
+        sel=train&(assignment==i) if dropout else np.zeros(len(x),dtype=bool)
+        census[scenario]=int(sel.sum()) if dropout else int(train.sum()) if i==0 else 0
+        if dropout and GROUPS[scenario]:out.loc[sel,list(GROUPS[scenario])]=np.nan
+    if sum(census.values())!=int(train.sum()):raise ValueError('E05 dropout population not conserved')
     return out.loc[:,list(FIELDS)+list(CANDIDATES[mode])],census
 
 def fit_target(d,x,target,out):
@@ -103,7 +121,9 @@ def fit_target(d,x,target,out):
         print('ACTUAL_E05_FIT',target,name,len(y['train']),elapsed,flush=True)
     reports={}
     for scenario in SCENARIOS:
-        pred={name+'_'+mode:predictions[name][scenario][mode] for name in ('CLEAN_FULL','DROPOUT_FULL') for mode in ('GLOBAL','CONDITION')}
+        pred={name+'_'+mode:predictions[name][scenario][mode]
+              for name in ('CLEAN_FULL','DROPOUT_FULL','STRESS_DROPOUT_FULL')
+              for mode in ('GLOBAL','CONDITION')}
         specialist=COMPATIBLE[scenario]
         pred['FIXED_SOURCE_COMPATIBLE']=predictions[specialist][scenario]['GLOBAL']
         # A specialist that never consumes the removed family must be invariant
@@ -115,6 +135,8 @@ def fit_target(d,x,target,out):
         pred['TRAIN_PREVALENCE']=np.full(len(dev),float(y['train'].mean()))
         ref=pred['CLEAN_FULL_GLOBAL']
         reports[scenario]={'compatibleCandidate':specialist,'metrics':{k:metrics(y['development'],v[good]) for k,v in pred.items()},
+            'pairedStrongMinusStandardGlobalBrier':paired_day_ci(dev.date.to_numpy()[good],y['development'],
+                pred['DROPOUT_FULL_GLOBAL'][good],pred['STRESS_DROPOUT_FULL_GLOBAL'][good]),
             'pairedMinusCleanGlobalBrier':{k:paired_day_ci(dev.date.to_numpy()[good],y['development'],ref[good],v[good]) for k,v in pred.items() if k!='CLEAN_FULL_GLOBAL'},
             'allScheduledCapacity':evaluate_all_scheduled_review_budget(dev.date.to_numpy(),dev.identity.to_numpy(),labels,pred)}
     r={'target':target,'actualModelFitCount':len(receipts),'fits':receipts,'knownRowsByRole':{k:len(v) for k,v in y.items()},
@@ -131,11 +153,13 @@ def run(out):
     d=pd.concat(ds,ignore_index=True);f=pd.concat(xs,ignore_index=True);m=partition(d)
     coverage={k:{'scheduled':int(v.sum()),'originKnown':int(f.loc[v,list(FAA)].notna().any(axis=1).sum()),
         'peerKnown':int(f.loc[v,list(NET_FAA)[2:]].notna().any(axis=1).sum())} for k,v in m.items()}
-    report={'schema':'travnr-pilot-e05-full-year-faa-robustness-v1','status':'PREFIT','sourceMonths':list(MONTHS),
+    report={'schema':'travnr-pilot-e05-full-year-faa-robustness-v2','status':'PREFIT','sourceMonths':list(MONTHS),
         'originalBtsRowsScanned':sum(r['rawRows'] for r in receipts),'sourceCoverage':coverage,'sourceStatusByMonth':states,
         'originalFaa':source,'faaCensus':census,'cohortIdentitySha256':hashlib.sha256('\n'.join(d.identity).encode()).hexdigest(),
         'actualModelFitCount':0,'sourceAndFeatureSeconds':time.perf_counter()-start,'minimumSourceRowsPerRoleAndFamily':100,
         'outageAssignmentUsesLabels':False,'simulatedSourceOutages':True,'faaPlansUsedAsFeatures':False,
+        'strongDropoutTrainOnly':True,'strongOutageBucketWeights':{n:STRESS_BUCKETS.count(n)/len(STRESS_BUCKETS) for n in SCENARIOS},
+        'stressDropoutRealOutageFrequencyMeasured':False,'stressDropoutDevelopmentUsedForModelSelection':False,
         'historicalReceiverReceiptVerified':False,'protectedMonthsOpened':False,'independentHoldoutEvaluated':False,
         'developmentUsedForSelection':False,'customerReady':False,'promotionAllowed':False}
     write(out/'report.json',report)
@@ -146,6 +170,6 @@ def run(out):
         jobs={t:pool.submit(fit_target,d,x,t,out/t) for t in TARGETS};results={t:j.result() for t,j in jobs.items()}
     report.update(status='MATCHED_HISTORICAL_RESEARCH',actualModelFitCount=sum(r['actualModelFitCount'] for r in results.values()),
         targets=results,totalSeconds=time.perf_counter()-start);write(out/'report.json',report)
-    print('E05_COMPLETE',json.dumps({'fits':report['actualModelFitCount'],'coverage':coverage,'brier':{t:{s:{k:v['brier'] for k,v in r['metrics'].items()} for s,r in v['scenarios'].items()} for t,v in results.items()}},allow_nan=False),flush=True)
+    print('E05_COMPLETE_STRONG_DROPOUT',json.dumps({'fits':report['actualModelFitCount'],'coverage':coverage,'brier':{t:{s:{k:v['brier'] for k,v in r['metrics'].items()} for s,r in v['scenarios'].items()} for t,v in results.items()}},allow_nan=False),flush=True)
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('out',type=Path);run(p.parse_args().out)

@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 08:33 PM PST — E05 actual-source model training challenge launched by new `pilot` push, CI/FITS PENDING.** Fixed synthetic FAA correlated-outage training sensitivity (baseline 25% each vs stress 50% both FAA absent), 2 new modes and 10 required comparator refits, no source/partner GO. See [checkpoint](./2026-12-30/2026-12-30T04-33-43-908Z-5a99bb68d9ef.md).
+
 **Dec 29, 2026, 08:27 PM PST — E12 archived advisor risk-label guard finite [x] PASS (scoped):** source regressions and corrected checkpoint exact [offline 52678833337](https://github.com/HKcode22/ReplitTranvr/actions/runs/52678833337) SUCCESS, blind 52678833178 SUCCESS. L0 preview unaffected; L1/L2 HOLD, no fit/model/release. [new checkpoint](./2026-12-30/2026-12-30T04-27-10-465Z-6a181ab05521.md).
 
 **Dec 29, 2026, 08:25 PM PST — E12 checkpoint format failure diagnosed and corrected, new CI pending.** All six except full offline prior CI passed; source tests also passed, but offline #52678558092 failed canonical checkpoint schema. Exact successor pending. [repair checkpoint](./2026-12-30/2026-12-30T04-25-42-909Z-b1a61f8bbfc2.md).

@@ -58,6 +58,8 @@ First improve source quality/identity, legitimate data support and missingness; 
 
 - [x] **PASS (scoped E12 legacy advisor research-label trust guard, not customer/source approval):** Complete readback-only safety check of historical/no-score prefix against unsupported live, certainty and booking language. Four adversarial cases, normal archive research headlines and immutable source preservation passed in full [offline #52678833337](https://github.com/HKcode22/ReplitTranvr/actions/runs/52678833337) (original checkpoint-format failure #52678558092 repaired, never concealed). Blind gate #52678833178 and original source-commit governance/integration/shadow/preview all SUCCESS. Original scoring weights, historical prediction artifacts, paid source/custody and L1/L2 HOLD unchanged. [checkpoint](../../checkpoints-progress/2026-12-30/2026-12-30T04-23-37-948Z-b2affe16a6c9.md).
 
+- [ ] **IN PROGRESS (scoped E05 stronger training-side FAA family dropout; 12 actual fits intended, CI pending):** Prespecified 25/12.5/12.5/50% deterministic date+origin source stress as a new candidate compared against original 25%-each dropout and clean/specialist/static controls. Preserve original 2025 fit / January calibration / Feb–Mar diagnosis, exact source SHA, native replay and fixed all-scheduled review budgets. No claim of gain before real artifact/CI, no source-clock authenticity or L1/L2 approval. [protocol](../../docs/PILOT_E05_CORRELATED_FAA_DROPOUT_PROTOCOL_2026_12_29.md) · [checkpoint](../../checkpoints-progress/2026-12-30/2026-12-30T04-33-43-908Z-5a99bb68d9ef.md).
+
 ## 5. P0 readiness evidence — release-critical checklist
 
 | Area | Done when | If missing | Current status |
