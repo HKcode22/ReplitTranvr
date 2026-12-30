@@ -92,6 +92,9 @@ export function settings(env = process.env) {
     // Dec 29: a forecast group with visibility "" (not given) is read as no value, as training did (weather.mjs);
     // LIVE_TAF_EMPTY_VISIB_ABSENT=0 restores the original rule (such a group is refused)
     tafEmptyVisibAbsent: env.LIVE_TAF_EMPTY_VISIB_ABSENT !== '0',
+    // Dec 30: pull the destination's next-day boards for a flight that lands after local midnight there
+    // (LIVE_PULL_ARRIVAL_DAY=0 turns it off)
+    pullArrivalDay: env.LIVE_PULL_ARRIVAL_DAY !== '0',
     // Dec 28: read Iowa State alert rows as training did; LIVE_NWS_TRAINING_ROWS=0 restores Hamza's stricter rule
     nwsTrainingRows: env.LIVE_NWS_TRAINING_ROWS !== '0',
     // Dec 29: V3 inbound inputs that training itself leaves empty are not gaps (inputs.mjs v3InboundGaps);
@@ -190,6 +193,16 @@ const halfOf = minutes => (minutes < 720 ? 0 : 1);
 // A flight-number/origin/day key is only a lookup hint. Grade a frozen
 // research score against its own exact schedule and subsequent observation,
 // never a changed schedule or an outcome that had not arrived at grading time.
+/** Dec 30: the destination's local date of arrival when it is the day after the departure's local date
+ * there (the flight lands after local midnight), else null. arrivalLocal is the booked HH:MM at the
+ * destination; flights last under a day, so an arrival clock before the departure clock means next day. */
+export function arrivalDayAtDest(arrivalLocal, dep, destTz) {
+  const m = /^(\d{2}):(\d{2})$/.exec(arrivalLocal ?? '');
+  if (!m || !Number.isFinite(dep) || !destTz) return null;
+  const arrMin = Number(m[1]) * 60 + Number(m[2]);
+  if (arrMin >= 24 * 60) return null;
+  return arrMin < localMinutes(dep, destTz) ? addDays(localDate(dep, destTz), 1) : null;
+}
 export function matchedFrozenOutcome(record, leg, gradingAt) {
   if (!leg || leg.identityConflict || leg.key !== record.flightKey ||
       !Number.isFinite(record.departure) || leg.schedDep !== record.departure ||
@@ -837,6 +850,15 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           const tz = known[iata].tz;
           const start = zonedToUtc(date, HALVES[half][2], tz);
           if (half === h || start <= T) await pullBoard(iata, date, half, known);
+        }
+        // Dec 30: a flight that lands after local midnight at its destination needs that next day's
+        // schedule there (destination arrival bank, z_dst_arrhour_vs_typ); the national pulls reach only
+        // each airport's tomorrow, so a 24 h point lacked it (WN1622 Dec 30). Pull the arrival day's two
+        // halves once if missing (2 units each). LIVE_PULL_ARRIVAL_DAY=0 turns it off.
+        const arrDay = cfg.pullArrivalDay ? arrivalDayAtDest(a.f.arrivalLocal, a.dep, a.d.tz) : null;
+        if (arrDay) for (const half of [0, 1]) if (!(await boardMeta(a.d.iata, arrDay, half))) {
+          try { await pullBoard(a.d.iata, arrDay, half, known); report.arrivalDayBoardPulls = (report.arrivalDayBoardPulls ?? 0) + 1; }
+          catch (e) { log(`note: arrival day board ${a.d.iata} ${arrDay}/${half}: ${e.message}`); }
         }
         const dates = [addDays(oDate, -2), addDays(oDate, -1), oDate, addDays(oDate, 1)];
         let network = await readLog(dates);
