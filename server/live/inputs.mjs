@@ -228,7 +228,7 @@ export function scheduleBoardCovered(pulls, apt, date, tz, T, window = null) {
 }
 
 // ---- airport activity from the boards (train_horizon_v3.py window_count / arrival_count, build_features.py x_*)
-function countsAt(network, target, T) {
+function countsAt(network, target, T, { cancMinPastMin = 0 } = {}) {
   const oDate = localDate(target.schedDep, target.originTz), dTz = target.destTz ?? target.originTz;
   const hi = T - 15 * MIN;
   // An unresolved operating-route identity cannot contribute even a scheduled
@@ -267,7 +267,9 @@ function countsAt(network, target, T) {
     // it was issued in advance of schedule. An old predeparture "not
     // canceled" status, or a provider Unknown, is NOT a witnessed negative
     // after the flight's scheduled time, so do not dilute the denominator.
-    if (l.cancelled === true) { n++; c++; continue; }
+    // Dec 30: the leak-fixed training (rt build_canc60.py) counts a cancel only once its scheduled departure
+    // is cancMinPastMin (60) or more minutes before T; until then the flight counts as not cancelled.
+    if (l.cancelled === true) { n++; if (!(cancMinPastMin > 0) || l.schedDep <= T - cancMinPastMin * MIN) c++; continue; }
     if (l.seenAt < l.schedDep || l.status === 'Unknown' ||
         (typeof l.status === 'string' &&
          !['Scheduled','Delayed','Boarding','CheckIn','Expected',
@@ -578,7 +580,7 @@ export function buildInput(ctx) {
   const missing = [];
   const tz = target.originTz ?? 'UTC';
   const date = localDate(target.schedDep, tz);
-  const { counts, extra } = countsAt(ctx.network ?? [], target, T);
+  const { counts, extra } = countsAt(ctx.network ?? [], target, T, { cancMinPastMin: Number.isFinite(ctx.cancTodayMinPastMin) ? ctx.cancTodayMinPastMin : 0 });
   // A partly received airport board is not evidence of zero traffic.
   // Keep raw nulls for structural source-default auditing without altering
   // the original peer-trained numeric encoder or its saved model weights.
