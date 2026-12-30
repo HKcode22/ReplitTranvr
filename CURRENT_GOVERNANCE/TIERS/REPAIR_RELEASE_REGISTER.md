@@ -1736,3 +1736,6 @@ No collection code changed in 94.
 
 2026-12-29, release 95: the daily report alarms when one outside input source stops (found by a code audit);
 launch section of the checklist rewritten with proof and date per item; live rehearsal run 6 requested.
+
+2026-12-29, release 96: the daily report fails when a safety stop or a late deletion would block paid requests,
+with a checked command to clear a deletion stop (F015); launch requirements added to the checklist.

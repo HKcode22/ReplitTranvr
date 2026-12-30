@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-29 (evening). **144 items: 83 done, 61 open.** Before launch: 6 (yours: 115, 83; agent: 140; automatic, then checked: 141, 142, 143). Section B after launch: 19. Before Cycle 3: 6. Later: 30.
+Updated 2026-12-30 UTC. **146 items: 86 done, 60 open.** Before launch: 5 (115 is yours; 140 rehearsal; 141 to 143 happen by themselves and are read). After launch: 19. Before Cycle 3: 6. Later: 30. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -23,14 +23,42 @@ Dec 29 after a new audit of the code, the backup clock and the plan. Items 91 to
 on your direction, after a second reading of `uv022-4.txt`. They replace the former section 12
 (`U4.01` to `U4.52`, commit `cc89758d`); where each went is in the table near the end.
 
+## Launch requirements: what must be true before and during Cycle 2
+
+"Tested" means unit tests or a throwaway database. "Real flights" means the rehearsal, which uses real
+provider data and a throwaway database. "Production" means run against the real database. Nothing has
+collected a flight in production yet; the first paid request is Tue Jan 5.
+
+| # | Requirement | Proven by | Proven where | Still open |
+|---|---|---|---|---|
+| R1 | Starts and runs with no command or signature from you | clock jobs, wake lanes; window opens Jan 2 00:00 UTC | draw and day-preparation lanes run in production Dec 30 (nothing due) | 141, 143 |
+| R2 | Provider key and units are there | free check every six hours; `pilot` audit (item 83) | production | 142 |
+| R3 | Records written before their cutoff | load test, 96 flights on one cutoff | tested, real flights | 100 (first real record) |
+| R4 | Labels made and matched | outcome requests armed; rehearsal | tested, real flights | 140 |
+| R5 | What is kept survives deletion of the source | kept records hold no source values | tested, real flights | 100 |
+| R6 | Nothing stops or loses data without an email to you | stall alert; yield, label, input-source and safety-stop alarms | tested; daily report in production | none known |
+| R7 | A safety stop can be seen and cleared | `uv022-safety-stop.mjs` (item 145) | tested | none known |
+| R8 | Cycle 3 follows without rebuilding | generator, standing approval | tested only | 125, 126, 127, 80 |
+
+### The causes of lost data in UV001 to UV020, and what stands against each now
+
+| Cause then | Rows | Guard now | Can it still happen? |
+|---|---|---|---|
+| A source row past its deletion limit blocked new paid requests | F015 | rows are due for deletion at 23 h, refused at 24 h; delete job ran at most 20 minutes apart in its last 100 runs | yes, if the delete job fails for an hour; now alarmed (R6) |
+| An uncertain delete left a stop nobody cleared | F015 | new check and clear command (item 145) | yes, but you are emailed and can clear it |
+| Scheduled jobs did not run | F001, F007, F034, F041 | two outside clock jobs, stall alert, daily report of overdue requests | yes for single wakes; alarmed |
+| Records not written before the cutoff | F026, F027 | producer and writer rebuilt; load tested | unproven in production until Jan 5 |
+| Optional inputs blocked whole records | F024 | a missing input never blocks a record (tests) | no known path |
+| Paid request with no saved response | F003 | never replayed; counted and reported | yes, one request at a time |
+| Too many requests at once (HTTP 429) | F016 | paced requests; 24-hour requests paused | possible; reported |
+
 ## A. Before the first request: what is still open
 
 Each item says what is needed, how we know it is done, and by when. Times are Pacific.
 
 | Item | What | Who | By |
 |---|---|---|---|
-| 115 | Store the clock's GitHub token correctly | you | Sun Jan 3 |
-| 83 | Agree shared units with Mahid and Almurtada | you | Sun Jan 3 |
+| 115 | Store the clock's GitHub token (does not block collection; only an expiry warning) | you | Sun Jan 3 |
 | 140 | End-to-end rehearsal on the code that collects | agent | this release |
 | 141 | Airport draw confirmed | agent reads; it runs by itself | Sun Jan 3, after 4 PM |
 | 142 | Units renewed for the new month | agent reads; it renews by itself | Mon Jan 4 |
@@ -45,11 +73,11 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
       T="$(pbpaste | tr -d '[:space:]' | sed 's/^Bearer//')"; case "$T" in github_pat_*|ghp_*) printf %s "$T" | gh secret set TRAVNR_CRON_RELAY_TOKEN --env travnr-cron-lease-renewal -R HKcode22/TravnrClockRelay;; *) echo "Clipboard is not a GitHub token; nothing stored";; esac; unset T
       ```
       **Done when:** `gh workflow run token-expiry-check.yml -R HKcode22/TravnrClockRelay` succeeds.
-- [ ] 83. **Shared units.** Your branch and the `pilot` branch use one provider account. **Needed:** agree
-      how many units the pilot may use each month from Jan 4, so Cycle 2 (about 5,800 units in the month
-      from Jan 4, 3,700 in the next, plus a floor of 1,000) is never short. **Done when:** you tell the
-      agent the figure. **If it is not done:** the free check every six hours emails you when units fall
-      short of the schedule, but it cannot stop the pilot from using them.
+- [x] 83. **Shared units with `pilot`: audited Dec 29, no agreement needed to launch.** No GitHub job on
+      `pilot` uses the provider key. Its client spends only when run by hand with
+      `PILOT_LIVE_PAID_AUTHORIZED=YES`, defaults to the api.market marketplace, and caps itself at 1,200
+      units a day. Even on your RapidAPI key at that cap for a month (36,000) plus Cycle 2 (about 5,800),
+      use stays under 60,000. The six-hourly check emails you if units fall short.
 - [ ] 140. **End-to-end rehearsal on the collecting code.** Real flights, two real provider requests
       (4 units), a throwaway database. **Proves:** response to record to attestation to outcome request,
       with today's inputs including destination weather. The last one ran at `d6e0f7826`, before them.
@@ -86,6 +114,16 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
       could stop and every record would still have its extra-input row, so nothing was reported, and those
       values cannot be fetched later. The daily report now counts each source and alarms when one is mostly
       empty (`extraSources` in `config/phase6b/yield-alarm.json`, test `uv022-source-alarm`). *tested*
+- [x] 145. **A safety stop blocks collection silently.** If the delete job could not confirm a commit, the
+      database refused every paid request until someone cleared it, nothing reported it and no tool
+      cleared it. The daily report now checks and emails you. To clear a deletion stop, in Replit (it
+      refuses while any source row is overdue):
+      ```bash
+      cd ~/workspace/uv022-run && git pull --ff-only && UV022_OWNER_DATABASE_URL="$DATABASE_URL" node scripts/uv022-safety-stop.mjs --clear-deletion
+      ```
+      *tested*
+- [x] 146. **Draw and day-preparation lanes run in production.** Dec 30, runs 52656106262 and
+      52656178110: both reached the database and reported no day due, with no provider request. *production*
 
 ## B. Happens by itself after launch, and can only be checked then
 
