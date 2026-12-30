@@ -20,7 +20,8 @@ const BOARDS="SELECT count(*)::int asked,count(*) FILTER (WHERE EXISTS(SELECT 1 
 // Records whose cutoff has passed. Anything not verified on time is lost,
 // whatever its state says: a worker that never ran leaves it unfinished.
 const RECORDS="SELECT count(*)::int due,count(*) FILTER (WHERE state='VERIFIED_ON_TIME')::int kept,"+
- "count(*) FILTER (WHERE state='VERIFIED_ON_TIME' AND horizon='T-6h')::int six "+
+ "count(*) FILTER (WHERE state='VERIFIED_ON_TIME' AND horizon='T-6h')::int six,"+
+ "count(*) FILTER (WHERE state='QUARANTINED')::int uncertain "+
  "FROM clean.phase5_cd_pre_task_v39 WHERE manifest_sha256=$1 AND prediction_cutoff_utc>=$2 AND prediction_cutoff_utc<$3";
 const WINDOWS="SELECT min(service_window_start_utc) first,max(service_window_end_utc) last FROM clean.phase5_fids_allowed_query_v39 "+
  "WHERE manifest_sha256=$1 AND horizon='T-6h' AND service_window_end_utc>=$2 AND service_window_end_utc<$3";
@@ -50,6 +51,9 @@ export async function hourlyWatch({client,root,now,attestationOn=false,outcomesO
 
  const recent=[m,iso(now-RECENT_MS),iso(now-5*MINUTE)],records=await row(RECORDS,recent);
  if(records.due>=MINIMUM_RECORDS&&records.kept<records.due*minimumShare.preserved)add("RECORDS_MISSED",records.due-records.kept,records.due);
+ // A write whose result is unknown is our own fault, not a flight without data:
+ // it is never retried, and one is enough to report.
+ if(records.uncertain>0)add("RECORD_WRITE_UNCERTAIN",records.uncertain,records.due);
  // A record is verified in the few minutes before its cutoff, so the same hours are compared.
  const attested=attestationOn&&records.six>=MINIMUM_RECORDS?(await row(ATTESTED_SQL,recent)).attested:null;
  if(attested!==null&&attested<records.six*minimumShare.attested)add("RECORDS_NOT_ATTESTED",records.six-attested,records.six);

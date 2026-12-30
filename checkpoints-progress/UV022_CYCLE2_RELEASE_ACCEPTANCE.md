@@ -178,3 +178,15 @@ By your direction and signature. It replaces the calendar row in section 4: mani
 Jan 3 about 6:21 PM. Same airports, same original random draw, same rules. Both real-flight tests passed
 on the release before the switch (runs 52691469169 and 52691469192).
 
+
+## 14. Release 118 (Dec 30)
+
+Release 117 (`8c76d61f492532a2006014d725735ddb68eb2cec`, CI 52847550977) added the saved model and
+scoring. Release 118 adds two checks and changes no collection rule or record:
+
+- the hourly watch fails on one record whose write result is unknown;
+- scoring declines a record with nothing from a source that 99 in 100 training records had, and marks
+  every score research-only.
+
+Day 1 is drawn (run 52700445354) and published (run 52700800400, 192 queries). 24-hour records are not
+built into this cycle: see checklist items 14 and 93.

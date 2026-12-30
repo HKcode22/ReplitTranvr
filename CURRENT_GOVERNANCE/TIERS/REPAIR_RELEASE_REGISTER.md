@@ -1816,3 +1816,7 @@ passed its production checks: outcome gate 52761719525, hourly watch 52761723863
 
 2026-12-30, release 117: the Phase 7B program saves its model and scores records; a test fixes that no
 airport either cycle can draw changed clock rules; checklist 156 and 157 closed. No collection code changed.
+
+2026-12-30, release 118: the hourly watch fails on one record with an unknown write result; scoring
+declines a record missing a whole source; checklist 2, 3, 141, 143 closed with their runs. No collection
+rule, record or database change.

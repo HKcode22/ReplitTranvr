@@ -1,12 +1,12 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **157 items: 97 done, 60 open.** Before launch: 2 (141 and 143 happen by themselves and are read). After launch: 21. Before Cycle 3: 6. Later: 31. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **157 items: 101 done, 56 open.** Before launch: 0. After launch: 19. Before Cycle 3: 6. Later: 31. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
 | Engineering acceptance target | Wed Dec 30, 2026 |
 | Signed calendar switched on | done Dec 29 (run 52698897175), starts Jan 2 UTC |
-| Airport draw | Wed Dec 30, after 4:00 PM |
+| Airport draw and Day 1 publication | done Dec 30, 00:08 and 00:11 (07:08 and 07:11 UTC) |
 | First paid request | Fri Jan 1, about 9:45 AM (the Dec 31 24-hour request is paused) |
 | First service window | Fri Jan 1, 4:00 PM (Jan 2 00:00 UTC) |
 | Last run day | Feb 14; source access ends Feb 17 06:00 UTC |
@@ -36,7 +36,7 @@ collected a flight in production yet; the first paid request is Fri Jan 1.
 | R3 | Records written before their cutoff | load test, 96 flights on one cutoff | tested, real flights | 100 (first real record) |
 | R4 | Labels made and matched | label test, run 52679850457 | real flights, 3 matched labels, clock moved | 100 (first Cycle 2 label) |
 | R5 | What is kept survives deletion of the source | kept records hold no source values | tested, real flights | 100 |
-| R6 | Nothing stops or loses data without an email to you | stall alert; yield, label, input-source and safety-stop alarms; hourly watch for lost requests and records (item 155) | tested; six-hourly report in production; GitHub's failure emails seen in your inbox about a minute after a failure | none known |
+| R6 | A stall, a lost request or record, an unsure write or a safety stop emails you | stall alert; yield, label, input-source and safety-stop alarms; hourly watch for lost requests and records (item 155) | tested; six-hourly report in production; GitHub's failure emails seen in your inbox about a minute after a failure | none known |
 | R7 | A safety stop can be seen and cleared | `uv022-safety-stop.mjs` (item 145) | check run in production Dec 30; clear tested only | none known |
 | R8 | Cycle 3 follows without rebuilding | generator, standing approval | tested only | 125, 126, 127, 80 |
 
@@ -58,8 +58,6 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
 
 | Item | What | Who | By |
 |---|---|---|---|
-| 141 | Airport draw confirmed | agent reads; it runs by itself | Wed Dec 30, after 4 PM |
-| 143 | Day 1 prepared before its first request | agent reads; it runs by itself | Fri Jan 1, before 9:45 AM |
 
 - [x] 153. **Cycle 2 moved to start January 2 (UTC).** You signed; loaded and switched on Dec 29.
       Old calendar set aside (turnover run 52696509878, batch `0455210c`, restorable; it had no draws).
@@ -102,10 +100,12 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
       written before their cutoffs, 3 attested, 3 matched with the real outcome and exported with labels.
       All 3 labels were 0, as expected: the first reading already showed the final schedule, so this
       proves the machinery and says nothing about label quality. *real flights, moved clock*
-- [ ] 141. **Airport draw.** **Done when:** the draw job after Dec 30 4 PM shows a drawn day. **If it
+- [x] 141. **Airport draw.** **Done when:** the draw job after Dec 30 4 PM shows a drawn day. **If it
       fails:** you get GitHub's email; nothing is drawn until fixed, and Day 1 is lost after Jan 1.
-- [ ] 143. **Day 1 prepared.** **Done when:** the daily report shows Day 1's requests published before
+      Dec 30: done. Day 1 drawn 07:08 UTC (run 52700445354, `DAY_AIRPORTS_DRAWN`, 0 provider calls).
+- [x] 143. **Day 1 prepared.** **Done when:** the daily report shows Day 1's requests published before
       9:45 AM Jan 1. **If it is not:** the report raises `DAY_NOT_PUBLISHED` and emails you.
+      Dec 30: done. Day 1 published 07:11 UTC (run 52700800400: 192 queries signed, published and read back).
 
 ### Already done in this section
 
@@ -158,11 +158,13 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       **If the plan did not renew:** requests would be refused from Jan 3, 6:21 PM.
       Moved here Dec 30: the renewal comes after the first request, and 56,379 units cover the 536
       needed until then.
-- [ ] 2. Airport draw, due Dec 30 16:00 Pacific. Runs on its
+- [x] 2. Airport draw, due Dec 30 16:00 Pacific. Runs on its
       own; read back that it happened.
-- [ ] 3. Day 1 prepared and published before its first request, with room to fix a failure. With
+      Dec 30: done. Day 1 drawn 07:08 UTC (run 52700445354, `DAY_AIRPORTS_DRAWN`, 0 provider calls).
+- [x] 3. Day 1 prepared and published before its first request, with room to fix a failure. With
       24-hour requests paused that is about Jan 1 09:45 Pacific; if restored, Dec 31 15:45.
       *tested; not live*
+      Dec 30: done. Day 1 published 07:11 UTC (run 52700800400: 192 queries signed, published and read back).
 - [ ] 6. Cancelled, diverted, unknown and not-yet-due stored as their own states, never "on time"
       (f.8 section 7.3 to 7.4; Phase 6B section 8). *written*
       Dec 28: a cancelled flight is held and never labelled; the matching job now logs how many
@@ -312,6 +314,12 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       (f.8 section 5.2). The writer accepts 24-hour records only with that witness. *missing job*
       Dec 28: correction, a witness login secret and a reviewer key from November are stored (not yet
       checked). What is missing is a wake lane, the 24-hour review step and a practice run.
+      Dec 30: two more things are missing than listed. The 24-hour requests are paused
+      (`config/phase6b/paused-horizons.json`), and Cycle 2's signed daily policy has none of the
+      24-hour review fields (`nativeT24ReviewApproved`, `independentT24WitnessProtocolReviewed`,
+      `reviewedWitnessOnlyRole`, `conditionalT24Scope`), so enrollment refuses. Adding them changes the
+      policy digest that the Cycle 2 package and the preservation review are bound to, after Day 1 was
+      published under it. Waiting for your choice: Cycle 3, or move Cycle 2.
 - [ ] 15. A 24-hour failure never blocks 6-hour or 90-minute records. *check with item 16*
       Dec 29: see item 93 for the three places that must change first.
 - [ ] 16. Practice run for the 24-hour path. *missing*
@@ -438,6 +446,9 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       still get its 6-hour record signed and labelled. Change the database read (migration V0131),
       `server/collection/pre-attestation.mjs` and the outcome association, and test all three horizons
       with one failing. Needs a production database change, so your yes. Not for Cycle 2.
+      Dec 30: you said yes to the database change. It is not applied, because applying it alone is wrong:
+      every 6-hour record the producer writes says the flight had no 24-hour observation. The database
+      read, the record's wording and the outcome match have to change together.
 - [ ] 94. **More from AeroDataBox than the departure board gives now: arrivals and aircraft
       position.** The signed requests ask for departures only and no position. Arrivals would give
       incoming delays and turnaround (item 61) at the same 2 units a call (provider specification;
@@ -475,6 +486,9 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       command reloads it, declining rows with fewer inputs than 99 in 100 training rows had.
       **Still open:** fitting on real labelled rows, which do not exist yet, and connecting a proven model
       to whatever will ask it for scores.
+      Dec 30: the sentence above saying training is not built is history. Scoring now also declines a
+      record with nothing from a source that 99 in 100 training records had, and marks every score
+      research-only. Open: real labelled rows, a real evaluation, and approval for any product use.
 - [ ] 107. **Switch on the licensed store** (only with a plan that allows extended caching): you
       confirm the plan, run the research tables command, the policy file names the plan and its end
       date, and you approve that file. **Cycle 3, your decision**

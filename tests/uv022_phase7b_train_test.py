@@ -75,11 +75,23 @@ class Train(unittest.TestCase):
             lines(data, rows)
             T.main(["develop", data, out])
             model = out + ".model.json"
+            # Enough inputs to pass the count, but nothing from the source every
+            # training record had.
+            held = json.load(open(model))["required_families"]
+            self.assertTrue(held)
+            gone = {n for members in held.values() for n in members}
+            bare = {**rows[2], "releaseRowId": "bare",
+                    "features": {k: v for k, v in (rows[2].get("features") or {}).items() if k not in gone},
+                    "extended": {k: v for k, v in (rows[2].get("extended") or {}).items() if k not in gone}}
             thin = {"releaseRowId": "thin", "horizon": "T-6h", "features": {}, "extended": {}}
-            lines(new, [{**rows[0], "label": None}, thin, {**rows[1], "releaseRowId": "late", "horizon": "T-90m"}])
+            lines(new, [{**rows[0], "label": None}, thin, {**rows[1], "releaseRowId": "late", "horizon": "T-90m"}, bare])
             T.main(["score", model, new, scores])
             got = [json.loads(x) for x in open(scores)]
-            self.assertEqual([x["not_scored"] for x in got], [None, "TOO_FEW_INPUTS", "OTHER_HORIZON"])
+            self.assertEqual([x["not_scored"] for x in got], [None, "TOO_FEW_INPUTS", "OTHER_HORIZON", "TOO_FEW_INPUTS"])
+            self.assertEqual({x["use"] for x in got}, {"RESEARCH_ONLY"})
+            # With the count rule out of the way, the source rule still declines it.
+            loose = {**json.load(open(model)), "fewest_inputs_to_score": 0}
+            self.assertEqual(T.score(loose, [bare])[0]["not_scored"], "REQUIRED_SOURCE_MISSING")
             self.assertTrue(0 < got[0]["probability"] < 1)
             self.assertEqual(got[0]["model_id"], json.load(open(out))["model_id"])
             changed = json.load(open(model))

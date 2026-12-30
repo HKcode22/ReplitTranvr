@@ -206,15 +206,18 @@ def identity(artifact):
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
 
-def artifact_for(rows, frozen, claim):
+def artifact_for(rows, frozen, claim, registry={}):
     """The chosen model, fitted on the training days exactly as `test` fits it."""
     train = [r for r in rows if r["horizon"] == HORIZON and r["split"] == "train" and r["label"] in (0, 1)]
     y, w, _ = arrays(train, frozen["missing_label_weights"])
     model = make(frozen["model"], frozen["inputs"]).fit(train, y, w)
     # A record with fewer inputs than 99 in 100 training records had is not scored.
     floor = int(np.percentile([present(r, frozen["inputs"]) for r in train], 1, method="lower"))
+    # So is one with nothing at all from a source that 99 in 100 training records had.
+    required = {f: members for f, members in families(frozen["inputs"], registry).items()
+                if np.mean([present(r, members) > 0 for r in train]) >= 0.99}
     out = {"schema": "uv022.phase7b.model.v1", "horizon": HORIZON, "target": "departure schedule revised by 15 minutes or more",
-           "model": frozen["model"], "inputs": frozen["inputs"], "fewest_inputs_to_score": max(1, floor), "parameters": pack(frozen["model"], model),
+           "model": frozen["model"], "inputs": frozen["inputs"], "fewest_inputs_to_score": max(1, floor), "required_families": required, "parameters": pack(frozen["model"], model),
            "dataset_sha256": frozen["dataset_sha256"], "training_rows": len(train), "seed": SEED, "development_claim": claim}
     # Loading it must give what was fitted.
     if not np.allclose(predict_saved(out, train), model.predict(train), atol=1e-6):
@@ -234,9 +237,16 @@ def score(artifact, rows):
     out = []
     for r in rows:
         have = present(r, artifact["inputs"])
-        why = "OTHER_HORIZON" if r.get("horizon") != artifact["horizon"] else "TOO_FEW_INPUTS" if have < artifact["fewest_inputs_to_score"] else None
+        missing = sorted(f for f, members in artifact.get("required_families", {}).items() if not present(r, members))
+        why = ("OTHER_HORIZON" if r.get("horizon") != artifact["horizon"] else "TOO_FEW_INPUTS" if have < artifact["fewest_inputs_to_score"]
+               else "REQUIRED_SOURCE_MISSING" if missing else None)
+        p = None if why else float(predict_saved(artifact, [r])[0])
+        if p is not None and not 0 <= p <= 1:  # also catches not-a-number
+            p, why = None, "NO_USABLE_PROBABILITY"
         out.append({"releaseRowId": r.get("releaseRowId"), "model_id": artifact["model_id"], "inputs_present": have,
-                    "inputs_used_by_model": len(artifact["inputs"]), "probability": None if why else float(predict_saved(artifact, [r])[0]), "not_scored": why})
+                    "inputs_used_by_model": len(artifact["inputs"]), "probability": p, "not_scored": why, "missing_sources": missing,
+                    # Approval for product use is a separate, later decision.
+                    "use": "RESEARCH_ONLY"})
     return out
 
 
@@ -463,7 +473,7 @@ def main(argv):
         report["dataset_sha256"] = sha256(argv[1])
         if frozen:
             frozen["dataset_sha256"] = report["dataset_sha256"]
-            artifact = artifact_for(load(argv[1]), frozen, report["claim"])
+            artifact = artifact_for(load(argv[1]), frozen, report["claim"], registry_sources(root))
             report["model_id"] = frozen["model_id"] = artifact["model_id"]
             write_new(argv[2] + ".model.json", artifact)
             write_new(argv[2] + ".frozen.json", frozen)
