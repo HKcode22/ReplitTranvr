@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **152 items: 88 done, 64 open.** Before launch: 6 (115 is yours; 140 rehearsal; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **152 items: 89 done, 63 open.** Before launch: 5 (115 is yours; 140 rehearsal; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -34,7 +34,7 @@ collected a flight in production yet; the first paid request is Tue Jan 5.
 | R1 | Starts and runs with no command or signature from you | clock jobs, wake lanes; window opens Jan 2 00:00 UTC | draw and day-preparation lanes run in production Dec 30 (nothing due) | 141, 143 |
 | R2 | Provider key and units are there | free check every six hours; `pilot` audit (item 83) | production | 142 |
 | R3 | Records written before their cutoff | load test, 96 flights on one cutoff | tested, real flights | 100 (first real record) |
-| R4 | Labels made and matched | outcome requests armed; rehearsal | tested, real flights | 140 |
+| R4 | Labels made and matched | rehearsal | request: real flights. Matching: fixtures only | 100 (first real label) |
 | R5 | What is kept survives deletion of the source | kept records hold no source values | tested, real flights | 100 |
 | R6 | Nothing stops or loses data without an email to you | stall alert; yield, label, input-source and safety-stop alarms | tested; daily report in production | none known |
 | R7 | A safety stop can be seen and cleared | `uv022-safety-stop.mjs` (item 145) | check run in production Dec 30; clear tested only | none known |
@@ -59,7 +59,6 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
 | Item | What | Who | By |
 |---|---|---|---|
 | 115 | Store the clock's GitHub token (does not block collection; only an expiry warning) | you | Sun Jan 3 |
-| 140 | End-to-end rehearsal on the code that collects | agent | this release |
 | 141 | Airport draw confirmed | agent reads; it runs by itself | Sun Jan 3, after 4 PM |
 | 142 | Units renewed for the new month | agent reads; it renews by itself | Mon Jan 4 |
 | 143 | Day 1 prepared before its first request | agent reads; it runs by itself | Tue Jan 5, before 9:45 AM |
@@ -78,10 +77,12 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
       `PILOT_LIVE_PAID_AUTHORIZED=YES`, defaults to the api.market marketplace, and caps itself at 1,200
       units a day. Even on your RapidAPI key at that cap for a month (36,000) plus Cycle 2 (about 5,800),
       use stays under 60,000. The six-hourly check emails you if units fall short.
-- [ ] 140. **End-to-end rehearsal on the collecting code.** Real flights, two real provider requests
-      (4 units), a throwaway database. **Proves:** response to record to attestation to outcome request,
-      with today's inputs including destination weather. The last one ran at `d6e0f7826`, before them.
-      **Done when:** the run succeeds on the released commit and its input counts are read. **Agent**
+- [x] 140. **End-to-end rehearsal on the collecting code.** Run 52654298230, Dec 30, success. One real
+      board (59 records enrolled, 4 followed to their cutoffs and written on time), attestation, and one
+      real outcome request sent and captured; extra inputs present on all 4 records (up to 100 of 170;
+      the empty ones need earlier boards, a second reading, or weather and airport events that were not
+      happening). **Not proven on real flights:** matching a label, which needs the flight to have left; it
+      is proven on fixtures. Database was a throwaway. *real flights*
 - [ ] 141. **Airport draw.** **Done when:** the draw job after Jan 3 4 PM shows a drawn day. **If it
       fails:** you get GitHub's email; nothing is drawn until fixed, and Day 1 would be lost after Jan 5.
 - [ ] 142. **Units renewed.** The provider month ends Jan 4 02:21 UTC (Sun Jan 3, 6:21 PM). On Dec 30:
@@ -131,8 +132,8 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
       deleted on time. The task table still keeps each flight's hashed ID and scheduled departure time,
       and the database refuses to delete those rows; the snapshot table also receives copied schedule
       values. Your Amendment E (section H) counts copied fields under the provider's 7-day limit. The
-      daily safety check now counts rows older than 7 days. The first Cycle 2 rows reach 7 days about
-      Jan 13. **Your decision, by Jan 12:**
+      daily safety check now counts rows older than 7 days. **Production on Dec 30 (run 52667694510): 563 task rows and 352
+      snapshot rows are already past 7 days, all from Cycle 1.** Cycle 2 rows start passing it about Jan 13. **Your decision, by Jan 12:**
       (a) add a reviewed delete job for rows 6 days after departure, with the counts saved first
       (recommended; it changes the production database, so it needs your yes and one Replit command), or
       (b) keep them and accept the risk in writing.

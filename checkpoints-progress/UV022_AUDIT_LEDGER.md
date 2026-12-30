@@ -47,3 +47,6 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 20 | Packet A control 3 | a kept record cannot be joined back once the source expires | the record holds no identity; its temporary link is deleted by the expiry job; a link left 2 hours late now alarms | built |
 | 21 | Amendment E H; Packet A | copied provider fields (not only raw responses) follow the 7-day limit, and every table is mapped before paid collection | `phase5_cd_pre_task_v39` keeps a hashed flight ID and the scheduled time and forbids deletion; `flight_snapshots` receives copied schedule values | counted in the safety check; needs the owner's decision (checklist 152) |
 | 22 | f.8 13 and 17.1 | persistence baseline and collection-method ablation, fixed before outcomes | missing from the analysis plan | added as its section 11 |
+| 23 | production, run 52667694510 | rows past the 7-day limit | 563 task rows and 352 snapshot rows from Cycle 1 | checklist 152 |
+| 24 | rehearsal 52654298230 | real flights to record, attestation and outcome request | passed; label matching is proven on fixtures only | checklist 140 done |
+| 25 | production, same run | the whole-cycle counts query | failed with a SQL syntax error that the fake-database test could not see | fixed; the database chain test now runs both daily checks |

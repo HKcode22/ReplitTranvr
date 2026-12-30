@@ -1748,3 +1748,6 @@ pushed and before the relay pin moved. No job started on the unpinned head. Adds
 
 2026-12-29, release 98 also carries: an alarm for record links left past expiry and counts of task and
 snapshot rows past the 7-day source limit.
+
+2026-12-29, release 99: the whole-cycle counts query failed in production on release 98 (run
+52667694510, SQL syntax). Fixed, and the real-database chain test now runs the counts and safety checks.
