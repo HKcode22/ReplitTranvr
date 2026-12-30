@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-29. **135 items, 72 done, 63 open: 6 to do before the first request, 57 later.**
+Updated 2026-12-29. **136 items, 74 done, 62 open: 6 to do before the first request, 56 later.**
 
 | Term | When (Pacific) |
 |---|---|
@@ -20,7 +20,7 @@ yet. Checks that only real flights can make are also in
 Tick an item only when its proof exists. **written**: code and unit tests. **tested**: run against a
 real database in CI. **live**: run in production and read back. **missing**: not built.
 
-A new item is added for a shown defect or on your direction. Items 109 to 135 were added on
+A new item is added for a shown defect or on your direction. Items 109 to 136 were added on
 Dec 29 after a new audit of the code, the backup clock and the plan. Items 91 to 106 were added on Dec 29
 on your direction, after a second reading of `uv022-4.txt`. They replace the former section 12
 (`U4.01` to `U4.52`, commit `cc89758d`); where each went is in the table near the end.
@@ -458,12 +458,15 @@ captured before its cutoff cannot be added later.
       source access end, epoch deletion manifest) moved in a release. No signature.
 - [ ] 127. **Your step, once:** sign the standing approval, after the Cycle 3 code is final and before
       Feb 18. It covers three cycles for a year. One command; I give it when the code is final.
-- [ ] 128. Switching from one cycle to the next with nobody starting it. Built Dec 29
+- [x] 128. Switching from one cycle to the next with nobody starting it. Built Dec 29
       (`scripts/uv022-cycle-rollover.mjs`, job `protected-branch-cycle-rollover`): switch off, turn
       over, calendar, cost, preservation row, switch on, each with the existing checks. It waits 72
       hours after the last window and until held private packets are deleted, and writes nothing
       without your standing approval. Unit tested; off (`UV022_ROLLOVER_INTENT_ENABLED` not set).
       Left: a rehearsal on the practice database. *written*
+      Rehearsed Dec 29 on a disposable PostgreSQL 16 (run 52647984325): off, turnover, stage,
+      preservation row, on; a second run did nothing. The switch variable stays unset until Cycle 3
+      is released.
 - [ ] 106. Phase 7B beyond the export: eligibility rules for a row, the model input contract, training and
       held-out evaluation. Needs real labelled rows. **After Cycle 2**
       Dec 29: eligibility rules and the model input contract are built and unit tested
@@ -505,6 +508,11 @@ captured before its cutoff cannot be added later.
       collection, F017 uncertain reserved requests, F026 scientific yield, F033 timing, F034 and F041
       schedule reliability). Record for each what the first week showed. Engineering alone does not
       close them. **First week of Cycle 2**
+
+- [x] 136. **A stopped cycle can be switched on again after it has collected.** Found by the
+      rehearsal: switching back on still ran the comparison that requires nothing collected, so Cycle 2
+      stopped after its first airport draw could not have been restarted. Fixed and run on a real
+      database (run 52647984325).
 
 ## 9. Your directions of Dec 28 and 29: counts, inputs, Packet B, rights, plans, team
 
