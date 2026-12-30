@@ -192,6 +192,44 @@ test('E12 advisor displays bounded model coverage with original source caveat',(
 });
 
 // A stored legacy headline prefix must not license unsupported operational claims.
+test('E12 stored contradictory Not scored headline overrides act/watch and strips policy handoff',()=>{
+ const fabricated={id:'historical-no-score',level:'act',
+  headline:'Not scored: model inputs missing; verify manually.',lowData:false,
+  rulesCheck:{tripId:'fictional-trip',scheduleBinding:'a'.repeat(64),
+   check:{affectedFlight:0,disruption:{kind:'confirmed_cancellation',status:'confirmed',cause:'carrier'}}},
+  qualifiedLivePrediction:true,partnerOutboundApproved:true};
+ const original=JSON.stringify(fabricated);
+ const safe=researchOnlyAdvisorCard(fabricated);
+ assert.equal(JSON.stringify(fabricated),original,'archive must stay immutable');
+ assert.equal(safe.level,'unscored');
+ assert.equal(safe.headline,fabricated.headline);
+ assert.equal(safe.lowData,true);
+ assert.equal(safe.rulesCheck,null,'no predicted-disruption handoff for unscored card');
+ assert.equal(safe.qualifiedLivePrediction,false);
+ assert.equal(safe.partnerOutboundApproved,false);
+ assert.deepEqual(safe.actions,['Check this flight by hand; the model has too little history for it.']);
+ assert.deepEqual(researchOnlyAdvisorCard(safe),safe,'readback must be idempotent');
+ for(const bad of [
+  'Not scored: 98% cancellation probability.',
+  'Not scored: 100 percent chance of cancellation.',
+  'Not scored: 99.4% delay forecast from model.'
+ ]){
+  const old={...fabricated,headline:bad};
+  const x=researchOnlyAdvisorCard(old);
+  assert.equal(x.level,'unscored');
+  assert.equal(x.rulesCheck,null);
+  assert.equal(x.lowData,true);
+  assert.match(x.headline,/Archived unqualified model alert:/);
+  assert.deepEqual(researchOnlyAdvisorCard(x),x);
+ }
+ const legitimate=alert({dot:NaN,material:NaN,cancel:NaN,horizonHours:6});
+ assert.equal(legitimate.level,'unscored');
+ assert.match(legitimate.headline,/Not scored:/);
+ assert.equal(researchOnlyAdvisorCard(legitimate).headline,legitimate.headline);
+ const current=alert({...base,dot:.86,material:.55,cancel:.25});
+ assert.equal(researchOnlyAdvisorCard(current).level,'act');
+});
+
 test('E12 legacy research/no-score headline prefix never launders live or guaranteed certainty',()=>{
  const built=alert({...base,dot:.85,material:.55,cancel:.3});
  assert.match(researchOnlyAdvisorCard(built).headline,/Historical research model scores only/);

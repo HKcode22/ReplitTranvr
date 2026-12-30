@@ -146,7 +146,11 @@ export function researchOnlyAdvisorCard(alert) {
   if (!alert || typeof alert !== 'object') throw Error('PILOT_ADVISOR_CARD_INVALID');
   const original = alert.rulesCheck;
   const check = original?.check;
-  const level = Object.hasOwn(LEVELS, alert.level) ? alert.level : 'unscored';
+  // A legacy cached alert can disagree with its own "Not scored:" headline.
+  // A stored act/watch level cannot override the explicit no-prediction state.
+  const noScoreHeadline=typeof alert.headline==='string'&&alert.headline.startsWith('Not scored:');
+  const level = noScoreHeadline ? 'unscored' :
+    Object.hasOwn(LEVELS, alert.level) ? alert.level : 'unscored';
   // An unscored model must not carry a prediction-based ticket-policy handoff,
   // including when a legacy archived card retained an earlier rulesCheck.
   const rulesCheck = level !== 'unscored' && original && typeof original === 'object' && check && typeof check === 'object'
@@ -172,8 +176,12 @@ export function researchOnlyAdvisorCard(alert) {
   // This is a read-only display downgrade: the archived source stays immutable.
   const unsafeCertainty = typeof alert.headline === 'string' &&
     /\b(?:confirmed|guaranteed|definitely|verified live|real.time forecast|certain cancellation|customer approved|production ready|book now|rebook automatically)\b/i.test(alert.headline);
+  // Do not accept a forged numeric risk estimate after a no-score prefix.
+  // The legitimate generated no-score text mentions missing "probabilities"
+  // without asserting any percentage, and must remain unchanged.
+  const unsafeNoScorePercentage=noScoreHeadline&&/\b\d+(?:\.\d+)?\s*(?:%|percent\b)/i.test(alert.headline);
   const safeHeadline = typeof alert.headline === 'string' && alert.headline.trim().length > 0 &&
-    alert.headline.length <= 1000 && !unsafeCertainty && (
+    alert.headline.length <= 1000 && !unsafeCertainty && !unsafeNoScorePercentage && (
       alert.headline.startsWith('Historical research model scores only—not validated live flight probabilities:') ||
       alert.headline.startsWith('Not scored:') ||
       !/%/.test(alert.headline));
@@ -181,7 +189,7 @@ export function researchOnlyAdvisorCard(alert) {
     level,
     headline: safeHeadline ? alert.headline :
       'Archived unqualified model alert: its original headline is not a validated live flight probability, confirmed disruption, or verified airline status. Review manually.',
-    lowData: safeHeadline ? Boolean(alert.lowData) : true,
+    lowData: level === 'unscored' ? true : safeHeadline ? Boolean(alert.lowData) : true,
     precisionNote: level === 'unscored' ? null : RESEARCH_PRECISION_NOTE,
     // Older saved cards could contain historically asserted or live-sounding
     // causal explanations and action instructions. Preserve original storage
@@ -192,7 +200,7 @@ export function researchOnlyAdvisorCard(alert) {
       reason.startsWith('Unverified historical source: ') &&
       reason.endsWith('Confirm with current airline or original issued/received source.') &&
       !/\b(?:confirmed|guaranteed|certified|proven)\b/i.test(reason)).slice(0,4) : [],
-    actions: actionsFor(level, safeHeadline ? Boolean(alert.lowData) : true),
+    actions: actionsFor(level, level === 'unscored' ? true : safeHeadline ? Boolean(alert.lowData) : true),
     modelInputEvidence:advisorModelInputEvidence(alert.coverageByHead,alert.missingInputs),
     researchOnly:true,
     qualifiedLivePrediction:false,

@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 09:04 PM PST — E12 legacy no-score headline/stale level-policy incompatibility repair implemented with synthetic adversarial regressions, exact CI PENDING.** E05 2025-only new model training continues on its own source commit; no claims of passing models from this E12 commit. [checkpoint](./2026-12-30/2026-12-30T05-04-33-727Z-b928afc65318.md).
+
 **Dec 29, 2026, 09:02 PM PST — New E05/E06 original 2025-only two-forward-fold specialist-vs-dropout model study implemented; 20 fit operations planned ONLY if source preflight passes; exact native CI pending, no gain or model selection asserted.** Complete previous E05 strong-dropout negative result and E09 archival ranks remain separate. [checkpoint](./2026-12-30/2026-12-30T05-02-52-048Z-7fa667a36867.md).
 
 **Dec 29, 2026, 08:59 PM PST — E05 finite stronger FAA training negative result [x] PASS after independently verified 12 native saved weights and reviewer capacity with source-independent artifact audit #52682944940.** All FAA unavailable simulation worse for both heads, no model promotion or live authorization. [checkpoint](./2026-12-30/2026-12-30T04-59-06-525Z-3e689737edca.md).
