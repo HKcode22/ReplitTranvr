@@ -63,6 +63,67 @@ export function makeTravelplexHandoff(preview,proof,{sha=null}={}){
   fallback:'Report LIVE_CUSTOMER_HOLD with actual verified evidence, missing real requirements and owner actions; internal regression evidence is not a customer deliverable'
  };
 }
+// A *separate*, minimal, non-personal research-preview packet suitable for
+// discussing what is implemented without passing off synthetic fixtures as a
+// customer trial. The canonical internal proof and live HOLD are untouched.
+export function makeL0ResearchPreview(internal){
+ requireEvidence(internal?.schema==='travnr-travelplex-internal-regression-handoff-v2'&&
+   internal.deliveryStatus==='VERIFIED_SYNTHETIC_DEMO_ONLY'&&
+   internal.customerReleaseStatus==='LIVE_CUSTOMER_HOLD'&&
+   internal.customerReady===false&&internal.customerDeliverable===false&&
+   internal.liveCustomerTrialAuthorized===false&&
+   internal.syntheticEvidence?.liveProviderUsed===false&&
+   internal.syntheticEvidence?.realCustomerMailAccess===false&&
+   internal.syntheticEvidence?.travelerMessagesSent===0&&
+   internal.syntheticEvidence?.bookingsOrTicketChanges===0,
+   'L0 source receipt is not certified historical/synthetic only');
+ // Completely reconstruct a fixed allowlist. Never copy original input
+ // objects, agency free text, credentials, PNR, fare, ticket or raw weight.
+ return {
+  schema:'travnr-travelplex-l0-research-preview-v1',
+  handoffScope:'L0_HISTORICAL_RESEARCH_AND_SYNTHETIC_ADVISOR_WALKTHROUGH',
+  deadlineUtc:DEADLINE.utc,
+  exactPilotGitSha:internal.exactPilotGitSha,
+  independentCustomerAcceptance:false,
+  liveCustomerTrialAuthorized:false,
+  livePredictionOrAccuracyClaim:false,
+  dataOrigin:'REGISTERED_HISTORICAL_BTS_MODEL_PLUS_SYNTHETIC_ITINERARIES',
+  advisorAction:'HUMAN_VERIFIES_ALL_TICKET_WAIVER_FARE_SEAT_AND_CONNECTION_FACTS',
+  rebookingEnabled:false,automatedTravelerMessages:false,paidProviderCalls:false,
+  evidence:{historicalModelRunId:50011607358,
+    fictionalItineraries:internal.syntheticEvidence.syntheticItineraries,
+    fictionalLegs:internal.syntheticEvidence.scheduledLegs,
+    fictionalAdvisorScenarios:internal.syntheticEvidence.fictionalAdvisorCases,
+    fictionalRuleOptions:internal.syntheticEvidence.fictionalRulesOptions},
+  demonstrated:['historical registered model preview','synthetic itinerary intake and deduplication',
+    'fictional advisor review and operator-only rules workflow'],
+  requiresBeforeAuthorizedRealShadow:['TravelPlex partner consent and specific traveler opt-in',
+    'lawful original operating-flight and source receipts for claimed live fields',
+    'secured private intake, data rights and accountable human-only workflow'],
+  requiresBeforeValidatedPredictiveRelease:['independent prospective frozen forecasts and matured outcomes',
+    'matched performance/calibration/uncertainty and supported scope',
+    'separately approved operational release'],
+  disclaimer:'Research preview only. Never claim current airline flight status, verified customer probability, available seats/fare, licensed waiver or partner approval.'
+ };
+}
+export function makeL0ResearchReadme(x){
+ requireEvidence(x?.schema==='travnr-travelplex-l0-research-preview-v1'&&
+   x.livePredictionOrAccuracyClaim===false&&x.liveCustomerTrialAuthorized===false,
+   'Research-only L0 readme cannot be promoted');
+ return '# TravelPlex — L0 historical research and synthetic advisor preview\n\n'+
+  '**Scope:** L0 only, not an authorized real traveler trial or predictive product.\n\n'+
+  '**Repository commit:** '+(x.exactPilotGitSha??'unbound')+'\n\n'+
+  '**Proven workflow:** historical registered-model demonstration, '+x.evidence.fictionalItineraries+
+  ' synthetic itineraries, '+x.evidence.fictionalLegs+' synthetic legs and '+
+  x.evidence.fictionalAdvisorScenarios+' fictional advisor cases.\n\n'+
+  '**Never asserted:** live flight probability, partner permission, available ticket/fare/seat/waiver, automated traveler messaging or model superiority.\n\n'+
+  '## For an authorized limited advisor shadow\n\n'+
+  x.requiresBeforeAuthorizedRealShadow.map(s=>'- '+s).join('\n')+'\n\n'+
+  '## For independently validated predictive release (later)\n\n'+
+  x.requiresBeforeValidatedPredictiveRelease.map(s=>'- '+s).join('\n')+'\n\n'+
+  '**Release remains LIVE_CUSTOMER_HOLD.** This is a safe research discussion packet, not a substitute for a customer-approved live trial.\n';
+}
+
 export function makeReadme(x){
  return '# TravelPlex — internal regression evidence, customer release HOLD\n\n'+
  '**Hard deadline:** '+x.deadline.local+' ('+x.deadline.utc+')\n\n'+
@@ -83,10 +144,13 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  if(process.argv.length!==5)throw Error('Usage: node scripts/pilot-travelplex-delivery-package.mjs preview.json synthetic.json NEW_DIR');
  const output=makeTravelplexHandoff(safeRead(process.argv[2]),safeRead(process.argv[3]),{
   sha:process.env.GITHUB_SHA??null});
+ const l0=makeL0ResearchPreview(output);
  mkdirSync(process.argv[4]);
  for(const [n,c] of [
   ['TravelPlex-2027-01-05-internal-regression-status.json',JSON.stringify(output,null,2)+'\n'],
-  ['TravelPlex-2027-01-05-internal-regression-handoff.md',makeReadme(output)]
+  ['TravelPlex-2027-01-05-internal-regression-handoff.md',makeReadme(output)],
+  ['TravelPlex-2027-01-05-L0-research-preview.json',JSON.stringify(l0,null,2)+'\n'],
+  ['TravelPlex-2027-01-05-L0-research-preview.md',makeL0ResearchReadme(l0)]
  ]){
   const fd=openSync(resolve(process.argv[4],n),'wx',0o600);
   try{writeFileSync(fd,c);fsyncSync(fd)}finally{closeSync(fd);}

@@ -148,6 +148,10 @@ jobs:
               v.deadline.utc!=='2027-01-06T07:59:00Z'||
               v.syntheticEvidence.fictionalAdvisorCases!==5||
               v.syntheticEvidence.bookingsOrTicketChanges!==0)process.exit(1);
+            const l0=JSON.parse(fs.readFileSync('pilot-demo-evidence/internal-regression/TravelPlex-2027-01-05-L0-research-preview.json','utf8'));
+            if(l0.schema!=='travnr-travelplex-l0-research-preview-v1'||l0.exactPilotGitSha!==process.env.GITHUB_SHA||
+               l0.liveCustomerTrialAuthorized!==false||l0.livePredictionOrAccuracyClaim!==false||
+               l0.independentCustomerAcceptance!==false||l0.evidence.fictionalAdvisorScenarios!==5)process.exit(1);
             console.log('TRAVELPLEX_INTERNAL_REGRESSION_BOUND_HOLD_ACCEPTED');
           "
       - name: Upload exact CI saved-model preview and fictional advisor workflow evidence only

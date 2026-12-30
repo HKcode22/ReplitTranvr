@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {makeTravelplexHandoff,makeReadme,DEADLINE} from '../scripts/pilot-travelplex-delivery-package.mjs';
+import {makeTravelplexHandoff,makeReadme,makeL0ResearchPreview,makeL0ResearchReadme,DEADLINE} from '../scripts/pilot-travelplex-delivery-package.mjs';
 const sha='a'.repeat(40);
 const preview=()=>({status:'PILOT_PREVIEW_PASS',modelVerified:true,
  modelRunId:50011607358,scoring:'HISTORICAL_ONLY',liveProvider:false,
@@ -19,6 +19,32 @@ const shadow=()=>({
  everyTicketWaiverFareAndSeatRequiresHumanVerification:true,
  realPartnerConsentOrDataConnected:false,airlineChangesOrTravelerMessagesSent:false,
  customerReady:false}
+});
+test('limited L0 packet is a truthful, shareable *description* of already tested synthetic engineering',()=>{
+ const base=makeTravelplexHandoff(preview(),shadow(),{sha});
+ const l0=makeL0ResearchPreview(base);
+ assert.equal(l0.schema,'travnr-travelplex-l0-research-preview-v1');
+ assert.equal(l0.exactPilotGitSha,sha);
+ assert.equal(l0.liveCustomerTrialAuthorized,false);
+ assert.equal(l0.livePredictionOrAccuracyClaim,false);
+ assert.equal(l0.independentCustomerAcceptance,false);
+ assert.equal(l0.evidence.fictionalItineraries,2);
+ assert.equal(l0.evidence.fictionalAdvisorScenarios,5);
+ assert.match(makeL0ResearchReadme(l0),/Research|research/);
+ assert.match(makeL0ResearchReadme(l0),/LIVE_CUSTOMER_HOLD/);
+});
+test('L0 packet strips all incidental private input and refuses invented customer approval',()=>{
+ const s=shadow();
+ s.clientName='Private Person';s.pnr='TOPPRIVATE';s.booking.travelerEmail='private@example.org';
+ const base=makeTravelplexHandoff(preview(),s,{sha});
+ const l0=JSON.stringify(makeL0ResearchPreview(base));
+ for(const marker of ['Private Person','TOPPRIVATE','private@example.org'])
+  assert.equal(l0.includes(marker),false);
+ for(const change of [
+   {customerReady:true},{customerReleaseStatus:'GO'},{liveCustomerTrialAuthorized:true},
+   {syntheticEvidence:{...base.syntheticEvidence,bookingsOrTicketChanges:1}}]){
+  assert.throws(()=>makeL0ResearchPreview({...base,...change}),/EVIDENCE_REFUSED/);
+ }
 });
 const refuse=(p,s)=>assert.throws(()=>makeTravelplexHandoff(p,s),/EVIDENCE_REFUSED/);
 test('historical localhost proof remains internal regression evidence under revised January deadline',()=>{
