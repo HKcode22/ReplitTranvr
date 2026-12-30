@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-29. **130 items, 70 done, 60 open: 6 to do before the first request, 54 later.**
+Updated 2026-12-29. **131 items, 70 done, 61 open: 6 to do before the first request, 55 later.**
 
 | Term | When (Pacific) |
 |---|---|
@@ -20,7 +20,7 @@ yet. Checks that only real flights can make are also in
 Tick an item only when its proof exists. **written**: code and unit tests. **tested**: run against a
 real database in CI. **live**: run in production and read back. **missing**: not built.
 
-A new item is added for a shown defect or on your direction. Items 109 to 129 were added on
+A new item is added for a shown defect or on your direction. Items 109 to 131 were added on
 Dec 29 after a new audit of the code, the backup clock and the plan. Items 91 to 106 were added on Dec 29
 on your direction, after a second reading of `uv022-4.txt`. They replace the former section 12
 (`U4.01` to `U4.52`, commit `cc89758d`); where each went is in the table near the end.
@@ -467,6 +467,11 @@ captured before its cutoff cannot be added later.
       regions, rolling development folds inside days 1 to 25, age buckets for the staleness curve.
       Bootstrap, metrics and missing values are already in the analysis plan.
       Done Dec 29, before any outcome: section 8 of the analysis plan.
+
+- [ ] 131. **A weekly report on what the data contains** (f.8 section 17.2): distinct airlines and
+      destinations, share of airports, hours and days, late and cancelled events, from the history
+      tables and the records. Aircraft chains cannot be counted, since no aircraft identity is kept
+      long term; the report says so. Build in the first week of Cycle 2. *missing*
 
 ## 9. Your directions of Dec 28 and 29: counts, inputs, Packet B, rights, plans, team
 
