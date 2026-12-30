@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Frozen E06 transfer SUCCESS; CatBoost dropout lower Brier and higher capture all eight later cells.** Independent three-window stability and all-budget audit implemented, CI pending. All four exact transfer workflows green. [Checkpoint](./2026-12-30/2026-12-30T06-43-30-000Z-e926912fb235.md).
+
 **Eight CatBoost fits independently verified; fixed dropout mean wins Brier 15/16.** New frozen NovDec transfer implemented, exact CI pending. [Checkpoint](./2026-12-30/2026-12-30T06-19-03-000Z-e93625a1fe46.md).
 
 **E06 eight actual CatBoost fits SUCCESS; E09 cross-window audit verified.** **PASS (scoped E09 three-window descriptive audit):** [#52692874198](https://github.com/HKcode22/ReplitTranvr/actions/runs/52692874198) SUCCESS, artifact 18216127827. 160,071 scheduled window rows, 24 target/source/window cells, zero new fits. Nominal Material60 and peer-FAA-missing cancellation route lower Brier and more captured events all three windows (peer-cancel all intervals unresolved). Cancellation origin/all-FAA missing dropout lower point Brier all three. Material60 origin/all-FAA-missing opposed intervals across windows. No pooled uncertainty, selection, independent outcomes or promotion. Independent CatBoost native artifact readback implemented; CI pending. [Checkpoint](./2026-12-30/2026-12-30T06-14-00-000Z-fde0844b0720.md).

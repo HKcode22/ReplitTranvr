@@ -1,0 +1,56 @@
+name: Pilot E06 — independent frozen transfer and three-window algorithm stability
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/audit_pilot_e06_novdec_algorithm_stability.py'
+      - 'scripts/test_audit_pilot_e06_novdec_algorithm_stability.py'
+      - '.github/workflows/pilot-e06-novdec-algorithm-stability.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  independent-readback:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify comparison arithmetic and refusal cases
+        run: |
+          python -m py_compile scripts/audit_pilot_e06_novdec_algorithm_stability.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e06_novdec_algorithm_stability.py -v
+      - name: Pin original successful archives
+        run: |
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52693741084 --jq .head_sha)" = e926912fb2356cac048da64a3824831bdabf7a43
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52693741084 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52693218396 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18217202573 --jq .workflow_run.id)" = 52693741084
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18217202573 --jq .digest)" = sha256:5efe353f1169f8bf417e7f735355a0d105cbb56f4747e7c651f70d74418a850f
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296/zip > lgb.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18215554552/zip > cat.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18214777154/zip > old.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18217202573/zip > new.zip
+      - name: Independently verify transfer and three-window comparisons
+        run: |
+          PYTHONPATH=scripts python scripts/audit_pilot_e06_novdec_algorithm_stability.py lgb.zip cat.zip old.zip new.zip --out stability.json
+          python - <<'PY'
+          import json
+          r=json.load(open('stability.json'))
+          assert r['scheduledLaterRows']==52472 and r['comparisonCellsPerCandidate']==24 and r['laterModelFits']==0
+          assert r['totals']['FIXED_DROPOUT_MEAN']['lowerBrier']==23
+          assert r['liveCustomerHold'] and not any(r[k] for k in ('modelSelectionPerformed','pooledIntervalComputed','independentProspectiveValidation','customerReady','promotionAllowed'))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e06-three-window-algorithm-stability
+          path: stability.json
+          retention-days: 30
+          if-no-files-found: error
