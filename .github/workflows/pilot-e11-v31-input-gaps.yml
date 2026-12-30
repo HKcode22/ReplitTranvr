@@ -1,0 +1,58 @@
+name: Pilot E11 — actual V3.1 archived input gap census
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e11-v31-input-gaps.yml'
+      - 'scripts/audit-pilot-e11-v31-input-gaps.mjs'
+      - 'tests/pilot-e11-v31-input-gaps.test.mjs'
+permissions:
+  contents: read
+jobs:
+  original-saved-input-gap-census:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PILOT_LIVE_PAID_AUTHORIZED: 'NO'
+      PILOT_ADB_ORIGINAL_RETENTION_AUTHORIZED: 'NO'
+      AERODATABOX_API_KEY: ''
+      ALERT_EMAIL_MODE: shadow
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Native saved-weight gap census and refusal tests
+        run: |
+          node --check scripts/audit-pilot-e11-v31-input-gaps.mjs
+          node --test tests/pilot-e11-v31-input-gaps.test.mjs
+      - name: Exact original nine-head archive gap aggregates without outcomes
+        run: |
+          mkdir -p research-e11
+          node scripts/audit-pilot-e11-v31-input-gaps.mjs --out research-e11/v31-saved-input-gap-census.json
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const r=JSON.parse(readFileSync('research-e11/v31-saved-input-gap-census.json','utf8'));
+          assert.equal(r.sampledArchivedHorizonInputs,120);
+          assert.equal(r.weightsOrScoringAltered,false);
+          assert.equal(r.customerReady,false);
+          assert.deepEqual(r.byHorizon.map(x=>x.horizonHours),[24,6,2]);
+          for(const h of r.byHorizon){
+            assert.equal(h.archivedHorizonInputs,40);
+            assert.equal(h.completeInputs+h.incompleteInputs,40);
+            assert.ok(h.byHead.cancel);
+            assert.ok(h.byHead.material);
+            assert.ok(h.byHead.dot);
+          }
+          console.log('E11_OFFICIAL_SAVED_INPUT_GAP_AGGREGATES_RESEARCH_ONLY_PASS');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e11-v31-original-saved-input-gap-census
+          path: research-e11/v31-saved-input-gap-census.json
+          if-no-files-found: error
+          retention-days: 30
