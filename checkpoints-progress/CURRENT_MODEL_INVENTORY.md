@@ -2,6 +2,12 @@
 
 **Inspection:** Dec 28, 2026, Pacific. Exact source parent: `571212985fcbef41365b7e81b02f591ae4f94379`. This is a rolling evidence snapshot, not a fifth governing plan. [Execution plan](../governance/COMBINED_PRODUCT/EXECUTION_PLAN.md) · [Product direction](../governance/COMBINED_PRODUCT/PRODUCT_DIRECTION.md) · [ML methods](../governance/ML_SCIENCE/ML_METHODS.md) · [Data/evaluation](../governance/ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md).
 
+## Current Dec 29 Pacific / Dec 30 UTC — E04/E05 source-support 4-fit negative result
+
+**New, independently inspected native research artifact (not a combined serving release):** [E04 source-backed CI 52661821987](https://github.com/HKcode22/ReplitTranvr/actions/runs/52661821987) SUCCESS; artifact **18206423232**, original ZIP SHA-256 `e5f0bd9d47c39566903f72d10ad3839dbc52df09ef1ffe266f7110e22b34eedd`. Exactly **four new actual LightGBM fit executions** (2 targets × original joint native-NaN vs 6 explicit source flags) for original 314,050 2025 training schedules, with 26,126 January calibration and 51,878 exposed Feb–Mar development. Model weights have four distinct saved SHA values because feature metadata differs, **but both challenger models select zero new source-mask splits among 300 trees** and every actual split/leaf matches the baseline. Numerical Brier/AUC/AP/ECE and 5/10/20% review outcomes are identical; no useful improvement and no promotion. See [verified E04 result](../docs/PILOT_E04_SOURCE_SUPPORT_MASK_VERIFIED_2026_12_29.md).
+
+**Counts policy:** Add **four verified full-fit executions** to any *future independently reconciled* E04 research fit ledger, but DO NOT silently rewrite the older Dec28 `118 recent / 334 provisional cumulative` baselines here: other studies since that dated baseline are not fully reconciled, and four refits are **not four new unique predictive models**. Combined V1–V3 stored weights, V3.1 deployment policy and official shadow untouched. `LIVE_CUSTOMER_HOLD` and independent L1/L2 science/rights requirements unchanged.
+
 ## 1. How many models do we have?
 
 | Count | Actual meaning |

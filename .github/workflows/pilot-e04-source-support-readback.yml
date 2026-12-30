@@ -1,0 +1,65 @@
+name: Pilot E04 — pinned 4-fit source-availability native weight readback
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e04-source-support-readback.yml'
+      - 'scripts/audit_pilot_e04_source_support_archive.py'
+      - 'scripts/test_audit_pilot_e04_source_support_archive.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source-only-native-readback:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Exact archived original-source four-native-fit ZIP, no provider downloads or fitting
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --silent --show-error --location --retry 2 \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/HKcode22/ReplitTranvr/actions/artifacts/18206423232/zip" \
+            --output e04-four-native-source-mask.zip
+          echo 'e5f0bd9d47c39566903f72d10ad3839dbc52df09ef1ffe266f7110e22b34eedd  e04-four-native-source-mask.zip' | sha256sum --check
+      - name: Negative native-tree tampering, mask-split and source-status contract tests
+        env:
+          PILOT_E04_SUPPORT_PINNED_ZIP: e04-four-native-source-mask.zip
+        run: |
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e04_source_support_archive.py -v
+          python -m py_compile scripts/audit_pilot_e04_source_support_archive.py
+      - name: Source-only verify 4 real weight receipts, 0 indicator splits and identical paired metrics
+        run: |
+          python scripts/audit_pilot_e04_source_support_archive.py \
+            e04-four-native-source-mask.zip \
+            --output pilot-e04-source-mask-audit.json
+          python - <<'PY'
+          import json
+          r=json.load(open('pilot-e04-source-mask-audit.json'))
+          assert r['status']=='E04_EXPLICIT_SOURCE_FLAGS_ZERO_INCREMENT_VERIFIED'
+          assert r['actualNativeFitCount']==4
+          assert r['newSourceMaskSplitCount']==0
+          assert r['improvementOverNativeMissingness'] is False
+          assert set(r['heads'])=={'cancellation','material_60'}
+          assert all(h['tree']['nativeTreesPerModel']==300 and
+                     h['tree']['treeStructureIdentical'] and
+                     h['calibratedMetricAndReviewComparisonsIdentical']
+                     for h in r['heads'].values())
+          for key in ('qualifiedLiveOriginalClocks','commercialProviderRightsVerified',
+                      'customerReady','modelPromotionAllowed','developmentUsedForSelection'):
+              assert r[key] is False
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e04-pinned-four-fit-native-no-split-proof
+          path: pilot-e04-source-mask-audit.json
+          retention-days: 30
