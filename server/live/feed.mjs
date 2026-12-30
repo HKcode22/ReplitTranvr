@@ -95,6 +95,9 @@ export function settings(env = process.env) {
     // Dec 30: LIVE_CANC_TODAY_MIN_PAST=60 counts a cancel in x_o/x_oc/x_d_canc_today only once its scheduled
     // departure is 60+ min before T, as the leak-fixed training does; off (0) by default, for models trained
     // the original way
+    // Dec 30: LIVE_LAG_RULE=availability counts yesterday's outcomes only once the national record is final
+    // (02:00 Pacific + nationalFinalMin); for a model trained the same way (rt build_extra_hist_av.py). Default off.
+    lagRule: env.LIVE_LAG_RULE === 'availability' ? 'availability' : 'localdate',
     cancTodayMinPastMin: (v => Number.isFinite(v) && v >= 0 && v <= 600 ? Math.floor(v) : 0)(Number(env.LIVE_CANC_TODAY_MIN_PAST ?? 0)),
     // Dec 30: pull the destination's next-day boards for a flight that lands after local midnight there
     // (LIVE_PULL_ARRIVAL_DAY=0 turns it off)
@@ -1065,7 +1068,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         } : null;
         const { input, missing, sourceTimes } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
           planeLegs: matchedToday, planeLegsYesterday: matchedYesterday,
-          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national, tafTrainingTail: cfg.tafTrainingTail, tafEmptyVisibAbsent: cfg.tafEmptyVisibAbsent, cancTodayMinPastMin: cfg.cancTodayMinPastMin, nwsTrainingRows: cfg.nwsTrainingRows, v3InboundTrainingNaN: cfg.v3InboundTrainingNaN, xUpTrainingZero: cfg.xUpTrainingZero,
+          aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws, national, tafTrainingTail: cfg.tafTrainingTail, tafEmptyVisibAbsent: cfg.tafEmptyVisibAbsent, cancTodayMinPastMin: cfg.cancTodayMinPastMin, lagFinalAt: cfg.lagRule === 'availability' ? (d => finalPullAfter(d, 'America/Los_Angeles', cfg.nationalFinalMin)) : null, nwsTrainingRows: cfg.nwsTrainingRows, v3InboundTrainingNaN: cfg.v3InboundTrainingNaN, xUpTrainingZero: cfg.xUpTrainingZero,
           registry: faaReg ?? null });
         // For the board-selected path, re-read only the four existing relevant
         // local board originals. No extra provider request. This witnesses
