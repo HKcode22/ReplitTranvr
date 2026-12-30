@@ -53,6 +53,9 @@ First improve source quality/identity, legitimate data support and missingness; 
 
 - [x] **PASS (scoped E11 current V3.1 saved-input gap diagnostic and FAA plan source classification only):** Native E11 [saved-model CI 52674357914](https://github.com/HKcode22/ReplitTranvr/actions/runs/52674357914) SUCCESS, artifact 18209675361, 4/4 tests. On 40 original archived inputs per T24/T6/T2, zero all-head feature-complete rows per horizon. FAA advisory, separately classified FAA plan and predecessor-leg feature families are missing on all 40 selected rows at each horizon. Fixed FAA plan source-family classifier; weights, scoring and customer GO unchanged. This is a read-only diagnostic of historical samples, not source receipt/rights or prospective accuracy; E04/E05/E11/E12 broader work remains IN PROGRESS/HOLD. [Checkpoint](../../checkpoints-progress/2026-12-30/2026-12-30T03-54-19-696Z-34ba569857f5.md).
 
+- [ ] **IN PROGRESS — E11 archived input-gap intersection and strict witness validation:** Added exact disjoint missing-family signatures and hypothetical single-family-only gap counts, with adversarial equal-length duplicate/malformed reason-array refusals and conservation tests. These are diagnostic counts only, not recovered sources, qualified forecasts, new fits or promotion. Exact saved-weight and offline CI pending. [Checkpoint](../../checkpoints-progress/2026-12-30/2026-12-30T04-20-08-000Z-31b9f233051f.md).
+
+
 ## 5. P0 readiness evidence — release-critical checklist
 
 | Area | Done when | If missing | Current status |

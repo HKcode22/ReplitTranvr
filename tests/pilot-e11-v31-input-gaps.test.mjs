@@ -62,3 +62,23 @@ test('E11 original and inbound FAA plan source families stay distinct from advis
  assert.deepEqual(grouped.faaPlans,['z_o_plan','z_d_plan','z_in_o_plan']);
  assert.deepEqual(grouped.faaAdvisories,['z_o_gs']);
 });
+
+test('E11 rejects equal-length duplicate union and duplicate or malformed reason arrays',()=>{
+ const both=witness(['z_o_gs','z_d_gdp']);
+ assert.throws(()=>summarizeMissingSources([{...both,missingInputs:['z_o_gs','z_o_gs']}]),/PILOT_E11_SAVED_INPUT_GAP_HOLD/);
+ assert.throws(()=>summarizeMissingSources([witness(['z_o_gs','z_o_gs'])]),/PILOT_E11_SAVED_INPUT_GAP_HOLD/);
+ const bad=witness(['z_o_gs']);bad.coverageByHead.dot.nonFiniteFeatureNames=null;
+ assert.throws(()=>summarizeMissingSources([bad]),/PILOT_E11_SAVED_INPUT_GAP_HOLD/);
+});
+test('E11 gap signatures conserve incomplete rows and isolate single-family-only gaps',()=>{
+ const a=summarizeMissingSources([witness(['z_o_gs','z_d_gdp']),witness(['z_o_gs'],['recent_rate']),witness(['z_o_plan']),witness([])]);
+ assert.deepEqual(a.incompleteInputFamilySignatures,{'faaAdvisories':1,'faaAdvisories+flightHistory':1,'faaPlans':1});
+ assert.deepEqual(a.hypotheticalSingleFamilyOnlyGapRows,{faaAdvisories:1,faaPlans:1});
+ assert.equal(Object.values(a.incompleteInputFamilySignatures).reduce((x,y)=>x+y,0),a.incompleteInputs);
+ assert.equal(a.singleFamilyOnlyGapIsNotSourceRecoveryOrQualifiedScoring,true);
+ const r=auditV31ArchivedInputGaps();
+ for(const h of r.byHorizon){
+  assert.equal(Object.values(h.incompleteInputFamilySignatures).reduce((x,y)=>x+y,0),h.incompleteInputs);
+  assert.ok(Object.values(h.hypotheticalSingleFamilyOnlyGapRows).reduce((x,y)=>x+y,0)<=h.incompleteInputs);
+ }
+});

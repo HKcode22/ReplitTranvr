@@ -25,6 +25,7 @@ export function summarizeMissingSources(scores){
  for(const h of HEADS)heads[h]={incompleteRows:0,missingFeatureCells:0,
    nonFiniteCells:0,implicitDefaultCells:0,structuralWarningCells:0,
    explicitInputKnownCells:0,totalFeatureCells:0};
+ const familySignatures=new Map(),singleFamilyRestorable=new Map();
  let incompleteRows=0,missingFeatureCells=0,unmappedRows=0;
  for(const s of scores){
   need(s&&typeof s.complete==='boolean'&&Array.isArray(s.missingInputs)&&
@@ -36,6 +37,10 @@ export function summarizeMissingSources(scores){
        Number.isSafeInteger(c.total)&&c.total>0&&Number.isSafeInteger(c.explicitInputKnown)&&
        c.explicitInputKnown>=0&&c.explicitInputKnown<=c.total,
        'missing or invalid saved head '+h);
+   for(const key of ['nonFiniteFeatureNames','implicitDefaultNames','structuralWarningNames']){
+    need(Array.isArray(c[key])&&c[key].every(validName)&&new Set(c[key]).size===c[key].length,
+      'malformed or duplicate head reason names');
+   }
    const n=unionNames(c);
    need(n.every(validName)&&new Set(n).size===n.length,'malformed head field names');
    heads[h].incompleteRows+=Number(n.length>0);
@@ -51,7 +56,7 @@ export function summarizeMissingSources(scores){
     }
    }
   }
-  need(s.missingInputs.length===all.size&&
+  need(s.missingInputs.length===all.size&&new Set(s.missingInputs).size===all.size&&
        s.missingInputs.every(n=>validName(n)&&all.has(n))&&
        s.complete===(all.size===0),'inconsistent or forged all-head completeness');
   incompleteRows+=Number(!s.complete);missingFeatureCells+=all.size;
@@ -66,6 +71,14 @@ export function summarizeMissingSources(scores){
    for(const key of why.get(name))r[key+'Rows']++;
   }
   if(badFamilies.has('unmapped'))unmappedRows++;
+  if(badFamilies.size){
+   const signature=[...badFamilies].sort().join('+');
+   familySignatures.set(signature,(familySignatures.get(signature)||0)+1);
+   if(badFamilies.size===1&&!badFamilies.has('unmapped')){
+    const family=[...badFamilies][0];
+    singleFamilyRestorable.set(family,(singleFamilyRestorable.get(family)||0)+1);
+   }
+  }
   for(const family of badFamilies)families.set(family,(families.get(family)||0)+1);
  }
  const rows=scores.length;
@@ -74,6 +87,9 @@ export function summarizeMissingSources(scores){
   allHeadMissingInputShare:incompleteRows/rows,
   sourceFamiliesByAffectedArchivedRows:Object.fromEntries([...families].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))),
   unmappedFamilyAffectedRows:unmappedRows,
+  incompleteInputFamilySignatures:Object.fromEntries([...familySignatures].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))),
+  hypotheticalSingleFamilyOnlyGapRows:Object.fromEntries([...singleFamilyRestorable].sort((a,b)=>a[0].localeCompare(b[0]))),
+  singleFamilyOnlyGapIsNotSourceRecoveryOrQualifiedScoring:true,
   byHead:Object.fromEntries(Object.entries(heads).map(([h,v])=>[h,{...v,
     explicitInputShare:v.totalFeatureCells?v.explicitInputKnownCells/v.totalFeatureCells:null}])),
   missingFeatures:[...perFeature.values()].sort((a,b)=>b.missingRows-a.missingRows||a.name.localeCompare(b.name)),
