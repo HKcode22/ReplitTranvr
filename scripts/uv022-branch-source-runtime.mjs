@@ -34,9 +34,13 @@ export const sourceGroupFromConfirm=x=>{
  const d=x.slice(GATE.length).split(".");
  return d.length>1&&d.length<=4&&d.every(sha64)&&new Set(d).size===d.length?Object.freeze(d):null;
 };
+// Every check of the paid job, up to but never including a request.
+export const SOURCE_PREFLIGHT_CONFIRM="UV022_SOURCE_PREFLIGHT_NO_PROVIDER";
 export const signedSourceSelectionFromConfirm=x=>
  sourceGroupFromConfirm(x)!==null?
   Object.freeze({kind:"group",digests:sourceGroupFromConfirm(x)}):
+ x===SOURCE_PREFLIGHT_CONFIRM?
+  Object.freeze({kind:"preflight"}):
  x===AUTO_DUE_SIGNED_SOURCE_CONFIRM?
   Object.freeze({kind:"due-one"}):
   exactSourceDigestFromConfirm(x)!==null?
@@ -236,6 +240,10 @@ export async function runProtectedBranchSignedSourceOnce(env=process.env){
    providerContractSha256:env.V39_P5_PROVIDER_CONTRACT_SHA256,
    githubRunId:env.GITHUB_RUN_ID,prearmLeadSeconds:lead,limit:96});
   if(!stable()||signal.aborted)fail("PREARM_OWNER_DRIFT_NO_REPLAY");
+  // Returns before any signed packet, reservation or provider call.
+  if(selection.kind==="preflight")return Object.freeze({
+   status:"SOURCE_PREFLIGHT_GATES_OPEN_NO_PROVIDER",dueNow:due.privateCandidates.length,
+   originalVerified:false,providerCalls:0,phase6PaidGoCertifiedHere:false});
   const liveAdmission=async binding=>!signal.aborted&&stable()&&
    await commissioned()&&
    await readProductionSourceAdmission({pool:source,binding,signal})===true&&
@@ -306,6 +314,7 @@ export function summarizeSourceGroup(settled){
 // unknown writes, STOP and authorizer failures remain nonzero/no-replay.
 export function protectedBranchSourceExitCode(r){
  if(r?.originalVerified===true)return 0;
+ if(r?.status==="SOURCE_PREFLIGHT_GATES_OPEN_NO_PROVIDER"&&r.providerCalls===0)return 0;
  return r?.status==="SOURCE_AUTO_NO_DUE_READONLY_NO_GET"&&
   r?.originalVerified===false&&r?.providerCalls===0&&
   r?.phase6PaidGoCertifiedHere===false?0:2;

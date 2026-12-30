@@ -393,7 +393,7 @@ jobs:
     if: >-
       ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
           github.event_name == 'workflow_dispatch' &&
-          (startsWith(inputs.confirm, 'UV022_ONE_SIGNED_SOURCE_') || inputs.confirm == 'UV022_DUE_SIGNED_SOURCE_ONE_AUTO') }}
+          (startsWith(inputs.confirm, 'UV022_ONE_SIGNED_SOURCE_') || inputs.confirm == 'UV022_DUE_SIGNED_SOURCE_ONE_AUTO' || inputs.confirm == 'UV022_SOURCE_PREFLIGHT_NO_PROVIDER') }}
     # Reuse the existing explicitly protected Phase6 runtime environment.
     # Branch restrictions/owner review may refuse; no fallback deployment.
     environment: phase6-protected-runtime
@@ -428,7 +428,7 @@ jobs:
           test "$GITHUB_JOB" = 'protected-branch-signed-source-one-get'
           test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart'
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
-          [[ "$UV022_SOURCE_SIGNED_CONFIRM" == 'UV022_DUE_SIGNED_SOURCE_ONE_AUTO' || "$UV022_SOURCE_SIGNED_CONFIRM" =~ ^UV022_ONE_SIGNED_SOURCE_[a-f0-9]{64}(\.[a-f0-9]{64}){0,3}$ ]]
+          [[ "$UV022_SOURCE_SIGNED_CONFIRM" == 'UV022_SOURCE_PREFLIGHT_NO_PROVIDER' || "$UV022_SOURCE_SIGNED_CONFIRM" == 'UV022_DUE_SIGNED_SOURCE_ONE_AUTO' || "$UV022_SOURCE_SIGNED_CONFIRM" =~ ^UV022_ONE_SIGNED_SOURCE_[a-f0-9]{64}(\.[a-f0-9]{64}){0,3}$ ]]
           test "$ADB_AUTO_COLLECT" = '0'
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
           test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'

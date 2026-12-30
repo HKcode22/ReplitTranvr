@@ -210,3 +210,14 @@ test("I438/T435: empty automatic SOURCE wake exits normally, but explicit missin
   undefined
  ])assert.equal(protectedBranchSourceExitCode(bad),2);
 });
+
+test("the preflight runs the paid job's checks and returns before any request",async()=>{
+ const m=await import("../scripts/uv022-branch-source-runtime.mjs");
+ const {readFileSync}=await import("node:fs");
+ assert.deepEqual(m.signedSourceSelectionFromConfirm(m.SOURCE_PREFLIGHT_CONFIRM),{kind:"preflight"});
+ const src=readFileSync(new URL("../scripts/uv022-branch-source-runtime.mjs",import.meta.url),"utf8");
+ const at=src.indexOf('selection.kind==="preflight"'),get=src.indexOf("runProductionSourceChild({");
+ assert.ok(at>0&&get>at);
+ assert.equal(m.protectedBranchSourceExitCode({status:"SOURCE_PREFLIGHT_GATES_OPEN_NO_PROVIDER",providerCalls:0}),0);
+ assert.equal(m.protectedBranchSourceExitCode({status:"SOURCE_PREFLIGHT_GATES_OPEN_NO_PROVIDER",providerCalls:1}),2);
+});

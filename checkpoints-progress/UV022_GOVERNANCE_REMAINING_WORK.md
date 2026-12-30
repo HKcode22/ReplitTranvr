@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **153 items: 91 done, 62 open.** Before launch: 4 (115 is yours; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **154 items: 91 done, 63 open.** Before launch: 5 (115 is yours; 141 to 143 happen by themselves and are read; 154 is being run). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -68,6 +68,9 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
       New calendar, budget and read-back: runs 52697253687, 52697341749, 52697442824. Package
       52697557247 installed, preservation row 52697808771, release `168cf1712`, switch-on 52698897175.
       41,954 units, 31 run days to February 14.
+- [ ] 154. **Pre-check the paid request job.** The job that spends units reads extra switches that no
+      run had read, because nothing was due. **Done when:** `UV022_SOURCE_PREFLIGHT_NO_PROVIDER` runs
+      green in production (no request, no write). *written*
 - [ ] 115. **Store the clock's GitHub token.** The stored secret `TRAVNR_CRON_RELAY_TOKEN` is refused by
       GitHub (HTTP 401, "token form UNEXPECTED", run of Dec 30 01:20 UTC), so what was pasted is not a
       token. Collection does not use this copy; it only lets the daily check warn you before the clock's

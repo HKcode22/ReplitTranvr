@@ -1780,3 +1780,7 @@ day 14 February). Source access now ends 2027-02-17T06:00Z, 72 hours after the l
 
 2026-12-29, release 107: records only. Release 106 is loaded and Cycle 2 is switched on for 2 January
 (switch-on run 52698897175).
+
+2026-12-30, release 108: the paid request job gets a pre-check (`UV022_SOURCE_PREFLIGHT_NO_PROVIDER`)
+that runs its switches, pins, role logins and due query, and returns before any signed packet,
+reservation or provider call. No behaviour of a real request changes.
