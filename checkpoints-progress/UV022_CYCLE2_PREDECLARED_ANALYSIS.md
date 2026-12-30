@@ -190,5 +190,5 @@ rows are never treated as the same thing. The test days are not used for this.
 f.8 section 13 asks whether a model has learned flights or only how they were collected. Most run days use
 one 4-hour window and three use two 2-hour windows. Among days 1 to 25 only, the chosen model is fitted on
 4-hour days and scored on split-window days, and the result is set beside its score on held-out 4-hour
-days. It is descriptive: with at most three split days it cannot support a claim. A group under 30
+days. It is descriptive: with three split days (1 to 3) and two of up to six hours (10 and 11) it cannot support a claim. A group under 30
 labelled rows is reported by its count alone.

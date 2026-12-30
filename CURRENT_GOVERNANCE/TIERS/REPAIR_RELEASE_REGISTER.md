@@ -1805,3 +1805,7 @@ item 142 (units renew Jan 3) moves to after launch.
 hourly watch fails when requests, answers, records, attestations or outcomes are being lost; the wake's
 lane limit follows its list; outcome requests are not cut inside a repeated local hour; the Phase 7B
 training program is added, tested on made-up rows only. No collection rule, label or input changes.
+
+2026-12-30, release 115: release 114 stopped in CI (run 52757795018) and was never approved to run. This
+release holds its changes, corrects a wrong note about Morocco's clocks, and makes the six-hourly check
+fail when the running Node has outdated time zone rules.

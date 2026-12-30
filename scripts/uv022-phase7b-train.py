@@ -257,7 +257,27 @@ def registry_sources(root):
     return out
 
 
-def develop(rows, registry):
+def window_shapes(path):
+    """Run day -> window shape, from a cycle's signed day plan file."""
+    with open(path, encoding="utf8") as h:
+        days = json.load(h)["reviewedOrdinaryDayEnvelope"]["envelope"]["days"]
+    return {d["runDayIndex"]: d["windowShape"] for d in days}
+
+
+def shape_check(name, names, known, shapes, weighted):
+    """Section 13: fit on one-window days, score days of each other shape beside held-out one-window days."""
+    usual = [r for r in known if shapes.get(r["studyDay"]) == "4h"]
+    fit, same = ([r for r in usual if r["split"] == s] for s in ("train", "validation"))
+    out = {}
+    for shape in sorted(set(shapes.values())):
+        rows = same if shape == "4h" else [r for r in known if shapes.get(r["studyDay"]) == shape]
+        out[shape] = {"rows": len(rows), "days": len({r["studyDay"] for r in rows}),
+                      **({"brier_skill": fit_score(name, names, fit, rows, weighted)[2]["brier_skill"]}
+                         if len(rows) >= 30 and len({r["label"] for r in fit}) == 2 else {"why": "too few labelled rows"})}
+    return out
+
+
+def develop(rows, registry, shapes=None):
     six = [r for r in rows if r["horizon"] == HORIZON and r["split"] != "test"]
     known = [r for r in six if r["label"] in (0, 1)]
     train, val = ([r for r in known if r["split"] == s] for s in ("train", "validation"))
@@ -304,6 +324,7 @@ def develop(rows, registry):
         out, rest = ([r for r in known if (str(value(r, "origin_world_region")) == region) == same] for same in (True, False))
         report["unseen_region"][region] = {"rows": len(out), **({"brier_skill": fit_score(best, names, rest, out, weighted)[2]["brier_skill"]}
                                                                if len(out) >= 30 and rest else {"why": "fewer than 30 labelled rows"})}
+    report["by_window_shape"] = shape_check(best, names, known, shapes, weighted) if shapes else "NOT_RUN_NO_DAY_PLAN_GIVEN"
     ages = [value(r, "reading_minutes_before_cutoff") for r in val]
     report["by_age_of_information"] = [{"minutes": [lo, hi if hi < 10**9 else None], "rows": int(at.sum()),
                                         "brier": float(np.mean((p - yv)[at] ** 2)) if at.any() else None}
@@ -352,11 +373,11 @@ def write_new(path, value):
 
 def main(argv):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    if len(argv) == 3 and argv[0] == "develop":
+    if len(argv) in (3, 4) and argv[0] == "develop":
         for p in (argv[2], argv[2] + ".frozen.json"):
             if os.path.exists(p):
                 fail("OUTPUT_EXISTS")
-        report, frozen = develop(load(argv[1]), registry_sources(root))
+        report, frozen = develop(load(argv[1]), registry_sources(root), window_shapes(argv[3]) if len(argv) == 4 else None)
         report["dataset_sha256"] = sha256(argv[1])
         if frozen:
             write_new(argv[2] + ".frozen.json", {**frozen, "dataset_sha256": report["dataset_sha256"]})

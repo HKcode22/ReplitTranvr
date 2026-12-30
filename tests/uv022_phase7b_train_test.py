@@ -95,6 +95,22 @@ class Train(unittest.TestCase):
                 r["extended"]["wx_wind_speed_kt"] = 1e6
         self.assertEqual(before, T.Encoder(train, ["wx_wind_speed_kt"], True).plan)
 
+    def test_days_with_another_window_shape_are_scored_apart_and_never_fitted(self):
+        plan = os.path.join(HERE, "..", "config", "phase6b", "cycle-02", "phase6-source-day-17.json")
+        shapes = T.window_shapes(plan)
+        self.assertEqual(sorted(d for d, s in shapes.items() if s == "2x2h"), [1, 2, 3])
+        known = [r for r in dataset(per_day=40)[0] if r["label"] in (0, 1)]
+        names, fitted, real = T.input_names(known), [], T.fit_score
+        T.fit_score = lambda m, n, fit, score, w=False: fitted.append({r["studyDay"] for r in fit}) or real(m, n, fit, score, w)
+        try:
+            out = T.shape_check("logistic", names, known, shapes, False)
+        finally:
+            T.fit_score = real
+        self.assertEqual({k: v["days"] for k, v in out.items()}, {"2x2h": 3, "4h": 5, "up-to-6h": 2})
+        self.assertTrue(all("brier_skill" in v for v in out.values()))
+        self.assertTrue(all(not days & {1, 2, 3, 10, 11} and max(days) <= 20 for days in fitted))
+        self.assertIn("why", T.shape_check("logistic", names, known[:20], shapes, False)["2x2h"])
+
 
 if __name__ == "__main__":
     unittest.main()

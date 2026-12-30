@@ -4,6 +4,7 @@ import {execFileSync} from "node:child_process";
 import {cpSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {clearLocalCut} from "../scripts/uv022-outcome-request-compose.mjs";
 
 const repo=new URL("..",import.meta.url).pathname;
 // The builder needs the TypeScript loader, as the staging job runs it.
@@ -72,4 +73,16 @@ test("cycle 3 is built by rule from cycle 2 and switches on only under a matchin
    stage.buildStage({root:process.env.ROOT,settingsPath:"config/phase6b/cycle-03/stage-settings.json",codeSha40:"a".repeat(40)});
   `,{ROOT:root}),/UV022_SUCCESSOR_SEED_DOES_NOT_REPRODUCE/);
  }finally{rmSync(root,{recursive:true,force:true})}
+});
+
+test("Cycle 3's one-piece windows end at clear local times; only a split window in Chile on run day 25 would not",()=>{
+ const days=JSON.parse(run(`
+  import {readFileSync} from "node:fs";
+  import {lastServiceEnd,successorGeometry} from "./scripts/uv022-cycle-successor.mjs";
+  const previous=JSON.parse(readFileSync("config/phase6b/cycle-02/date-geometry-2027-01-02.json","utf8"));
+  console.log(JSON.stringify(successorGeometry({root:process.cwd(),cycle:3,predecessorLastServiceEndUtc:lastServiceEnd(previous)}).days));`)),hour=3600000;
+ const zones=["America/Los_Angeles","America/Santiago","Pacific/Easter","America/Asuncion","Africa/Casablanca","Africa/Cairo","Europe/Paris","Asia/Jerusalem","Australia/Sydney","Pacific/Auckland"];
+ const unclear=hours=>days.flatMap(d=>zones.flatMap(z=>hours.map(h=>Date.parse(d.conservativeStartUtc)+h*hour).filter(t=>clearLocalCut(t,z)!==t).map(()=>d.runDayIndex+" "+z)));
+ assert.deepEqual(unclear([0,4,6]),[]);
+ assert.deepEqual([...new Set(unclear([2,3,5]))],["25 America/Santiago","25 Pacific/Easter"]);
 });

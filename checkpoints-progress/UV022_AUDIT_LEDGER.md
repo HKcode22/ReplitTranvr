@@ -10,8 +10,8 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | V3.9_F8_FULL_PLAN.md | all sections, long lines cut (Dec 30) | ends of long lines; section 19 (sources) and 21 (Phase 2 history) skimmed only |
 | PHASE_6B.md | all, long lines cut; December 15 to 16 candidate notes yield no new Cycle 2 requirement | ends of long paragraphs |
 | PHASE_7B.md | all | none |
-| TIERS/WHY_HOW_CAUSAL_REGISTER.md | the 62 failure families, W063 to W076, titles of W082 to W141, W196 to W220 | bodies of W077 to W195, other dated appendices |
-| TIERS/RECOVERY_REGISTER.md | open failure rows (UV022_OPEN_FAILURE_ROWS.md), C001 to C010, I and T rows marked open | closed I and T rows, dated notes |
+| TIERS/WHY_HOW_CAUSAL_REGISTER.md | the 62 failure families and W063 to W220, first part of each entry | ends of long entries; daily operating notes of UV020 and earlier |
+| TIERS/RECOVERY_REGISTER.md | open failure rows (UV022_OPEN_FAILURE_ROWS.md), C001 to C010, I and T rows marked open | ends of closed rows; daily operating notes of UV020 and earlier (first lines read) |
 | TIERS/SIMPLIFICATION_REGISTER.md | S001 to S040, one line each | dated notes |
 | TIERS/TIER_I_IMPLEMENTATIONS.md, TIER_T_REGRESSIONS.md | I031 to I227 and T001 to T224, first part of each line | later I and T numbers, which are only in dated notes |
 | PACKET_B_DERIVED_RELEASE.md | all | none |
@@ -76,10 +76,15 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 49 | failure emails | do they arrive | yes, about a minute after the failure, among many from `pilot` | a mail filter is the owner's choice |
 | 50 | relay wake | how many job lanes can be due at once | exit code was capped at 9; Cycle 3's turnover made a tenth and would have failed the wake | fixed, tested with 11 |
 | 51 | seven approved input lists, two reviews | do the stored approvals equal the files | all nine equal, read Dec 30 | none |
-| 52 | f.8 5.3 | clock-change tests | none existed. In Cycle 2 only Morocco changes (Feb 7, inside run day 25). Boards are asked for whole and are safe; outcome requests were cut inside the repeated hour and could have missed or refused that day | cuts moved, tests added; Cycle 3 check is checklist 156 |
-| 53 | f.8 13 | train on 4-hour windows, test on split windows | missing from the analysis plan | added as its section 13; not coded (checklist 106) |
+| 52 | f.8 5.3 | clock-change tests | none existed. No zone changes during Cycle 2. (First written here that Morocco does: wrong, from outdated rules on the agent's Mac; Morocco stopped changing clocks in September 2026.) Outcome requests could be cut inside a repeated hour in Cycle 3 | cuts moved, tests added; Cycle 3 check is checklist 156 |
+| 53 | f.8 13 | train on 4-hour windows, test on split windows | missing from the analysis plan | added as its section 13 and coded in the training program |
 | 54 | f.8 13.6 | age buckets, learning-curve formula, median and indicator for missing values | age buckets differ for a stated reason; median and indicator used; the curve reports points and does not fit the formula | recorded; fit it only if enough points exist |
 | 55 | f.8 3, 9, 11, 15 (R1 to R7) | Flight Alert credits, webhooks, anchor probes | Cycle 2 uses no alerts or webhooks and its airports were drawn from the signed frame | none |
 | 56 | f.8 6.2 | airborne records | not collected; records before departure only | none (item 94) |
 | 57 | f.8 13 | unseen airport, route and aircraft checks | impossible: records hold none of the three | stated in the analysis plan |
 | 58 | F008, F044, F045, F054 | a regression, or a reason they do not apply | F008 has tests; the other three belong to the old policy change and merge to main | UV022_OPEN_FAILURE_ROWS.md |
+| 59 | W131 to W142 | later pages of due requests must not be skipped by an early stop | concerns the older page-by-page host; the 12-minute loop reads what is due every 30 seconds. 96 flights on one cutoff were all written (run 52320688506) | none |
+| 60 | cause register, closed rows | anything else that binds Cycle 2 | nothing new: the rest are repairs to older code, with tests here or on `main` | checklist 150 closed |
+| 61 | Cycle 3 dates (Feb 27 to Apr 11), all time zones | windows ending in a repeated hour | none, unless run day 25 (Apr 4) is a split window at a Chilean airport | tested; checklist 156 |
+| 62 | npm audit, production packages | known weaknesses | none high or critical, one low; collection code uses only `pg` | none |
+| 63 | time zone rules, tz 2026b to 2026f | requests use local time, so the running Node must know current rules. British Columbia, Alberta, the Northwest Territories, Manitoba, Morocco and Cuba changed theirs in 2026 | production ran Node 24.24.0 with rules 2026e: right for all but Cuba, an hour off until Node adds 2026f. Nothing checked this | the six-hourly switch check now fails on outdated rules and names Cuba as awaited (checklist 157) |

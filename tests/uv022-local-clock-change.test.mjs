@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import {EXPECTED,clockRules,offsetMinutes} from "../scripts/uv022-clock-rules.mjs";
 import {clearLocalCut,clearLocalParts,localMinute,outcomeRequestParts,outcomeSettings} from "../scripts/uv022-outcome-request-compose.mjs";
 
 const at=x=>Date.parse(x),hour=3600000;
@@ -26,9 +27,21 @@ test("a UTC window crossing local midnight changes the local date",()=>{
 const zones=Intl.supportedValuesOf("timeZone"),offset=(ms,zone)=>at(localMinute(ms,zone)+"Z")-ms;
 const cycle2=JSON.parse(fs.readFileSync(new URL("../config/phase6b/cycle-02/phase6-source-day-17.json",import.meta.url))).reviewedOrdinaryDayEnvelope.envelope.days;
 
-test("only Morocco and Western Sahara change clocks during Cycle 2",()=>{
+test("no zone changes its clocks during Cycle 2, under current rules",()=>{
  const days=["2027-01-01T00:00:00Z","2027-01-20T00:00:00Z","2027-02-06T00:00:00Z","2027-02-08T00:00:00Z","2027-02-17T06:00:00Z"].map(at);
- assert.deepEqual(zones.filter(z=>new Set(days.map(d=>offset(d,z))).size>1),["Africa/Casablanca","Africa/El_Aaiun"]);
+ // Rules older than tz 2026c still have Morocco moving on February 7.
+ const old=clockRules().outdated.includes("Africa/Casablanca")?["Africa/Casablanca","Africa/El_Aaiun"]:[];
+ assert.deepEqual(zones.filter(z=>new Set(days.map(d=>offset(d,z))).size>1),old);
+});
+
+test("outdated time zone rules are named, and Cuba is reported without failing",()=>{
+ const right=(ms,z)=>EXPECTED[z];
+ assert.deepEqual([clockRules(right).status,clockRules(right).outdated,clockRules(right).awaited],["UV022_CLOCK_RULES_OK",[],[]]);
+ const winnipeg=clockRules((ms,z)=>z==="America/Winnipeg"?-360:right(ms,z));
+ assert.deepEqual([winnipeg.status,winnipeg.outdated],["UV022_CLOCK_RULES_OUTDATED",["America/Winnipeg"]]);
+ const havana=clockRules((ms,z)=>z==="America/Havana"?-300:right(ms,z));
+ assert.deepEqual([havana.status,havana.awaited],["UV022_CLOCK_RULES_OK",["America/Havana"]]);
+ assert.equal(offsetMinutes(at("2027-01-15T12:00:00Z"),"Asia/Kolkata"),330);
 });
 
 test("no Cycle 2 service window starts or ends at an unclear local time",()=>{
@@ -39,10 +52,8 @@ test("no Cycle 2 service window starts or ends at an unclear local time",()=>{
 });
 
 test("outcome requests are never cut inside a repeated hour, and still cover the window once",()=>{
- const s=outcomeSettings(),from=at("2027-02-07T00:00:00Z"),to=from+4*hour,parts=outcomeRequestParts(from,to,s.queryMinutes,s);
- const show=zone=>clearLocalParts(parts,zone).map(p=>[p.from,p.to].map(x=>new Date(x).toISOString().slice(11,16)).join("-"));
- assert.deepEqual(show("Africa/Casablanca"),["00:00-00:59","00:59-03:00","03:00-04:00"]);
- assert.deepEqual(clearLocalParts(parts,"Asia/Dubai"),parts);
- assert.deepEqual(clearLocalParts(parts,"America/Los_Angeles"),parts);
- for(const p of clearLocalParts(parts,"Africa/Casablanca"))assert.ok(localMinute(p.from,"Africa/Casablanca")<localMinute(p.to,"Africa/Casablanca"));
+ const s=outcomeSettings(),from=at("2027-04-03T14:00:00Z"),to=from+4*hour,parts=outcomeRequestParts(from,to,s.queryMinutes,s),zone="Australia/Sydney";
+ assert.deepEqual(clearLocalParts(parts,zone).map(p=>[p.from,p.to].map(x=>new Date(x).toISOString().slice(11,16)).join("-")),["14:00-14:59","14:59-17:00","17:00-18:00"]);
+ for(const p of clearLocalParts(parts,zone))assert.ok(localMinute(p.from,zone)<localMinute(p.to,zone));
+ for(const same of ["Asia/Dubai","America/Los_Angeles"])assert.deepEqual(clearLocalParts(parts,same),parts);
 });

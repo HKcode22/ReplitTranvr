@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **156 items: 93 done, 63 open.** Before launch: 3 (155 is run after the next release; 141 and 143 happen by themselves and are read). After launch: 21. Before Cycle 3: 7. Later: 32. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **157 items: 94 done, 63 open.** Before launch: 3 (155 is run after the next release; 141 and 143 happen by themselves and are read). After launch: 22. Before Cycle 3: 7. Later: 31. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -262,6 +262,12 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
 - [ ] 63. FAA ground stops and delay programs for US airports. **Cycle 3**
 - [ ] 149. After the first stored response, read the whole-cycle counts and check the planned column
       matches the signed schedule and no record is listed without a source request.
+- [ ] 157. **Local time agrees with the provider's.** Six places changed their clock rules in 2026 (British
+      Columbia, Alberta, the Northwest Territories, Manitoba, Morocco, Cuba). Production's Node knows all but
+      Cuba's, which no Node 24 release has yet; the six-hourly check fails if rules are outdated and names
+      Cuba. If a Cuban airport is drawn, one hour of its four-hour window can be missed. **Done when:** the
+      first board from one of these places shows the same local offset in the provider's answer as in our
+      request, or the cycle draws none of them.
 
 ## C. Before Cycle 3 (by February 14)
 
@@ -295,11 +301,12 @@ Needed for collection to carry on after Cycle 2.
       must wake the job after the last cycle.
 
 - [ ] 156. **Clock changes in Cycle 3.** Airport requests use local times. A skipped hour is handled. When an
-      hour repeats, one local time names two moments. In Cycle 2 only Morocco does this (Feb 7, 02:00 UTC,
-      inside run day 25). Its boards are safe, and Dec 30 outcome requests were fixed so that no cut falls
-      in the repeated hour (`tests/uv022-local-clock-change.test.mjs`). Cycle 3 meets more changes: United
-      States Mar 14, Europe Mar 28, Chile, Australia and New Zealand Apr 3 to 4. **Done when:** a check on
-      the Cycle 3 files shows no service window starting or ending in a repeated hour.
+      hour repeats, one local time names two moments. No zone changes during Cycle 2. Cycle 3 meets several:
+      United States Mar 14, Europe Mar 28, Chile, Australia and New Zealand Apr 3 to 4. Built Dec 30:
+      outcome requests are no longer cut inside a repeated hour. Checked on the dates the generator gives
+      (Feb 27 to Apr 11), all time zones: no 4-hour or 6-hour window ends in a repeated hour. Only a split
+      window at a Chilean airport on run day 25 (Apr 4) would. **Done when:** the Cycle 3 files show run
+      day 25 is not a split window, or no Chilean airport can be drawn for it.
 
 ## D. Later improvements, not needed for launch
 
@@ -468,8 +475,7 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       not built. *written*
       Dec 30: training and evaluation are now built and tested on made-up rows
       (`scripts/uv022-phase7b-train.py`): the plan's comparison models, checks and one-time test opening.
-      **Still open:** fitting on real labelled rows, which do not exist yet. The 4-hour against split-window
-      check (f.8 section 13) is declared in the analysis plan but not coded.
+      **Still open:** fitting on real labelled rows, which do not exist yet.
 - [ ] 107. **Switch on the licensed store** (only with a plan that allows extended caching): you
       confirm the plan, run the research tables command, the policy file names the plan and its end
       date, and you approve that file. **Cycle 3, your decision**
@@ -487,9 +493,11 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       and hoped to use delay passed from an aircraft's earlier flight. Requests ask for departures only, so
       the inbound flight is not seen. Adding arrivals costs more units and a new signed schedule, so it is a
       Cycle 3 design choice.
-- [ ] 150. Finish reading the sources marked unread in `UV022_AUDIT_LEDGER.md`. Anything found that affects
-      Cycle 2 moves up to section A. Dec 30: f.8 and the I, T, S and C tier lists read (long lines cut);
-      nothing new holds Cycle 2. Left: middle of the cause register, closed recovery rows, dated notes.
+- [x] 150. **Governing documents read against Cycle 2.** Dec 30: f.8, Phase 5B, 6B and 7B, Packets A and B,
+      Amendment E, C+D and the F, I, T, S, C and W registers. Findings 1 to 62 are in
+      `UV022_AUDIT_LEDGER.md`; those that affected Cycle 2 were fixed. **Limit:** long lines were read in
+      part, and the daily operating notes of UV020 and earlier only by their first lines. The ledger says
+      which.
 
 # Finished items and notes, by subject
 - [x] 151. **History of earlier days as an input: built. This item was wrong when added.** Records get the

@@ -22,7 +22,7 @@ const openIn=letter=>items().filter(i=>!i.done&&i.section.startsWith("## "+lette
 
 test("every checklist number appears once and none is missing",{skip},()=>{
  const seen=items().map(i=>i.n).sort((a,b)=>a-b);
- assert.ok(seen.length>=156,"an item was removed");
+ assert.ok(seen.length>=157,"an item was removed");
  assert.deepEqual(seen,Array.from({length:seen.length},(_,i)=>i+1));
 });
 

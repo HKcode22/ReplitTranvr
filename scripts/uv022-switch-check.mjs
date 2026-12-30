@@ -2,6 +2,7 @@
 // The paid and outcome jobs read them only when work is due, so a wrong one
 // used to show first on the day it lost data. Prints names, never values.
 import {pathToFileURL} from "node:url";
+import {clockRules} from "./uv022-clock-rules.mjs";
 export const REQUIRED=Object.freeze({
  V39_P5_SOURCE_OWNER_APPROVED:"1",V39_PHASE5_FREEZE_SIGNED:"1",V39_PHASE5_SOURCE_RIGHTS_APPROVED:"1",
  V39_P5_SEVEN_REST_BUDGET_SIGNED:"1",V39_P5_REST_UNIT_PRICE_APPROVED:"1",V39_P5_SOURCE_DB_ROLE_REVIEWED:"1",
@@ -19,5 +20,8 @@ export function switchCheck(env){
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const r=switchCheck(process.env);
  console.log(JSON.stringify(r));
- if(r.notMet.length)process.exitCode=2;
+ // Local times in requests are only right if this Node has current rules.
+ const c=clockRules();
+ console.log(JSON.stringify(c));
+ if(r.notMet.length||c.outdated.length)process.exitCode=2;
 }
