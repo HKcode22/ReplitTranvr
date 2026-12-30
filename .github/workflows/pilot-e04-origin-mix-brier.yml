@@ -1,0 +1,78 @@
+name: Pilot E04 — original six-hub source mix matched Brier sensitivity
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e04-origin-mix-brier.yml'
+      - 'scripts/audit_pilot_e04_origin_mix_brier.py'
+      - 'scripts/test_audit_pilot_e04_origin_mix_brier.py'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pilot-e04-origin-mix-brier
+  cancel-in-progress: false
+jobs:
+  pinned-origin-mix:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Strict source-only transport and subgroup metric negative tests
+        run: |
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e04_origin_mix_brier.py -v
+          python -m py_compile scripts/audit_pilot_e04_origin_mix_brier.py
+      - name: Retrieve exact pinned original E04 rich model and source ZIP only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --silent --show-error --location --retry 2 \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/HKcode22/ReplitTranvr/actions/artifacts/18148758218/zip" \
+            --output e04-original-rich.zip
+          echo 'c177f38e66fd2769c671f8d29c438d6e8eda75884b596fcdbe6b78be18fd8c63  e04-original-rich.zip' | sha256sum --check
+      - name: Verify all eight prior model weights and original BTS population receipt, then reweight exposed Brier only
+        run: |
+          PYTHONPATH=scripts python scripts/audit_pilot_e04_origin_mix_brier.py \
+            e04-original-rich.zip \
+            reports/PILOT_E04_ORIGINAL_BTS_SIX_HUB_CENSUS_15M_2026_12_29.json \
+            --output origin-mix-brier-report.json
+          python - <<'PY'
+          import json
+          r=json.load(open('origin-mix-brier-report.json'))
+          assert r['status']=='PINNED_HISTORICAL_ORIGIN_MIX_SENSITIVITY_ONLY'
+          assert r['schema']=='travnr-e04-origin-mix-matched-brier-sensitivity-v1'
+          assert r['originalSourceDevelopmentRows']==244425
+          assert r['selectedDevelopmentRows']==51878
+          assert r['pinnedRichArtifactId']==18148758218
+          assert r['pinnedOriginalCensusArtifactId']==18154180525
+          assert r['pinnedSourceTransportVerified'] is True
+          assert r['pinnedNativeWeightShaReceiptsVerified'] is True
+          assert r['newModelFits']==0
+          assert r['sourcePopulationIsSampled'] is True
+          assert r['completeSixHubOriginalBtsSourceCensus'] is True
+          assert set(r['originShares'])=={'STL','ORD','ATL','DEN','DFW','LAX'}
+          assert set(r['targets'])=={'cancellation','material_60'}
+          for name,expected in [('cancellation',1124),('material_60',5584)]:
+              t=r['targets'][name]
+              assert t['knownEvents']==expected and t['knownScheduledRows']==51878
+              assert t['originOnlyWeighting'] is True
+              assert set(t['originMixCandidateBrier'])=={'STATIC','FAA','METAR','JOINT'}
+          for k in ('completeAllAirlineAndAgencySchedules','originalReceiverReceiptVerified',
+                 'originalAsIssuedScheduleVerified','withinOriginSelectionExchangeabilityProven',
+                 'independentBlindValidation','developmentUsedForModelSelection','customerReady',
+                 'promotionAllowed'):
+              assert r[k] is False, k
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e04-original-hub-mix-brier-sensitivity
+          path: origin-mix-brier-report.json
+          retention-days: 30
