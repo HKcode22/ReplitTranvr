@@ -33,7 +33,7 @@ export function compareFrozenReviewRank(baseline,masked,k){
   topKRetained:retained,topKDisplaced:k-retained,
   topKOverlapFraction:retained/k,
   topKJaccard:retained/(2*k-retained),
-  meanAbsoluteRankDisplacement,
+  meanAbsoluteRankDisplacement:meanAbsRankDisplacement,
   originalFlightIdsOrOutcomeLabelsExposed:false,
   noUsefulReviewCaptureOrAccuracyMeasured:true};
 }
