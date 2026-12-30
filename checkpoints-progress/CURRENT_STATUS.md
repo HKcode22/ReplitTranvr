@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 09:15 PM PST — four optional 60min input/source cutoff regressions plus L0 research markdown packet privacy guard verified in exact CI, only their finite tasks [x].** Current model unchanged; E05 2025-only earlier-fold fitting still in progress; L1/L2 HOLD. [checkpoint](./2026-12-30/2026-12-30T05-15-00-805Z-1e22180e440e.md).
+
 **Dec 29, 2026, 09:13 PM PST — TravelPlex public L0 README research-evidence input boundary strengthened against forged private text, count and release claims; exact CI PENDING.** No real customer data, no paid source, no model promotion. [checkpoint](./2026-12-30/2026-12-30T05-13-15-235Z-a3da1504a897.md).
 
 **Dec 29, 2026, 09:11 PM PST — four new synthetic source-cutoff/coverage tests for teammate PR #1161 optional 60-minute cancellation inputs implemented, exact native CI pending.** No new model fit, provider right, partner or live release. [checkpoint](./2026-12-30/2026-12-30T05-11-39-269Z-00f1f0f8cf47.md).
