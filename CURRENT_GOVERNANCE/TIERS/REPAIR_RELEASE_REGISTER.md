@@ -1792,3 +1792,7 @@ refusal code (run 52743194347 refused without saying why).
 `V39_P5_REST_UNIT_PRICE_APPROVED` not set; checklist item 154.
 
 2026-12-30, release 111: release 110 had dropped checklist items 83 and 140 by mistake; restored.
+
+2026-12-30, release 112: the six-hourly production report checks every approval switch the
+collection, record and outcome jobs need, and fails (which emails the owner) when one is wrong.
+Names only. The 24-hour switches are reported without failing while those records are paused.
