@@ -66,6 +66,37 @@ test('only options still on the board are labelled as board options in the revie
  assert.ok(shown.every(o=>o.bookable===false&&o.inventoryVerified===false));
 });
 
+test('board source attribution requires exact current unedited board id and fields, not just matching schedule',()=>{
+ const original=boardAlternatives(alert,[{pulledAt:T0,legs:[leg('1006',T0+3*H)]}],{now:T0});
+ const value=original.options[0];
+ const copy=structuredClone(value);
+ const manual={...copy,id:'OPTION-7'};
+ const idSpoof={...copy,id:'BOARD-9'};
+ const priceSpoof={...copy,priceUsd:155};
+ const seatsSpoof={...copy,seatsAvailable:2};
+ const cabinSpoof={...copy,segments:[{...copy.segments[0],cabin:'economy'}]};
+ const foreignField={...copy,source:'GDS_VERIFIED'};
+ const editedSchedule={...copy,segments:[{...copy.segments[0],arrivalLocal:'19:55'}]};
+ assert.deepEqual([...matchingBoardOptionIds([copy,manual,idSpoof,priceSpoof,seatsSpoof,
+   cabinSpoof,foreignField,editedSchedule],original)],['BOARD-1']);
+ for(const item of [manual,idSpoof,priceSpoof,seatsSpoof,cabinSpoof,foreignField,editedSchedule])
+   assert.deepEqual([...matchingBoardOptionIds([item],original)],[]);
+ // Neither duplicate requests nor contradictory current records prove one
+ // unambiguous source option. Even if the schedules happen to be identical.
+ assert.deepEqual([...matchingBoardOptionIds([copy,copy],original)],[]);
+ assert.deepEqual([...matchingBoardOptionIds([copy],{
+  options:[copy,{...copy,segments:[{...copy.segments[0],arrivalLocal:'19:55'}]}]
+ })],[]);
+ assert.deepEqual([...matchingBoardOptionIds([copy],{options:[copy,copy]})],[]);
+ const result={options:[{optionId:'OPTION-7',headline:'Verify',policyFlags:[],
+   agentChecks:['Check the agency GDS']}]};
+ const label=advisorRebookingOptions(result,[manual],{
+   boardOptionIds:matchingBoardOptionIds([manual],original)})[0];
+ assert.equal(label.source,'ADVISOR_ENTERED_GDS_NOT_VERIFIED');
+ assert.equal(label.bookable,false);
+ assert.equal(label.inventoryVerified,false);
+});
+
 function browser(responses={}){
  const card={id:'a',scoredAt:100,level:'act',flight:'WN1234',origin:'STL',dest:'DEN',schedDep:1000,headline:'Research only',
   reasons:[],actions:[],frozenHorizons:[],rulesCheck:{scheduleBinding:'a'.repeat(64),causeNote:'Unknown'}};

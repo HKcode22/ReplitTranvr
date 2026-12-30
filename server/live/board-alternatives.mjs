@@ -122,9 +122,42 @@ export function boardAlternatives(alert, boards, { now = Date.now(), limit = 6, 
     nonstopOnly: true, inventoryVerified: false, priceVerified: false, bookingActionAuthorized: false };
 }
 
-/** Ids of requested options whose flights match, segment for segment, a current board candidate. */
+/** Exact unmodified saved-board option, not a user-entered lookalike.
+ * Option IDs are local to the current read. A matching flight schedule by
+ * itself cannot establish board provenance (nor verify seats, fare, rights).
+ * Fail closed for edited fields, duplicate IDs and ambiguous current options.
+ */
+const BOARD_OPTION_KEYS = ['id','priceUsd','seatsAvailable','segments'];
+const BOARD_SEGMENT_KEYS = ['arrivalLocal','carrier','date','departureLocal','dest','flightNumber','origin'];
+const exactKeys = (obj, expected) => obj && typeof obj === 'object' && !Array.isArray(obj) &&
+  Object.keys(obj).sort().join('|') === expected.join('|');
+const exactBoardOption = o => {
+  if (!exactKeys(o, BOARD_OPTION_KEYS) || typeof o.id !== 'string' ||
+      !/^BOARD-[1-9][0-9]*$/.test(o.id) || o.priceUsd !== null ||
+      o.seatsAvailable !== null || !Array.isArray(o.segments) || o.segments.length !== 1 ||
+      !exactKeys(o.segments[0], BOARD_SEGMENT_KEYS)) return null;
+  const s = o.segments[0];
+  if (!BOARD_SEGMENT_KEYS.every(k => typeof s[k] === 'string')) return null;
+  return JSON.stringify([o.id,s.carrier,s.flightNumber,s.date,s.origin,s.dest,
+    s.departureLocal,s.arrivalLocal]);
+};
+/** Current exact board IDs whose *entire schedule-only* payload remains intact.
+ * Never turn arbitrary advisor-entered matching schedules into board evidence.
+ */
 export function matchingBoardOptionIds(requested, current) {
-  const sig = o => JSON.stringify((o?.segments ?? []).map(x => [x.carrier, x.flightNumber, x.date, x.origin, x.dest, x.departureLocal, x.arrivalLocal]));
-  const onBoard = new Set((current?.options ?? []).map(sig));
-  return new Set((Array.isArray(requested) ? requested : []).filter(o => typeof o?.id === 'string' && onBoard.has(sig(o))).map(o => o.id));
+  const candidates = new Map(), bad = new Set(), count = new Map();
+  for (const o of Array.isArray(current?.options) ? current.options : []) {
+    const signature = exactBoardOption(o);
+    if (signature === null) continue;
+    if (candidates.has(o.id) || bad.has(o.id)) {
+      candidates.delete(o.id); bad.add(o.id);
+    } else candidates.set(o.id,signature);
+  }
+  for (const o of Array.isArray(requested) ? requested : [])
+    if (typeof o?.id === 'string') count.set(o.id,(count.get(o.id) ?? 0)+1);
+  return new Set((Array.isArray(requested) ? requested : []).filter(o => {
+    const signature = exactBoardOption(o);
+    return signature !== null && count.get(o.id) === 1 &&
+      candidates.get(o.id) === signature && !bad.has(o.id);
+  }).map(o => o.id));
 }
