@@ -99,6 +99,8 @@ export function settings(env = process.env) {
     // Dec 30: pull the destination's next-day boards for a flight that lands after local midnight there
     // (LIVE_PULL_ARRIVAL_DAY=0 turns it off)
     pullArrivalDay: env.LIVE_PULL_ARRIVAL_DAY !== '0',
+    // Dec 30: refetch a board copy taken before its half began once the half has started (LIVE_REFETCH_PRESTART_BOARD=0 off)
+    refetchPrestartBoard: env.LIVE_REFETCH_PRESTART_BOARD !== '0',
     // Dec 28: read Iowa State alert rows as training did; LIVE_NWS_TRAINING_ROWS=0 restores Hamza's stricter rule
     nwsTrainingRows: env.LIVE_NWS_TRAINING_ROWS !== '0',
     // Dec 29: V3 inbound inputs that training itself leaves empty are not gaps (inputs.mjs v3InboundGaps);
@@ -206,6 +208,10 @@ export function arrivalDayAtDest(arrivalLocal, dep, destTz) {
   const arrMin = Number(m[1]) * 60 + Number(m[2]);
   if (arrMin >= 24 * 60) return null;
   return arrMin < localMinutes(dep, destTz) ? addDays(localDate(dep, destTz), 1) : null;
+}
+/** Dec 30: true when a board copy was fetched before its half began and the half has now begun. */
+export function prestartBoardCopy(pulledAt, halfStart, T) {
+  return Number.isFinite(pulledAt) && Number.isFinite(halfStart) && Number.isFinite(T) && pulledAt < halfStart && halfStart <= T;
 }
 export function matchedFrozenOutcome(record, leg, gradingAt) {
   if (!leg || leg.identityConflict || leg.key !== record.flightKey ||
@@ -363,7 +369,12 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const T = now();
     if (old && Number.isFinite(old.pulledAt) && old.pulledAt > T)
       throw Error('Future board cache receipt; preserve original and do not refetch');
-    if (old && !force && Number.isFinite(old.pulledAt) &&
+    // Dec 30: a copy fetched before this half began holds only the schedule, so it cannot cover the half once it
+    // has started (halfCovered); DL113 (Dec 30) was refused 12 min after local midnight on such a copy. Refetch it
+    // once the half has begun instead of waiting out the refresh interval. LIVE_REFETCH_PRESTART_BOARD=0 turns it off.
+    const halfStart = cfg.refetchPrestartBoard && known?.[iata]?.tz ? zonedToUtc(date, HALVES[half][2], known[iata].tz) : null;
+    const prestartCopy = Boolean(old) && prestartBoardCopy(old.pulledAt, halfStart, T);
+    if (old && !force && !prestartCopy && Number.isFinite(old.pulledAt) &&
         T - old.pulledAt < cfg.boardRefreshMin * MIN) return old;
     const [from, to] = HALVES[half];
     const r = await adb.board(iata, `${date}T${from}`, `${date}T${to}`);
