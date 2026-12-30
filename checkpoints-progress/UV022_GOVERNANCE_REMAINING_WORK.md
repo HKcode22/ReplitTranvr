@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-29. **134 items, 72 done, 62 open: 6 to do before the first request, 56 later.**
+Updated 2026-12-29. **135 items, 72 done, 63 open: 6 to do before the first request, 57 later.**
 
 | Term | When (Pacific) |
 |---|---|
@@ -20,7 +20,7 @@ yet. Checks that only real flights can make are also in
 Tick an item only when its proof exists. **written**: code and unit tests. **tested**: run against a
 real database in CI. **live**: run in production and read back. **missing**: not built.
 
-A new item is added for a shown defect or on your direction. Items 109 to 134 were added on
+A new item is added for a shown defect or on your direction. Items 109 to 135 were added on
 Dec 29 after a new audit of the code, the backup clock and the plan. Items 91 to 106 were added on Dec 29
 on your direction, after a second reading of `uv022-4.txt`. They replace the former section 12
 (`U4.01` to `U4.52`, commit `cc89758d`); where each went is in the table near the end.
@@ -498,6 +498,11 @@ captured before its cutoff cannot be added later.
 - [x] 134. **Missing labels handled in the dataset export** (your direction, Dec 29): who is left
       out, the lowest and highest possible rate, and weights so labelled rows stand for the rest.
       Nothing is filled in. Section 10 of the analysis plan. *tested on made-up rows*
+
+- [ ] 135. **Close the old open failure families with Cycle 2 evidence** (recovery register: F010
+      collection, F017 uncertain reserved requests, F026 scientific yield, F033 timing, F034 and F041
+      schedule reliability). Record for each what the first week showed. Engineering alone does not
+      close them. **First week of Cycle 2**
 
 ## 9. Your directions of Dec 28 and 29: counts, inputs, Packet B, rights, plans, team
 
