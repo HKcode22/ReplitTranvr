@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **154 items: 92 done, 62 open.** Before launch: 4 (154 needs your one command; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **154 items: 92 done, 62 open.** Before launch: 3 (154 needs your one command; 141 and 143 happen by themselves and are read). After launch: 21. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -60,7 +60,6 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
 |---|---|---|---|
 | 154 | Set the unit-price approval switch; without it every paid request is refused | you, then agent re-checks | before Jan 1, 9:45 AM |
 | 141 | Airport draw confirmed | agent reads; it runs by itself | Wed Dec 30, after 4 PM |
-| 142 | Units renewed for the new month | agent reads; it renews by itself | Sun Jan 3, after 6:21 PM |
 | 143 | Day 1 prepared before its first request | agent reads; it runs by itself | Fri Jan 1, before 9:45 AM |
 
 - [x] 153. **Cycle 2 moved to start January 2 (UTC).** You signed; loaded and switched on Dec 29.
@@ -96,9 +95,6 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
       proves the machinery and says nothing about label quality. *real flights, moved clock*
 - [ ] 141. **Airport draw.** **Done when:** the draw job after Dec 30 4 PM shows a drawn day. **If it
       fails:** you get GitHub's email; nothing is drawn until fixed, and Day 1 is lost after Jan 1.
-- [ ] 142. **Units renewed.** The provider month ends Jan 4 02:21 UTC (Sun Jan 3, 6:21 PM). On Dec 30:
-      60,000 limit, 56,397 left. **Done when:** the free check after that time shows a new renewal date.
-      **If the plan did not renew:** requests would be refused from Jan 3, 6:21 PM.
 - [ ] 143. **Day 1 prepared.** **Done when:** the daily report shows Day 1's requests published before
       9:45 AM Jan 1. **If it is not:** the report raises `DAY_NOT_PUBLISHED` and emails you.
 
@@ -148,6 +144,11 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
 
 Nothing to build. Each ticks when real flights or a scheduled date show it. **These do not hold the launch.**
 
+- [ ] 142. **Units renewed.** The provider month ends Jan 4 02:21 UTC (Sun Jan 3, 6:21 PM). On Dec 30:
+      60,000 limit, 56,397 left. **Done when:** the free check after that time shows a new renewal date.
+      **If the plan did not renew:** requests would be refused from Jan 3, 6:21 PM.
+      Moved here Dec 30: the renewal comes after the first request, and 56,379 units cover the 536
+      needed until then.
 - [ ] 2. Airport draw, due Dec 30 16:00 Pacific. Runs on its
       own; read back that it happened.
 - [ ] 3. Day 1 prepared and published before its first request, with room to fix a failure. With

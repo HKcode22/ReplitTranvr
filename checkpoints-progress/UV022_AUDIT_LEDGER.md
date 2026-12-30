@@ -70,3 +70,4 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 43 | clock token | what uses `TRAVNR_CRON_RELAY_TOKEN` | lease renewal, not only the expiry warning; stored token valid to 2027-03-20 | checklist 115 done |
 
 | 44 | outcome job switches | are they read before something is due | no; `scripts/uv022-switch-check.mjs` now checks all 18 in the six-hourly report | release 112 |
+| 45 | all 18 approval switches | production run 52749249862 | only `V39_P5_REST_UNIT_PRICE_APPROVED` is not met; it also blocks outcome requests | checklist 154 |

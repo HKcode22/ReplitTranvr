@@ -1,6 +1,7 @@
 # UV022 Cycle 2: release acceptance report
 
-Written 2026-12-29. This is the report you accept or refuse (checklist item 91). Nothing has been
+Written 2026-12-29, brought up to date 2026-12-30 (release 112). The version you accepted is in commit
+`32147897`. Nothing has been
 collected in production yet, so no line below claims that real flights have proved it.
 
 How to read the state words:
@@ -17,35 +18,38 @@ How to read the state words:
 | Item | Value |
 |---|---|
 | Branch | `phase6b/uv022-clean-restart` of `HKcode22/ReplitTranvr` |
-| Code commit | `32147897f59168d07113449d1b40e323bbf883a6`. Later commits that change only documents do not change what runs |
-| Backup clock code | `c10b84314cd50e4b4534697f2525355f682d5c0b` (pin), `HKcode22/TravnrClockRelay` |
+| Code commit | release 112, `f26b5f5a0168663705d82c7b958286189a56a7b9`. Later commits that change only documents do not change what runs |
+| Backup clock code | `c3e73e554fcbb278da910f65764c82c488d8f259` (pin), `HKcode22/TravnrClockRelay` |
 | Main | `7c17d960b1188ae5ef48dc0cb3021007d9402016`, not merged and not moved |
 
-## 2. Tests (release 89)
+## 2. Tests (release 112)
 
 | Check | Result |
 |---|---|
-| Node tests, local | 1,660 passed, 0 failed, 11 skipped |
+| Node tests, local | 1,698 passed, 0 failed |
 | Producer tests, local | 291 passed, 30 skipped |
 | Governance and branch audit, local | passed, no unclassified file |
-| CI on the released commit | [52640890793](https://github.com/HKcode22/ReplitTranvr/actions/runs/52640890793): green |
+| CI on the released commit | see the newest `UV022 offline regression` run on the branch; a release cannot finish unless it is green |
 
 ## 3. Protected runtime admission
 
-actor audit 52642462150, later records 52642591071, attestation 52642770028: all succeeded
+Every release runs the actor audit, later records and attestation jobs, and all must succeed.
+
+**Open (checklist 154):** the pre-check of the paid job (run 52744532765) found
+`V39_P5_REST_UNIT_PRICE_APPROVED` not set. Until you set it, every paid request is refused.
 
 ## 4. Budget, rights, stop switch and retention
 
 | Item | Value |
 |---|---|
-| Signed calendar | manifest `058b5b34d84b9a54...`, 31 run days, service windows 6 January to 18 February 2027 (UTC) |
+| Signed calendar | manifest `4641c661...`, 31 run days, service windows 2 January to 14 February 2027 (UTC), 41,954 units |
 | Unit ceiling signed for the cycle | 49,468, with a floor of 1,000 units never spent |
-| Forecast actual use (24-hour requests paused) | about 9,400: 5,768 in the billing month from 4 January, 3,664 in the next, of 60,000 |
+| Forecast actual use (24-hour requests paused) | 8,192 units for flight boards: 536 before the Jan 3 renewal, 5,352 in the next billing month, 2,304 after; plus outcome requests. Plan: 60,000 a month |
 | Outcome requests | at most 640 units a day, signed; about 24 to 40 expected |
 | Provider rights | `CURRENT_GOVERNANCE/REFERENCE/PROVIDER_RIGHTS_REVIEW.md`; position on kept values in `config/phase6b/reviews/provider-terms-position.md` |
 | Raw provider data | deleted within 7 days (standard plan, no extended caching) |
 | Kept records | coarse values under your Packet B decision; no airport, airline, flight number or exact time |
-| Source access ends | 2027-02-21T06:00Z, 72 hours after the last service window |
+| Source access ends | 2027-02-17T06:00Z, 72 hours after the last service window |
 | Stop switch | stage mode `disable` (command in section 9) |
 | Backups | provider point-in-time recovery, 7 days, accepted as incidental copies |
 
@@ -56,7 +60,7 @@ actor audit 52642462150, later records 52642591071, attestation 52642770028: all
 | Airport draw, day preparation, board requests | 24-hour requests and records (items 14 to 16, 93) |
 | 6-hour and 90-minute records, proofs, attestation | ADS-B positions (share-alike licence; item 18) |
 | Outcome requests, matching and labelled bundles (6-hour records) | BTS data (terms not read; not collected) |
-| 146 extra inputs in six approved lists | Real gate-departure delay as a label (no lawful source yet; item 84) |
+| 170 extra inputs in seven approved lists | Real gate-departure delay as a label (no lawful source yet; item 84) |
 | Weather (NOAA), airport reference (OurAirports), FAA status for US airports | Licensed store for exact values (needs a plan that allows it; item 107) |
 | Deletion of expired source data | Arrivals board and aircraft position (signed plan asks for departures; item 94) |
 | Daily yield report and alarms | Model training (Phase 7B needs labelled rows) |
@@ -70,7 +74,7 @@ actor audit 52642462150, later records 52642591071, attestation 52642770028: all
 | 6-hour and 90-minute record written before its cutoff | tested; on real flights in a rehearsal |
 | Attestation before the cutoff (required for any label) | tested; 2 of 2 in a rehearsal |
 | Outcome request, send and capture | tested |
-| Match and labelled bundle, no source value in it | tested on a moved clock (run 52289671165) |
+| Match and labelled bundle, no source value in it | on real flights with a moved clock (runs 52679850457, 52691469192); every label so far was "no change", so label quality is unproven |
 | Record and label readable after the source is deleted | tested |
 | Reason a record got no label | installed (table exists), empty |
 | Final day's outcomes | source access runs 72 hours past the last service window |
@@ -82,7 +86,7 @@ One real flight has not yet been followed from payment to a dataset row (item 10
 | Group | Count | State |
 |---|---|---|
 | Inputs in the signed record | 10 allowed, 6 filled | installed; the six were on 7 of 7 rehearsal records |
-| Extra inputs beside the record | 146 defined | installed; a rehearsal filled at most 82 of the 112 then listed; the writer has no production row yet |
+| Extra inputs beside the record | 170 defined | installed; rehearsals filled 107 of them at least once, up to 105 on one record; 63 never yet; no production row yet |
 | Label: departure time revised by 15 minutes or more | 1 | tested |
 
 Definitions: [UV022_FEATURE_DICTIONARY.md](UV022_FEATURE_DICTIONARY.md). What survives for training:
@@ -125,9 +129,11 @@ says whether now is safe.
 
 ## 10. Monitoring in Cycle 2
 
-- Jan 3: the airport draw happened.
-- Jan 5: Day 1 was prepared before its first request; first records exist before their cutoffs.
-- Jan 6 and 7: first attestation, first outcome request, first label.
+- Dec 30 after 4 PM: the airport draw happened.
+- Jan 1 before 9:45 AM: Day 1 was prepared; then the first records exist before their cutoffs.
+- Jan 1 to 3: first attestation, first outcome request, first label.
+- Jan 3 after 6:21 PM: units renewed.
+- Every six hours: all approval switches are checked; a wrong one emails you.
 - First week: extra-input rows exist; the coverage report runs; units match the forecast.
 - Details: [UV022_AFTER_DEPLOYMENT_CHECKS.md](UV022_AFTER_DEPLOYMENT_CHECKS.md).
 
@@ -135,7 +141,7 @@ says whether now is safe.
 
 Built and tested: dates by rule, airport frame read before the seed exists, a public randomness
 seed, and one standing approval instead of a signature per cycle
-(`scripts/uv022-cycle-successor.mjs`). Still to do before Cycle 2 ends on 18 February:
+(`scripts/uv022-cycle-successor.mjs`). Still to do before Cycle 2 ends on 14 February:
 
 - generate and release the Cycle 3 files;
 - store Cycle 3's protected values and role plan (done in a release, no signature);
@@ -147,7 +153,7 @@ Cycle 3 is therefore not yet hands-free.
 
 Accepted by the owner in chat on 2026-12-29: "I ACCEPT EVERYTHINGFOR 91 ON THE LIST".
 
-The sections above were written at release 89. Releases 90 to 93 (now `0073120f3ebe`) added destination
+You accepted the text of release 89. The sections above now show release 112. Releases 90 to 93 (now `0073120f3ebe`) added destination
 weather inputs, the automatic coverage counts, the missing-label report, the one-record trace and a fix
 that lets a stopped cycle be switched on again. Nothing listed as off in section 5 was switched on.
 

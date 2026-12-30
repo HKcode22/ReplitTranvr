@@ -22,4 +22,8 @@ test("every approval switch a job reads is covered by the check and passed to it
  assert.deepEqual([...used].filter(k=>!known.has(k)&&!byPackage.has(k)),[]);
  const step=yml.slice(yml.indexOf("- name: Check every approval switch"),yml.indexOf("node scripts/uv022-switch-check.mjs"));
  for(const k of known)assert.ok(step.includes(`${k}: \${{ secrets.${k} }}`),k);
+ // Secrets worth "0" and "1" would hide those digits in the report's own log.
+ const report=yml.slice(yml.indexOf("  protected-branch-collection-yield:"),yml.indexOf("  protected-branch-switch-check:"));
+ assert.ok(report.length>500);
+ for(const k of known)assert.ok(!report.includes(`secrets.${k} `),k);
 });

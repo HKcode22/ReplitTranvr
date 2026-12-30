@@ -2174,10 +2174,26 @@ jobs:
           set +x
           node scripts/uv022-coverage.mjs --store
 
-      # The paid and outcome jobs read these only when work is due. A wrong one
-      # fails this run, so the owner is emailed before it costs data.
+  protected-branch-switch-check:
+    # The paid and outcome jobs read these switches only when work is due. A
+    # wrong one fails this run, so the owner is emailed before it costs data.
+    # Its own job: GitHub hides a secret's text in the whole job's log, and
+    # these are "0" and "1", which would blank the counts in the report above.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_AUDIT_PROVIDER_QUOTA_FREE' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
       - name: Check every approval switch
-        if: ${{ !cancelled() }}
         env:
           V39_P5_SOURCE_OWNER_APPROVED: ${{ secrets.V39_P5_SOURCE_OWNER_APPROVED }}
           V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}

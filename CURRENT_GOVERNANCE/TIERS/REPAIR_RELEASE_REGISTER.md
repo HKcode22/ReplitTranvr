@@ -1796,3 +1796,7 @@ refusal code (run 52743194347 refused without saying why).
 2026-12-30, release 112: the six-hourly production report checks every approval switch the
 collection, record and outcome jobs need, and fails (which emails the owner) when one is wrong.
 Names only. The 24-hour switches are reported without failing while those records are paused.
+
+2026-12-30, release 113: the switch check runs in its own job, because GitHub hid every 0 and 1 in the
+production report it was part of. The acceptance report is brought up to release 112, and checklist
+item 142 (units renew Jan 3) moves to after launch.
