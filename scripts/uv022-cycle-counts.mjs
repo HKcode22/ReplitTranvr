@@ -17,7 +17,7 @@ export const REQUESTS_SQL=
  "FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 GROUP BY 1,2,3,4 ORDER BY 1,3,4";
 // A record belongs to the day of the request whose response it was read from.
 export const RECORDS_SQL=
- "WITH source AS (SELECT DISTINCT b.population_query_id,q.run_day_index,q.airport_icao,q.slot_id "+
+ "WITH source AS (SELECT DISTINCT b.population_query_id::text AS population_query_id,q.run_day_index,q.airport_icao,q.slot_id "+
  "FROM clean.phase5_fids_original_binding_v39 b JOIN clean.phase5_fids_allowed_query_v39 q "+
  "ON q.query_digest=b.query_digest AND q.manifest_sha256=b.manifest_sha256 WHERE b.manifest_sha256=$1) "+
  "SELECT s.run_day_index AS day,s.airport_icao airport,s.slot_id slot,t.horizon,count(*)::int enrolled,"+
