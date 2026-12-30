@@ -613,6 +613,14 @@ try{
   assert.ok(counts.rows.some(r=>r.requested>0&&r.stored>0),"no request was counted");
   assert.equal((await readSafety({query:q})).alarm,false);
   console.log("UV022_LATER_CHAIN_DAILY_CHECKS",JSON.stringify(counts.splits));
+  // Rehearse the blanking while the snapshot rows are still here. It rolls back.
+  const {blankCopiedTimes}=await import("../scripts/uv022-blank-copied-times.mjs");
+  const session=await admin.connect();
+  try{
+   const dry=await blankCopiedTimes(session,{keepDays:-30});
+   assert.ok(dry.tables.flight_snapshots>0&&dry.tables.phase5_cd_pre_task_v39>0,JSON.stringify(dry));
+   console.log("UV022_LATER_CHAIN_BLANK_REHEARSED",JSON.stringify(dry.tables));
+  }finally{session.release()}
  }
  if(LIVE)report("NO_SOURCE_VALUE_KEPT",{valuesChecked:sources.length,recordBytes:kept.length});
  // Which of the six inputs each kept record holds. All six with made-up
@@ -873,7 +881,8 @@ try{
   const exact=async()=>{const out={};for(const t of present)out[t.table]=Number((await q("SELECT count(*) AS n FROM "+t.table+" WHERE "+notBlanked(t.time))).rows[0].n);return out};
   const kept=async()=>JSON.stringify([await readDataset({query:q}),await readCycleCounts({query:q})]);
   const before=await kept(),due=await exact();
-  assert.ok(due["clean.phase5_cd_pre_task_v39"]>0&&due["clean.flight_snapshots"]>0,"nothing to blank: "+JSON.stringify(due));
+  // One variant has emptied the source tables by now; the queue rows remain.
+  assert.ok(due["clean.phase5_cd_pre_task_v39"]>0,"nothing to blank: "+JSON.stringify(due));
   const owner=new pg.Client({...config,user:"neondb_owner",password});await owner.connect();
   try{
    // Everything here is minutes old, so reach 30 days ahead to include it.
