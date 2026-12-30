@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**E12 server display revision binding implemented; exact CI pending.** E09 ranking preflight/archive admission green, source reconstruction/training #52702050486 running. Prior exact offline/governance/blind SUCCESS. [Checkpoint](./2026-12-30/2026-12-30T07-26-00-000Z-68fb90035e27.md).
+
 **E09 missing-origin cancellation ranking experiment implemented, CI pending.** Six intended native specialists, 18 extra schedule-only columns. Original E07 calibration independently verified; source-specific maps improve Brier but do not repair ranking. [Checkpoint](./2026-12-30/2026-12-30T07-19-00-000Z-1652172372dd.md).
 
 **E07 calibration independent audit SUCCESS.** Conditional maps improve Brier 7/8 but do not repair ranking; origin-missing cancellation remains priority. [Checkpoint](./2026-12-30/2026-12-30T07-15-04-000Z-e1d043084227.md).

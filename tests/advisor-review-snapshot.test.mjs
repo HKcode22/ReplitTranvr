@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {advisorScheduleBinding,matchesAdvisorReview,matchesAdvisorPostRead,uniqueAdvisorAlert,parseAdvisorReviewBody} from '../server/booking/advisor-schedule-binding.mjs';
+import {advisorReviewRevision,advisorScheduleBinding,matchesAdvisorReview,matchesAdvisorPostRead,uniqueAdvisorAlert,parseAdvisorReviewBody} from '../server/booking/advisor-schedule-binding.mjs';
 const card=(id='a',scoredAt=100,binding='a'.repeat(64))=>({id,scoredAt,level:'act',flight:'EX123',origin:'STL',dest:'ATL',
  schedDep:1000,headline:'Research only',reasons:[],actions:[],frozenHorizons:[],
  rulesCheck:{scheduleBinding:binding,causeNote:'Unknown'}});
 test('server review snapshot requires exact schedule and score version',()=>{
- const a=card(),body={alertId:a.id,expectedScheduleBinding:a.rulesCheck.scheduleBinding,expectedScoredAt:a.scoredAt};
+ const a=card(),body={alertId:a.id,expectedScheduleBinding:a.rulesCheck.scheduleBinding,expectedScoredAt:a.scoredAt,expectedReviewRevision:advisorReviewRevision(a)};
  assert.equal(matchesAdvisorReview(a,body),true);
  for(const other of [card('b'),card('a',101),card('a',100,'b'.repeat(64)),{...a,rulesCheck:null}])
   assert.equal(matchesAdvisorReview(other,body),false);
@@ -15,8 +15,8 @@ test('server review snapshot requires exact schedule and score version',()=>{
   assert.equal(matchesAdvisorReview(a,bad),false);
 });
 test('server refuses a previously displayed alert when its level is no longer reviewable',()=>{
- const a=card(),body={alertId:a.id,expectedScheduleBinding:a.rulesCheck.scheduleBinding,expectedScoredAt:a.scoredAt};
- assert.equal(matchesAdvisorReview({...a,level:'watch'},body),true);
+ const a=card(),body={alertId:a.id,expectedScheduleBinding:a.rulesCheck.scheduleBinding,expectedScoredAt:a.scoredAt,expectedReviewRevision:advisorReviewRevision(a)};
+ assert.equal(matchesAdvisorReview({...a,level:'watch'},body),false);
  for(const level of ['normal','unscored',null,undefined,'ACT'])
   assert.equal(matchesAdvisorReview({...a,level},body),false);
 });
@@ -30,7 +30,7 @@ test('post-board read rejects changed alert and same-schedule private booking re
   flightIndex:0,flight:'WN1234',origin:'STL',dest:'DEN',schedDep:Date.parse('2026-12-29T16:00:00Z'),
   scoredAt:123456789,level:'act',rulesCheck:{tripId:trip.id,scheduleBinding:binding,
    check:{affectedFlight:0,disruption:{kind:'predicted_disruption',status:'predicted',cause:'unknown'}}}};
- const body={alertId:card.id,expectedScoredAt:card.scoredAt,expectedScheduleBinding:binding};
+ const body={alertId:card.id,expectedScoredAt:card.scoredAt,expectedScheduleBinding:binding,expectedReviewRevision:advisorReviewRevision(card)};
  const same=structuredClone(trip);
  assert.equal(matchesAdvisorPostRead(card,trip,card,same,body),true);
  // Client metadata only: no change to public operating flight geometry.
@@ -42,13 +42,14 @@ test('post-board read rejects changed alert and same-schedule private booking re
   assert.equal(matchesAdvisorPostRead(card,trip,changed,same,body),false);
  const rich={...card,risk:{cancellation:0.12},headline:'Research only',
   reasons:['source unavailable'],frozenHorizons:[{horizon:'T6',risk:0.12}]};
- assert.equal(matchesAdvisorPostRead(rich,trip,structuredClone(rich),same,body),true);
+ const richBody={...body,expectedReviewRevision:advisorReviewRevision(rich)};
+ assert.equal(matchesAdvisorPostRead(rich,trip,structuredClone(rich),same,richBody),true);
  for(const revised of [{...rich,risk:{cancellation:0.20}},
   {...rich,headline:'Different research headline'},{...rich,reasons:['different source']},
   {...rich,frozenHorizons:[{horizon:'T6',risk:0.20}]}])
-  assert.equal(matchesAdvisorPostRead(rich,trip,revised,same,body),false);
+  assert.equal(matchesAdvisorPostRead(rich,trip,revised,same,richBody),false);
  const cyclic={...rich};cyclic.self=cyclic;
- assert.equal(matchesAdvisorPostRead(rich,trip,cyclic,same,body),false);
+ assert.equal(matchesAdvisorPostRead(rich,trip,cyclic,same,richBody),false);
  assert.equal(matchesAdvisorPostRead(card,trip,null,same,body),false);
  assert.equal(matchesAdvisorPostRead(card,trip,card,null,body),false);
  assert.equal(matchesAdvisorPostRead(card,trip,card,same,{...body,expectedScoredAt:0}),false);
@@ -60,7 +61,7 @@ function browser(){
  const get=id=>{if(!elements.has(id))elements.set(id,{value:'',textContent:'',innerHTML:'',hidden:true,disabled:false,
   addEventListener(name,fn){listeners.set(id+':'+name,fn)},querySelectorAll(){return []},scrollIntoView(){}});return elements.get(id)};
  const fetch=async(url,opts)=>{
-  if(url==='/api/alerts')return {ok:true,json:async()=>({alerts:roster})};
+  if(url==='/api/alerts')return {ok:true,json:async()=>({alerts:roster.map(a=>({reviewRevision:'c'.repeat(64),...a}))})};
   if(url==='/api/status')return {ok:true,json:async()=>({chain:{ok:true,count:0}})};
   return new Promise(resolve=>pending.push({resolve,body:JSON.parse(opts.body)}));
  };
@@ -74,6 +75,7 @@ test('advisor browser clears prior booking draft, submits viewed snapshot and ig
  b.get('ticket').value='{"private":"draft-a"}';b.get('client').value='a';b.get('options').value='[]';
  const call=b.api.run();assert.equal(b.pending[0].body.expectedScoredAt,100);
  assert.equal(b.pending[0].body.expectedScheduleBinding,'a'.repeat(64));
+ assert.equal(b.pending[0].body.expectedReviewRevision,'c'.repeat(64));
  b.api.openCheck('b');assert.equal(b.get('client').value,'');assert.doesNotMatch(b.get('ticket').value,/draft-a/);
  b.pending[0].resolve({ok:true,json:async()=>({result:{options:[],tasks:[]},engineVersion:'OLD',status:'old'})});
  await call;assert.doesNotMatch(b.get('result').innerHTML,/OLD/);
@@ -111,7 +113,7 @@ test('accepted rebooking options appear only on the exact current alert and are 
  const b=browser();await b.api.load();b.api.openCheck('a');
  const call=b.api.run();
  b.pending[0].resolve({ok:true,json:async()=>({
-  reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64)},inventoryVerified:false,bookingActionAuthorized:false,
+  reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64),reviewRevision:'c'.repeat(64)},inventoryVerified:false,bookingActionAuthorized:false,
   engineVersion:'rules',status:'ADVISOR_ONLY_AGENT_VERIFIES',result:{options:[],tasks:[]},
   rebookingOptions:[{optionId:'OPTION-TEST',segments:[{carrier:'AA',flightNumber:'100',origin:'STL',dest:'ORD',date:'2026-12-28',departureLocal:'07:00',arrivalLocal:'08:00'}],
    headline:'<script>unsafe</script>',checks:['Check GDS'],inventoryVerified:false,bookable:false,actionAuthorized:false}]
@@ -152,7 +154,7 @@ test('context only applies to current alert and explicit additional segment sele
  const b=browser();await b.api.load();b.api.openCheck('a');
  const p=b.api.loadContext();assert.equal(b.pending[0].body.alertId,'a');
  const segment={carrier:'AA',flightNumber:'123',origin:'STL',dest:'ORD',date:'2026-12-28',departureLocal:'07:00',arrivalLocal:'08:00'};
- b.pending[0].resolve({ok:true,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64)},
+ b.pending[0].resolve({ok:true,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64),reviewRevision:'c'.repeat(64)},
   affectedFlight:0,segments:[{...segment,index:0},{...segment,index:1,origin:'ORD',dest:'LAX'}],ticketMembershipVerified:false,bookingActionAuthorized:false})});
  await p;b.api.setTicketSegment(1,true);
  const check=b.api.run();assert.deepEqual(b.pending[1].body.sameTicketFlights,[0,1]);
@@ -168,9 +170,9 @@ test('context survives draft input changes but invalidates an overlapping rules 
  const p=b.api.loadContext();b.get('client').value='corporate';b.input('client');
  const check=b.api.run();assert.equal(b.pending[1].body.sameTicketFlights,undefined);
  const seg={index:0,carrier:'AA',flightNumber:'123',origin:'STL',dest:'ORD',date:'2026-12-28',departureLocal:'07:00',arrivalLocal:'08:00'};
- b.pending[0].resolve({ok:true,status:200,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64)},affectedFlight:0,segments:[seg],ticketMembershipVerified:false,bookingActionAuthorized:false})});
+ b.pending[0].resolve({ok:true,status:200,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64),reviewRevision:'c'.repeat(64)},affectedFlight:0,segments:[seg],ticketMembershipVerified:false,bookingActionAuthorized:false})});
  await p;assert.match(b.get('scope-message').textContent,/Schedule only/);assert.equal(b.get('load-context').disabled,false);assert.equal(b.get('client').value,'corporate');
- b.pending[1].resolve({ok:true,status:200,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64)},engineVersion:'STALE',result:{tasks:[]},rebookingOptions:[],inventoryVerified:false,bookingActionAuthorized:false})});
+ b.pending[1].resolve({ok:true,status:200,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64),reviewRevision:'c'.repeat(64)},engineVersion:'STALE',result:{tasks:[]},rebookingOptions:[],inventoryVerified:false,bookingActionAuthorized:false})});
  await check;assert.doesNotMatch(b.get('result').innerHTML,/STALE/);
  const fresh=b.api.run();assert.deepEqual(b.pending[2].body.sameTicketFlights,[0]);b.pending[2].resolve({ok:false,status:422,json:async()=>({})});await fresh;
 });
@@ -192,7 +194,7 @@ test('same-time evidence correction clears private draft, scope and pending rule
  assert.equal(b.get('check').hidden,true);assert.equal(b.get('ticket').value,'');
  assert.equal(b.get('client').value,'');assert.equal(b.get('options').value,'');
  assert.match(b.get('review-notice').textContent,/changed or expired/);
- b.pending[0].resolve({ok:true,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64)},engineVersion:'OLD_EVIDENCE',result:{tasks:[]},rebookingOptions:[],inventoryVerified:false,bookingActionAuthorized:false})});
+ b.pending[0].resolve({ok:true,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64),reviewRevision:'c'.repeat(64)},engineVersion:'OLD_EVIDENCE',result:{tasks:[]},rebookingOptions:[],inventoryVerified:false,bookingActionAuthorized:false})});
  await pending;
  assert.doesNotMatch(b.get('result').innerHTML,/OLD_EVIDENCE/);
  b.api.openCheck('a');assert.equal(b.get('check').hidden,false);
@@ -204,7 +206,7 @@ test('equivalent refresh preserves a draft, but same-time source correction remo
  b.setRoster([card(),card('b',200,'b'.repeat(64))]);await b.api.load();
  assert.equal(b.get('check').hidden,false);assert.equal(b.get('client').value,'draft');
  const run=b.api.run();
- b.pending[0].resolve({ok:true,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64)},inventoryVerified:false,bookingActionAuthorized:false,
+ b.pending[0].resolve({ok:true,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64),reviewRevision:'c'.repeat(64)},inventoryVerified:false,bookingActionAuthorized:false,
   engineVersion:'rules',status:'ADVISOR_ONLY_AGENT_VERIFIES',result:{options:[],tasks:[]},
   rebookingOptions:[{optionId:'REVIEW-OLD',segments:[],headline:'Old review',checks:[],inventoryVerified:false,bookable:false,actionAuthorized:false}]})});
  await run;assert.match(b.get('alerts').innerHTML,/REVIEW-OLD/);
@@ -217,9 +219,17 @@ test('same-time refresh rejects late itinerary context response and clears selec
  const pending=b.api.loadContext();
  b.setRoster([{...card(),rulesCheck:{...card().rulesCheck,causeNote:'Corrected cause'}},card('b',200,'b'.repeat(64))]);
  await b.api.load();
- b.pending[0].resolve({ok:true,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64)},affectedFlight:0,
+ b.pending[0].resolve({ok:true,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64),reviewRevision:'c'.repeat(64)},affectedFlight:0,
  segments:[{index:0,carrier:'AA',flightNumber:'123',origin:'STL',dest:'ORD',date:'2026-12-28',departureLocal:'07:00'}],ticketMembershipVerified:false,bookingActionAuthorized:false})});
  await pending;
  assert.equal(b.get('check').hidden,true);assert.equal(b.get('ticket-segments').innerHTML,'');
  assert.equal(b.get('load-context').disabled,false);
+});
+
+test('review revision rejects same-time corrections and ignores a forged embedded token',()=>{
+ const a=card(),rev=advisorReviewRevision(a),body={alertId:a.id,expectedScheduleBinding:a.rulesCheck.scheduleBinding,expectedScoredAt:a.scoredAt,expectedReviewRevision:rev};
+ assert.equal(advisorReviewRevision({...a,reviewRevision:'f'.repeat(64)}),rev);
+ assert.equal(matchesAdvisorReview(a,body),true);
+ assert.equal(matchesAdvisorReview(a,{...body,expectedReviewRevision:undefined}),false);
+ assert.equal(matchesAdvisorReview({...a,reviewRevision:rev,frozenHorizons:[{risk:.4}]},body),false);
 });

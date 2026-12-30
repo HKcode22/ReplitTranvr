@@ -14,7 +14,7 @@ import { verifyChain } from './live/scoring.mjs';
 import { LEVELS, researchOnlyAdvisorCard, advisorReadbackCard } from './live/alerts.mjs';
 import { readTrips } from './booking/store.mjs';
 import {resolveAdvisorTrip} from './booking/advisor-trip-lookup.mjs';
-import {matchesAdvisorSchedule,matchesAdvisorReview,matchesAdvisorPostRead,uniqueAdvisorAlert,parseAdvisorBoardQuery,parseAdvisorReviewBody,advisorReviewContext,advisorTicketScope} from './booking/advisor-schedule-binding.mjs';
+import {advisorReviewRevision,advisorReviewSnapshot,matchesAdvisorSchedule,matchesAdvisorReview,matchesAdvisorPostRead,uniqueAdvisorAlert,parseAdvisorBoardQuery,parseAdvisorReviewBody,advisorReviewContext,advisorTicketScope} from './booking/advisor-schedule-binding.mjs';
 import { rulesCheck, ENGINE_VERSION } from './booking/rules-engine.mjs';
 import { publicResult } from './booking/rules-routes.mjs';
 import { advisorRebookingOptions } from './booking/advisor-options.mjs';
@@ -52,7 +52,10 @@ export async function alertList() {
   // Sanitize on READ, not just when the card was originally constructed.
   // Freshness is evaluated on EACH read, not just when the feed last ran.
   // Stored scores are immutable and remain available to scientific audit.
-  return Object.values(cur).map(card => advisorReadbackCard(card, Date.now()))
+  return Object.values(cur).map(card => {
+    const view=advisorReadbackCard(card, Date.now());
+    return {...view,reviewRevision:advisorReviewRevision(view)};
+  })
     .sort((a, b) => LEVELS[b.level] - LEVELS[a.level] || a.schedDep - b.schedDep);
 }
 
@@ -114,7 +117,7 @@ const server = createServer(async (req, res) => {
       if(!matchesAdvisorPostRead(alert,trip,latest,latestTrip,snapshot)){
         json(res,409,{error:'Alert or private booking changed while reading board; refresh and reopen'});return;
       }
-      json(res,200,{alertId:alert.id,scoredAt:alert.scoredAt,scheduleBinding:alert.rulesCheck.scheduleBinding,...alternatives});
+      json(res,200,{...alternatives,...advisorReviewSnapshot(alert)});
       return;
     }
     if (req.method === 'POST' && ['/api/rules-check','/api/review-context'].includes(url)) {
@@ -134,7 +137,7 @@ const server = createServer(async (req, res) => {
       const context=advisorReviewContext(alert,trip);
       if(!context){json(res,409,{error:'Itinerary changed; reopen review'});return;}
       if(url==='/api/review-context'){
-        if(Object.keys(body).some(k=>!['alertId','expectedScheduleBinding','expectedScoredAt'].includes(k))){json(res,400,{error:'Context accepts only the displayed alert snapshot'});return;}
+        if(Object.keys(body).some(k=>!['alertId','expectedScheduleBinding','expectedScoredAt','expectedReviewRevision'].includes(k))){json(res,400,{error:'Context accepts only the displayed alert snapshot'});return;}
         json(res,200,context);return;
       }
       const sameTicketFlights=advisorTicketScope(context,body.sameTicketFlights);
@@ -156,7 +159,7 @@ const server = createServer(async (req, res) => {
         json(res,409,{error:'Alert or private booking changed during rules check; refresh and reopen'});return;
       }
       json(res,200,{status:out.status,engineVersion:ENGINE_VERSION,result:safeResult,
-        reviewSnapshot:{alertId:alert.id,scoredAt:alert.scoredAt,scheduleBinding:alert.rulesCheck.scheduleBinding},
+        reviewSnapshot:advisorReviewSnapshot(alert),
         rebookingOptions:advisorRebookingOptions(safeResult,check.options,{boardOptionIds:matchingBoardOptionIds(check.options,alternatives)}),
         sameTicketFlights,ticketMembershipVerified:false,inventoryVerified:false,bookingActionAuthorized:false});
       return;

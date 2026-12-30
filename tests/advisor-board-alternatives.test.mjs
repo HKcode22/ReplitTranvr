@@ -107,9 +107,12 @@ function browser(responses={}){
   addEventListener(name,fn){listeners.set(id+':'+name,fn)},querySelectorAll(){return []},scrollIntoView(){}});return elements.get(id)};
  const fetch=async(url,opts)=>{
   calls.push({url,opts});
-  if(url==='/api/alerts')return {ok:true,json:async()=>({alerts:responses.alerts??[card]})};
+  if(url==='/api/alerts')return {ok:true,json:async()=>({alerts:(responses.alerts??[card]).map(a=>({reviewRevision:'c'.repeat(64),...a}))})};
   if(url==='/api/status')return {ok:true,json:async()=>({chain:{ok:true,count:0}})};
-  if(url.startsWith('/api/board-alternatives'))return responses.board;
+  if(url.startsWith('/api/board-alternatives')){
+   const q=new URLSearchParams(url.split('?')[1]),r=responses.board;
+   return {...r,json:async()=>({alertId:q.get('alertId'),scoredAt:Number(q.get('scoredAt')),scheduleBinding:q.get('scheduleBinding'),reviewRevision:q.get('reviewRevision'),...await r.json()})};
+  }
   throw Error('unexpected '+url);
  };
  const source=readFileSync(new URL('../server/live/advisor.js',import.meta.url),'utf8');
@@ -173,21 +176,24 @@ test('advisor server serves board options read-only and labels them in the rules
  t.after(()=>child.kill());
  await new Promise((ok,bad)=>{child.stdout.on('data',ok);child.on('exit',c=>bad(Error('server exited '+c)));});
  const auth={authorization:'Basic '+Buffer.from('advisor:'+token).toString('base64')};
- const base=`http://127.0.0.1:${port}`,q=new URLSearchParams({alertId:id,scoredAt:String(card.scoredAt),scheduleBinding:binding});
+ const base=`http://127.0.0.1:${port}`;
+ const shown=(await (await fetch(base+'/api/alerts',{headers:auth})).json()).alerts.find(a=>a.id===id);
+ assert.match(shown.reviewRevision,/^[a-f0-9]{64}$/);
+ const q=new URLSearchParams({alertId:id,scoredAt:String(card.scoredAt),scheduleBinding:binding,reviewRevision:shown.reviewRevision});
  assert.equal((await fetch(`${base}/api/board-alternatives?${q}`,{headers:auth})).status,403);
  const duplicate=new URLSearchParams(q);duplicate.append('scoredAt',String(card.scoredAt));
  const coercible=new URLSearchParams(q);coercible.set('scoredAt','0x'+card.scoredAt.toString(16));
  for(const bad of [duplicate,coercible]){
   assert.equal((await fetch(`${base}/api/board-alternatives?${bad}`,{headers:{...auth,'x-travnr-local':'1'}})).status,400);
  }
- const stale=new URLSearchParams({alertId:id,scoredAt:String(card.scoredAt-1),scheduleBinding:binding});
+ const stale=new URLSearchParams({alertId:id,scoredAt:String(card.scoredAt-1),scheduleBinding:binding,reviewRevision:shown.reviewRevision});
  assert.equal((await fetch(`${base}/api/board-alternatives?${stale}`,{headers:{...auth,'x-travnr-local':'1'}})).status,409);
  const r=await fetch(`${base}/api/board-alternatives?${q}`,{headers:{...auth,'x-travnr-local':'1'}});
  assert.equal(r.status,200);const j=await r.json();
  assert.deepEqual(j.options.map(o=>o.segments[0].flightNumber),['1006']);assert.equal(j.inventoryVerified,false);
  const typed={id:'OPTION-1',priceUsd:300,segments:[{carrier:'AA',flightNumber:'100',date,origin:'STL',dest:'DEN',departureLocal:hm(dep+H),arrivalLocal:hm(dep+H+150*M)}]};
  const check=await fetch(`${base}/api/rules-check`,{method:'POST',headers:{...auth,'x-travnr-local':'1','content-type':'application/json'},body:JSON.stringify({
-  alertId:id,expectedScheduleBinding:binding,expectedScoredAt:card.scoredAt,client:null,
+  alertId:id,expectedScheduleBinding:binding,expectedScoredAt:card.scoredAt,expectedReviewRevision:shown.reviewRevision,client:null,
   ticket:{validatingCarrier:'WN',ticketStock:'526',issueDate:'2026-12-01',fareBrand:'Wanna Get Away',cabin:'economy',ticketType:'published',totalPaidUsd:220,merchantOfRecord:'airline'},
   options:[j.options[0],typed]})});
  const body=await check.json();
@@ -395,8 +401,8 @@ test('malformed duplicate current board IDs are quarantined regardless of order'
  }
 });
 test('board query rejects omitted, duplicate, foreign and coercible snapshot values',()=>{
- const valid={alertId:'a',scheduleBinding:'a'.repeat(64),scoredAt:'123456789'};
- assert.deepEqual(parseAdvisorBoardQuery(new URLSearchParams(valid)),{alertId:'a',expectedScheduleBinding:'a'.repeat(64),expectedScoredAt:123456789});
+ const valid={alertId:'a',scheduleBinding:'a'.repeat(64),scoredAt:'123456789',reviewRevision:'c'.repeat(64)};
+ assert.deepEqual(parseAdvisorBoardQuery(new URLSearchParams(valid)),{alertId:'a',expectedScheduleBinding:'a'.repeat(64),expectedScoredAt:123456789,expectedReviewRevision:'c'.repeat(64)});
  for(const v of ['','0',' 123','123 ','+123','01','1e3','0x10','1.0','-1','9007199254740992']){
   assert.equal(parseAdvisorBoardQuery(new URLSearchParams({...valid,scoredAt:v})),null);
  }

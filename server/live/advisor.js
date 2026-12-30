@@ -10,7 +10,7 @@ const OPT_FIELDS=['carrier','flight','date','origin','dest','dep','arr','price',
 const TICKET_FIELDS=['carrier','stock','date','cabin','type','merchant','brand','price'];
 
 const reviewable=a=>Boolean(a?.rulesCheck&&['act','watch'].includes(a.level)&&
-  typeof a.rulesCheck.scheduleBinding==='string'&&/^[a-f0-9]{64}$/.test(a.rulesCheck.scheduleBinding)&&Number.isSafeInteger(a.scoredAt));
+  typeof a.rulesCheck.scheduleBinding==='string'&&/^[a-f0-9]{64}$/.test(a.rulesCheck.scheduleBinding)&&Number.isSafeInteger(a.scoredAt)&&typeof a.reviewRevision==='string'&&/^[a-f0-9]{64}$/.test(a.reviewRevision));
 const uniqueAlert=id=>{
   const matches=alerts.filter(a=>a?.id===id);
   return matches.length===1?matches[0]:null;
@@ -19,7 +19,7 @@ const uniqueAlert=id=>{
 // keeping its original scoring timestamp. Do not preserve a draft, context,
 // board request or completed review across such a correction. These objects
 // are JSON from the private alert endpoint; different key order conservatively
-// requires reopening. This is not authorization or a server-side version token.
+// requires reopening. The server revision is a display digest, not authorization.
 const sameReview=(a,b)=>{
   if(!reviewable(a)||!reviewable(b)||a.id!==b.id||a.scoredAt!==b.scoredAt||
     a.rulesCheck.scheduleBinding!==b.rulesCheck.scheduleBinding)return false;
@@ -46,7 +46,7 @@ function applyTicket(){
  $('ticket').value=JSON.stringify({validatingCarrier:carrier,ticketStock:stock||null,issueDate:date,cabin,ticketType:type,merchantOfRecord:merchant,fareBrand:brand||null,totalPaidUsd:price===''?null:Number(price)},null,1);
  invalidateReview();$('ticket-message').textContent='Ticket facts entered; verify them in your GDS.';
 }
-function snapshotMatches(s,a){return s?.alertId===a.id&&s.scoredAt===a.scoredAt&&s.scheduleBinding===a.rulesCheck.scheduleBinding;}
+function snapshotMatches(s,a){return s?.alertId===a.id&&s.scoredAt===a.scoredAt&&s.scheduleBinding===a.rulesCheck.scheduleBinding&&s.reviewRevision===a.reviewRevision;}
 function setTicketSegment(index,checked){
  if(!context||!context.segments.some(s=>s.index===index)||index===context.affectedFlight)return;
  selectedSegments=checked?[...new Set([...selectedSegments,index])].sort((a,b)=>a-b):selectedSegments.filter(i=>i!==index);
@@ -59,7 +59,7 @@ async function loadContext(){
  $('scope-message').textContent='Loading current schedule…';
  try{
   const r=await fetch('/api/review-context',{method:'POST',headers:{'Content-Type':'application/json','X-Travnr-Local':'1'},
-   body:JSON.stringify({alertId:selected.id,expectedScheduleBinding:selected.rulesCheck.scheduleBinding,expectedScoredAt:selected.scoredAt})});
+   body:JSON.stringify({alertId:selected.id,expectedScheduleBinding:selected.rulesCheck.scheduleBinding,expectedScoredAt:selected.scoredAt,expectedReviewRevision:selected.reviewRevision})});
   const j=await r.json();if(request!==contextEpoch||!sameReview(selected,current))return;
   if(r.status===409||r.status===404){clearReview();renderAlerts();$('review-notice').textContent='Alert or itinerary changed. Refresh and reopen the current flight.';return;}
   if(!r.ok||!snapshotMatches(j.reviewSnapshot,selected)||j.ticketMembershipVerified!==false||j.bookingActionAuthorized!==false||
@@ -134,13 +134,13 @@ async function fillFromBoard(){
  if(!Array.isArray(opts)){$('option-message').textContent='Repair alternatives JSON first.';return;}
  $('fill-board').disabled=true;$('option-message').textContent='Reading the saved departures board…';
  try{
-  const q=new URLSearchParams({alertId:selected.id,scoredAt:String(selected.scoredAt),scheduleBinding:selected.rulesCheck.scheduleBinding});
+  const q=new URLSearchParams({alertId:selected.id,scoredAt:String(selected.scoredAt),scheduleBinding:selected.rulesCheck.scheduleBinding,reviewRevision:selected.reviewRevision});
   const r=await fetch('/api/board-alternatives?'+q,{headers:{'X-Travnr-Local':'1'}});
   if(request!==boardEpoch||!sameReview(selected,current))return;
   if(r.status===409||r.status===404){clearReview();renderAlerts();$('review-notice').textContent='Alert changed or expired. Reopen the current flight.';return;}
   const j=await r.json();
   if(request!==boardEpoch||!sameReview(selected,current))return;
-  if(!r.ok||j.inventoryVerified!==false||j.bookingActionAuthorized!==false||!Array.isArray(j.options)||!Array.isArray(j.details))throw Error('bad board response');
+  if(!r.ok||!snapshotMatches(j,selected)||j.inventoryVerified!==false||j.bookingActionAuthorized!==false||!Array.isArray(j.options)||!Array.isArray(j.details))throw Error('bad board response');
   // The advisor can edit alternatives while the saved-board request is
   // pending. Merge into the CURRENT draft, never the pre-request snapshot.
   try{opts=JSON.parse($('options').value)}catch{$('option-message').textContent='Alternatives changed while reading the board. Repair the JSON and retry.';return;}
@@ -220,13 +220,13 @@ async function run(){
   const selected=current,epoch=reviewEpoch;
   $('run').disabled=true;$('result').textContent='Checking…';
   try{
-  const r=await fetch('/api/rules-check',{method:'POST',headers:{'Content-Type':'application/json','X-Travnr-Local':'1'},body:JSON.stringify({alertId:selected.id,expectedScheduleBinding:selected.rulesCheck.scheduleBinding,expectedScoredAt:selected.scoredAt,client:$('client').value.trim()||null,ticket,options,...(context?{sameTicketFlights:selectedSegments}: {})})});
+  const r=await fetch('/api/rules-check',{method:'POST',headers:{'Content-Type':'application/json','X-Travnr-Local':'1'},body:JSON.stringify({alertId:selected.id,expectedScheduleBinding:selected.rulesCheck.scheduleBinding,expectedScoredAt:selected.scoredAt,expectedReviewRevision:selected.reviewRevision,client:$('client').value.trim()||null,ticket,options,...(context?{sameTicketFlights:selectedSegments}: {})})});
   const j=await r.json();
   if(epoch!==reviewEpoch||!sameReview(selected,current))return;
   if(r.status===409||r.status===404){clearReview();renderAlerts();$('review-notice').textContent='Alert or itinerary changed. Refresh and reopen the current flight.';return;}
   if(!r.ok){$('result').innerHTML=`<p>${esc(j.error)}</p>${(j.details||[]).map(d=>`<p class="muted">${esc(d)}</p>`).join('')}`;return;}
   const snapshot=j.reviewSnapshot;
-  if(snapshot?.alertId!==selected.id||snapshot.scoredAt!==selected.scoredAt||snapshot.scheduleBinding!==selected.rulesCheck.scheduleBinding||
+  if(!snapshotMatches(snapshot,selected)||
      j.inventoryVerified!==false||j.bookingActionAuthorized!==false||!Array.isArray(j.rebookingOptions)||j.rebookingOptions.some(o=>o.inventoryVerified!==false||o.bookable!==false||o.actionAuthorized!==false)){throw Error('Unverified review response');}
   if(context&&(j.ticketMembershipVerified!==false||JSON.stringify(j.sameTicketFlights)!==JSON.stringify(selectedSegments)))throw Error('Ticket scope changed');
   const res=j.result;

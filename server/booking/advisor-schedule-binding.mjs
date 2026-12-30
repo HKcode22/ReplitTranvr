@@ -42,6 +42,20 @@ export function matchesAdvisorSchedule(alert,trip){
  return expected!==null&&r.scheduleBinding===expected;
 }
 
+// Server-issued digest of the complete sanitized display card. Not a secret,
+// signature, source proof, private itinerary revision or booking authorization.
+// Ignore any stored/client-supplied revision field and recompute from the card.
+export function advisorReviewRevision(alert){
+ if(!alert||typeof alert!=='object'||Array.isArray(alert))return null;
+ try{
+  const {reviewRevision:ignored,...view}=alert;
+  return createHash('sha256').update(JSON.stringify(['travnr-advisor-display-v1',view])).digest('hex');
+ }catch{return null;}
+}
+export function advisorReviewSnapshot(alert){
+ return {alertId:alert.id,scoredAt:alert.scoredAt,scheduleBinding:alert.rulesCheck.scheduleBinding,
+  reviewRevision:advisorReviewRevision(alert)};
+}
 // Optimistic concurrency, not authentication: the advisor must explicitly
 // submit the exact alert snapshot displayed when opening the form.
 export function matchesAdvisorReview(alert,body){
@@ -51,7 +65,9 @@ export function matchesAdvisorReview(alert,body){
   typeof alert.id==='string'&&alert.id.length>0&&
   Number.isSafeInteger(alert.scoredAt)&&
   body?.alertId===alert.id&&body?.expectedScheduleBinding===binding&&
-  body?.expectedScoredAt===alert.scoredAt;
+  body?.expectedScoredAt===alert.scoredAt&&
+  typeof body?.expectedReviewRevision==='string'&&/^[a-f0-9]{64}$/.test(body.expectedReviewRevision)&&
+  body.expectedReviewRevision===advisorReviewRevision(alert);
 }
 
 // Fail closed after async saved-board I/O: the private itinerary may change
@@ -81,19 +97,20 @@ export function uniqueAdvisorAlert(alerts,id){
 // GET uses the same snapshot as POST. Refuse duplicate, unknown, omitted or
 // coercible query values; an ambiguous request must not select a board.
 export function parseAdvisorBoardQuery(q){
- const names=['alertId','scheduleBinding','scoredAt'];
+ const names=['alertId','scheduleBinding','scoredAt','reviewRevision'];
  if(!q||typeof q.getAll!=='function'||typeof q.keys!=='function'||
     [...q.keys()].some(k=>!names.includes(k))||names.some(k=>q.getAll(k).length!==1))return null;
- const alertId=q.get('alertId'),expectedScheduleBinding=q.get('scheduleBinding'),clock=q.get('scoredAt');
+ const alertId=q.get('alertId'),expectedScheduleBinding=q.get('scheduleBinding'),clock=q.get('scoredAt'),expectedReviewRevision=q.get('reviewRevision');
  if(typeof alertId!=='string'||!alertId.length||alertId.length>256||
     typeof expectedScheduleBinding!=='string'||! /^[a-f0-9]{64}$/.test(expectedScheduleBinding)||
+    typeof expectedReviewRevision!=='string'||! /^[a-f0-9]{64}$/.test(expectedReviewRevision)||
     typeof clock!=='string'||! /^(0|[1-9][0-9]{0,15})$/.test(clock))return null;
  const expectedScoredAt=Number(clock);
  if(!Number.isSafeInteger(expectedScoredAt)||expectedScoredAt<=0)return null;
- return {alertId,expectedScheduleBinding,expectedScoredAt};
+ return {alertId,expectedScheduleBinding,expectedScoredAt,expectedReviewRevision};
 }
 
-const REVIEW_FIELDS=new Set(['alertId','expectedScheduleBinding','expectedScoredAt','ticket','client','agency','options','sameTicketFlights']);
+const REVIEW_FIELDS=new Set(['alertId','expectedScheduleBinding','expectedScoredAt','expectedReviewRevision','ticket','client','agency','options','sameTicketFlights']);
 export function parseAdvisorReviewBody(bytes){
  try{
   const body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
@@ -107,7 +124,7 @@ export function parseAdvisorReviewBody(bytes){
 /** Exact current anonymous itinerary, not proof of ticket membership. */
 export function advisorReviewContext(alert,trip){
  if(!matchesAdvisorSchedule(alert,trip))return null;
- return {reviewSnapshot:{alertId:alert.id,scoredAt:alert.scoredAt,scheduleBinding:alert.rulesCheck.scheduleBinding},
+ return {reviewSnapshot:advisorReviewSnapshot(alert),
   affectedFlight:alert.rulesCheck.check.affectedFlight,
   segments:trip.flights.map((f,index)=>({index,carrier:f.carrier,flightNumber:f.flightNumber,date:f.date,
    origin:f.origin,dest:f.dest,departureLocal:f.departureLocal,arrivalLocal:f.arrivalLocal})),

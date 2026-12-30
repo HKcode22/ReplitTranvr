@@ -37,7 +37,9 @@ test('actual private advisor HTTP: exact itinerary context, ticket selection, ru
   });
   const root='http://127.0.0.1:'+port;
   const auth='Basic '+Buffer.from('advisor:'+token).toString('base64');
-  const snapshot={alertId:alert.id,expectedScoredAt:alert.scoredAt,expectedScheduleBinding:alert.rulesCheck.scheduleBinding};
+  const shown=(await (await fetch(root+'/api/alerts',{headers:{authorization:auth}})).json()).alerts.find(a=>a.id===alert.id);
+  assert.match(shown.reviewRevision,/^[a-f0-9]{64}$/);
+  const snapshot={alertId:alert.id,expectedScoredAt:alert.scoredAt,expectedScheduleBinding:alert.rulesCheck.scheduleBinding,expectedReviewRevision:shown.reviewRevision};
   const post=(url,body,headers={})=>fetch(root+url,{method:'POST',headers:{authorization:auth,'content-type':'application/json','x-travnr-local':'1',...headers},body:JSON.stringify(body)});
   assert.equal((await fetch(root+'/api/alerts')).status,401);
   assert.equal((await post('/api/review-context',snapshot,{authorization:'Basic invalid'})).status,401);
@@ -54,6 +56,21 @@ test('actual private advisor HTTP: exact itinerary context, ticket selection, ru
   const result=await checked.json();assert.equal(checked.status,200,JSON.stringify(result));
   assert.deepEqual(result.sameTicketFlights,[0,1]);assert.equal(result.ticketMembershipVerified,false);assert.equal(result.bookingActionAuthorized,false);
   assert.equal(result.inventoryVerified,false);assert.equal(readFileSync(index,'utf8'),original);
+  assert.equal(result.reviewSnapshot.reviewRevision,shown.reviewRevision);
+  const noRevision={...snapshot};delete noRevision.expectedReviewRevision;
+  assert.equal((await post('/api/review-context',noRevision)).status,409);
+  // Correct the displayed evidence with identical ID, score time and schedule.
+  await writeJson(store,'alerts/current.json',{[alert.id]:{...alert,reviewRevision:shown.reviewRevision,
+   frozenHorizons:[{horizon:'T6',risk:0.5}]}});
+  const revised=(await (await fetch(root+'/api/alerts',{headers:{authorization:auth}})).json()).alerts.find(a=>a.id===alert.id);
+  assert.notEqual(revised.reviewRevision,shown.reviewRevision);
+  assert.equal(revised.scoredAt,shown.scoredAt);
+  assert.equal(revised.rulesCheck.scheduleBinding,shown.rulesCheck.scheduleBinding);
+  assert.equal((await post('/api/review-context',snapshot)).status,409);
+  assert.equal((await post('/api/rules-check',body)).status,409);
+  const q=new URLSearchParams({alertId:alert.id,scoredAt:String(alert.scoredAt),scheduleBinding:alert.rulesCheck.scheduleBinding,reviewRevision:shown.reviewRevision});
+  assert.equal((await fetch(root+'/api/board-alternatives?'+q,{headers:{authorization:auth,'x-travnr-local':'1'}})).status,409);
+  assert.equal((await post('/api/review-context',{...snapshot,expectedReviewRevision:revised.reviewRevision})).status,200);
   await writeJson(store,'alerts/current.json',{[alert.id]:{...alert,scoredAt:now-4*3600000}});
   assert.equal((await post('/api/review-context',snapshot)).status,404);
  }finally{
