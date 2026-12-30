@@ -51,7 +51,8 @@ const step=name=>console.log("UV022_LATER_CHAIN",name);
 // and labelled, so a 90-minute run ends at the kept record.
 const HORIZON=process.env.UV022_LATER_HORIZON||"T-6h";
 const OFFSET={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000}[HORIZON];
-// A 24-hour run ends where the collector reads the stored packets back.
+// A 24-hour run also has the collector read the stored packets back, and writes
+// the witness beside each record.
 const EARLY=HORIZON==="T-24h";
 assert.ok(OFFSET,"unknown horizon");
 // With a provider key, the same chain runs on real flights (the live rehearsal).
@@ -400,7 +401,6 @@ try{
   assert.equal(roster.status,"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO");
   assert.deepEqual([roster.selected,roster.rejected,roster.heldShards],[FLIGHTS,0,0]);
   step("COLLECTOR_ACCEPTS_STORED_24_HOUR_PACKETS");
-  process.exit(0);
  }
 
  // Enrollment, as the protected PREPARE job calls it.
@@ -408,7 +408,7 @@ try{
  const conditionalPreScope={protocolSha256:conditional,externalContentUseReviewSha256:content};
  const scope=originalReviewedLaterScope(stable,{independentlyApprovedStandaloneProtocolSha256:standalone,conditionalPreScope});
  const signal=new AbortController().signal;
- const {PREPARE}=createProductionLaterPreLanes({readerPool:store.reader,preparePool:prepare,trust:stable,scope,calendar,assertEnrollmentCommissioned:async()=>true,signal,prepareIntervalMs:1000},["PREPARE"]);
+ const {PREPARE}=createProductionLaterPreLanes({readerPool:store.reader,preparePool:prepare,trust:stable,scope,calendar,...(EARLY?{t24ReviewerPublicKeyPem:pem("later")}:{}),assertEnrollmentCommissioned:async()=>true,signal,prepareIntervalMs:1000},["PREPARE"]);
  const enrolled=await survivesDeath("ENROLLMENT",()=>runEnrollmentPasses(()=>PREPARE.tick(),signal));
  console.log(JSON.stringify({status:enrolled.status,newlyRegistered:enrolled.newlyRegistered,rejected:enrolled.rejected}));
  assert.equal(enrolled.status,"ENROLLMENT_TICK_COMPLETE");
@@ -438,9 +438,23 @@ try{
  const fieldProofTrust={policy:{...rules,reviewSha256},policySha256:reviewSha256,reviewerPublicKeyPem:pem("proof"),reviewerFingerprintSha256:fp("proof")};
  const fieldProofArchive=reviewedNativePreProofArchive(env,stable,{policyBytes:dailyPolicy},fieldProofTrust);
  assert.equal(fieldProofArchive.authorityFingerprintSha256,job.archive.authorityFingerprintSha256);
+ // Only a 24-hour record has a second writer, which can read the record and add
+ // its own witness row but can change nothing else.
+ let witness={};
+ if(EARLY){
+  const role="phase5_fids_t24_witness_prod_20261107",login="phase5_p30_witness_login_20261107";
+  if(!await n("SELECT count(*) FROM pg_roles WHERE rolname=$1",[role]))await q("CREATE ROLE "+role+" NOLOGIN NOINHERIT");
+  if(!await n("SELECT count(*) FROM pg_roles WHERE rolname=$1",[login]))await q("CREATE ROLE "+login+" LOGIN PASSWORD '"+password+"' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE");
+  await q("ALTER ROLE "+login+" LOGIN PASSWORD '"+password+"'");
+  await q("GRANT "+role+" TO "+login+" WITH SET TRUE, INHERIT FALSE, ADMIN FALSE");
+  await q("GRANT USAGE ON SCHEMA clean TO "+role);
+  await q("GRANT SELECT ON clean.flight_snapshots,clean.phase5_fids_original_binding_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_fids_allowed_query_v39,clean.fids_query_response,clean.flight_population TO "+role);
+  await q("GRANT SELECT,INSERT ON clean.phase5_t24_postcommit_witness_v39 TO "+role);
+  witness={t24ReviewerPublicKeyPem:pem("later"),witnessPool:scopedPool(role,login),assertWitnessCommissioned:async()=>true};
+ }
  const preOnce=async()=>{
   const {PRE}=createProductionLaterPreLanes({readerPool:store.reader,prePool,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,trust:stable,scope,calendar,
-   fieldProofTrust,fieldProofArchive,sourceReadTrust,signal,assertPreCommissioned:async()=>true,livePreAdmission:async()=>true,preIntervalMs:1000,owner:"uv022-chain",claimLimit:2,leaseSeconds:120},["PRE"]);
+   fieldProofTrust,fieldProofArchive,sourceReadTrust,signal,assertPreCommissioned:async()=>true,livePreAdmission:async()=>true,preIntervalMs:1000,owner:"uv022-chain",claimLimit:2,leaseSeconds:120,...witness},["PRE"]);
   const passes=[];
   await runPrePasses(()=>PRE.tick(),signal,r=>passes.push(r));
   for(const r of passes)console.log(JSON.stringify({status:r.status,claimed:r.claimed,verified:r.verified,outcomes:r.outcomes}));
@@ -613,6 +627,7 @@ try{
   assert.equal(kept,1,name+" was not preserved before its cutoff");
   assert.equal(await n("SELECT count(*) FROM phase7_private.pre_fragment_v39"),total);
   step("PRESERVED_"+name);
+  if(EARLY){assert.equal(await n("SELECT count(*) FROM clean.phase5_t24_postcommit_witness_v39"),total);step("WITNESSED_"+name)}
   if(name==="FIRST_FLIGHT"&&HORIZON==="T-6h")await attest();
  }
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots WHERE prediction_state='PRE_DEPARTURE' AND created_at<prediction_cutoff_utc"),2);
