@@ -1777,3 +1777,6 @@ and F037. The session loop now waits for an asynchronous tick.
 2026-12-29, release 106: Cycle 2 moved to start on 2 January UTC by the owner's direction and signature
 (manifest 4641c661, calendar f8bed3a2, first possible request 2026-12-31T23:45Z, 41,954 units, last run
 day 14 February). Source access now ends 2027-02-17T06:00Z, 72 hours after the last window.
+
+2026-12-29, release 107: records only. Release 106 is loaded and Cycle 2 is switched on for 2 January
+(switch-on run 52698897175).

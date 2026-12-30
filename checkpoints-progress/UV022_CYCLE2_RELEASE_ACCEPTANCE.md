@@ -150,3 +150,12 @@ Accepted by the owner in chat on 2026-12-29: "I ACCEPT EVERYTHINGFOR 91 ON THE L
 The sections above were written at release 89. Releases 90 to 93 (now `0073120f3ebe`) added destination
 weather inputs, the automatic coverage counts, the missing-label report, the one-record trace and a fix
 that lets a stopped cycle be switched on again. Nothing listed as off in section 5 was switched on.
+
+## 13. Change after acceptance: Cycle 2 starts January 2 (Dec 29, release `168cf1712`)
+
+By your direction and signature. It replaces the calendar row in section 4: manifest `4641c661...`,
+31 run days, service windows 2 January to 14 February 2027 (UTC), 41,954 units, source access ends
+2027-02-17T06:00Z. Airport draw Dec 30 after 4 PM; first paid request Jan 1 about 9:45 AM; units renew
+Jan 3 about 6:21 PM. Same airports, same original random draw, same rules. Both real-flight tests passed
+on the release before the switch (runs 52691469169 and 52691469192).
+

@@ -1,15 +1,15 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **153 items: 90 done, 63 open.** Before launch: 5 (153 and 115 are yours; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **153 items: 91 done, 62 open.** Before launch: 4 (115 is yours; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
 | Engineering acceptance target | Wed Dec 30, 2026 |
-| Signed calendar switched on | done Dec 29 (run 52510346998) |
-| Airport-draw deadline | Sun Jan 3, 4:00 PM |
-| Earliest permitted paid acquisition | Mon Jan 4 |
-| First active paid acquisition | Tue Jan 5, about 9:45 AM (the Jan 4 24-hour request is paused) |
-| First service window | Tue Jan 5, 4:00 PM (Jan 6 00:00 UTC) |
+| Signed calendar switched on | done Dec 29 (run 52698897175), starts Jan 2 UTC |
+| Airport draw | Wed Dec 30, after 4:00 PM |
+| First paid request | Fri Jan 1, about 9:45 AM (the Dec 31 24-hour request is paused) |
+| First service window | Fri Jan 1, 4:00 PM (Jan 2 00:00 UTC) |
+| Last run day | Feb 14; source access ends Feb 17 06:00 UTC |
 
 Sections A to D hold every open item. Section A is what stands between now and the first request.
 Production has collected nothing yet. Checks that only real flights can make are also in
@@ -27,11 +27,11 @@ on your direction, after a second reading of `uv022-4.txt`. They replace the for
 
 "Tested" means unit tests or a throwaway database. "Real flights" means the rehearsal, which uses real
 provider data and a throwaway database. "Production" means run against the real database. Nothing has
-collected a flight in production yet; the first paid request is Tue Jan 5.
+collected a flight in production yet; the first paid request is Fri Jan 1.
 
 | # | Requirement | Proven by | Proven where | Still open |
 |---|---|---|---|---|
-| R1 | Starts and runs with no command or signature from you | clock jobs, wake lanes; window opens Jan 2 00:00 UTC | draw and day-preparation lanes run in production Dec 30 (nothing due) | 141, 143 |
+| R1 | Starts and runs with no command or signature from you | clock jobs, wake lanes; window open since Dec 30 00:00 UTC | the clock started every collection job by itself at 07:08 UTC Dec 30, all green (nothing due yet) | 141, 143 |
 | R2 | Provider key and units are there | free check every six hours; `pilot` audit (item 83) | production | 142 |
 | R3 | Records written before their cutoff | load test, 96 flights on one cutoff | tested, real flights | 100 (first real record) |
 | R4 | Labels made and matched | label test, run 52679850457 | real flights, 3 matched labels, clock moved | 100 (first Cycle 2 label) |
@@ -47,7 +47,7 @@ collected a flight in production yet; the first paid request is Tue Jan 5.
 | A source row past its deletion limit blocked new paid requests | F015 | rows are due for deletion at 23 h, refused at 24 h; delete job ran at most 20 minutes apart in its last 100 runs | yes, if the delete job fails for an hour; now alarmed (R6) |
 | An uncertain delete left a stop nobody cleared | F015 | new check and clear command (item 145) | yes, but you are emailed and can clear it |
 | Scheduled jobs did not run | F001, F007, F034, F041 | two outside clock jobs, stall alert, daily report of overdue requests | yes for single wakes; alarmed |
-| Records not written before the cutoff | F026, F027 | producer and writer rebuilt; load tested | unproven in production until Jan 5 |
+| Records not written before the cutoff | F026, F027 | producer and writer rebuilt; load tested | unproven in production until Jan 1 |
 | Optional inputs blocked whole records | F024 | a missing input never blocks a record (tests) | no known path |
 | Paid request with no saved response | F003 | never replayed; counted and reported | yes, one request at a time |
 | Too many requests at once (HTTP 429) | F016 | paced requests; 24-hour requests paused | possible; reported |
@@ -58,24 +58,16 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
 
 | Item | What | Who | By |
 |---|---|---|---|
-| 153 | Start Cycle 2 on January 2 instead of January 6 | you sign, agent loads it | sign by Wed Dec 30, noon |
-| 115 | Store the clock's GitHub token (does not block collection; only an expiry warning) | you | Sun Jan 3 |
-| 141 | Airport draw confirmed | agent reads; it runs by itself | Sun Jan 3, after 4 PM |
-| 142 | Units renewed for the new month | agent reads; it renews by itself | Mon Jan 4 |
-| 143 | Day 1 prepared before its first request | agent reads; it runs by itself | Tue Jan 5, before 9:45 AM |
+| 115 | Store the clock's GitHub token (does not block collection; only an expiry warning) | you | any day |
+| 141 | Airport draw confirmed | agent reads; it runs by itself | Wed Dec 30, after 4 PM |
+| 142 | Units renewed for the new month | agent reads; it renews by itself | Sun Jan 3, after 6:21 PM |
+| 143 | Day 1 prepared before its first request | agent reads; it runs by itself | Fri Jan 1, before 9:45 AM |
 
-- [ ] 153. **Start Cycle 2 on January 2 (UTC) instead of January 6.** Your direction of Dec 29 evening.
-      **Ready (release 104):** the January 2 dates, airport check (run 52687429326, same airports), seed
-      (same original draw) and signing path, rehearsed with throwaway keys: 41,954 units, last run day
-      February 14, first possible request Jan 1 9:45 AM.
-      **Yours:** sign in Replit, by noon on Dec 30:
-      ```bash
-      cd ~/workspace/uv022-run && git pull --ff-only && npm ci --ignore-scripts && node --import tsx scripts/uv022-owner-recalendar.mjs config/phase6b/cycle-02/stage-settings.json ~/workspace/uv022-keys
-      ```
-      **Then the agent:** records the signature, replaces the production calendar (the January 6 one is
-      kept and restorable), installs the new package (needs your yes to download it), releases and
-      switches on, all before 3:10 PM on Dec 30. The airport draw is then Dec 30 after 4 PM.
-      **If it is not signed in time, nothing changes:** Cycle 2 starts January 6 as already set.
+- [x] 153. **Cycle 2 moved to start January 2 (UTC).** You signed; loaded and switched on Dec 29.
+      Old calendar set aside (turnover run 52696509878, batch `0455210c`, restorable; it had no draws).
+      New calendar, budget and read-back: runs 52697253687, 52697341749, 52697442824. Package
+      52697557247 installed, preservation row 52697808771, release `168cf1712`, switch-on 52698897175.
+      41,954 units, 31 run days to February 14.
 - [ ] 115. **Store the clock's GitHub token.** The stored secret `TRAVNR_CRON_RELAY_TOKEN` is refused by
       GitHub (HTTP 401, "token form UNEXPECTED", run of Dec 30 01:20 UTC), so what was pasted is not a
       token. Collection does not use this copy; it only lets the daily check warn you before the clock's
@@ -103,13 +95,13 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
       written before their cutoffs, 3 attested, 3 matched with the real outcome and exported with labels.
       All 3 labels were 0, as expected: the first reading already showed the final schedule, so this
       proves the machinery and says nothing about label quality. *real flights, moved clock*
-- [ ] 141. **Airport draw.** **Done when:** the draw job after Jan 3 4 PM shows a drawn day. **If it
-      fails:** you get GitHub's email; nothing is drawn until fixed, and Day 1 would be lost after Jan 5.
+- [ ] 141. **Airport draw.** **Done when:** the draw job after Dec 30 4 PM shows a drawn day. **If it
+      fails:** you get GitHub's email; nothing is drawn until fixed, and Day 1 is lost after Jan 1.
 - [ ] 142. **Units renewed.** The provider month ends Jan 4 02:21 UTC (Sun Jan 3, 6:21 PM). On Dec 30:
       60,000 limit, 56,397 left. **Done when:** the free check after that time shows a new renewal date.
-      **If the plan did not renew:** requests would be refused from Jan 5.
+      **If the plan did not renew:** requests would be refused from Jan 3, 6:21 PM.
 - [ ] 143. **Day 1 prepared.** **Done when:** the daily report shows Day 1's requests published before
-      9:45 AM Jan 5. **If it is not:** the report raises `DAY_NOT_PUBLISHED` and emails you.
+      9:45 AM Jan 1. **If it is not:** the report raises `DAY_NOT_PUBLISHED` and emails you.
 
 ### Already done in this section
 
@@ -157,10 +149,10 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
 
 Nothing to build. Each ticks when real flights or a scheduled date show it. **These do not hold the launch.**
 
-- [ ] 2. Airport draw, due Jan 3 16:00 Pacific under the new calendar (it was Dec 30). Runs on its
+- [ ] 2. Airport draw, due Dec 30 16:00 Pacific. Runs on its
       own; read back that it happened.
 - [ ] 3. Day 1 prepared and published before its first request, with room to fix a failure. With
-      24-hour requests paused that is about Jan 5 09:45 Pacific; if restored, Jan 4 15:45.
+      24-hour requests paused that is about Jan 1 09:45 Pacific; if restored, Dec 31 15:45.
       *tested; not live*
 - [ ] 6. Cancelled, diverted, unknown and not-yet-due stored as their own states, never "on time"
       (f.8 section 7.3 to 7.4; Phase 6B section 8). *written*
@@ -261,14 +253,14 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
 - [ ] 149. After the first stored response, read the whole-cycle counts and check the planned column
       matches the signed schedule and no record is listed without a source request.
 
-## C. Before Cycle 3 (by February 18)
+## C. Before Cycle 3 (by February 14)
 
 Needed for collection to carry on after Cycle 2.
 
 - [ ] 34. Package, stage, turnover, preservation row and switch-on for later cycles from one
       standing authorization. Split Dec 29 into items 123 to 128; tick when those are done.
 - [ ] 125. Cycle 3's files generated, checked against the live airport frame and released, before
-      Cycle 2's last window (Feb 18). Its first window is about Mar 3.
+      Cycle 2's last window (Feb 14). Its first window is about Feb 27.
       **Steps:** (1) `uv022-cycle-successor.mjs freeze 3 config/phase6b/cycle-02/stage-settings.json`
       fixes the dates and reads the airport frame from the database; (2) ten minutes later, `complete 3
       <units left>` takes the public random seed and writes 31 day plans and the settings; (3) release.

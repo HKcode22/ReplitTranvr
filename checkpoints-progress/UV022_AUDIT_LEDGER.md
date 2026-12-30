@@ -64,3 +64,6 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 37 | inputs on real flights, runs 52654298230 and 52679850457 | how many of the 170 extra inputs fill | real clock: 107 of 170 filled at least once, 100 on the best record. Never filled there: 31 airline, route and change inputs and 9 airport history inputs (need earlier days or a second reading), 6 FAA status, and values a weather report or board did not give | read again after the first week of Cycle 2 |
 | 38 | dataset export | first live export showed 0 records with extra inputs | test order only: the export was read before the tables were installed; the later read in the same run has all 8 | no change |
 | 39 | F020, F036, F037 | open failure rows without a test | tests added: unique flight and horizon index, no cancel of a working run, a silent dispatch does not delay other lanes | release 105 |
+| 40 | release 105 real-flight tests | does the production loop catch every deadline | run 52691469192: 4 of 4; run 52691469169: 2 of 2, 9 records with all six core inputs, 105 extra inputs on the best record | launch requirement R3 |
+| 41 | production swap | January 2 calendar | loaded and switched on; clock-started jobs all green at 07:08 UTC Dec 30 | checklist 153 done |
+
