@@ -37,5 +37,6 @@
     "settlementStableReadCount": 3,
     "settlementTimeoutSeconds": 600
   },
-  "frame": "config/phase6b/cycle-02/frame-readback-2027-01-06.json"
+  "frame": "config/phase6b/cycle-02/frame-readback-2027-01-06.json",
+  "nextGeometry": "config/phase6b/cycle-02/date-geometry-2027-01-02.json"
 }

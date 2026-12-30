@@ -1763,3 +1763,6 @@ the six-hourly run on (checklist 152, run 52679172250).
 
 2026-12-29, release 102: records only. The real-flight label test passed on release 101 (run 52679850457):
 3 real flights matched and labelled.
+
+2026-12-29, release 103: adds the 2 January date file as the next calendar, for a read-only airport
+check. The signed 6 January calendar is unchanged and stays in force until the owner signs a replacement.
