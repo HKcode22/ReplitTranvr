@@ -4,6 +4,7 @@
 // finished day lost everything, or too much, at any step, a request is overdue, the day about to start is not
 // published, or the collection window is open with no cycle on. Read-only.
 //   node scripts/uv022-collection-yield.mjs
+import {loadExtendedParts} from "../server/collection/extended-features.mjs";
 import {createHash} from "node:crypto";
 import {loadPausedHorizons} from "../server/collection/paused-horizons.mjs";
 import {readdirSync,readFileSync} from "node:fs";
@@ -137,6 +138,42 @@ export function assessExtraFill(fill,{minimumRecords,minimumShare}={}){
   ?[{problem:"EXTRA_INPUTS_NOT_STORED",held:fill.held,of:fill.records}]:[];
 }
 
+// The same records, counted per outside source. A row can be stored while one
+// whole source (weather, say) has stopped answering; the row count cannot show
+// that. Destination inputs are counted apart from the departure airport's.
+export function extraSourceNames(parts){
+ const groups={};
+ for(const part of parts)for(const f of part.features??[]){
+  const key=(f.name.startsWith("destination_")?"DESTINATION_":"")+f.source;
+  (groups[key]??=[]).push(f.name);
+ }
+ return groups;
+}
+export async function readSourceFill(client,groups){
+ try{
+  const out={};
+  for(const [source,names] of Object.entries(groups)){
+   const row=(await client.query(
+    "SELECT count(*)::int records,count(*) FILTER (WHERE EXISTS(SELECT 1 FROM jsonb_each(x.features) e "+
+    "WHERE e.key=ANY($1::text[]) AND jsonb_typeof(e.value)<>'null'))::int held "+
+    "FROM phase7_private.pre_fragment_v39 f "+
+    "JOIN phase7_private.pre_source_link_v39 l ON l.row_id=f.row_id AND l.expires_at_utc>clock_timestamp() "+
+    "JOIN uv022_research.extended_feature x ON x.release_row_id::text=(convert_from(f.packet_bytes,'UTF8')::jsonb)->'rows'->0->>'releaseRowId'",[names])).rows[0];
+   out[source]={records:row.records,held:row.held};
+  }
+  return out;
+ }catch{return null}
+}
+export function assessSourceFill(fill,{minimumRecords,minimumShare}={}){
+ if(!minimumShare)return [];
+ if(!fill)return [{problem:"EXTRA_SOURCES_UNREADABLE"}];
+ return Object.entries(minimumShare).flatMap(([source,share])=>{
+  const count=fill[source];
+  return count&&count.records>=minimumRecords&&count.held<count.records*share
+   ?[{problem:"INPUT_SOURCE_STOPPED",source,held:count.held,of:count.records}]:[];
+ });
+}
+
 // An input the settings expect, held by too few of the records that have a place
 // for it. Judged only once there are enough records to mean something.
 export function assessFeatureFill(fill,{minimumRecords,minimumShare}={}){
@@ -198,6 +235,8 @@ export async function collectionYield({client,root,now,attestationOn=false,outco
  now_.push(...assessFeatureFill(features,settings.features));
  const extra=await readExtraFill(client);
  now_.push(...assessExtraFill(extra,settings.extraInputs));
+ const sources=await readSourceFill(client,extraSourceNames(loadExtendedParts()));
+ now_.push(...assessSourceFill(sources,settings.extraSources));
  // A count that could not be read is unknown, which is not the same as fine.
  if(attestationOn)for(const d of days)if(d.attested===null&&d.byHorizon.some(h=>h.horizon==="T-6h"&&h.preserved>0))
   now_.push({problem:"VERIFIED_COUNT_UNREADABLE",day:d.day});
@@ -209,7 +248,7 @@ export async function collectionYield({client,root,now,attestationOn=false,outco
   now_.push({problem:"DAY_NOT_PUBLISHED",day:date(soon)});
  return {status:lost.length?"A_FINISHED_DAY_KEPT_NOTHING":partial.length?"A_FINISHED_DAY_LOST_TOO_MUCH":now_.length?"SOMETHING_IS_WRONG_NOW":
    days.length?"YIELD_REPORTED":"NO_FINISHED_DAY_YET",
-  alarm:lost.length>0||partial.length>0||now_.length>0,pausedHorizons:loadPausedHorizons(),labels:await readLabelCounts(client,on.manifest_sha256),features,extraInputs:extra,cycle:window.cycle,lost,partial,now:now_,days};
+  alarm:lost.length>0||partial.length>0||now_.length>0,pausedHorizons:loadPausedHorizons(),labels:await readLabelCounts(client,on.manifest_sha256),features,extraInputs:extra,extraSources:sources,cycle:window.cycle,lost,partial,now:now_,days};
 }
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){

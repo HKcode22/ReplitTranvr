@@ -1733,3 +1733,6 @@ Release 92: CI 52648624192, actor audit 52649251517, later records 52649380387, 
 rehearsal); destination weather; automatic coverage counts; missing-label report; one-record trace (93, `0073120f3`).
 94: owner acceptance of the collecting release recorded, checklist and failure-row audit, two tests labelled F019 and F038.
 No collection code changed in 94.
+
+2026-12-29, release 95: the daily report alarms when one outside input source stops (found by a code audit);
+launch section of the checklist rewritten with proof and date per item; live rehearsal run 6 requested.

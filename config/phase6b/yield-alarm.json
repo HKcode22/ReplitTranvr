@@ -4,5 +4,6 @@
  "minimumShare": { "requested": 0.9, "stored": 0.9, "preserved": 0.5, "attested": 0.5 },
  "features": { "minimumRecords": 20, "minimumShare": { "state_bin": 0.8, "arrival_lead_bin": 0.7, "congestion_bin": 0.8, "wind_bin": 0.5, "visibility_bin": 0.5 } },
  "labels": { "minimumRecords": 5 },
- "extraInputs": { "minimumRecords": 20, "minimumShare": 0.5 }
+ "extraInputs": { "minimumRecords": 20, "minimumShare": 0.5 },
+ "extraSources": { "minimumRecords": 20, "minimumShare": { "AERODATABOX_BOARD": 0.8, "NOAA_METAR": 0.3, "NOAA_TAF": 0.2, "AIRPORT_REFERENCE": 0.8, "DESTINATION_NOAA_METAR": 0.1, "DESTINATION_NOAA_TAF": 0.1 } }
 }

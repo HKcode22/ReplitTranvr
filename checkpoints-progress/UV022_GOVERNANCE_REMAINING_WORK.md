@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-29. **139 items: 81 done, 58 open.** Before launch: 3, all yours (115, 79, 83). After launch, automatic: 19. Before Cycle 3: 6. Later: 30.
+Updated 2026-12-29 (evening). **144 items: 83 done, 61 open.** Before launch: 6 (yours: 115, 83; agent: 140; automatic, then checked: 141, 142, 143). Section B after launch: 19. Before Cycle 3: 6. Later: 30.
 
 | Term | When (Pacific) |
 |---|---|
@@ -23,9 +23,46 @@ Dec 29 after a new audit of the code, the backup clock and the plan. Items 91 to
 on your direction, after a second reading of `uv022-4.txt`. They replace the former section 12
 (`U4.01` to `U4.52`, commit `cc89758d`); where each went is in the table near the end.
 
-## A. Before the first request
+## A. Before the first request: what is still open
 
-115, 79 and 83 are yours. The agent's re-audit of the server code and Cycle 3 steps is still running and may add items.
+Each item says what is needed, how we know it is done, and by when. Times are Pacific.
+
+| Item | What | Who | By |
+|---|---|---|---|
+| 115 | Store the clock's GitHub token correctly | you | Sun Jan 3 |
+| 83 | Agree shared units with Mahid and Almurtada | you | Sun Jan 3 |
+| 140 | End-to-end rehearsal on the code that collects | agent | this release |
+| 141 | Airport draw confirmed | agent reads; it runs by itself | Sun Jan 3, after 4 PM |
+| 142 | Units renewed for the new month | agent reads; it renews by itself | Mon Jan 4 |
+| 143 | Day 1 prepared before its first request | agent reads; it runs by itself | Tue Jan 5, before 9:45 AM |
+
+- [ ] 115. **Store the clock's GitHub token.** The stored secret `TRAVNR_CRON_RELAY_TOKEN` is refused by
+      GitHub (HTTP 401, "token form UNEXPECTED", run of Dec 30 01:20 UTC), so what was pasted is not a
+      token. Collection does not use this copy; it only lets the daily check warn you before the clock's
+      real token expires. **Needed:** copy the token from either cron-job.org job (header
+      `Authorization`, the part after `Bearer`), then run on your Mac:
+      ```bash
+      T="$(pbpaste | tr -d '[:space:]' | sed 's/^Bearer//')"; case "$T" in github_pat_*|ghp_*) printf %s "$T" | gh secret set TRAVNR_CRON_RELAY_TOKEN --env travnr-cron-lease-renewal -R HKcode22/TravnrClockRelay;; *) echo "Clipboard is not a GitHub token; nothing stored";; esac; unset T
+      ```
+      **Done when:** `gh workflow run token-expiry-check.yml -R HKcode22/TravnrClockRelay` succeeds.
+- [ ] 83. **Shared units.** Your branch and the `pilot` branch use one provider account. **Needed:** agree
+      how many units the pilot may use each month from Jan 4, so Cycle 2 (about 5,800 units in the month
+      from Jan 4, 3,700 in the next, plus a floor of 1,000) is never short. **Done when:** you tell the
+      agent the figure. **If it is not done:** the free check every six hours emails you when units fall
+      short of the schedule, but it cannot stop the pilot from using them.
+- [ ] 140. **End-to-end rehearsal on the collecting code.** Real flights, two real provider requests
+      (4 units), a throwaway database. **Proves:** response to record to attestation to outcome request,
+      with today's inputs including destination weather. The last one ran at `d6e0f7826`, before them.
+      **Done when:** the run succeeds on the released commit and its input counts are read. **Agent**
+- [ ] 141. **Airport draw.** **Done when:** the draw job after Jan 3 4 PM shows a drawn day. **If it
+      fails:** you get GitHub's email; nothing is drawn until fixed, and Day 1 would be lost after Jan 5.
+- [ ] 142. **Units renewed.** The provider month ends Jan 4 02:21 UTC (Sun Jan 3, 6:21 PM). On Dec 30:
+      60,000 limit, 56,397 left. **Done when:** the free check after that time shows a new renewal date.
+      **If the plan did not renew:** requests would be refused from Jan 5.
+- [ ] 143. **Day 1 prepared.** **Done when:** the daily report shows Day 1's requests published before
+      9:45 AM Jan 5. **If it is not:** the report raises `DAY_NOT_PUBLISHED` and emails you.
+
+### Already done in this section
 
 - [x] 139. **Old failures with no test.** Each of the 16 rows now has a test, a code reading or a stated
       reason in [UV022_OPEN_FAILURE_ROWS.md](UV022_OPEN_FAILURE_ROWS.md). F019 and F038 are tested; F023's
@@ -34,22 +71,21 @@ on your direction, after a second reading of `uv022-4.txt`. They replace the for
 - [x] 91. **Your acceptance of the release that collects.** Read
       [UV022_CYCLE2_RELEASE_ACCEPTANCE.md](UV022_CYCLE2_RELEASE_ACCEPTANCE.md), then say you accept it, including what is off: 24-hour records,
       ADS-B, real departure delay. Needed by Jan 4. **Your step** **Done Dec 29:** accepted by you in chat.
-- [ ] 115. **Two GitHub access tokens must outlive the cycle** (to Feb 21 or later). The relay now
-      reads their expiry dates daily and fails, with an email to you, if one is too short (relay PRs
-      56 and 57). `TRAVNR_TARGET_ACTIONS_TOKEN`: expires 2027-03-20, fine. The stored copy
-      `TRAVNR_CRON_RELAY_TOKEN` is **not a valid token** (GitHub answers 401); the lease renewal does
-      not use it, so waking is not affected. **Your step:** store the token that is in the two
-      cron-job.org jobs' `Authorization` header as that secret. A second try on Dec 29 stored a
-      44-character value, which is not this kind of token (about 93 characters). Store the token (without the word `Bearer`):
-      `gh secret set TRAVNR_CRON_RELAY_TOKEN -R HKcode22/TravnrClockRelay --env travnr-cron-lease-renewal`
 - [x] 137. **Destination weather and forecast** (24 inputs). Records keep no destination, so it cannot
       be added later. Built and read from the live NOAA feed Dec 29. **Your step:** approve the
       input file (one command). *written* **Done Dec 29:** you approved the input file (variable read back, `d294fe428d1e…`). First real values come after launch.
 - [x] 138. **Coverage counts kept before the source rows expire** (Packet B): seen, enrolled and kept by
       airport, airline and destination. The script existed but ran only by hand. Now the daily report
       job stores them. **Your step:** run the research tables command once more. *written* **Done Dec 29:** table installed by you; writer check 52652345761 passed and rolled back. First real counts come after launch.
-- [ ] 79. Your plan's price, name and auto-renewal read on the RapidAPI billing page. The January date is when units reset. **Your step**
-- [ ] 83. Agreement with Mahid and Almurtada on shared units and records, so the same boards are not bought twice. A top-30 US feed is a sample, not the whole country. **Your step**
+- [x] 79. **Plan and units read by command** (free check, run 52653890194, Dec 30 01:15 UTC): 60,000 units
+      a month, 56,397 left, renews 2027-01-04 02:21 UTC. Plan name and price, from your own statement in
+      f.8: RapidAPI Team Ultra, $32, charged Sept 4. To repeat the check:
+      `gh workflow run phase6-private-transport-two-login-readonly-manual.yml -R HKcode22/ReplitTranvr --ref phase6b/uv022-clean-restart -f confirm=UV022_AUDIT_PROVIDER_QUOTA_FREE -f approved_main_sha=UV022_BRANCH_ONLY_NO_MAIN_APPROVAL`
+      A later charge itself cannot be read; item 142 shows it.
+- [x] 144. **A stopped input source raises the alarm.** Found by the code audit: a weather or reference feed
+      could stop and every record would still have its extra-input row, so nothing was reported, and those
+      values cannot be fetched later. The daily report now counts each source and alarms when one is mostly
+      empty (`extraSources` in `config/phase6b/yield-alarm.json`, test `uv022-source-alarm`). *tested*
 
 ## B. Happens by itself after launch, and can only be checked then
 
@@ -165,8 +201,16 @@ Needed for collection to carry on after Cycle 2.
       standing authorization. Split Dec 29 into items 123 to 128; tick when those are done.
 - [ ] 125. Cycle 3's files generated, checked against the live airport frame and released, before
       Cycle 2's last window (Feb 18). Its first window is about Mar 3.
+      **Steps:** (1) `uv022-cycle-successor.mjs freeze 3 config/phase6b/cycle-02/stage-settings.json`
+      fixes the dates and reads the airport frame from the database; (2) ten minutes later, `complete 3
+      <units left>` takes the public random seed and writes 31 day plans and the settings; (3) release.
+      The generator has unit tests and has not been run against production. `config/phase6b/cycle-03`
+      holds only a README. **Target: by Jan 31.**
 - [ ] 126. Cycle 3's protected values, role plan and date limits (clock lease ceiling, rolling policy,
       source access end, epoch deletion manifest) moved in a release. No signature.
+      **Done when:** `TRAVNR_CRON_LEASE_CEILING_UTC`, `TRAVNR_ROLLING_POLICY_UNTIL_UTC`,
+      `UV022_SOURCE_ACCESS_NOT_AFTER_UTC` and both clock end dates read past Cycle 3's last window, and
+      the free unit check covers its schedule. **Target: with item 125.**
 - [ ] 127. **Your step, once:** sign the standing approval, after the Cycle 3 code is final and before
       Feb 18. It covers three cycles for a year. One command; I give it when the code is final.
 - [ ] 80. Cycle 3 plan chosen from rights, quota and both branches' use, including whether the direct Growth plan can be bought. **Your decision before Cycle 3**
