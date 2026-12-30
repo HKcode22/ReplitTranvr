@@ -1,0 +1,50 @@
+name: Pilot E09 — pinned FAA-support case-mix diagnostic (no sources)
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/audit_pilot_e07_source_regime_case_mix.py'
+      - 'scripts/test_audit_pilot_e07_source_regime_case_mix.py'
+      - '.github/workflows/pilot-e09-e07-source-regime-case-mix.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  regime-case-mix:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Retrieve only completed immutable E07 aggregate artifact (no provider calls)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18200559187/zip" > pinned-e07.zip
+      - name: Validate original source-bound subgroup evidence and mutations
+        env:
+          E07_AGGREGATE_ZIP: pinned-e07.zip
+        run: |
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e07_source_regime_case_mix.py -v
+          python scripts/audit_pilot_e07_source_regime_case_mix.py pinned-e07.zip --output e09-source-regime.json
+          python - <<'PY'
+          import json
+          x=json.load(open('e09-source-regime.json'))
+          assert x['status']=='PINNED_E07_EXPOSED_SOURCE_SUPPORT_CASE_MIX_ONLY'
+          assert x['scheduled']==51878 and x['bothFaaSupportScheduled']==6224
+          assert not any(x[k] for k in ('originalAsOfClocksQualified',
+                  'sourceSupportIsCausalTreatment','independentProspectiveValidation',
+                  'modelSelectedOrPromoted','customerReady'))
+          assert x['bothFaaSupportCancellationEventShare']>0.4
+          assert x['bothFaaSupportMaterial60EventShare']>0.25
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e09-source-regime-case-mix
+          path: e09-source-regime.json
+          retention-days: 30
+          if-no-files-found: error

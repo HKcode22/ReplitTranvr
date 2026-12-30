@@ -63,6 +63,8 @@ P1: more features/models, broader coverage, reliability and speed; not extra gat
 
 - [ ] **E12 post-I/O private review consistency (implemented, exact CI pending):** Advisory GET and POST responses reject changed private booking or alert state after asynchronous board reads, including same-operating-leg metadata revisions. No real customer/partner acceptance claim. [Checkpoint](../../checkpoints-progress/2026-12-30/2026-12-30T00-45-03-439Z-801ec47c84f4.md).
 
+- [ ] **E09 E07 historical source-regime case-mix diagnostic (IMPLEMENTED, CI pending):** Existing pinned source-backed E07 aggregates are being audited for 4-way FAA-feature-support selection and within-group calibration Brier harm, separately from live receiver clocks. No automatic source-regime route, fit or promotion. [Diagnostic](../../docs/PILOT_E09_FAASUPPORT_REGIME_CASE_MIX_2026_12_29.md) · [checkpoint](../../checkpoints-progress/2026-12-30/2026-12-30T02-00-58-237Z-1ba663622d94.md).
+
 ### Verified scoped product milestones and active work — Dec 29, 2026 02:55 PST
 
 - [ ] **E07 early-to-late January calibration stability (implemented, exact CI pending):** Four additional candidate calibrator optimizations on January 1–20 historical labels, compared only on Jan 21–31 original roster for both fixed E06 heads. Explicitly retrospective because BTS label publication clocks are not certified; paired-day uncertainty, no February–March parameter selection, no live-model promotion. [Protocol](../../docs/PILOT_E07_JANUARY_EARLY_LATE_STABILITY_PROTOCOL_2026_12_29.md) · [checkpoint](../../checkpoints-progress/2026-12-30/2026-12-30T01-48-11-785Z-fb4fefcff406.md).
