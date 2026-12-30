@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **152 items: 89 done, 63 open.** Before launch: 5 (115 is yours; 140 rehearsal; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **152 items: 90 done, 62 open.** Before launch: 4 (115 is yours; 140 rehearsal; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -67,9 +67,9 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
       GitHub (HTTP 401, "token form UNEXPECTED", run of Dec 30 01:20 UTC), so what was pasted is not a
       token. Collection does not use this copy; it only lets the daily check warn you before the clock's
       real token expires. **Needed:** copy the token from either cron-job.org job (header
-      `Authorization`, the part after `Bearer`), then run on your Mac:
+      `Authorization`, the part after `Bearer`), then run this on your Mac and paste at the prompt (nothing is shown as you paste):
       ```bash
-      T="$(pbpaste | tr -d '[:space:]' | sed 's/^Bearer//')"; case "$T" in github_pat_*|ghp_*) printf %s "$T" | gh secret set TRAVNR_CRON_RELAY_TOKEN --env travnr-cron-lease-renewal -R HKcode22/TravnrClockRelay;; *) echo "Clipboard is not a GitHub token; nothing stored";; esac; unset T
+      read -rs "T?Paste the token and press Enter: "; echo; T="$(printf %s "$T" | tr -d '[:space:]' | sed 's/^Bearer//')"; case "$T" in github_pat_*|ghp_*) printf %s "$T" | gh secret set TRAVNR_CRON_RELAY_TOKEN --env travnr-cron-lease-renewal -R HKcode22/TravnrClockRelay;; *) echo "That was not a GitHub token; nothing stored";; esac; unset T
       ```
       **Done when:** `gh workflow run token-expiry-check.yml -R HKcode22/TravnrClockRelay` succeeds.
 - [x] 83. **Shared units with `pilot`: audited Dec 29, no agreement needed to launch.** No GitHub job on
@@ -128,26 +128,10 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
 - [x] 147. **Whole-cycle counts.** Planned, asked, stored, enrolled, preserved and missed by study day,
       airport slot, horizon and split, printed by the daily report job (Phase 6B section 3).
       `scripts/uv022-cycle-counts.mjs`. *tested; its queries are not yet proven in production*
-- [ ] 152. **Blank copied flight times older than 6 days (built; needs one rehearsal and a switch).**
-      Raw responses and the population table are already blanked on time. The queue and snapshot tables
-      still hold each flight's exact scheduled time, past your Amendment E 7-day limit: 563 task rows and
-      352 snapshot rows on Dec 30, all from Cycle 1. `uv022-blank-copied-times.mjs` replaces each old time
-      with the next day's midnight plus one microsecond. **No row is deleted** and no other column
-      changes; the run rolls itself back otherwise. Proven on a real PostgreSQL that records, the Phase 7B
-      dataset and the cycle counts are identical before and after. **Do, once, by Jan 12:**
-      On Replit, first the rehearsal (changes nothing):
-      ```bash
-      cd ~/workspace/uv022-run && git pull --ff-only && npm ci --ignore-scripts && UV022_OWNER_DATABASE_URL="$DATABASE_URL" node scripts/uv022-blank-copied-times.mjs
-      ```
-      If it prints `UV022_COPIED_TIMES_DRY_RUN_ROLLED_BACK`, run it for real:
-      ```bash
-      cd ~/workspace/uv022-run && UV022_OWNER_DATABASE_URL="$DATABASE_URL" node scripts/uv022-blank-copied-times.mjs --apply
-      ```
-      Then on your Mac, switch on the six-hourly run:
-      ```bash
-      gh variable set UV022_BLANK_COPIED_TIMES --body 1 -R HKcode22/ReplitTranvr
-      ```
-      **Done when:** the next daily check shows 0 rows past seven days. **You**
+- [x] 152. **Copied flight times older than 6 days are blanked.** You ran it on Dec 29: 563 task, 316
+      admission, 352 snapshot and 276 witness rows blanked, then 0 on a second run. The switch
+      `UV022_BLANK_COPIED_TIMES=1` is set, and the check run 52679172250 shows 0 rows past seven days.
+      It now runs by itself with the check about every six hours. No row was deleted.
 
 ## B. Happens by itself after launch, and can only be checked then
 

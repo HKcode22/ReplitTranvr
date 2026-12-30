@@ -1756,3 +1756,7 @@ snapshot rows past the 7-day source limit.
 failed on release 99; 52674172936 passed). Adds `uv022-blank-copied-times.mjs` for Amendment E section H
 (copied provider values kept at most 7 days), off until the owner rehearses it and sets
 `UV022_BLANK_COPIED_TIMES=1`. It deletes no row and changes only the exact time and its cutoff.
+
+2026-12-29, release 101: adds the real-flight label test (`uv022-live-label.yml`), which runs the chain on
+real departure boards with a clock started 12 hours back. The owner blanked the copied times and switched
+the six-hourly run on (checklist 152, run 52679172250).

@@ -3,11 +3,12 @@ name: UV022 live label (real flights to a matched label, disposable database)
 # have already left, records them before departure on that clock, then advances
 # it, asks the provider for the real outcome and matches it. About 6 provider
 # units, a database thrown away with the runner, and no production access.
-# Nothing from a flight is printed. Raise "run" in live-rehearsal.json to repeat.
+# Nothing from a flight is printed. Change this file's run number to repeat.
+# run: 1
 on:
   push:
-    branches: [phase6b/uv022-clean-restart, 'uv022-scratch/live-label']
-    paths: ['config/phase6b/live-rehearsal.json', '.github/workflows/uv022-live-label.yml', 'tests/later-chain-pg16.mjs']
+    branches: [phase6b/uv022-clean-restart]
+    paths: ['.github/workflows/uv022-live-label.yml']
 permissions:
   contents: read
 concurrency:
@@ -15,6 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live-label:
+    environment: phase6-protected-runtime
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -64,4 +66,7 @@ jobs:
           UV022_PG16_ONLY: later-chain
           UV022_FAA_STATUS: '1'
           UV022_DESTINATION_WEATHER: '1'
-        run: LD_PRELOAD="$UV022_FAKETIME_LIB" bash tests/production-contract-pg16.sh
+        # Without the key the chain would quietly run on made-up flights.
+        run: |
+          test -n "$UV022_LIVE_PROVIDER_KEY"
+          LD_PRELOAD="$UV022_FAKETIME_LIB" bash tests/production-contract-pg16.sh
