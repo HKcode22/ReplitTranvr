@@ -13,6 +13,7 @@ from pilot_e08_coherent_rich import archive,receipt_map,compare_receipt
 from pilot_e09_followup_archives import PINS
 from pilot_e09_artifact_diagnostics import require,sha
 from compare_family_catboost import probability_vector
+from pilot_e07_calibrator_challenge import fit_january_calibrators,apply_calibrator,FAMILIES
 MONTHS=('2026-01','2026-02','2026-03')
 REGIMES=('NEITHER','ORIGIN_ONLY','PEER_ONLY','BOTH')
 JANUARY_DATES=frozenset(f'2026-01-{day:02d}' for day in range(1,32))
@@ -96,7 +97,14 @@ def run(path,out):
                 observed=metrics(yd,p[good]);require(all(abs(observed[j]-orig[k][j])<=1e-9 for j in ('brier','rocAuc','ece','logLoss','averagePrecision')),'Original metric replay mismatch')
             m=fit_maps(raw[ck],yc,g[ck],d.loc[ck,'date'].to_numpy());q=apply_maps(raw[dv],g[dv],m)
             require(abs(m['globalShift']-shift)<=1e-12,'Global reference drift')
-            pred={'GLOBAL':ref,'REGIME_SHRUNK':q};slices={}
+            # Four new, prespecified JANUARY-ONLY calibration fits total:
+            # Platt-logit and monotone beta per existing unchanged native head.
+            # Feb/Mar exposed labels are diagnostic only; never select/publish.
+            calibrators=fit_january_calibrators(raw[ck],yc,d.loc[ck,'date'].to_numpy())
+            pred={'GLOBAL':ref,'REGIME_SHRUNK':q}
+            for family in FAMILIES:
+                pred[family]=apply_calibrator(raw[dv],calibrators[family])
+            slices={}
             for k in REGIMES:
                 sel=g[dv]==k;mask=sel&good;y=dev.loc[mask,t].to_numpy(dtype=float);events=int(y.sum());n=len(y)
                 slices[k]={'scheduled':int(sel.sum()),'known':n,'events':events,
@@ -105,12 +113,17 @@ def run(path,out):
             results[t]={'modelSha256':fit['modelSha256'],'originalMetricsReproduced':True,'maps':m,
                 'metrics':{k:metrics(yd,v[good]) for k,v in pred.items()},'sourceRegimeSlices':slices,
                 'pairedRegimeMinusGlobal':paired_day_ci(dev.date.to_numpy()[good],yd,ref[good],q[good]),
+                'calibrationFits':calibrators,
+                'pairedNewCalibrationMinusGlobal':{
+                    family:paired_day_ci(dev.date.to_numpy()[good],yd,ref[good],pred[family][good])
+                    for family in FAMILIES},
                 'capacity':evaluate_all_scheduled_review_budget(dev.date.to_numpy(),dev.identity.to_numpy(),
                     [None if pd.isna(v) else int(v) for v in dev[t]],pred)}
     report={'schema':'travnr-e07-faa-regime-calibration-v1','sourceMonths':list(MONTHS),
         'referenceArtifactId':pin[1],'referenceZipSha256':pin[2],'exactOriginalSourceAndDerivedCsvVerified':True,
         'developmentIdentitySha256':hashlib.sha256('\n'.join(dev.identity).encode()).hexdigest(),
         'historicalFullRosterHashIndependentlyRecomputed':False,'reusedModelWeights':2,'newBaseModelFits':0,
+        'newJanuaryCalibrationFits':2*len(FAMILIES),'calibrationCandidateSelectionUsedDevelopment':False,
         'regimeDefinition':'RETAINED_NOTICE_FEATURE_SUPPORT_NOT_OPERATIONAL_SOURCE_HEALTH','protectedMonthsOpened':False,
         'developmentUsedForSelection':False,'independentHoldoutEvaluated':False,'customerReady':False,'promotionAllowed':False,'targets':results}
     write(out/'source-receipts.json',{'records':receipts});write(out/'report.json',report)
