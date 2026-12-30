@@ -1,0 +1,79 @@
+name: Pilot E06 — matched 2025 chronological CatBoost comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e06-forward-catboost-faa.yml'
+      - 'scripts/pilot_e06_forward_catboost_faa.py'
+      - 'scripts/test_pilot_e06_forward_catboost_faa.py'
+concurrency:
+  group: pilot-e06-forward-catboost-faa
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  historical-source-compatible-2025:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Run chronology, model-routing and source-support refusal tests
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          python -m py_compile scripts/pilot_e06_forward_catboost_faa.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e06_forward_catboost_faa.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e05_full_year_faa_robustness.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e04_full_year_rich.py -v
+      - name: Download original verified native archive
+        run: |
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52683620977 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52686618074 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296 --jq .workflow_run.id)" = 52683620977
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296/zip > original.zip
+      - name: Matched original source reconstruction and CatBoost fits
+        run: PYTHONPATH=scripts python scripts/pilot_e06_forward_catboost_faa.py e06-forward-catboost original.zip
+      - name: Check fit and release receipts
+        run: |
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          root=Path('e06-forward-catboost')
+          x=json.loads((root/'report.json').read_text())
+          assert x['status']=='MATCHED_2025_FORWARD_CATBOOST_RESEARCH' and x['actualModelFitCount']==8
+          assert not any(x[k] for k in ('protectedMonthsOpened','january2026Opened','febMarch2026Opened','customerReady','promotionAllowed','independentHoldoutEvaluated'))
+          assert set(x['targetsByFold'])=={'fold1','fold2'}
+          for fold,targets in x['targetsByFold'].items():
+            assert set(targets)=={'cancellation','material_60'}
+            for target,r in targets.items():
+              assert r['actualModelFitCount']==2
+              for z in r['fits']:
+                assert z['nativeReloadParity'] and z['lastFitDate']<z['firstValidationDate']
+                assert hashlib.sha256((root/fold/target/(z['candidate']+'.cbm')).read_bytes()).hexdigest()==z['modelSha256']
+              assert all(len(s['metrics'])==6 and not s['capacity']['selectedUsingLabels'] for s in r['byScenario'].values())
+          assert len(list(root.rglob('*.cbm')))==8
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-e06-forward-catboost-native
+          path: |
+            e06-forward-catboost/*.json
+            e06-forward-catboost/*/*.json
+            e06-forward-catboost/*/*/*.json
+            e06-forward-catboost/*/*/*.cbm
+          retention-days: 30
+          if-no-files-found: warn
