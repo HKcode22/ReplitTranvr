@@ -15,7 +15,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from audit_pilot_e04_sample_transport import (
-    RICH_ZIP_SHA256, HUBS, audit_archives, pinned
+    RICH_ZIP_SHA256, HUBS, MONTHS, audit_archives, pinned
 )
 
 TARGETS = ('cancellation', 'material_60')
@@ -41,6 +41,29 @@ def validate_frame(frame):
          and frame.get('independentProspectiveValidation') is False
          and frame.get('promotionAllowed') is False,
          'pinned 90-stratum source/frame identity or authority')
+    # A source-free caller can pass a previously parsed aggregate frame
+    # without calling audit_archives. Keep even the earlier training months
+    # tamper-evident, not just the twelve development cells used below.
+    expected={(month,hub) for month in MONTHS for hub in HUBS}
+    observed={(row.get('month'),row.get('origin')) for row in cells}
+    need(observed==expected and len(observed)==len(cells),
+         'missing, duplicate or unexpected original source month/origin')
+    roles={month:('train' if month<'2026-01' else
+                 'calibration' if month=='2026-01' else 'development')
+           for month in MONTHS}
+    for row in cells:
+        month=row['month']
+        n=row.get('originalEligible');k=row.get('retained')
+        share=row.get('retainedShare');weight=row.get('descriptiveExpansionWeight')
+        need(row.get('role')==roles[month] and type(n) is int
+             and type(k) is int and 0<k<=n<=1000000
+             and finite_float(share) and finite_float(weight)
+             and math.isclose(share,k/n,rel_tol=0,abs_tol=1e-12)
+             and math.isclose(weight,n/k,rel_tol=0,abs_tol=1e-12),
+             'source original 90-cell roles, counts or descriptive receipts')
+    need(sum(r['retained'] for r in cells)==392054 and
+         sum(r['originalEligible'] for r in cells)==1892037,
+         'whole 15-month source sample and original population conservation')
     selected=[row for row in cells if row.get('role')=='development']
     need(len(selected)==len(HUBS)*len(DEV_MONTHS) and
          {(r.get('month'),r.get('origin')) for r in selected} ==

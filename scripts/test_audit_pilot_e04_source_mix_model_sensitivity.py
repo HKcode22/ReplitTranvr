@@ -62,6 +62,9 @@ class ModelSourceMixTests(unittest.TestCase):
             lambda r,f:r.update(actualModelFitCount=9),
             lambda r,f:r['targets']['cancellation']['knownRowsByRole'].update(development=51877),
             lambda r,f:f['perStratum'][0].update(originalEligible=0),
+            lambda r,f:f['perStratum'][0].update(role='development'),
+            lambda r,f:f['perStratum'][0].update(retainedShare=0.7),
+            lambda r,f:f['perStratum'][0].update(descriptiveExpansionWeight=1.0),
             lambda r,f:f['perStratum'][-1].update(retained=0),
             lambda r,f:f.update(originalEligible=1892036),
         ):
