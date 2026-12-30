@@ -73,3 +73,24 @@ test('six-hour grading admits only artifact-bound nonabstained exact-horizon res
  assert.throws(()=>shadow6ScoreState({...p,horizonHours:24},[]),/INVALID_SCORE/);
  assert.throws(()=>shadow6ScoreState({...p,cancel:2},[]),/INVALID_SCORE/);
 });
+
+test('actual packaged no-plane six-hour candidate is isolated from incumbent scores and frozen records',async()=>{
+ const actual='models/candidates/ui6h-av-2026-10';
+ const base=await run({LIVE_USUAL_INBOUND:'on'});
+ const on=await run({LIVE_USUAL_INBOUND:'on',LIVE_SHADOW_6H_MODEL:actual});
+ assert.deepEqual(on.scores,base.scores);
+ assert.deepEqual(on.frozen,base.frozen);
+ const files=Object.keys(on.shadow).filter(f=>f.startsWith('shadow/ui6h/'));
+ assert.equal(files.length,1);
+ const rec=JSON.parse(on.shadow[files[0]]);
+ const identity=savedModelIdentity(actual);
+ assert.equal(rec.model,'travnr-combined-ui6h-av-2026-10');
+ assert.equal(rec.modelArtifactSetSha256,identity.artifactSetSha256);
+ assert.equal(rec.horizonHours,6);
+ assert.equal(rec.independentlyQualified,false);
+ assert.equal(rec.promotionAllowed,false);
+ assert.equal(typeof rec.abstain,'boolean');
+ if(rec.gaps.length){assert.equal(rec.scoreStatus,'INCOMPLETE_SOURCE_INPUTS');assert.equal(rec.abstain,true);assert.equal(Object.hasOwn(rec,'p'),false);}
+ else {assert.ok(['ABSTAINED_RESEARCH_ONLY','SCORED_RESEARCH_ONLY'].includes(rec.scoreStatus));for(const h of ['dot','cancel','material'])assert.ok(Number.isFinite(rec.p[h])&&rec.p[h]>=0&&rec.p[h]<=1);}
+ assert.deepEqual(Object.keys(rec.uiInputs).sort(),[...UI_FEATURES].sort());
+});

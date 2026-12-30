@@ -88,3 +88,12 @@ test('two Dec29 original BTS evidence checkpoints remain immutable and exactly p
   assert.equal(exactDec29OriginalCensusHeading(day,name.replace('T14-','T15-'),parent,content),false);
  }
 });
+
+import {exactE11ReceiptHeading} from '../scripts/verify-pilot-checkpoints.mjs';
+test('E11 published receipt checkpoint has one exact immutable dependency-heading exception',()=>{
+ const day='2026-12-30',name='2026-12-30T07-57-00-000Z-c59bf488aa2d.md',parent='c59bf488aa2d773bec057a9c8649bc7a588de768';
+ const body=readFileSync(new URL('../checkpoints-progress/'+day+'/'+name,import.meta.url),'utf8');
+ assert.equal(exactE11ReceiptHeading(day,name,parent,body),true);
+ for(const [d,n,s,c] of [[day,name,parent,body+'\n'],[day,name,'0'.repeat(40),body],['2026-12-29',name,parent,body],[day,name.replace('07-57','07-58'),parent,body]])
+  assert.equal(exactE11ReceiptHeading(d,n,s,c),false);
+});

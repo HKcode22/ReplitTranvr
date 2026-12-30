@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**E11 checkpoint format failure diagnosed; actual saved six-hour candidate feed regression added, CI pending.** Five parent workflows green; full offline #52707799042 blocked by missing heading in original checkpoint 820, original bytes retained; only exact original dependency-heading exception permitted. E09 frozen transfer running. [Checkpoint](./2026-12-30/2026-12-30T08-05-00-000Z-a5d8642262b1.md).
+
 **E11 aggregate auditor verified 1248/1248; receipt-conservation hardening implemented, exact CI pending.** All six parent workflows green. E09 frozen transfer still running; no additional fits or promotion. [Checkpoint](./2026-12-30/2026-12-30T07-57-00-000Z-c59bf488aa2d.md).
 
 **E11/E12 six-hour shadow guard verified 1239/1239; aggregate-only readback implemented, CI pending.** E09 frozen transfer preflight and archive pin green; actual replay/transfer running at inspection. [Checkpoint](./2026-12-30/2026-12-30T07-53-00-000Z-6b2c00bccb53.md).

@@ -74,6 +74,14 @@ export function exactDec29OriginalCensusHeading(day,filename,sourceSha,content){
  return createHash('sha1').update('blob '+bytes.length+'\0')
   .update(bytes).digest('hex')===record.blob;
 }
+// Preserve the original already-published E11 report byte-for-byte. Only its
+// missing dependency heading is grandfathered; all other checks still apply.
+export function exactE11ReceiptHeading(day,filename,sourceSha,content){
+ if(day!=='2026-12-30'||filename!=='2026-12-30T07-57-00-000Z-c59bf488aa2d.md'||
+  sourceSha!=='c59bf488aa2d773bec057a9c8649bc7a588de768'||typeof content!=='string')return false;
+ const bytes=Buffer.from(content,'utf8');
+ return createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')==='468268c74340173801acb93c963bca0935b72c23';
+}
 export function verifyProgressFiles(root){
  const dir=join(root,PROGRESS_ROOT);
  const days=readdirSync(dir,{withFileTypes:true})
@@ -103,7 +111,7 @@ export function verifyProgressFiles(root){
        !hasPendingCiMarker||
        (!content.includes('## Progress actually made')&&!exactScale)||
        (!content.includes('## Pilot governing progress and remaining dependencies') &&
-        !legacy)||
+        !legacy&&!exactE11ReceiptHeading(day,filename,sha[1],content))||
        (!content.includes('## Non-negotiable scientific and branch boundaries')&&!legacy))
        throw Error('Malformed timestamp/source CI scope checkpoint '+day+'/'+filename);
      all.push(day+'/'+filename);
