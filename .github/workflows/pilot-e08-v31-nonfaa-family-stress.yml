@@ -1,0 +1,60 @@
+name: Pilot E08 — official saved V3.1 non-FAA family source stress
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e08-v31-nonfaa-family-stress.yml'
+      - 'scripts/audit-pilot-e08-v31-nonfaa-family-stress.mjs'
+      - 'tests/pilot-e08-v31-nonfaa-family-stress.test.mjs'
+permissions:
+  contents: read
+jobs:
+  original-model-counterfactual:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PILOT_LIVE_PAID_AUTHORIZED: 'NO'
+      PILOT_ADB_ORIGINAL_RETENTION_AUTHORIZED: 'NO'
+      AERODATABOX_API_KEY: ''
+      ALERT_EMAIL_MODE: shadow
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Source-free actual native V3.1 model and negative masks
+        run: |
+          node --check scripts/audit-pilot-e08-v31-nonfaa-family-stress.mjs
+          node --test tests/pilot-e08-v31-nonfaa-family-stress.test.mjs
+      - name: Original nine-head archive source-family sensitivity result
+        run: |
+          mkdir -p research-e08-nonfaa
+          node scripts/audit-pilot-e08-v31-nonfaa-family-stress.mjs --out research-e08-nonfaa/official-v31-nonfaa-family-stress.json
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const r=JSON.parse(readFileSync('research-e08-nonfaa/official-v31-nonfaa-family-stress.json','utf8'));
+          assert.equal(r.schema,'travnr-e08-official-v31-nonfaa-family-stress-v1');
+          assert.equal(r.originalOfficialArtifactSetSha256,'49789cc5ebad6a09615bade42c827d027a36c8e653d807d41b17fd11f7593693');
+          assert.equal(r.archivedInputHorizonCount,120);
+          assert.deepEqual(r.byHorizon.map(h=>h.horizonHours),[24,6,2]);
+          for(const h of r.byHorizon) {
+            assert.equal(h.archivedInputs,40);
+            assert.equal(h.incompleteBeforeStress,40);
+            assert.equal(Object.keys(h.families).length,6);
+          }
+          for(const k of ['originalModelWeightsAltered','independentlyVerifiedOriginalSourceAvailability',
+           'measuredProviderOutageFrequency','measuredPredictiveAccuracy','modelPromoted','customerReady'])
+            assert.equal(r[k],false);
+          assert.equal(r.actualNewBaseModelFits,0);
+          console.log('E08_OFFICIAL_V31_NONFAA_SOURCE_STRESS_RESEARCH_ONLY_SUCCESS');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e08-official-v31-nonfaa-family-stress
+          path: research-e08-nonfaa/official-v31-nonfaa-family-stress.json
+          if-no-files-found: error
+          retention-days: 30

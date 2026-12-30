@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 08:41 PM PST — separate source-free native V3.1 non-FAA family numerical stress implemented/CI PENDING; no new fitted models.** Actual 120 saved archival vectors × six family-specific missing-source perturbations, no source-clock or accuracy GO. E05 full-year source-backed training remains independent. [checkpoint](./2026-12-30/2026-12-30T04-41-05-708Z-84c6881eaff4.md).
+
 **Dec 29, 2026, 08:39 PM PST — E12 privacy-safe missing model family hints [x] verified.** Exactly six source-commit workflows SUCCESS (offline #52680382643, governance #52680382587, blind #52680382635, advisor #52680382730, shadow #52680382701, preview #52680382736). No provider-outage claim or live customer/model GO. [checkpoint](./2026-12-30/2026-12-30T04-39-05-485Z-420a82b5877d.md).
 
 **Dec 29, 2026, 08:37 PM PST — E12 redacted model feature-family gap display implemented, exact CI pending.** Live provider status NOT inferred, only saved model missing input group names/counts; E05 scientific training remains in progress. [checkpoint](./2026-12-30/2026-12-30T04-37-27-127Z-318341fd43e9.md).
