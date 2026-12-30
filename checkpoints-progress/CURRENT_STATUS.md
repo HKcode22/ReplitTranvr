@@ -1,5 +1,8 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 09:07 PM PST — E12 finite no-score archived action/policy contradiction [x] VERIFIED**, original six source-commit CI green, immutable record preserved; PR #1161 untouched. Original E05/E06 2025 forward-fold study ongoing and unpromoted. [checkpoint](./2026-12-30/2026-12-30T05-07-35-715Z-afad0bca9ee6.md).
+
+
 **Dec 29, 2026, 09:04 PM PST — E12 legacy no-score headline/stale level-policy incompatibility repair implemented with synthetic adversarial regressions, exact CI PENDING.** E05 2025-only new model training continues on its own source commit; no claims of passing models from this E12 commit. [checkpoint](./2026-12-30/2026-12-30T05-04-33-727Z-b928afc65318.md).
 
 **Dec 29, 2026, 09:02 PM PST — New E05/E06 original 2025-only two-forward-fold specialist-vs-dropout model study implemented; 20 fit operations planned ONLY if source preflight passes; exact native CI pending, no gain or model selection asserted.** Complete previous E05 strong-dropout negative result and E09 archival ranks remain separate. [checkpoint](./2026-12-30/2026-12-30T05-02-52-048Z-7fa667a36867.md).
