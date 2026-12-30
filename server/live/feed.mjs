@@ -3,6 +3,7 @@
 // Spends AeroDataBox units only for airports and planes tied to a watched flight in the next 26 hours.
 import { inputProvenance, relevantGaps, horizonFeatures } from './provenance.mjs';
 import { loadCombined, scoreCombined } from '../ml/combined/combined-model.mjs';
+import {exactShadow6Horizon,shadow6Binding,shadow6ScoreState,gradeableShadow6} from './shadow-6h-evidence.mjs';
 import { TOP30, buildNationalDay, finalPullAfter, NATIONAL_FINAL_MINUTES_DEFAULT } from './national.mjs';
 import { readZip, buildVerifiedList, registryFacts, modelString, FAA_REGISTRY_URL, modelListPath, compactRegistry, expandRegistry } from './faa-registry.mjs';
 import { readFileSync as readFileSyncFs, existsSync as existsSyncFs } from 'node:fs';
@@ -10,7 +11,7 @@ import {readBoundedAuditFile,parseAuditJson} from '../../scripts/read-bounded-au
 import { readOrFetchAirport } from './airport-record.mjs';
 import {validateMailboxTripIndex} from '../booking/mailbox/intake.mjs';
 import { resolve } from 'node:path';
-import { localDate, localMinutes, addDays, zonedToUtc, MIN, HOUR, DAY } from './util.mjs';
+import { localDate, localMinutes, addDays, zonedToUtc, MIN, HOUR, DAY, canonical, sha256 } from './util.mjs';
 import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationDays, isDomestic, boardResponseScopeQualified, mergeVisibleLegs, legSeenBy, normalizeRotationResponse, liveRotationTargetCompatible } from './normalize.mjs';
 import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
 import { fetchWeather, mergeWeather } from './weather.mjs';
@@ -1264,7 +1265,10 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   let model6;
   function shadow6Bundle() {
     if (model6 === undefined) {
-      try { model6 = cfg.shadow6Model ? loadCombined(resolve(cfg.shadow6Model)) : null; }
+      try {
+        model6 = cfg.shadow6Model ? loadModel(resolve(cfg.shadow6Model)) : null;
+        if(model6)shadow6Binding(model6,loadedModelIdentity(model6));
+      }
       catch (e) { log('note: 6 h shadow model not loaded: ' + e.message); model6 = null; }
     }
     return model6;
@@ -1275,17 +1279,18 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const m = shadow6Bundle();
     const extra = { ...(input.extra ?? {}) };
     for (const [k, v] of Object.entries(uiInputs ?? {})) extra['z_' + k] = v ?? null;
-    const gaps = relevantGaps([...new Set(missing)], horizonFeatures(m, 6));
-    const rec = { schema: 'travnr-shadow-6h-score-v1', model: m.manifest.version, flightKey: leg.key,
+    const hz=exactShadow6Horizon(m);
+    const binding=shadow6Binding(m,loadedModelIdentity(m));
+    const gaps = relevantGaps([...new Set(missing)], new Set(Object.values(hz.heads).flat().flatMap(c=>c.meta.features)));
+    const rec = { schema: 'travnr-shadow-6h-score-v1', ...binding, flightKey: leg.key,
       flight: `${a.f.carrier}${a.f.flightNumber}`, date: a.f.date, origin: a.f.origin, dest: a.f.dest,
       departure: leg.schedDep, scheduledArrival: leg.schedArr, scoredAt: capturedAt, hoursLeft: leadAtCapture,
       identity: { origin: input.origin, dest: input.dest, flight: input.flight, carrier: input.carrier },
       liveComplete: !liveGaps.length, gaps, uiInputs };
-    if (!gaps.length) {
-      const c = scoreCombined(m, { ...input, extra }, 6);
-      rec.p = { dot: c.dot, cancel: c.cancel, material: c.material }; rec.abstain = c.abstain;
-      report.shadow6Scored = (report.shadow6Scored ?? 0) + 1;
-    } else report.shadow6Incomplete = (report.shadow6Incomplete ?? 0) + 1;
+    Object.assign(rec,shadow6ScoreState(gaps.length?null:scoreCombined(m,{...input,extra},6),gaps));
+    if(rec.scoreStatus==='SCORED_RESEARCH_ONLY')report.shadow6Scored=(report.shadow6Scored??0)+1;
+    else if(rec.scoreStatus==='ABSTAINED_RESEARCH_ONLY')report.shadow6Abstained=(report.shadow6Abstained??0)+1;
+    else report.shadow6Incomplete=(report.shadow6Incomplete??0)+1;
     await writeJson(store, p, rec);
   }
   async function shadowUiGrade(T, report) {
@@ -1300,6 +1305,10 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         const g = f.replace(`shadow/${dir}/`, `shadow/${dir}-grades/`);
         if (await readJson(store, g)) continue;
         const rec = await readJson(store, f);
+        if(dir==='ui6h'&&!gradeableShadow6(rec)){
+          report.shadow6GradeHeld=(report.shadow6GradeHeld??0)+1;
+          continue;
+        }
         if (rec?.p && Number.isFinite(rec.scheduledArrival) && T > rec.scheduledArrival + HOUR) open.push({ g, rec });
       }
     if (!open.length) return;
@@ -1309,7 +1318,10 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       const o = matchedFrozenOutcome({ flightKey: rec.flightKey, departure: rec.departure, scoredAt: rec.scoredAt,
         scheduledArrival: rec.scheduledArrival, input: rec.identity }, byKey.get(rec.flightKey), T);
       if (!o) continue;
-      await writeJson(store, g, { schema: 'travnr-shadow-ui-grade-v1', flightKey: rec.flightKey, gradedAt: T, outcome: o, p: rec.p, liveComplete: rec.liveComplete });
+      await writeJson(store, g, { schema: 'travnr-shadow-ui-grade-v1', flightKey: rec.flightKey, gradedAt: T, outcome: o, p: rec.p, liveComplete: rec.liveComplete,
+        ...(dir==='ui6h'?{evidenceVersion:rec.evidenceVersion,horizonHours:6,model:rec.model,modelArtifactSetSha256:rec.modelArtifactSetSha256,
+          scoredAt:rec.scoredAt,scoreRecordSha256:sha256(canonical(rec)),independentlyQualified:false,promotionAllowed:false}:{}) });
+      if(dir==='ui6h')report.shadow6Graded=(report.shadow6Graded??0)+1;
       report.uiShadowGraded = (report.uiShadowGraded ?? 0) + 1;
     }
   }
