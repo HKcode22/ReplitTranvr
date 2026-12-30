@@ -14,7 +14,11 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | TIERS/RECOVERY_REGISTER.md | open failure rows, see UV022_OPEN_FAILURE_ROWS.md | I, T and C entries |
 | TIERS/SIMPLIFICATION_REGISTER.md | closure count table only | the S items |
 | TIERS/TIER_I_IMPLEMENTATIONS.md, TIER_T_REGRESSIONS.md | layout only | all entries |
-| C_PLUS_D_ARCHITECTURE.md, AMENDMENT_E_*.md, PHASE_5B.md, PACKET_A, PACKET_B | earlier sessions, not itemised here | treat as unrecorded |
+| PACKET_B_DERIVED_RELEASE.md | all | none |
+| AMENDMENT_E_CANONICAL.md | section A | sections B to H except headings |
+| AMENDMENT_E_PAIRED_OBSERVABILITY.md | all | ends of long paragraphs |
+| C_PLUS_D_ARCHITECTURE.md | requirement lines, section 8 (watcher, weather) and section 8 tests, section 10 | plain-language guide and sections 1 to 7 |
+| PHASE_5B.md, PACKET_A_SOURCE_CUSTODY_DESIGN.md | no record | all |
 
 ## Findings, December 30 UTC, 2026
 
@@ -31,3 +35,8 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 9 | f.8 6.5 | each record says which code and builder made it | packets carry the reviewed code SHA and builder digest (`later-producer.mjs`) | none |
 | 10 | f.8 12.2 | recent airport delay, known before the cutoff | from the same departure board: late, cancelled and revision shares for the previous one and three hours. These are schedule revisions, not actual delays | none |
 | 11 | f.8 12.2 | a history store over earlier days (airport, route, tail), filled before day 1 | not built. Records hold no airport identity, so it cannot be added afterwards from them | recorded as a limit (checklist 151) |
+| 12 | Packet B | before source fields expire, check that the kept form covers what the source showed (coverage, labels, missingness, by airport, carrier, route) | coverage by airport, carrier and destination is counted daily and kept; model performance by group needs a model | none for launch |
+| 13 | Packet B gate 3, f.8 16 gate P | know what backups keep after deletion | 7-day point-in-time recovery, accepted by the owner (checklist 31) | none |
+| 14 | C+D watcher | tell the owner about stalled jobs, backlog, unknown writes, budgets and STOP; never buy requests | stall alert, yield, quota and safety-stop checks, all without paid requests | none |
+| 15 | Amendment E A | preferred target is actual departure delay; inputs include airline, airports and route | no actual gate-out time from this source, and records hold no identity. Already stated in the analysis plan | none new |
+| 16 | Amendment E A | report by tier, region, carrier, identity tier, weather coverage and day, with full denominators | region and identity tier are in records; carrier and airport coverage counts are kept daily | none |
