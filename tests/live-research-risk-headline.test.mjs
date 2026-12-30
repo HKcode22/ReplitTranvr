@@ -23,6 +23,7 @@ test('realistically formatted but unqualified scores never claim a live calibrat
 test('unscored and contradictory heads never become apparently confident risk probabilities',()=>{
  const bad=make({dot:.1,material:.05,cancel:.2,horizonHours:2});
  assert.equal(bad.level,'unscored');
+ assert.equal(bad.rulesCheck,null,'inconsistent native risk cannot carry policy handoff');
  assert.match(bad.headline,/Not scored:/);
  assert.equal(bad.precisionNote,null);
  const missing=make({dot:null,material:.2,cancel:.1,horizonHours:2});
@@ -40,8 +41,8 @@ test('older cards with apparently confirmed ticket cause remain unqualified afte
   rulesCheck:{tripId:'synthetic-only',check:{affectedFlight:0,
    disruption:{kind:'airline_cancellation',status:'confirmed',cause:'weather'}}}});
  assert.equal(card.qualifiedLivePrediction,false);
- assert.equal(card.rulesCheck.check.disruption.status,'predicted');
- assert.equal(card.rulesCheck.check.disruption.cause,'unknown');
+ assert.equal(card.level,'unscored','missing or invalid legacy risk level has no model authority');
+ assert.equal(card.rulesCheck,null,'unscored archive cannot pass a prediction handoff to ticket rules');
 });
 
 test('archived unsafe score claims and invalid levels are quarantined on readback, not rewritten',()=>{

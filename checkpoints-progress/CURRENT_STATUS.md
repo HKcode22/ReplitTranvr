@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 08 PM PST — E12 test-only compatibility correction after full offline #52681316419 1199/1200 (one stale expectation for unscored rulesCheck), preserve failure.** New native exact CI pending, old-card handoff now correctly null. [checkpoint](./2026-12-30/2026-12-30T04-46-44-146Z-b96c872647d0.md).
+
 **Dec 29, 2026, 08:45 PM PST — E12 actual native V3.1 incoherent-head refusal positive control strengthened to a genuinely valid synthetic booking schedule; new exact CI pending.** [checkpoint](./2026-12-30/2026-12-30T04-45-40-877Z-3ed5e3900fd8.md).
 
 **Dec 29, 2026, 08 PM PST — E12 unscored model-head no-policy-handoff implemented (native CI pending).** Actual V3.1 saved 3/40 synthetic source-missing incoherences have no rulesCheck on new/legacy cards. No customer/model GO. [checkpoint](./2026-12-30/2026-12-30T04-44-47-757Z-90b283ae1a8c.md).
