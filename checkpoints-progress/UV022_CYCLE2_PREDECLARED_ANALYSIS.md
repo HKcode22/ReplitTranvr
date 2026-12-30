@@ -177,3 +177,10 @@ f.8 section 13 asks for these and they were missing above.
   skill disappears, the result is reported as dependent on the collection method.
 - **Not applicable to Cycle 2:** minute-error targets, 90% delay intervals and the airborne model, because
   there is no actual-time label. Unseen aircraft, airport and route checks are covered in section 8.
+
+## 12. Learning curve against cost (added December 29, 2026 Pacific; no outcome had been seen)
+
+f.8 sections 14 and 17.1 ask for the value of each extra unit of data. The model chosen on validation is
+refitted on the first 5, 10, 15 and 20 training days. For each step the validation score is reported with
+the number of distinct flights, records per horizon and provider units used up to that day. Credits and
+rows are never treated as the same thing. The test days are not used for this.

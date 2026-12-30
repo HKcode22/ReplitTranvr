@@ -7,7 +7,7 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 
 | Source (CURRENT_GOVERNANCE/) | Read | Unread |
 |---|---|---|
-| V3.9_F8_FULL_PLAN.md | partly: 6.0, 6.1, 6.5, 7.3, 7.4, 7.5, 8.1, 10, 10.2, 12.2, 13, 16, 17.1, 17.2, 18 | the other sections have no record here |
+| V3.9_F8_FULL_PLAN.md | partly: 6.0, 6.1, 6.5, 7.3, 7.4, 7.5, 8.1, 10, 10.2, 12.2, 13, 16, 17.1, 17.2, 18; requirement lines of 9, 11, 14, 15 | the other sections have no record here |
 | PHASE_6B.md | all, long lines cut; December 15 to 16 candidate notes yield no new Cycle 2 requirement | ends of long paragraphs |
 | PHASE_7B.md | all | none |
 | TIERS/WHY_HOW_CAUSAL_REGISTER.md | the 62 failure families and W063 to W076 | W077 onward, dated appendices |
@@ -15,7 +15,7 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | TIERS/SIMPLIFICATION_REGISTER.md | closure count table only | the S items |
 | TIERS/TIER_I_IMPLEMENTATIONS.md, TIER_T_REGRESSIONS.md | layout only | all entries |
 | PACKET_B_DERIVED_RELEASE.md | all | none |
-| AMENDMENT_E_CANONICAL.md | A, B, C, D and the source-rights warning in H | E, F, G |
+| AMENDMENT_E_CANONICAL.md | all sections | none |
 | AMENDMENT_E_PAIRED_OBSERVABILITY.md | all | ends of long paragraphs |
 | C_PLUS_D_ARCHITECTURE.md | requirement lines, section 8 (watcher, weather) and section 8 tests, section 10 | plain-language guide and sections 1 to 7 |
 | PACKET_A_SOURCE_CUSTODY_DESIGN.md | all | none |
@@ -50,3 +50,6 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 23 | production, run 52667694510 | rows past the 7-day limit | 563 task rows and 352 snapshot rows from Cycle 1 | checklist 152 |
 | 24 | rehearsal 52654298230 | real flights to record, attestation and outcome request | passed; label matching is proven on fixtures only | checklist 140 done |
 | 25 | production, same run | the whole-cycle counts query | failed with a SQL syntax error that the fake-database test could not see | fixed; the database chain test now runs both daily checks |
+| 26 | C+D one row per flight and horizon | unique key on flight ID and horizon; IDs without a provider ID carry no date field | the ID includes the day's start time, so a flight seen on another day gets another ID; first eligible run day is 1 | checked; no action |
+| 27 | f.8 14 and 17.1 | value per unit of data | not in the analysis plan | added as its section 12 |
+| 28 | TIERS simplification register | open entries S040 (delete before the deadline) and S014 (no duplicate raw copies) | S040 is finding 19; S014 holds | none |
