@@ -13,20 +13,21 @@ const input={phase6AuthorizationId:"AUTH-UV022-C02-x",manifestSha256:"a".repeat(
 const signature=JSON.stringify(assembleCalendarSignature({signerKeyPem:keyPem,calendarDraftSha256:input.calendarSha256,
  manifestSha256:input.manifestSha256,excludedSignerFingerprints:[]}));
 // Just enough of a database for the switch: what it asks, and one clock.
-const pool=({now,onBefore})=>{
+const pool=({now,onBefore,days=2})=>{
  const written=[];
  return {written,connect:async()=>({release(){},query:async(sql,params)=>{
   if(sql.includes("pg_try_advisory_xact_lock"))return {rows:[{ok:true}]};
   if(sql.includes("open_budget_days"))return {rows:[{incidents:0,open_budget_days:0,active_batches:0,open_subscriptions:0}]};
   if(sql.includes("clock_timestamp"))return {rows:[{t:new Date(now)}]};
+  if(sql.includes("adb_phase6_calendar_day")&&sql.startsWith("SELECT count"))return {rows:[{n:2,mine:days}]};
   if(sql.includes("WHERE key LIKE"))return {rowCount:onBefore?1:0};
   if(sql.startsWith("UPDATE clean.adb_phase6_authorization"))return {rowCount:1};
   if(sql.startsWith("INSERT INTO clean.adb_collection_meta"))written.push(JSON.parse(params[1]));
   return {rows:[],rowCount:0};
  }})};
 };
-const on=db=>switchCycleOn(db,{input,stageSha256:"e".repeat(64),signature,signerFingerprintSha256:signer,
- releaseCodeSha40:"f".repeat(40),readback:async()=>{},checkGuard:async()=>{}});
+const on=(db,readback=async()=>{})=>switchCycleOn(db,{input,stageSha256:"e".repeat(64),signature,signerFingerprintSha256:signer,
+ releaseCodeSha40:"f".repeat(40),readback,checkGuard:async()=>{}});
 
 test("a stopped cycle can be switched on again mid-cycle, and only that",async()=>{
  await assert.rejects(on(pool({now:"2027-01-20T00:00:00Z",onBefore:false})),/TOO_LATE_FOR_DAY_1/);
@@ -37,4 +38,11 @@ test("a stopped cycle can be switched on again mid-cycle, and only that",async()
  const first=pool({now:"2026-12-29T00:00:00Z",onBefore:false});
  assert.equal((await on(first)).status,"CYCLE_SWITCHED_ON");
  assert.equal(first.written[0].resume,false);
+});
+
+test("resuming after collection does not rerun the nothing-collected comparison, but the calendar must be unchanged",async()=>{
+ const collected=async()=>{throw Error("HOLD_EVIDENCE_ALREADY_EXISTS")};
+ assert.equal((await on(pool({now:"2027-01-20T00:00:00Z",onBefore:true}),collected)).status,"CYCLE_SWITCHED_ON");
+ await assert.rejects(on(pool({now:"2026-12-29T00:00:00Z",onBefore:false}),collected),/EVIDENCE_ALREADY_EXISTS/);
+ await assert.rejects(on(pool({now:"2027-01-20T00:00:00Z",onBefore:true,days:1})),/CALENDAR_DAYS_CHANGED_WHILE_OFF/);
 });

@@ -107,6 +107,13 @@ const wasOn=async(c,authorizationId)=>(await c.query("SELECT 1 FROM clean.adb_co
  ["uv022_cycle_switch:"+authorizationId+":%:ON"])).rowCount>0;
 const lastStartMs=input=>Math.max(...input.calendarDays.map(d=>Date.parse(d.startUtc)));
 const inTimeToSwitchOn=(input,now,resume)=>resume?now.getTime()<lastStartMs(input):switchDeadline(input).getTime()>now.getTime();
+// The independent comparison proves a stage nothing has collected from, so it
+// cannot pass after the first draw. A cycle that was on before is instead held
+// to the same authorization row (the update below) and the same calendar days.
+const sameCalendar=async(c,input)=>{
+ const r=(await c.query("SELECT count(*)::int n,count(*) FILTER (WHERE calendar_hash=$1)::int mine FROM clean.adb_phase6_calendar_day",[input.calendarSha256])).rows[0];
+ need(r&&r.n===input.calendarDays.length&&r.mine===r.n,"CALENDAR_DAYS_CHANGED_WHILE_OFF");
+};
 const outcome=async fn=>{try{await fn();return "OK"}catch(e){return /^[A-Z0-9_]+$/.test(e?.message??"")?e.message:"UNREADABLE"}};
 
 /** Everything switching on checks, reported without writing anything. */
@@ -126,7 +133,12 @@ export async function inspectSwitchOn(pool,{input,readback,checkGuard=requirePhy
   await c.query("ROLLBACK").catch(()=>{});
   c.release();
  }
- const independentReadback=found.stagedRow==="STAGED_AND_OFF"?await outcome(readback):"SKIPPED";
+ const compare=async()=>{
+  if(!found.resume)return readback();
+  const again=await pool.connect();
+  try{await sameCalendar(again,input)}finally{again.release()}
+ };
+ const independentReadback=found.stagedRow==="STAGED_AND_OFF"?await outcome(compare):"SKIPPED";
  const inTime=inTimeToSwitchOn(input,found.now,found.resume);
  const ready=found.stagedRow==="STAGED_AND_OFF"&&!found.openWork.length&&found.guard==="OK"&&independentReadback==="OK"&&inTime;
  return {status:"SWITCH_ON_CHECK_NOTHING_WRITTEN",readyExceptSignature:ready,stagedRow:found.stagedRow,openWork:found.openWork,
@@ -145,7 +157,7 @@ export async function switchCycleOn(pool,{input,stageSha256,signature,signerFing
   const resume=await wasOn(c,input.phase6AuthorizationId);
   need(inTimeToSwitchOn(input,now,resume),resume?"THE_CYCLE_HAS_NO_WINDOW_LEFT":"TOO_LATE_FOR_DAY_1");
   await checkGuard(c);
-  await readback();
+  if(resume)await sameCalendar(c,input);else await readback();
   const changed=await c.query("UPDATE clean.adb_phase6_authorization SET enabled=true WHERE singleton_key=true AND enabled=false "+
    "AND revoked_at_utc IS NULL AND "+EXACT,exactValues(input));
   need(changed.rowCount===1,"STAGED_ROW_IS_NOT_THE_EXPECTED_DISABLED_ONE");

@@ -222,6 +222,9 @@ try{
  assert.equal((await admin.query("SELECT COUNT(*)::int n FROM clean.adb_sampling_draw WHERE run_day_index=1")).rows[0].n,4);
  assert.notEqual((await runDueDraw(writerForDue)).runDayIndex,1,"a drawn day is not drawn again");
  assert.equal((await switchCycleOff(owner)).status,"CYCLE_SWITCHED_OFF");
+ // Stopped after its first draw, the cycle can still be switched on again.
+ assert.equal((await switchCycleOn(owner,on)).status,"CYCLE_SWITCHED_ON","a drawn cycle resumes");
+ assert.equal((await switchCycleOff(owner)).status,"CYCLE_SWITCHED_OFF");
  // The unattended switch to a third cycle, over the same real steps. The
  // second cycle is switched on and, on this disposable database, moved into
  // the past. The preservation row and the standing approval are stood in for:
