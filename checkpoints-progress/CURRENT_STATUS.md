@@ -1,5 +1,8 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 08:43 PM PST — scoped E08 native saved V3.1 NON-FAA family stress verified [x].** New original counterfactual has T6 national-feed Material60 shift .617948 and 3/40 nested-head violations, T6 predecessor 3/40, T2 national-feed 6/40. This is numerical OOD stress, not real accuracy or provider outage; original exact CI #52680845841, full offline #52680845724, governance #52680845702, blind #52680845699 all SUCCESS. [Checkpoint](./2026-12-30/2026-12-30T04-43-04-020Z-8d46ef8b0e9d.md).
+
+
 **Dec 29, 2026, 08:41 PM PST — separate source-free native V3.1 non-FAA family numerical stress implemented/CI PENDING; no new fitted models.** Actual 120 saved archival vectors × six family-specific missing-source perturbations, no source-clock or accuracy GO. E05 full-year source-backed training remains independent. [checkpoint](./2026-12-30/2026-12-30T04-41-05-708Z-84c6881eaff4.md).
 
 **Dec 29, 2026, 08:39 PM PST — E12 privacy-safe missing model family hints [x] verified.** Exactly six source-commit workflows SUCCESS (offline #52680382643, governance #52680382587, blind #52680382635, advisor #52680382730, shadow #52680382701, preview #52680382736). No provider-outage claim or live customer/model GO. [checkpoint](./2026-12-30/2026-12-30T04-39-05-485Z-420a82b5877d.md).
