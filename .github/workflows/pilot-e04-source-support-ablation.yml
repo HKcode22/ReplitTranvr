@@ -1,0 +1,96 @@
+name: Pilot ML — E04 matched FAA METAR source-support ablation
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e04-source-support-ablation.yml'
+      - 'scripts/pilot_e04_source_support_masks.py'
+      - 'scripts/test_pilot_e04_source_support_masks.py'
+      - 'scripts/pilot_e04_full_year_rich.py'
+      - 'scripts/pilot_e04_schedule_banks.py'
+concurrency:
+  group: pilot-e04-source-support-ablation
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source-mask-models:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Prespecified role-safe source-mask and target preflight
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          python -m py_compile scripts/pilot_e04_source_support_masks.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e04_source_support_masks.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e04_full_year_rich.py -v
+      - name: Download existing pinned original E06 cohort commitment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18061402008/zip" > e06-original.zip
+      - name: Reconstruct exact same sampled 15-month BTS FAA and METAR and fit matched model pairs
+        run: |
+          PYTHONPATH=scripts python scripts/pilot_e04_source_support_masks.py e04-mask-results e06-original.zip
+      - name: Verify original source identities, fixed contrast and scientific no-release
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('e04-mask-results/report.json')
+          r=json.loads(p.read_text())
+          assert r['schema']=='travnr-e04-source-support-matched-ablation-v1'
+          assert r['originalE06RosterVerified'] and r['originalSourceRecreated']
+          assert r['sourceMonths']==[f'2025-{m:02d}' for m in range(1,13)]+['2026-01','2026-02','2026-03']
+          assert r['originalBtsMonths']==15 and r['originalMetarStationMonths']==90
+          assert len(r['sourceMasks'])==6 and r['sourceMaskIsProxyOnly']
+          assert all(r[k] is False for k in (
+             'sourceMaskUsesOutcomeLabels','sixHubEligibleCensusEstablished',
+             'historicalReceiverReceiptVerified','historicalScheduleAsOfVerified',
+             'sourceMasksCertifyNoRestrictions','independentHoldoutEvaluated',
+             'developmentUsedForSelection','protectedMonthsOpened','customerReady',
+             'promotionAllowed'))
+          assert r['sourcePopulationIsSampled']
+          assert set(r['support'])=={'train','calibration','development'}
+          assert r['supportEligibility']['minimumContrastFamilies']==2
+          if r['status']=='SOURCE_SUPPORT_HOLD_NO_FIT':
+              assert r['actualModelFitCount']==0
+              assert r['supportEligibility']['sourceSupportPassed'] is False
+          else:
+              assert r['status']=='MATCHED_HISTORICAL_RESEARCH'
+              assert r['supportEligibility']['sourceSupportPassed'] is True
+              assert r['actualModelFitCount']==4
+              assert set(r['targets'])=={'cancellation','material_60'}
+              for target,group in r['targets'].items():
+                  assert group['actualModelFitCount']==2
+                  assert all(f['nativeReloadParity'] and f['sha256'] and f['fitRows']>0 for f in group['fits'])
+                  assert set(group['metrics'])=={'JOINT_NATIVE_NAN','JOINT_EXPLICIT_SUPPORT'}
+                  assert group['pairedSupportMinusNative']['noPromotion']
+                  assert group['customerReady'] is False
+                  assert group['promotionAllowed'] is False
+                  assert group['developmentUsedForSelection'] is False
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-e04-source-support-matched-ablation
+          path: |
+            e04-mask-results/*.json
+            e04-mask-results/*/*.json
+            e04-mask-results/*/*.txt
+          retention-days: 30
+          if-no-files-found: warn
