@@ -42,7 +42,11 @@ const RULES = [
 ];
 
 /** Input family for one saved-model feature name. */
+// Recognize posted FAA plans before the broad z_o_/z_d_ advisory prefix.
+// Otherwise an unknown posting clock appears as an advisory gap, obscuring
+// source-specific readiness and source-outage routing diagnostics.
 export function featureFamily(name) {
+  if (/^z_(?:o|d|in_o)_plan$/.test(name)) return 'faaPlans';
   if (/^z_(o|d)_(spc|nws_.*)$/.test(name)) return name.startsWith('z_o_') ? 'nwsOrigin' : 'nwsDest';
   if (/^(z_o_|z_d_|z_nas_)/.test(name)) return 'faaAdvisories';
   for (const [re, fam] of RULES) if (fam && re.test(name)) return fam;
