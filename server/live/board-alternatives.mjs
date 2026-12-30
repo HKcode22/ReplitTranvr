@@ -74,8 +74,15 @@ export function boardAlternatives(alert, boards, { now = Date.now(), limit = 6, 
         !validInstant(l.seenAt) || l.seenAt > r.pulledAt ||
         l.seenAt > now || now - l.seenAt > maxAge) continue;
     const prior = byKey.get(l.key), sig = boardSignature(l);
-    if (!prior || r.pulledAt > prior.readAt) byKey.set(l.key,{leg:l,readAt:r.pulledAt,sig,conflict:false});
-    else if (r.pulledAt === prior.readAt && sig !== prior.sig) prior.conflict = true;
+    // A later refreshed wrapper can carry an older flight observation.
+    // Prefer the actual source time; a cached copy must not reverse a
+    // newer cancellation, schedule revision, or valid flight observation.
+    // Keep existing wrapper precedence only for equal source timestamps.
+    if (!prior || l.seenAt > prior.observedAt ||
+        (l.seenAt === prior.observedAt && r.pulledAt > prior.readAt))
+      byKey.set(l.key,{leg:l,readAt:r.pulledAt,observedAt:l.seenAt,sig,conflict:false});
+    else if (l.seenAt === prior.observedAt && r.pulledAt === prior.readAt && sig !== prior.sig)
+      prior.conflict = true;
   }
   const sameMarketing = l => l.marketing === (alert.marketing ? alert.marketing.slice(0, 2) : String(alert.flight ?? '').slice(0, 2));
   const pool = [...byKey.values()].filter(({ leg: l, conflict }) =>

@@ -258,6 +258,27 @@ test('a newer saved board wrapper cannot relabel an old merged flight observatio
  assert.deepEqual(boardAlternatives(alert,[{pulledAt:T0-3*H,legs:[recent]}],{now:T0}).details,[]);
 });
 
+test('later wrapper cannot replace newer real source state with an older carried-forward observation',()=>{
+ const fresh=leg('1006',T0+3*H,{seenAt:T0-10*M});
+ const oldCancelled={...fresh,seenAt:T0-80*M,cancelled:true,status:'Canceled'};
+ const first={pulledAt:T0-8*M,legs:[fresh]},second={pulledAt:T0-M,legs:[oldCancelled]};
+ for(const pair of [[first,second],[second,first]]){
+  const out=boardAlternatives(alert,pair,{now:T0});
+  assert.deepEqual(out.options.map(o=>o.segments[0].flightNumber),['1006']);
+  assert.equal(out.details[0].legObservedAt,T0-10*M);
+  assert.equal(out.details[0].boardReadAt,T0-8*M);
+  assert.equal(out.bookingActionAuthorized,false);
+ }
+ const newerCancelled={...oldCancelled,seenAt:T0-5*M};
+ const oldExpected={...fresh,seenAt:T0-65*M};
+ const out=boardAlternatives(alert,[
+  {pulledAt:T0-4*M,legs:[newerCancelled]},
+  {pulledAt:T0-M,legs:[oldExpected]}
+ ],{now:T0});
+ assert.deepEqual(out.options,[]);
+ assert.equal(out.reason,'NO_LATER_NONSTOP_ON_SAVED_BOARD');
+});
+
 test('recent newer real leg source can recover an expired cached observation, not vice versa',()=>{
  const old=leg('1006',T0+3*H,{seenAt:T0-3*H});
  const now=leg('1006',T0+3*H,{seenAt:T0-2*M});
