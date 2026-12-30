@@ -1,0 +1,60 @@
+name: Pilot E04 E09 — pinned exposed model Brier original BTS source-mix sensitivity
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/audit_pilot_e04_source_mix_model_sensitivity.py'
+      - 'scripts/test_audit_pilot_e04_source_mix_model_sensitivity.py'
+      - '.github/workflows/pilot-e04-exposed-source-mix-sensitivity.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source-mix-replay:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Fetch original previous legitimate E04 ZIP artifact only (no provider calls)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --silent --show-error --location --retry 2 \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/HKcode22/ReplitTranvr/actions/artifacts/18148758218/zip" \
+            --output e04-rich-source.zip
+          echo "Expected original SHA-256 c177f38e66fd2769c671f8d29c438d6e8eda75884b596fcdbe6b78be18fd8c63"
+          sha256sum e04-rich-source.zip
+      - name: Original-source-bound research replay and tamper suites
+        env:
+          E04_RICH_ZIP: e04-rich-source.zip
+        run: |
+          PYTHONPATH=scripts python -m unittest discover -s scripts \
+            -p 'test_audit_pilot_e04_source_mix_model_sensitivity.py' -v
+          python scripts/audit_pilot_e04_source_mix_model_sensitivity.py \
+            e04-rich-source.zip \
+            reports/PILOT_E04_ORIGINAL_BTS_SIX_HUB_CENSUS_15M_2026_12_29.json \
+            --output exposed-source-mix.json
+          python - <<'PY'
+          import json
+          r=json.load(open('exposed-source-mix.json'))
+          for target,t in r['targets'].items():
+            for axis,a in t['oneAxisSourceMixSensitivity'].items():
+              print('EXPOSED_SOURCE_MIX',target,axis,
+                'JOINT',a['models']['JOINT']['sourceCountStandardizedBrier'],
+                'FAA',a['models']['FAA']['sourceCountStandardizedBrier'],
+                'JOINT_MINUS_FAA',a['comparisons']['JOINT_MINUS_FAA']['sourceMixBrierDifference'])
+          print('NO_MODEL_PROMOTION',r['promotionAllowed'])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e04-exposed-original-source-mix-audit
+          path: exposed-source-mix.json
+          retention-days: 30
