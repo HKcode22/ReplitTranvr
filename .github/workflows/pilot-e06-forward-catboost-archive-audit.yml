@@ -1,0 +1,45 @@
+name: Pilot E06 — independent original CatBoost native archive readback
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/audit_pilot_e06_forward_catboost_archive.py'
+      - 'scripts/test_audit_pilot_e06_forward_catboost_archive.py'
+      - '.github/workflows/pilot-e06-forward-catboost-archive-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-audit:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m py_compile scripts/audit_pilot_e06_forward_catboost_archive.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e06_forward_catboost_archive.py -v
+      - name: Pin both original successful native experiments
+        run: |
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52690241990 --jq .head_sha)" = be5a5246530618c14e471b102dd7f4fef9be90b3
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52690241990 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52683620977 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18215554552 --jq .workflow_run.id)" = 52690241990
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296 --jq .workflow_run.id)" = 52683620977
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18215554552/zip > catboost.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296/zip > original.zip
+      - name: Verify eight saved weight bytes, original matched roster and scores
+        run: PYTHONPATH=scripts python scripts/audit_pilot_e06_forward_catboost_archive.py catboost.zip original.zip --out catboost-audit.json
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-e06-forward-catboost-independent-native-audit
+          path: catboost-audit.json
+          retention-days: 30
+          if-no-files-found: error

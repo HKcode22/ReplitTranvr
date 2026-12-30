@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**E06 eight actual CatBoost fits SUCCESS; E09 cross-window audit verified.** **PASS (scoped E09 three-window descriptive audit):** [#52692874198](https://github.com/HKcode22/ReplitTranvr/actions/runs/52692874198) SUCCESS, artifact 18216127827. 160,071 scheduled window rows, 24 target/source/window cells, zero new fits. Nominal Material60 and peer-FAA-missing cancellation route lower Brier and more captured events all three windows (peer-cancel all intervals unresolved). Cancellation origin/all-FAA missing dropout lower point Brier all three. Material60 origin/all-FAA-missing opposed intervals across windows. No pooled uncertainty, selection, independent outcomes or promotion. Independent CatBoost native artifact readback implemented; CI pending. [Checkpoint](./2026-12-30/2026-12-30T06-14-00-000Z-fde0844b0720.md).
+
 **E12 browser refresh correction verified 1227/1227 on PR #1165 successor; E09 cross-window stability implemented, CI pending.** CatBoost source/training #52690241990 still running at inspection; no new fit claim. [Checkpoint](./2026-12-30/2026-12-30T06-11-00-000Z-0d005c0879f7.md).
 
 **E12 browser alert revision safety implemented, CI pending.** E06 training preflight green, original archive downloaded and source reconstruction running #52690241990; exact E06 offline/governance/blind green. Browser same-time evidence correction clears prior review; three regressions added. [Checkpoint](./2026-12-30/2026-12-30T06-03-00-000Z-3250c107b324.md).
