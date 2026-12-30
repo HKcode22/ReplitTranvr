@@ -7,7 +7,7 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 
 | Source (CURRENT_GOVERNANCE/) | Read | Unread |
 |---|---|---|
-| V3.9_F8_FULL_PLAN.md | partly: 6.0, 6.1, 6.5, 7.3, 7.4, 7.5, 8.1, 10.2, 12.2, 13.6, 16, 17.2, 18 | the other sections have no record here |
+| V3.9_F8_FULL_PLAN.md | partly: 6.0, 6.1, 6.5, 7.3, 7.4, 7.5, 8.1, 10, 10.2, 12.2, 13, 16, 17.1, 17.2, 18 | the other sections have no record here |
 | PHASE_6B.md | all, long lines cut; December 15 to 16 candidate notes yield no new Cycle 2 requirement | ends of long paragraphs |
 | PHASE_7B.md | all | none |
 | TIERS/WHY_HOW_CAUSAL_REGISTER.md | the 62 failure families and W063 to W076 | W077 onward, dated appendices |
@@ -46,3 +46,4 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 19 | I254 | delete private content before its deadline, not at it | the expiry job runs about every 14 minutes, so private content can be late by that much | recorded; not changed |
 | 20 | Packet A control 3 | a kept record cannot be joined back once the source expires | the record holds no identity; its temporary link is deleted by the expiry job; a link left 2 hours late now alarms | built |
 | 21 | Amendment E H; Packet A | copied provider fields (not only raw responses) follow the 7-day limit, and every table is mapped before paid collection | `phase5_cd_pre_task_v39` keeps a hashed flight ID and the scheduled time and forbids deletion; `flight_snapshots` receives copied schedule values | counted in the safety check; needs the owner's decision (checklist 152) |
+| 22 | f.8 13 and 17.1 | persistence baseline and collection-method ablation, fixed before outcomes | missing from the analysis plan | added as its section 11 |

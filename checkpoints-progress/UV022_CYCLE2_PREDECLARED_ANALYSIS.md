@@ -163,3 +163,17 @@ so that the effective sample size is stated next to the row count.
 - **Not built, and why:** self-supervised and semi-supervised training. They are worth trying only when
   unlabelled rows far outnumber labelled ones and a boosted-tree baseline exists to beat. Revisit after
   Cycle 2's counts are known.
+
+## 11. Two comparisons from the data plan (added December 29, 2026 Pacific; no outcome had been seen)
+
+f.8 section 13 asks for these and they were missing above.
+
+- **Persistence baseline**, fitted before the models of section 5 are compared: a logistic regression with
+  one input, `previous_hour_late_share_pct` from the same departure board (how late this airport has just
+  been running), with its missing indicator. A later model must beat it on validation to be worth keeping.
+- **Does the model learn flights, or how we collected them?** The chosen model is refitted without the
+  inputs that mostly describe the collection (`reading_minutes_before_cutoff`, the quality flags, the
+  board size and coverage counts, and the live-data indicators). Both results are reported. If most of the
+  skill disappears, the result is reported as dependent on the collection method.
+- **Not applicable to Cycle 2:** minute-error targets, 90% delay intervals and the airborne model, because
+  there is no actual-time label. Unseen aircraft, airport and route checks are covered in section 8.
