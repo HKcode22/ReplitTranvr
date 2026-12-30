@@ -85,6 +85,8 @@ First improve source quality/identity, legitimate data support and missingness; 
 
 ## 5. P0 readiness evidence — release-critical checklist
 
+- [ ] **IN PROGRESS — E12 browser same-time alert evidence correction:** browser refresh previously kept old drafts, scope, pending requests and reviewed alternatives if score timestamp/schedule binding were unchanged. Compare entire alert JSON conservatively, clear previous review on any correction and reject late responses using existing epochs. Three regression scenarios, including identical refresh preservation. This is browser refresh safety, not a new server-issued revision token or customer approval. Exact CI pending. [Checkpoint](../../checkpoints-progress/2026-12-30/2026-12-30T06-03-00-000Z-3250c107b324.md).
+
 | Area | Done when | If missing | Current status |
 |---|---|---|---|
 | P0.1 Schedule and identity | Real permitted itinerary, exact operating leg/version/time, codeshare and dedup; roster frozen | No real flight inference | ADVANCED/HOLD — agency and mailbox code, exact real authorized leg absent |

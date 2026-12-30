@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**E12 browser alert revision safety implemented, CI pending.** E06 training preflight green, original archive downloaded and source reconstruction running #52690241990; exact E06 offline/governance/blind green. Browser same-time evidence correction clears prior review; three regressions added. [Checkpoint](./2026-12-30/2026-12-30T06-03-00-000Z-3250c107b324.md).
+
 **E06 new CatBoost fixed research implemented, CI pending.** Eight intended native fits; no customer release. [Checkpoint](./2026-12-30/2026-12-30T05-49-00-000Z-d3a4dfb4eabd.md).
 
 **Dec 29, 2026, 09:47 PM PST — E05 original NovDec2025 source transfer now FULL SUCCESS [x], exact original fixed source #52688376307 and separately independent original saved-report #52688510588, source stats/metric/capacity IDENTICAL across original failed-after-write and successful rerun except elapsed runtime.** Ten original old native experts, original Nov26,401+Dec26,071=52,472 public BTS/FAA selected historical schedules, **0 newly fitted or promoted models**. Teammate source `64331eb15c7a` stale same-time advisor source-refusal E12 finite [x] verified exact offline/governance/blind/no-paid shadow/synthetic booking; original V3.1/customer rights unchanged. [report](../docs/PILOT_E05_NOVDEC_FROZEN_HISTORICAL_VERIFIED_REPORT_2026_12_29.md) · [checkpoint](./2026-12-30/2026-12-30T05-47-25-894Z-2e73e34e28e8.md). Broad E05/E12 and real partner/independent L1/L2 HOLD; LIVE_CUSTOMER_HOLD.

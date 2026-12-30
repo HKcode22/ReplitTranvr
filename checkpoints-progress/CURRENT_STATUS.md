@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**E12 browser alert revision safety implemented, CI pending.** E06 training preflight green, original archive downloaded and source reconstruction running #52690241990; exact E06 offline/governance/blind green. Browser same-time evidence correction clears prior review; three regressions added. [Checkpoint](./2026-12-30/2026-12-30T06-03-00-000Z-3250c107b324.md).
+
 **E06 new CatBoost fixed research implemented, CI pending.** Eight intended native fits; no customer release. [Checkpoint](./2026-12-30/2026-12-30T05-49-00-000Z-d3a4dfb4eabd.md).
 
 **Dec 29, 2026, 09:47 PM PST — E05 full original NovDec2025 historical ten frozen saved-model source CI now SUCCESS #52688376307 with independent source-free report #52688510588 also SUCCESS; identical model science vs originally saved source failure, no new native fitting, finite E12 stale advisor safety verified.** Broad TravelPlex source/partner/L1/L2 HOLD. [checkpoint](./2026-12-30/2026-12-30T05-47-25-894Z-2e73e34e28e8.md).

@@ -15,8 +15,16 @@ const uniqueAlert=id=>{
   const matches=alerts.filter(a=>a?.id===id);
   return matches.length===1?matches[0]:null;
 };
-const sameReview=(a,b)=>reviewable(a)&&reviewable(b)&&a.id===b.id&&a.scoredAt===b.scoredAt&&
-  a.rulesCheck.scheduleBinding===b.rulesCheck.scheduleBinding;
+// A refreshed alert can correct risk, evidence or suggested actions while
+// keeping its original scoring timestamp. Do not preserve a draft, context,
+// board request or completed review across such a correction. These objects
+// are JSON from the private alert endpoint; different key order conservatively
+// requires reopening. This is not authorization or a server-side version token.
+const sameReview=(a,b)=>{
+  if(!reviewable(a)||!reviewable(b)||a.id!==b.id||a.scoredAt!==b.scoredAt||
+    a.rulesCheck.scheduleBinding!==b.rulesCheck.scheduleBinding)return false;
+  try{return JSON.stringify(a)===JSON.stringify(b);}catch{return false;}
+};
 function clearReview(){
   reviewEpoch++;boardEpoch++;contextEpoch++;$('fill-board').disabled=false;$('load-context').disabled=false;current=null;reviewed=null;context=null;selectedSegments=[];$('check').hidden=true;$('ticket').value='';$('options').value='';$('client').value='';
   for(const k of OPT_FIELDS)$('opt-'+k).value='';$('option-message').textContent='';

@@ -182,3 +182,44 @@ test('context request reporting stale itinerary closes review; switched booking 
  b.pending[1].resolve({ok:false,status:404,json:async()=>({})});await old;
  assert.equal(b.get('check').hidden,false);assert.equal(b.get('load-context').disabled,false);
 });
+
+test('same-time evidence correction clears private draft, scope and pending rules response on refresh',async()=>{
+ const b=browser();await b.api.load();b.api.openCheck('a');
+ b.get('ticket').value='{"private":"old draft"}';b.get('client').value='old client';
+ const pending=b.api.run();
+ b.setRoster([{...card(),headline:'Corrected evidence',reasons:['Revised source'],risk:{cancellation:0.2}},card('b',200,'b'.repeat(64))]);
+ await b.api.load();
+ assert.equal(b.get('check').hidden,true);assert.equal(b.get('ticket').value,'');
+ assert.equal(b.get('client').value,'');assert.equal(b.get('options').value,'');
+ assert.match(b.get('review-notice').textContent,/changed or expired/);
+ b.pending[0].resolve({ok:true,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64)},engineVersion:'OLD_EVIDENCE',result:{tasks:[]},rebookingOptions:[],inventoryVerified:false,bookingActionAuthorized:false})});
+ await pending;
+ assert.doesNotMatch(b.get('result').innerHTML,/OLD_EVIDENCE/);
+ b.api.openCheck('a');assert.equal(b.get('check').hidden,false);
+});
+
+test('equivalent refresh preserves a draft, but same-time source correction removes reviewed alternatives',async()=>{
+ const b=browser();await b.api.load();b.api.openCheck('a');
+ b.get('client').value='draft';
+ b.setRoster([card(),card('b',200,'b'.repeat(64))]);await b.api.load();
+ assert.equal(b.get('check').hidden,false);assert.equal(b.get('client').value,'draft');
+ const run=b.api.run();
+ b.pending[0].resolve({ok:true,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64)},inventoryVerified:false,bookingActionAuthorized:false,
+  engineVersion:'rules',status:'ADVISOR_ONLY_AGENT_VERIFIES',result:{options:[],tasks:[]},
+  rebookingOptions:[{optionId:'REVIEW-OLD',segments:[],headline:'Old review',checks:[],inventoryVerified:false,bookable:false,actionAuthorized:false}]})});
+ await run;assert.match(b.get('alerts').innerHTML,/REVIEW-OLD/);
+ b.setRoster([{...card(),frozenHorizons:[{horizon:'T6',risk:0.3}]},card('b',200,'b'.repeat(64))]);await b.api.load();
+ assert.equal(b.get('check').hidden,true);assert.doesNotMatch(b.get('alerts').innerHTML,/REVIEW-OLD/);
+});
+
+test('same-time refresh rejects late itinerary context response and clears selected scope',async()=>{
+ const b=browser();await b.api.load();b.api.openCheck('a');
+ const pending=b.api.loadContext();
+ b.setRoster([{...card(),rulesCheck:{...card().rulesCheck,causeNote:'Corrected cause'}},card('b',200,'b'.repeat(64))]);
+ await b.api.load();
+ b.pending[0].resolve({ok:true,json:async()=>({reviewSnapshot:{alertId:'a',scoredAt:100,scheduleBinding:'a'.repeat(64)},affectedFlight:0,
+ segments:[{index:0,carrier:'AA',flightNumber:'123',origin:'STL',dest:'ORD',date:'2026-12-28',departureLocal:'07:00'}],ticketMembershipVerified:false,bookingActionAuthorized:false})});
+ await pending;
+ assert.equal(b.get('check').hidden,true);assert.equal(b.get('ticket-segments').innerHTML,'');
+ assert.equal(b.get('load-context').disabled,false);
+});
