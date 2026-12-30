@@ -602,6 +602,18 @@ try{
  const kept=(await q("SELECT convert_from(packet_bytes,'UTF8') AS body FROM phase7_private.pre_fragment_v39")).rows.map(r=>r.body).join("\n");
  const sources=LIVE?(await q("SELECT DISTINCT flight_number v FROM clean.flight_population WHERE length(flight_number)>=5 UNION SELECT DISTINCT call_sign FROM clean.flight_population WHERE length(call_sign)>=5")).rows.map(r=>r.v):["WSSS","OMAA","SIA","SQ 123","SQ 789","SQ123",iso(service).slice(0,16)];
  assert.equal(sources.filter(value=>kept.includes(value)).length,0,"a source value was kept");
+  // The daily job's two read-only checks, against the real tables.
+ {
+  const {readCycleCounts}=await import("../scripts/uv022-cycle-counts.mjs");
+  const {readSafety}=await import("../scripts/uv022-safety-stop.mjs");
+  const counts=await readCycleCounts({query:q});
+  assert.equal(counts.status,"UV022_CYCLE_COUNTS",JSON.stringify(counts.splits??counts));
+  assert.equal(counts.rows.reduce((sum,r)=>sum+r.preserved,0),
+   Number((await q("SELECT count(*) AS n FROM clean.phase5_cd_pre_task_v39 WHERE state='VERIFIED_ON_TIME'")).rows[0].n));
+  assert.ok(counts.rows.some(r=>r.requested>0&&r.stored>0),"no request was counted");
+  assert.equal((await readSafety({query:q})).alarm,false);
+  console.log("UV022_LATER_CHAIN_DAILY_CHECKS",JSON.stringify(counts.splits));
+ }
  if(LIVE)report("NO_SOURCE_VALUE_KEPT",{valuesChecked:sources.length,recordBytes:kept.length});
  // Which of the six inputs each kept record holds. All six with made-up
  // reports; with real ones a station may leave visibility or wind out.

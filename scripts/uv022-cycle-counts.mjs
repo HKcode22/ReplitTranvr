@@ -10,7 +10,7 @@ import {ownerDatabaseUrl} from "./uv022-owner-report-reader.mjs";
 export const splitOf=day=>day<=20?"train":day<=25?"validation":"test";
 
 export const REQUESTS_SQL=
- "SELECT q.run_day_index day,q.airport_icao airport,q.slot_id slot,q.horizon,count(*)::int planned,"+
+ "SELECT q.run_day_index AS day,q.airport_icao airport,q.slot_id slot,q.horizon,count(*)::int planned,"+
  "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 a WHERE a.query_digest=q.query_digest))::int requested,"+
  "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b JOIN clean.fids_query_response r "+
  "ON r.population_query_id=b.population_query_id AND r.response_hash=b.response_hash WHERE b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256))::int stored "+
@@ -20,7 +20,7 @@ export const RECORDS_SQL=
  "WITH source AS (SELECT DISTINCT b.population_query_id,q.run_day_index,q.airport_icao,q.slot_id "+
  "FROM clean.phase5_fids_original_binding_v39 b JOIN clean.phase5_fids_allowed_query_v39 q "+
  "ON q.query_digest=b.query_digest AND q.manifest_sha256=b.manifest_sha256 WHERE b.manifest_sha256=$1) "+
- "SELECT s.run_day_index day,s.airport_icao airport,s.slot_id slot,t.horizon,count(*)::int enrolled,"+
+ "SELECT s.run_day_index AS day,s.airport_icao airport,s.slot_id slot,t.horizon,count(*)::int enrolled,"+
  "count(*) FILTER (WHERE t.state='VERIFIED_ON_TIME')::int preserved,count(*) FILTER (WHERE t.state='MISSED')::int missed,"+
  "count(*) FILTER (WHERE t.state='QUARANTINED')::int quarantined "+
  "FROM clean.phase5_cd_pre_task_v39 t LEFT JOIN source s ON s.population_query_id=t.source_population_query_id "+
