@@ -11,6 +11,7 @@ import {resolve} from "node:path";
 import {ownerDatabaseUrl} from "./uv022-owner-report-reader.mjs";
 import {loadExtendedParts} from "../server/collection/extended-features.mjs";
 import {readiness} from "./uv022-phase7b-inputs.mjs";
+import {missingLabelReport} from "./uv022-phase7b-missing-labels.mjs";
 
 const need=(v,c)=>{if(!v)throw Error("UV022_DATASET_"+c)};
 export const DATASET_SQL=Object.freeze({
@@ -76,6 +77,9 @@ export function buildDataset({fragments,bundles,groups=[],extended=[],labelStatu
   for(const n of extendedNames)h.extraInputs[n][r.extended?.[n]===null||r.extended?.[n]===undefined?"missing":"present"]++;
  }
  summary.model=readiness(out,registered);
+ const missing=missingLabelReport(out);
+ summary.missingLabels=missing.report;
+ for(const r of out)r.labelWeight=missing.weights.get(r.releaseRowId)??null;
  return {rows:out,summary};
 }
 

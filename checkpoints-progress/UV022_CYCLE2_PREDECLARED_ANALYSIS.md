@@ -149,3 +149,17 @@ examined. All of these must hold on the sealed test days, or the result is repor
 Also reported: Wilson 95% intervals for each coverage ratio and base rate, and the design effect
 `1 + (m - 1) * rho` with `m` the mean rows per study day and `rho` the within-day correlation of the label,
 so that the effective sample size is stated next to the row count.
+
+## 10. Section 6 as built (December 29, 2026; no outcome had been seen)
+
+`scripts/uv022-phase7b-missing-labels.mjs`, run by the dataset export:
+
+- **Done for Cycle 2:** complete cases; a list of inputs on which labelled and unlabelled rows differ
+  (standardised difference above 0.1); the lowest and highest possible positive rate; inverse probability
+  weights (logistic model fitted on training days, stabilised, clipped to 0.1 to 10) with the effective
+  sample size.
+- **Decision:** models are fitted with and without the weights. The weighted one is used only if it is no
+  worse on validation. Test days are scored unweighted and, separately, weighted.
+- **Not built, and why:** self-supervised and semi-supervised training. They are worth trying only when
+  unlabelled rows far outnumber labelled ones and a boosted-tree baseline exists to beat. Revisit after
+  Cycle 2's counts are known.

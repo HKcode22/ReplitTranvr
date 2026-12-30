@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-29. **133 items, 70 done, 63 open: 7 to do before the first request, 56 later.**
+Updated 2026-12-29. **134 items, 72 done, 62 open: 6 to do before the first request, 56 later.**
 
 | Term | When (Pacific) |
 |---|---|
@@ -13,14 +13,14 @@ Updated 2026-12-29. **133 items, 70 done, 63 open: 7 to do before the first requ
 
 **Before launch** in each section means it can be finished before the first paid request.
 **Later** needs real flights, Cycle 3, a different plan or an outside decision; it is kept so it is
-not forgotten and does not hold the launch. Open before launch: 2, 3, 79, 83, 91, 115, 133. Production has collected nothing
+not forgotten and does not hold the launch. Open before launch: 2, 3, 79, 83, 91, 115. Production has collected nothing
 yet. Checks that only real flights can make are also in
 [UV022_AFTER_DEPLOYMENT_CHECKS.md](UV022_AFTER_DEPLOYMENT_CHECKS.md).
 
 Tick an item only when its proof exists. **written**: code and unit tests. **tested**: run against a
 real database in CI. **live**: run in production and read back. **missing**: not built.
 
-A new item is added for a shown defect or on your direction. Items 109 to 133 were added on
+A new item is added for a shown defect or on your direction. Items 109 to 134 were added on
 Dec 29 after a new audit of the code, the backup clock and the plan. Items 91 to 106 were added on Dec 29
 on your direction, after a second reading of `uv022-4.txt`. They replace the former section 12
 (`U4.01` to `U4.52`, commit `cc89758d`); where each went is in the table near the end.
@@ -322,7 +322,8 @@ captured before its cutoff cannot be added later.
       56 and 57). `TRAVNR_TARGET_ACTIONS_TOKEN`: expires 2027-03-20, fine. The stored copy
       `TRAVNR_CRON_RELAY_TOKEN` is **not a valid token** (GitHub answers 401); the lease renewal does
       not use it, so waking is not affected. **Your step:** store the token that is in the two
-      cron-job.org jobs' `Authorization` header as that secret (without the word `Bearer`):
+      cron-job.org jobs' `Authorization` header as that secret. A second try on Dec 29 stored a
+      44-character value, which is not this kind of token (about 93 characters). Store the token (without the word `Bearer`):
       `gh secret set TRAVNR_CRON_RELAY_TOKEN -R HKcode22/TravnrClockRelay --env travnr-cron-lease-renewal`
 
 ### Later
@@ -486,12 +487,17 @@ captured before its cutoff cannot be added later.
       model release names the dataset, code, settings and results it came from. **After Cycle 2**,
       with item 106. *missing*
 
-- [ ] 133. **Create the two history tables in production** (needed before Jan 5; items 57 and 59 depend
+- [x] 133. **Create the two history tables in production** (needed before Jan 5; items 57 and 59 depend
       on them). A production check on Dec 29 (run 52645579374) shows `board_group_summary` and
       `flight_observation` do not exist, so airline, destination and earlier-reading history would be
       skipped without an error. **Your step**, in the Replit shell:
       `cd ~/workspace/uv022-run && git pull --ff-only && npm ci --ignore-scripts && UV022_OWNER_DATABASE_URL="$DATABASE_URL" node scripts/uv022-owner-research-tables.mjs --apply`
       Tick when stage mode `check-research-writer` answers `UV022_NOTES_WRITER_OK_ROLLED_BACK`.
+      Done Dec 29: you ran it; run 52646743069 answered OK.
+
+- [x] 134. **Missing labels handled in the dataset export** (your direction, Dec 29): who is left
+      out, the lowest and highest possible rate, and weights so labelled rows stand for the rest.
+      Nothing is filled in. Section 10 of the analysis plan. *tested on made-up rows*
 
 ## 9. Your directions of Dec 28 and 29: counts, inputs, Packet B, rights, plans, team
 
