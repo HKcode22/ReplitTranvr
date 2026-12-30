@@ -1725,3 +1725,6 @@ CI [52640890793](https://github.com/HKcode22/ReplitTranvr/actions/runs/526408907
 ### 2026-12-29 6B-R003 UV022 release 00846f1c969bac039a822c6396096af38a8e3e98 (release 90)
 CI [52643483062](https://github.com/HKcode22/ReplitTranvr/actions/runs/52643483062), actor audit 52644222857, later records 52644444583, attestation 52644562552: all succeeded. Scope: resume after a stop, reading age (extra input list 3 approved again, 0581b612), history-table check, switch to the next cycle (off), longer gap between cycles. Rollback: repin 32147897 and its role plan.
 Production finding, run 52645579374: `uv022_research.board_group_summary` and `flight_observation` are absent.
+
+### 2026-12-29 6B-R003 UV022 releases 91 (80d7902b2) and 92 (7fd4ce54c)
+Release 92: CI 52648624192, actor audit 52649251517, later records 52649380387, attestation 52649499337, all succeeded. Scope: missing-label handling, one-record trace, dataset manifest, rehearsed cycle switch, and a repaired fault (a cycle stopped after collecting could not be switched on again). No matched yield comparison is possible: Cycle 2 has not collected yet. Rollback: repin the previous release and its role plan.

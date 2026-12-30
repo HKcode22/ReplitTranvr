@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-29. **136 items, 74 done, 62 open: 6 to do before the first request, 56 later.**
+Updated 2026-12-29. **138 items: 77 done, 61 open.** Before launch: 6, all yours. After launch, automatic: 19. Before Cycle 3: 6. Later: 30.
 
 | Term | When (Pacific) |
 |---|---|
@@ -11,33 +11,358 @@ Updated 2026-12-29. **136 items, 74 done, 62 open: 6 to do before the first requ
 | First active paid acquisition | Tue Jan 5, about 9:45 AM (the Jan 4 24-hour request is paused) |
 | First service window | Tue Jan 5, 4:00 PM (Jan 6 00:00 UTC) |
 
-**Before launch** in each section means it can be finished before the first paid request.
-**Later** needs real flights, Cycle 3, a different plan or an outside decision; it is kept so it is
-not forgotten and does not hold the launch. Open before launch: 2, 3, 79, 83, 91, 115. Production has collected nothing
-yet. Checks that only real flights can make are also in
+Sections A to D hold every open item. Section A is what stands between now and the first request.
+Production has collected nothing yet. Checks that only real flights can make are also in
 [UV022_AFTER_DEPLOYMENT_CHECKS.md](UV022_AFTER_DEPLOYMENT_CHECKS.md).
 
 Tick an item only when its proof exists. **written**: code and unit tests. **tested**: run against a
 real database in CI. **live**: run in production and read back. **missing**: not built.
 
-A new item is added for a shown defect or on your direction. Items 109 to 136 were added on
+A new item is added for a shown defect or on your direction. Items 109 to 138 were added on
 Dec 29 after a new audit of the code, the backup clock and the plan. Items 91 to 106 were added on Dec 29
 on your direction, after a second reading of `uv022-4.txt`. They replace the former section 12
 (`U4.01` to `U4.52`, commit `cc89758d`); where each went is in the table near the end.
 
-## 1. Dates that cannot move
+## A. Before the first request: your steps
 
-### Before launch
+These are all that remain before launch. No engineering item is waiting on the agent.
 
-- [x] 1. Cron-job.org clock jobs extended to Jan 17 08:00 UTC by you and read back (Dec 27).
-      Extend again before then. These jobs do nearly all the waking; GitHub's own schedule
-      rarely fires.
-      Dec 29: no manual step now; the leases renew themselves (items 39 and 114).
+- [ ] 91. **Your acceptance of the release that collects.** Read
+      [UV022_CYCLE2_RELEASE_ACCEPTANCE.md](UV022_CYCLE2_RELEASE_ACCEPTANCE.md), then say you accept it, including what is off: 24-hour records,
+      ADS-B, real departure delay. Needed by Jan 4. **Your step**
+- [ ] 115. **Two GitHub access tokens must outlive the cycle** (to Feb 21 or later). The relay now
+      reads their expiry dates daily and fails, with an email to you, if one is too short (relay PRs
+      56 and 57). `TRAVNR_TARGET_ACTIONS_TOKEN`: expires 2027-03-20, fine. The stored copy
+      `TRAVNR_CRON_RELAY_TOKEN` is **not a valid token** (GitHub answers 401); the lease renewal does
+      not use it, so waking is not affected. **Your step:** store the token that is in the two
+      cron-job.org jobs' `Authorization` header as that secret. A second try on Dec 29 stored a
+      44-character value, which is not this kind of token (about 93 characters). Store the token (without the word `Bearer`):
+      `gh secret set TRAVNR_CRON_RELAY_TOKEN -R HKcode22/TravnrClockRelay --env travnr-cron-lease-renewal`
+- [ ] 137. **Destination weather and forecast** (24 inputs). Records keep no destination, so it cannot
+      be added later. Built and read from the live NOAA feed Dec 29. **Your step:** approve the
+      input file (one command). *written*
+- [ ] 138. **Coverage counts kept before the source rows expire** (Packet B): seen, enrolled and kept by
+      airport, airline and destination. The script existed but ran only by hand. Now the daily report
+      job stores them. **Your step:** run the research tables command once more. *written*
+- [ ] 79. Your plan's price, name and auto-renewal read on the RapidAPI billing page. The January date is when units reset. **Your step**
+- [ ] 83. Agreement with Mahid and Almurtada on shared units and records, so the same boards are not bought twice. A top-30 US feed is a sample, not the whole country. **Your step**
+
+## B. Happens by itself after launch, and can only be checked then
+
+Nothing to build. Each ticks when real flights or a scheduled date show it. **These do not hold the launch.**
+
 - [ ] 2. Airport draw, due Jan 3 16:00 Pacific under the new calendar (it was Dec 30). Runs on its
       own; read back that it happened.
 - [ ] 3. Day 1 prepared and published before its first request, with room to fix a failure. With
       24-hour requests paused that is about Jan 5 09:45 Pacific; if restored, Jan 4 15:45.
       *tested; not live*
+- [ ] 6. Cancelled, diverted, unknown and not-yet-due stored as their own states, never "on time"
+      (f.8 section 7.3 to 7.4; Phase 6B section 8). *written*
+      Dec 28: a cancelled flight is held and never labelled; the matching job now logs how many
+      records got each reason. Keeping that state beside the row still needs a new table.
+      Dec 28: the table is built (`uv022_research.label_status`), one row per record and reason, and
+      read by the dataset export. **Your step:** one command to create it. Tick when it holds a row.
+      Dec 29: the table now exists (you ran the command). Nothing left for you; tick on the first row.
+- [ ] 9. Outcome requests: 12 a day on most days (24 units), up to 20 (40 units), inside the
+      signed 640 a day. A composed request was reserved, sent and captured on the test database
+      (run 52236339996). Switched on Dec 27; no real request yet. Tick when the first real one is
+      read back (Jan 2). *switched on*
+      Dec 28: fixed a loss found by the practice run. A request due near UTC midnight is pushed
+      to 00:15; a flight in that batch leaving before 22:15 was asked about too late to be
+      labelled. Cycle 2's board windows sit on four-hour marks and were not affected.
+- [ ] 10. Outcome request, matching and Packet B write run on their own from the wake.
+      *wired; tick on the first real label*
+- [ ] 13. Field check before anything expires: each planned feature and label is in Packet B or
+      marked missing with the reason, and Packet B is compared with the full source view
+      (coverage, label counts, missingness, by airport, carrier and route) (Packet B; f.8
+      section 12). Known limit, read on Dec 28: long-term records hold times, reported status and a
+      few weather, history and position values, and **no airport, carrier or route**. The 16
+      pre-departure features are not the whole design. Keeping those three would need a new
+      rights decision and new signed rules, before the cycle that should carry them. Full table:
+      [UV022_WHAT_SURVIVES_FOR_PHASE_7B.md](UV022_WHAT_SURVIVES_FOR_PHASE_7B.md). The coverage
+      comparison against the source view is *missing*
+      Dec 28: the comparison is now `scripts/uv022-coverage.mjs` (seen, enrolled and kept by
+      airport, carrier and route), passing on the practice chain. Labels cannot be split that way.
+      Tick after it has run on real data.
+      Dec 28: run on real flights in the rehearsal: 109 seen, 66 enrolled, 7 kept (run
+      52329697480). Tick after it runs on a production day.
+- [ ] 22. Balance and yield also checked right after each paid request. *written*
+      Dec 28: now also after an outcome request.
+      Also covers paid units that produce no usable record, and repeated buying of the same board.
+- [ ] 26. The daily day-preparation, request, enrollment, proof and PRE jobs shown running in
+      sequence on the real schedule with no manual command. *each tested; sequence not live*
+- [ ] 35. Attest each kept record before its cutoff (about 3 minutes after the write). Without
+      this no outcome can ever be linked to it. The job now loops through the window and builds
+      its own settings; it also could not have matched a flight without a leg ID (fixed).
+      After your approval of item 5, set `UV022_PRE_ATTESTATION_INTENT_ENABLED=1`. *tested: practice run 52201603804 attested a kept record before its cutoff; switched on by you Dec 27; no real record yet*
+      Dec 28: on real flights in a rehearsal, 2 of 2 attested before cutoff (run 52329697480).
+      Tick on the first production record.
+      Dec 28: **your step before Jan 1.** The attestation signing key stored in GitHub is empty, and
+      the stored public halves of the proof, outcome and lane keys do not match the private keys
+      on your Mac or each other. Until they are reset there are no record proofs and no labels.
+      Two code defects on the same path are fixed (the records job refused every run, and was not
+      given its day reviewer key).
+      Dec 28, later: you reset the keys. On release `35ad9292` the actor audit (52430731238), the
+      later records job (52433747387) and the attestation job (52433894439) all succeed. There was
+      no record to work on, so no attestation in production yet. Two more defects were fixed on the
+      way: the records job signed with a different day key from the one the cycle names, and the
+      login check needed access it was checking was absent.
+- [ ] 100. One real flight traced from the paid response to the dataset row: receipt, record, cutoff,
+      signature, outcome, label, extra inputs, source deletion. Tick on the first one.
+      Dec 29: the check is built (`scripts/uv022-record-trace.mjs`, run in Replit like the export).
+- [ ] 101. The daily report raises the alarm when records lack their extra inputs, so a stopped writer
+      fails a run instead of staying quiet. Built Dec 29 (`config/phase6b/yield-alarm.json`,
+      `extraInputs`). Tick when a production report has counted them. *written*
+- [ ] 102. The first real extra-input row stored and read back in production. The writer was shown working
+      with everything rolled back (run 52502728474); no real row yet.
+- [ ] 116. **The daily report raises the alarm when a finished day asked for no outcomes or matched
+      none** while records were being kept: the labels would be lost silently. Three error names, set
+      in `config/phase6b/yield-alarm.json` (`labels`). Tick when a production report has counted
+      them. *written*
+- [ ] 92. Extra inputs shown in real records: for each of the 112, how many records hold it, lack it, or
+      could not have it, by horizon. The export now counts every registered input, including ones that
+      never arrived (Dec 29). Splits by airport and carrier are not possible from the records (item 96).
+      Tick after the first production day. *written*
+      Dec 29 rehearsal on real flights (run 52534112487, four records): 82 of the 112 inputs then
+      listed had a value on each record at most. The 30 empty ones: nine airport history (no earlier
+      windows in a one-off run), six FAA flags (no events), two predicted times, four same-gate or
+      previous-flight, four TAF and four weather or runway-wind values not reported, and one share of
+      predicted lateness.
+- [ ] 112. **The backup clock keeps its schedules on.** GitHub switches off scheduled jobs in a public
+      repository after 60 days without activity, which would have stopped lease renewal between
+      cycles. The relay now re-enables its three scheduled jobs daily (relay PR 55, merged Dec 29).
+      Tick after its first scheduled run. *merged*
+      Dec 29: that merge also stopped the clock's UV022 wake for about 15 minutes until the approved
+      relay value was moved to the new commit. Fixed; nothing was due.
+- [ ] 131. **A weekly report on what the data contains** (f.8 section 17.2): distinct airlines and
+      destinations, share of airports, hours and days, late and cancelled events, from the history
+      tables and the records. Aircraft chains cannot be counted, since no aircraft identity is kept
+      long term; the report says so. Built Dec 29: stage mode `content-report` (last seven days, counts only). Tick when it has read
+      real Cycle 2 boards. *written*
+- [ ] 135. **Close the old open failure families with Cycle 2 evidence** (recovery register: F010
+      collection, F017 uncertain reserved requests, F026 scientific yield, F033 timing, F034 and F041
+      schedule reliability). Record for each what the first week showed. Engineering alone does not
+      close them. **First week of Cycle 2**
+- [ ] 58. Airport and route facts from independent reference data: size, position, distance, domestic or international. **Cycle 3**
+      Dec 28: the provider's departure rows carry the destination's position and country
+      (published schema; not yet seen in a real response). Departures and delays by destination
+      country are kept as extra inputs. Distance and airport size still need a reference file;
+      OurAirports is public domain and downloading it needs your yes.
+      Dec 29: built and approved: distance, domestic or international, and both airports' size,
+      runways and elevation, as extra inputs (`config/phase6b/extended-features-reference.json`).
+      *Tick after a production record holds them.*
+- [ ] 63. FAA ground stops and delay programs for US airports. **Cycle 3**
+
+## C. Before Cycle 3 (by February 18)
+
+Needed for collection to carry on after Cycle 2.
+
+- [ ] 34. Package, stage, turnover, preservation row and switch-on for later cycles from one
+      standing authorization. Split Dec 29 into items 123 to 128; tick when those are done.
+- [ ] 125. Cycle 3's files generated, checked against the live airport frame and released, before
+      Cycle 2's last window (Feb 18). Its first window is about Mar 3.
+- [ ] 126. Cycle 3's protected values, role plan and date limits (clock lease ceiling, rolling policy,
+      source access end, epoch deletion manifest) moved in a release. No signature.
+- [ ] 127. **Your step, once:** sign the standing approval, after the Cycle 3 code is final and before
+      Feb 18. It covers three cycles for a year. One command; I give it when the code is final.
+- [ ] 80. Cycle 3 plan chosen from rights, quota and both branches' use, including whether the direct Growth plan can be bought. **Your decision before Cycle 3**
+- [ ] 49. Kept records are deleted at their research end date. The deletion code exists; no
+      workflow runs it (Packet B; Packet A profile). *code exists; no job*
+      Dec 28: not due before the signed research end date, which cannot fall inside the cycle.
+      Dec 29: the extra-input tables delete their expired rows only when the notes job runs, so after
+      the last cycle nothing would delete them. Include them here.
+      Dec 29: fixed for the extra-input tables: they were cleared only when new notes arrived, so after
+      the last cycle nothing would have deleted them. The writer now clears expired rows on every
+      run. Still open: the signed records need two deletion logins that are not stored, and something
+      must wake the job after the last cycle.
+
+## D. Later improvements, not needed for launch
+
+Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
+
+- [ ] 14. Build the 24-hour record path: its own witness step, enrollment and PRE record
+      (f.8 section 5.2). The writer accepts 24-hour records only with that witness. *missing job*
+      Dec 28: correction, a witness login secret and a reviewer key from November are stored (not yet
+      checked). What is missing is a wake lane, the 24-hour review step and a practice run.
+- [ ] 15. A 24-hour failure never blocks 6-hour or 90-minute records. *check with item 16*
+      Dec 29: see item 93 for the three places that must change first.
+- [ ] 16. Practice run for the 24-hour path. *missing*
+      Dec 28: a probe run stops at the first step: the record producer leaves 24-hour flights out
+      (run 52323815193). Building it needs a 24-hour packet with a signed witness review, the
+      witness login, and a record lane that claims 24-hour work. Once built, switching it on is a
+      release that empties the pause list (not practised); days already passed stay without
+      24-hour records.
+      Dec 28, sized: also the 6-hour and 90-minute producer, which today declares that no 24-hour
+      observation exists and may not once one does. Left paused for the start of Cycle 2, because
+      a fault there would cost the records that do work.
+      24-hour records carry no label.
+      **Defect found Dec 29 (by reading the code, not by a run):** a flight with a 24-hour record
+      cannot get a label from its 6-hour record. Labels need the signing step before the 6-hour
+      cutoff, and it refuses such a flight twice: the database function (migration V0131, "no
+      T-24h witness") and `server/collection/pre-attestation.mjs` (accepts only records that declare
+      no 24-hour observation). A missed signature cannot be made after the cutoff. Fixing it needs
+      a new database function (your yes, it is a production change) and matching code. Until then
+      24-hour requests stay paused. The packet builder exists (`server/collection/t24-producer.mjs`,
+      accepted by the collector's readers in tests); nothing runs it.
+      Dec 29: **why the path cannot be switched on by Jan 4.** A flight with a 24-hour record cannot
+      get its 6-hour record attested, so it gets no label. Three places assume no 24-hour
+      observation: the database read (V0131), `pre-attestation.mjs`, and the outcome association
+      (`missingT24ReviewSha256`). An unapplied, untested draft of the database half is in
+      `2026-12-29/DRAFT_t6_attestation_read_with_t24.sql`. **Your decision:** launch without
+      24-hour records (the current setting).
+      **Decided Dec 29: you chose to launch without 24-hour records.** Items 14 to 16 stay open and
+      are not work for Cycle 2.
+- [ ] 17. Weather as known at the cutoff, 4 features (origin visibility and wind, origin and
+      destination forecast category), stored with its time, never blocking PRE (f.8 section 10;
+      Amendment E).
+      Dec 28: origin visibility and wind are collected, signed and kept, under your existing rules
+      (practice through to the labelled bundle, run 52321814598). The two forecast categories stay
+      open: your rules allow them in the temporary snapshot only, and no forecast job runs.
+- [ ] 18. ADSB.lol, 2 optional features (previous aircraft position), plus the airborne arrival
+      estimate and the estimated take-off time as a second-grade label (Amendment E section C).
+      *code exists; no job*
+      Dec 29: a previous aircraft's position exists only at the moment; days without the job cannot
+      be filled later from the live feed.
+- [ ] 47. History, 4 features: previous turnaround, usual delay for the route and for the
+      airport, airport congestion. Needs a reviewed source of past observations.
+      *reader code exists; no source, no job*
+      Dec 28: airport congestion is now filled from the departure board; the other three wait for a
+      source of past observations (why, in the feature inventory).
+      Dec 28, checked in the provider's specification: its airport delay statistics endpoint could
+      supply airport and route delay without our own history, at 6 units a call (a board call is 2).
+      It is a new request, so your signed plan and budget would have to name it.
+- [ ] 56. Calendar and schedule: hour, weekday, weekend, month, scheduled duration. **Cycle 3**
+      Dec 28: collected beside the signed records from Cycle 2 (hour, weekday, month, weekend,
+      planned length), once you approve the file. Open for putting them in the signed records.
+- [ ] 57. Change history: size, count and trend of time revisions, time since the last, status, gate, terminal and aircraft changes. Needs repeated observations. **Cycle 3**
+      Includes prior cancellation tendency and counts of gate and terminal changes.
+      Dec 29: one input built: minutes since the provider last changed the flight's row. The
+      others still need repeated observations of one flight.
+      Dec 29: built: changes since the flight's earlier reading (6-hour to 90-minute): departure and
+      arrival revision, status, gate, terminal, aircraft. Needs one new table (your command). Counts
+      over many readings and prior cancellation tendency are still open.
+- [ ] 59. Delay and cancellation rates by carrier, airport and route over 1 to 60 days, delay spreading and network effects. **Cycle 2 build, Cycle 3 records**
+      Also the 1, 6 and 24 hour airport and route windows of the original design. Dec 28: only the
+      part inside one board is filled (previous hour and three hours, extra inputs).
+      Dec 28, later: airport history over 6 hours, 24 hours and 7 days is built from boards already
+      bought, including the after-departure boards of the outcome requests
+      (`config/phase6b/extended-features-history.json`, its own approval, table `board_summary`).
+      Open: the 1-hour window, route and carrier-airport rates, anything beyond 7 days.
+      *released as `69d77b7b`; proven on a disposable database (run 52433372022); not yet stored in production*
+      Dec 29: longer windows need no new capture. The board counts are stored with their times, so
+      14 and 30 day airport rates can be worked out later from `board_summary` as of any record.
+      Dec 29: airline and route history at the departure airport, and 30-day airport history, are
+      built (`config/phase6b/extended-features-3.json`). The airline and route ones need one new
+      table: your command. Carrier across airports and 60 days are still open.
+      Dec 29: airline history also over 1 and 3 days, and the same airline across every airport
+      read. Still open: 60 days, and network delay spreading.
+- [ ] 60. Fuller weather: gusts, direction, crosswind, ceiling, temperature, dew point, pressure, rain or snow, storms, report age, and both forecast categories kept long term. **Cycle 3**
+      Dec 28: temperature, dew point, wind direction and speed, gust, visibility, pressure, ceiling,
+      rain or snow, storm, fog and report age are collected beside the records. Open: crosswind and
+      the two forecast categories.
+      Dec 28, later: forecast wind, gust, visibility, ceiling, rain, storm and fog for the scheduled
+      departure time, temporary and probability groups kept apart, and a rough crosswind when the
+      board shows a runway (`extended-features-2.json`, needs your approval). Open: putting weather
+      in the signed records. *released as `69d77b7b`; proven on a disposable database (run 52433372022); not yet stored in production*
+- [ ] 61. Aircraft: registry facts, tail history, use, previous-flight delay and turnaround. Needs arrival boards, which cost units. **Cycle 3**
+      Dec 28, **correction**: arrivals cost no extra units. One board request is 2 units whether it
+      returns departures, arrivals or both (provider specification 1.15.4.0 and pricing page); ours
+      asks for departures only. Arrivals would give incoming delays and could fill the signed
+      `turnaround_bin`. The direction is written into your signed 31-day plan, so changing it means
+      rebuilding the Cycle 2 package, your signature and a switch off and on. **Your decision.**
+- [ ] 62. Inbound aircraft: position, speed, height, distance left, arrival slack. **Cycle 3**
+- [ ] 64. BTS flight history for US airports. It is published late, so it is never treated as known at an earlier cutoff. **Cycle 2 build, Cycle 3 records**
+      Dec 29: FAA airport status is live; a day not captured cannot be assumed recoverable. US
+      airports only (4 of the 20 drawable).
+      Dec 29: built: ground stops, ground delay programmes and general delays at US airports are
+      noted as extra inputs, read in the background so a record is never delayed. Approval set
+      under your Dec 29 delegation; remove `UV022_FAA_APPROVED_SHA256` to stop storing them.
+      *Tick after a production record holds them.*
+- [ ] 65. Fill the empty `historical_feature_store`: warm-up, as-of selection, minimum support and publication times (f.8 section 12.2.1); nothing backdated. **Cycle 2**
+      Dec 28: the signed store is still empty. The extra-inputs history is separate from it: only
+      windows ended and read before the record, at least 20 departures for a share, nothing
+      backdated. Airport counts are kept from the day you approve the file.
+      Dec 29: route and carrier rates, the 1-hour window and anything beyond 7 days are still open.
+- [ ] 68. Independent data (NOAA, BTS, FAA, ADSB.lol) kept as exact numbers, not bands, and not put on the provider's deletion clock. **Cycle 3** *missing*
+      Dec 28: NOAA values are now kept as exact numbers beside the records. Open: BTS, FAA, ADSB.lol.
+- [ ] 70. Basis for commercial product use of kept data. Training rests on your Packet B decision; product use is not decided. **Your decision**
+- [ ] 72. A versioned feature dictionary in place of the 16 names fixed in `pre.mjs`, the bands in `packet.mjs`, `preservation-row.mjs` and `research-baseline.mjs`. A new input should not mean rewriting the checks. Each cycle keeps its frozen version. **Cycle 3** *missing*
+      Dec 28: versioned dictionary written and held to the code by a test. The code still uses its
+      own fixed names and bands, because your signed rules bind them; changing those needs new rules.
+      Dec 28: the extra inputs come from a versioned registry file, so a new one needs no database
+      or check change. The signed 16 names are unchanged.
+      Dec 29: five registry files define 112 extra inputs; with the 10 allowed in signed records that
+      is 122 possible columns. A rehearsal filled 50 extra ones on its fullest made-up record.
+      Neither number is what production holds.
+- [ ] 73. Review of duplicated approvals and checks; remove those that rights, safety and data integrity do not need. **Cycle 3**
+- [ ] 76. Provider profiles for RapidAPI and API.Market: gateway, headers, quota reader (`aerodataboxLimiter_v3.ts`), request and receipt identity, both runtimes, retention rule. Offline tests and free checks first; no automatic account switching. **Cycle 3** *missing*
+      Dec 28: gateway and headers written and tested (`server/collection/marketplace.mjs`), RapidAPI
+      unchanged and the default. API.Market reports quota through its usage API, so that reader
+      waits for a real key. Nothing in the paid path selects API.Market.
+      Dec 29: the quota reader cannot be finished against real headers without a key (item 78).
+- [ ] 77. Unit forecast covering both branches, so shared units cannot run out unseen. **Cycle 3** *missing*
+      Dec 29: UV022's half is built: `scripts/uv022-unit-forecast.mjs`, from the signed day plans.
+      With 24-hour requests paused and 40 outcome units a day: 5,840 units in the billing month
+      from Jan 4 and 3,592 in the next, of 60,000. The pilot branch's use is not in it.
+- [ ] 78. Second key stored apart as `AERODATABOX_API_MARKET_KEY`, for UV022 and for the pilot's environment. The existing key is not touched. **Your and Mahid's step**
+- [ ] 84. A lawful source of real departure and arrival outcomes (BTS for US, others to find), kept apart from the schedule-revision label. **Cycle 2**
+- [ ] 93. **Before the 24-hour path can run** (split from item 16): a flight with a 24-hour record must
+      still get its 6-hour record signed and labelled. Change the database read (migration V0131),
+      `server/collection/pre-attestation.mjs` and the outcome association, and test all three horizons
+      with one failing. Needs a production database change, so your yes. Not for Cycle 2.
+- [ ] 94. **More from AeroDataBox than the departure board gives now: arrivals and aircraft
+      position.** The signed requests ask for departures only and no position. Arrivals would give
+      incoming delays and turnaround (item 61) at the same 2 units a call (provider specification;
+      position cost not checked). Departure rows already carry the arrival side of each flight.
+      Flight plans, aircraft details and delay statistics are separate paid calls that need a signed
+      route and budget.
+      Checked Dec 29 in the code: **not a settings change.** Production database functions accept
+      only a departures request (`query_direction='Departure'` in V0107 for outcomes and V0131 for
+      the signing step every label needs), as do the request frame, the post-custody check and the
+      day-plan compiler (`fids.mjs`, `production.mjs`,
+      `phase6UnsignedFutureSourceDayPlanCompiler_v39.ts`). Changing it means new database functions
+      (your yes), matching code, a rebuilt and re-signed Cycle 2 package and a switch off and on.
+      **Decided Dec 29 under your delegation: Cycle 2 stays departures only**, because a mistake
+      there loses every label. To overrule, say so. **Cycle 3**
+- [ ] 95. Rights written down per use, per source and per plan: research, model training, scoring in the
+      product, redistribution, and supplying derived data to another business (Travnr and TravelPlex).
+      An approval of a file by you is not a grant from the source. **Your decision, with whatever advice
+      you want** (with item 70).
+      Dec 29: written per class and use in the same policy file; product scoring, redistribution and
+      supply to another business are marked not decided or not permitted. Your decision is still open.
+- [ ] 104. The 50 proposed inputs: 11 are also collected as extra inputs (dictionary, last table), 1 is in
+      signed records, and the rest are not built. Each of the rest needs arrivals (item 94), kept history
+      (65), ADS-B (18) or repeated observations of one flight (57).
+      Dec 29: fourteen more now have an extra input (dictionary, candidate rows 06 to 37).
+- [ ] 106. Phase 7B beyond the export: eligibility rules for a row, the model input contract, training and
+      held-out evaluation. Needs real labelled rows. **After Cycle 2**
+      Dec 29: eligibility rules and the model input contract are built and unit tested
+      (`scripts/uv022-phase7b-inputs.mjs`): only labelled 6-hour training and validation rows may fit
+      a model, test rows stay sealed, a missing value stays missing, and the export says
+      "exploratory only" below 2,000 training and 500 validation labels. Training and evaluation are
+      not built. *written*
+- [ ] 107. **Switch on the licensed store** (only with a plan that allows extended caching): you
+      confirm the plan, run the research tables command, the policy file names the plan and its end
+      date, and you approve that file. **Cycle 3, your decision**
+- [ ] 108. **Scoring with a missing input** (from your file): a trained model abstains when an input
+      it requires is missing, and only a model trained with missing values may score without it.
+      Nothing is filled. Built with the model. **After Cycle 2**
+      Dec 29: the rule is built and tested (`scoring` in `scripts/uv022-phase7b-inputs.mjs`); no
+      model exists to use it yet.
+- [ ] 132. **Dataset and model releases carry their own identities** (Phase 7B section 4): each
+      dataset release has a manifest of features, labels, split, provenance and a fingerprint; each
+      model release names the dataset, code, settings and results it came from. **After Cycle 2**,
+      with item 106. Dec 29: the export now writes a manifest with each file's identity; model releases
+      wait for a model. *written*
+
+# Finished items and notes, by subject
+
+## 1. Dates that cannot move
+
+- [x] 1. Cron-job.org clock jobs extended to Jan 17 08:00 UTC by you and read back (Dec 27).
+      Extend again before then. These jobs do nearly all the waking; GitHub's own schedule
+      rarely fires.
+      Dec 29: no manual step now; the leases renew themselves (items 39 and 114).
 
 ## 2. Outcome labels (largest gap)
 
@@ -45,8 +370,6 @@ Without a label a record cannot be used for supervised training. A label must be
 record while the flight's identity still exists, about a day. Pieces exist (route draft builder,
 signer and publisher, request, settlement, Packet B writer, all unit tested). No Cycle 2 settings
 exist and nothing drives them.
-
-### Before launch
 
 - [x] 4. Packet B rules for Cycle 2 are stored and accepted by the signer. Kept from the flight:
       scheduled arrival, provider-revised departure, reported status; route and carrier are
@@ -85,58 +408,6 @@ exist and nothing drives them.
       past departure reaches a labelled bundle. *written*
       Dec 28: fixed and shown (run 52289671165).
 
-### Later
-
-- [ ] 6. Cancelled, diverted, unknown and not-yet-due stored as their own states, never "on time"
-      (f.8 section 7.3 to 7.4; Phase 6B section 8). *written*
-      Dec 28: a cancelled flight is held and never labelled; the matching job now logs how many
-      records got each reason. Keeping that state beside the row still needs a new table.
-      Dec 28: the table is built (`uv022_research.label_status`), one row per record and reason, and
-      read by the dataset export. **Your step:** one command to create it. Tick when it holds a row.
-      Dec 29: the table now exists (you ran the command). Nothing left for you; tick on the first row.
-- [ ] 9. Outcome requests: 12 a day on most days (24 units), up to 20 (40 units), inside the
-      signed 640 a day. A composed request was reserved, sent and captured on the test database
-      (run 52236339996). Switched on Dec 27; no real request yet. Tick when the first real one is
-      read back (Jan 2). *switched on*
-      Dec 28: fixed a loss found by the practice run. A request due near UTC midnight is pushed
-      to 00:15; a flight in that batch leaving before 22:15 was asked about too late to be
-      labelled. Cycle 2's board windows sit on four-hour marks and were not affected.
-- [ ] 10. Outcome request, matching and Packet B write run on their own from the wake.
-      *wired; tick on the first real label*
-- [ ] 13. Field check before anything expires: each planned feature and label is in Packet B or
-      marked missing with the reason, and Packet B is compared with the full source view
-      (coverage, label counts, missingness, by airport, carrier and route) (Packet B; f.8
-      section 12). Known limit, read on Dec 28: long-term records hold times, reported status and a
-      few weather, history and position values, and **no airport, carrier or route**. The 16
-      pre-departure features are not the whole design. Keeping those three would need a new
-      rights decision and new signed rules, before the cycle that should carry them. Full table:
-      [UV022_WHAT_SURVIVES_FOR_PHASE_7B.md](UV022_WHAT_SURVIVES_FOR_PHASE_7B.md). The coverage
-      comparison against the source view is *missing*
-      Dec 28: the comparison is now `scripts/uv022-coverage.mjs` (seen, enrolled and kept by
-      airport, carrier and route), passing on the practice chain. Labels cannot be split that way.
-      Tick after it has run on real data.
-      Dec 28: run on real flights in the rehearsal: 109 seen, 66 enrolled, 7 kept (run
-      52329697480). Tick after it runs on a production day.
-- [ ] 35. Attest each kept record before its cutoff (about 3 minutes after the write). Without
-      this no outcome can ever be linked to it. The job now loops through the window and builds
-      its own settings; it also could not have matched a flight without a leg ID (fixed).
-      After your approval of item 5, set `UV022_PRE_ATTESTATION_INTENT_ENABLED=1`. *tested: practice run 52201603804 attested a kept record before its cutoff; switched on by you Dec 27; no real record yet*
-      Dec 28: on real flights in a rehearsal, 2 of 2 attested before cutoff (run 52329697480).
-      Tick on the first production record.
-      Dec 28: **your step before Jan 1.** The attestation signing key stored in GitHub is empty, and
-      the stored public halves of the proof, outcome and lane keys do not match the private keys
-      on your Mac or each other. Until they are reset there are no record proofs and no labels.
-      Two code defects on the same path are fixed (the records job refused every run, and was not
-      given its day reviewer key).
-      Dec 28, later: you reset the keys. On release `35ad9292` the actor audit (52430731238), the
-      later records job (52433747387) and the attestation job (52433894439) all succeed. There was
-      no record to work on, so no attestation in production yet. Two more defects were fixed on the
-      way: the records job signed with a different day key from the one the cycle names, and the
-      login check needed access it was checking was absent.
-- [ ] 100. One real flight traced from the paid response to the dataset row: receipt, record, cutoff,
-      signature, outcome, label, extra inputs, source deletion. Tick on the first one.
-      Dec 29: the check is built (`scripts/uv022-record-trace.mjs`, run in Replit like the export).
-
 ## 3. The 24-hour horizon
 
 **Paused for now (Dec 28):** no 24-hour request is sent, so no units are spent on responses that
@@ -146,49 +417,8 @@ to 16 are therefore not part of Cycle 2's launch, and resuming later only covers
 responses cannot become records. The database role exists in the role plan; the job, its database
 login secret and a reviewer key do not exist.
 
-### Before launch
-
 - [x] 38. Practice run for a 90-minute record. Passed Dec 28 beside the 6-hour one
       (runs 52276451918 and after).
-
-### Later
-
-- [ ] 14. Build the 24-hour record path: its own witness step, enrollment and PRE record
-      (f.8 section 5.2). The writer accepts 24-hour records only with that witness. *missing job*
-      Dec 28: correction, a witness login secret and a reviewer key from November are stored (not yet
-      checked). What is missing is a wake lane, the 24-hour review step and a practice run.
-- [ ] 15. A 24-hour failure never blocks 6-hour or 90-minute records. *check with item 16*
-      Dec 29: see item 93 for the three places that must change first.
-- [ ] 16. Practice run for the 24-hour path. *missing*
-      Dec 28: a probe run stops at the first step: the record producer leaves 24-hour flights out
-      (run 52323815193). Building it needs a 24-hour packet with a signed witness review, the
-      witness login, and a record lane that claims 24-hour work. Once built, switching it on is a
-      release that empties the pause list (not practised); days already passed stay without
-      24-hour records.
-      Dec 28, sized: also the 6-hour and 90-minute producer, which today declares that no 24-hour
-      observation exists and may not once one does. Left paused for the start of Cycle 2, because
-      a fault there would cost the records that do work.
-      24-hour records carry no label.
-      **Defect found Dec 29 (by reading the code, not by a run):** a flight with a 24-hour record
-      cannot get a label from its 6-hour record. Labels need the signing step before the 6-hour
-      cutoff, and it refuses such a flight twice: the database function (migration V0131, "no
-      T-24h witness") and `server/collection/pre-attestation.mjs` (accepts only records that declare
-      no 24-hour observation). A missed signature cannot be made after the cutoff. Fixing it needs
-      a new database function (your yes, it is a production change) and matching code. Until then
-      24-hour requests stay paused. The packet builder exists (`server/collection/t24-producer.mjs`,
-      accepted by the collector's readers in tests); nothing runs it.
-      Dec 29: **why the path cannot be switched on by Jan 4.** A flight with a 24-hour record cannot
-      get its 6-hour record attested, so it gets no label. Three places assume no 24-hour
-      observation: the database read (V0131), `pre-attestation.mjs`, and the outcome association
-      (`missingT24ReviewSha256`). An unapplied, untested draft of the database half is in
-      `2026-12-29/DRAFT_t6_attestation_read_with_t24.sql`. **Your decision:** launch without
-      24-hour records (the current setting).
-      **Decided Dec 29: you chose to launch without 24-hour records.** Items 14 to 16 stay open and
-      are not work for Cycle 2.
-- [ ] 93. **Before the 24-hour path can run** (split from item 16): a flight with a 24-hour record must
-      still get its 6-hour record signed and labelled. Change the database read (migration V0131),
-      `server/collection/pre-attestation.mjs` and the outcome association, and test all three horizons
-      with one failing. Needs a production database change, so your yes. Not for Cycle 2.
 
 ## 4. Inputs: the 16 frozen features and more from each source
 
@@ -196,8 +426,6 @@ The frozen design (`REFERENCE/SCIENTIFIC_FREEZE_2026-11-22.md`) has 16 pre-depar
 A Cycle 2 record keeps 3 flight values (scheduled arrival, revised departure, reported status)
 and links origin, destination and carrier. **The other 10 are collected by no job.** A value not
 captured before its cutoff cannot be added later.
-
-### Before launch
 
 - [x] 48. Confirm the signed Cycle 2 field rules allow these 10 to be kept. If not, new rules
       must be reviewed and signed before the features can be stored. Checked Dec 27: all allowed.
@@ -218,45 +446,6 @@ captured before its cutoff cannot be added later.
       rebuilt after the source is deleted. Extra input `reading_minutes_before_cutoff`; the changed
       input list is approved again after its release. *written*
 
-### Later
-
-- [ ] 94. **More from AeroDataBox than the departure board gives now: arrivals and aircraft
-      position.** The signed requests ask for departures only and no position. Arrivals would give
-      incoming delays and turnaround (item 61) at the same 2 units a call (provider specification;
-      position cost not checked). Departure rows already carry the arrival side of each flight.
-      Flight plans, aircraft details and delay statistics are separate paid calls that need a signed
-      route and budget.
-      Checked Dec 29 in the code: **not a settings change.** Production database functions accept
-      only a departures request (`query_direction='Departure'` in V0107 for outcomes and V0131 for
-      the signing step every label needs), as do the request frame, the post-custody check and the
-      day-plan compiler (`fids.mjs`, `production.mjs`,
-      `phase6UnsignedFutureSourceDayPlanCompiler_v39.ts`). Changing it means new database functions
-      (your yes), matching code, a rebuilt and re-signed Cycle 2 package and a switch off and on.
-      **Decided Dec 29 under your delegation: Cycle 2 stays departures only**, because a mistake
-      there loses every label. To overrule, say so. **Cycle 3**
-- [ ] 17. Weather as known at the cutoff, 4 features (origin visibility and wind, origin and
-      destination forecast category), stored with its time, never blocking PRE (f.8 section 10;
-      Amendment E).
-      Dec 28: origin visibility and wind are collected, signed and kept, under your existing rules
-      (practice through to the labelled bundle, run 52321814598). The two forecast categories stay
-      open: your rules allow them in the temporary snapshot only, and no forecast job runs.
-- [ ] 18. ADSB.lol, 2 optional features (previous aircraft position), plus the airborne arrival
-      estimate and the estimated take-off time as a second-grade label (Amendment E section C).
-      *code exists; no job*
-      Dec 29: a previous aircraft's position exists only at the moment; days without the job cannot
-      be filled later from the live feed.
-- [ ] 47. History, 4 features: previous turnaround, usual delay for the route and for the
-      airport, airport congestion. Needs a reviewed source of past observations.
-      *reader code exists; no source, no job*
-      Dec 28: airport congestion is now filled from the departure board; the other three wait for a
-      source of past observations (why, in the feature inventory).
-      Dec 28, checked in the provider's specification: its airport delay statistics endpoint could
-      supply airport and route delay without our own history, at 6 units a call (a board call is 2).
-      It is a new request, so your signed plan and budget would have to name it.
-- [ ] 104. The 50 proposed inputs: 11 are also collected as extra inputs (dictionary, last table), 1 is in
-      signed records, and the rest are not built. Each of the rest needs arrivals (item 94), kept history
-      (65), ADS-B (18) or repeated observations of one flight (57).
-      Dec 29: fourteen more now have an extra input (dictionary, candidate rows 06 to 37).
 - [x] 105. Pilot's 163 model inputs as a source of candidates: for each one taken, its source, clock,
       formula and rights before it is built (item 82 found none proven knowable before a cutoff).
       No fixed count is a target. **Cycle 3**
@@ -267,8 +456,6 @@ captured before its cutoff cannot be added later.
       ([UV022_PILOT_163_DISPOSITION.md](UV022_PILOT_163_DISPOSITION.md)). Done.
 
 ## 5. Running without you
-
-### Before launch
 
 - [x] 19. Deletion runs on its own. *live: read back clear about every 10 minutes on Dec 27*
 - [x] 20. A failed or refused request does not stop the cycle. *read from the code: the outcome is
@@ -318,22 +505,7 @@ captured before its cutoff cannot be added later.
 - [x] 114. **Every date limit covers the whole cycle**, read back Dec 29: last window Feb 18 (UTC),
       outcomes and source access to Feb 21 06:00, clock leases renew themselves up to Feb 21 08:00,
       rolling policy to Mar 10. *live settings*
-- [ ] 115. **Two GitHub access tokens must outlive the cycle** (to Feb 21 or later). The relay now
-      reads their expiry dates daily and fails, with an email to you, if one is too short (relay PRs
-      56 and 57). `TRAVNR_TARGET_ACTIONS_TOKEN`: expires 2027-03-20, fine. The stored copy
-      `TRAVNR_CRON_RELAY_TOKEN` is **not a valid token** (GitHub answers 401); the lease renewal does
-      not use it, so waking is not affected. **Your step:** store the token that is in the two
-      cron-job.org jobs' `Authorization` header as that secret. A second try on Dec 29 stored a
-      44-character value, which is not this kind of token (about 93 characters). Store the token (without the word `Bearer`):
-      `gh secret set TRAVNR_CRON_RELAY_TOKEN -R HKcode22/TravnrClockRelay --env travnr-cron-lease-renewal`
 
-### Later
-
-- [ ] 22. Balance and yield also checked right after each paid request. *written*
-      Dec 28: now also after an outcome request.
-      Also covers paid units that produce no usable record, and repeated buying of the same board.
-- [ ] 26. The daily day-preparation, request, enrollment, proof and PRE jobs shown running in
-      sequence on the real schedule with no manual command. *each tested; sequence not live*
 - [x] 39. Fix the relay's own lease renewal (it compares more fields than its audit does), so the
       cron jobs renew without your API key. Needs a relay change and its pins. *missing*
       Dec 28: relay fixed (PR 52). You set the secret at 13:48 UTC and dry run 52322003855 still
@@ -349,24 +521,8 @@ captured before its cutoff cannot be added later.
       Dec 28: script and workflow built and practised. Needs your one command.
       Dec 29: the login and its secret exist; the daily report ran in production with it (run
       52539057917). Done.
-- [ ] 101. The daily report raises the alarm when records lack their extra inputs, so a stopped writer
-      fails a run instead of staying quiet. Built Dec 29 (`config/phase6b/yield-alarm.json`,
-      `extraInputs`). Tick when a production report has counted them. *written*
-
-- [ ] 112. **The backup clock keeps its schedules on.** GitHub switches off scheduled jobs in a public
-      repository after 60 days without activity, which would have stopped lease renewal between
-      cycles. The relay now re-enables its three scheduled jobs daily (relay PR 55, merged Dec 29).
-      Tick after its first scheduled run. *merged*
-      Dec 29: that merge also stopped the clock's UV022 wake for about 15 minutes until the approved
-      relay value was moved to the new commit. Fixed; nothing was due.
-- [ ] 116. **The daily report raises the alarm when a finished day asked for no outcomes or matched
-      none** while records were being kept: the labels would be lost silently. Three error names, set
-      in `config/phase6b/yield-alarm.json` (`labels`). Tick when a production report has counted
-      them. *written*
 
 ## 6. Rules fixed before any result is seen
-
-### Before launch
 
 - [x] 27. Targets and minimum usable samples per split, fixed Dec 28 before any outcome
       (`config/phase6b/reviews/scientific-criteria.md`).
@@ -395,8 +551,6 @@ captured before its cutoff cannot be added later.
 
 ## 7. Safety and records
 
-### Before launch
-
 - [x] 31. Backups: 7-day point-in-time recovery, accepted on your Nov 19 review as incidental
       recovery copies; login rotation written
       (`config/phase6b/reviews/review-and-safety-arrangement.md`). Not re-read from the console.
@@ -417,33 +571,14 @@ captured before its cutoff cannot be added later.
 - [x] 50. A check that data actually landed, separate from a successful wake: the collection
       report counts requested and stored per day, flags overdue requests and emails on failure.
       The older unused `freshness.mjs` is left in place.
-- [ ] 91. **Your acceptance of the release that collects.** Read
-      [UV022_CYCLE2_RELEASE_ACCEPTANCE.md](UV022_CYCLE2_RELEASE_ACCEPTANCE.md), then say you accept it, including what is off: 24-hour records,
-      ADS-B, real departure delay. Needed by Jan 4. **Your step**
 
 - [x] 121. Release register brought up to date (seven releases entered Dec 29).
 - [x] 122. **One release acceptance report** with the eleven points your file asks for
       ([UV022_CYCLE2_RELEASE_ACCEPTANCE.md](UV022_CYCLE2_RELEASE_ACCEPTANCE.md)). Accepting it is
       item 91.
 
-### Later
-
-- [ ] 49. Kept records are deleted at their research end date. The deletion code exists; no
-      workflow runs it (Packet B; Packet A profile). *code exists; no job*
-      Dec 28: not due before the signed research end date, which cannot fall inside the cycle.
-      Dec 29: the extra-input tables delete their expired rows only when the notes job runs, so after
-      the last cycle nothing would delete them. Include them here.
-      Dec 29: fixed for the extra-input tables: they were cleared only when new notes arrived, so after
-      the last cycle nothing would have deleted them. The writer now clears expired rows on every
-      run. Still open: the signed records need two deletion logins that are not stored, and something
-      must wake the job after the last cycle.
-
 ## 8. Before Cycle 3 and after Cycle 2
 
-### Later
-
-- [ ] 34. Package, stage, turnover, preservation row and switch-on for later cycles from one
-      standing authorization. Split Dec 29 into items 123 to 128; tick when those are done.
 - [x] 123. **Cycle 3 dates and day plans built by rule** (`scripts/uv022-cycle-successor.mjs`): start a
       fixed 13 days after the previous cycle (it was six, too soon: signed private packets are held
       up to 7 days and must be deleted before switching), the airport frame read before the seed exists, then a
@@ -452,12 +587,6 @@ captured before its cutoff cannot be added later.
 - [x] 124. **One standing approval instead of a signature per cycle.** Switch-on accepts it only for a
       cycle built by rule, within its unit cap and quota floor, with unchanged generator code and
       rights review. Cycle 2 is unchanged. *tested offline*
-- [ ] 125. Cycle 3's files generated, checked against the live airport frame and released, before
-      Cycle 2's last window (Feb 18). Its first window is about Mar 3.
-- [ ] 126. Cycle 3's protected values, role plan and date limits (clock lease ceiling, rolling policy,
-      source access end, epoch deletion manifest) moved in a release. No signature.
-- [ ] 127. **Your step, once:** sign the standing approval, after the Cycle 3 code is final and before
-      Feb 18. It covers three cycles for a year. One command; I give it when the code is final.
 - [x] 128. Switching from one cycle to the next with nobody starting it. Built Dec 29
       (`scripts/uv022-cycle-rollover.mjs`, job `protected-branch-cycle-rollover`): switch off, turn
       over, calendar, cost, preservation row, switch on, each with the existing checks. It waits 72
@@ -467,30 +596,11 @@ captured before its cutoff cannot be added later.
       Rehearsed Dec 29 on a disposable PostgreSQL 16 (run 52647984325): off, turnover, stage,
       preservation row, on; a second run did nothing. The switch variable stays unset until Cycle 3
       is released.
-- [ ] 106. Phase 7B beyond the export: eligibility rules for a row, the model input contract, training and
-      held-out evaluation. Needs real labelled rows. **After Cycle 2**
-      Dec 29: eligibility rules and the model input contract are built and unit tested
-      (`scripts/uv022-phase7b-inputs.mjs`): only labelled 6-hour training and validation rows may fit
-      a model, test rows stay sealed, a missing value stays missing, and the export says
-      "exploratory only" below 2,000 training and 500 validation labels. Training and evaluation are
-      not built. *written*
 
 - [x] 129. Fixed before the first model is fitted (f.8 section 13.6): holdout settings for unseen
       regions, rolling development folds inside days 1 to 25, age buckets for the staleness curve.
       Bootstrap, metrics and missing values are already in the analysis plan.
       Done Dec 29, before any outcome: section 8 of the analysis plan.
-
-- [ ] 131. **A weekly report on what the data contains** (f.8 section 17.2): distinct airlines and
-      destinations, share of airports, hours and days, late and cancelled events, from the history
-      tables and the records. Aircraft chains cannot be counted, since no aircraft identity is kept
-      long term; the report says so. Built Dec 29: stage mode `content-report` (last seven days, counts only). Tick when it has read
-      real Cycle 2 boards. *written*
-
-- [ ] 132. **Dataset and model releases carry their own identities** (Phase 7B section 4): each
-      dataset release has a manifest of features, labels, split, provenance and a fingerprint; each
-      model release names the dataset, code, settings and results it came from. **After Cycle 2**,
-      with item 106. Dec 29: the export now writes a manifest with each file's identity; model releases
-      wait for a model. *written*
 
 - [x] 133. **Create the two history tables in production** (needed before Jan 5; items 57 and 59 depend
       on them). A production check on Dec 29 (run 52645579374) shows `board_group_summary` and
@@ -504,19 +614,12 @@ captured before its cutoff cannot be added later.
       out, the lowest and highest possible rate, and weights so labelled rows stand for the rest.
       Nothing is filled in. Section 10 of the analysis plan. *tested on made-up rows*
 
-- [ ] 135. **Close the old open failure families with Cycle 2 evidence** (recovery register: F010
-      collection, F017 uncertain reserved requests, F026 scientific yield, F033 timing, F034 and F041
-      schedule reliability). Record for each what the first week showed. Engineering alone does not
-      close them. **First week of Cycle 2**
-
 - [x] 136. **A stopped cycle can be switched on again after it has collected.** Found by the
       rehearsal: switching back on still ran the comparison that requires nothing collected, so Cycle 2
       stopped after its first airport draw could not have been restarted. Fixed and run on a real
       database (run 52647984325).
 
 ## 9. Your directions of Dec 28 and 29: counts, inputs, Packet B, rights, plans, team
-
-### Before launch
 
 - [x] 52. Count report: fields the provider offers, fields collected, fields stored, the 16 planned inputs, the 10 allowed long term, those actually filled, model columns, labels and record details, and every missing one with its reason. Taken from the database rules, the code and the protected readback; no record details or copies counted as information. **Release** Done Dec 28: [UV022_FEATURE_INVENTORY.md](UV022_FEATURE_INVENTORY.md).
       Dec 29: a count of what exists, not of what production records hold (items 92, 110).
@@ -552,83 +655,23 @@ captured before its cutoff cannot be added later.
 - [x] 88. `npm audit`: the 3 findings (1 low, 2 moderate) read and recorded. No forced upgrade. **Release** Done Dec 28: all three are in test tooling (vitest, its mocker) or a Windows-only development server (esbuild); none runs in collection.
 - [x] 89. A plain list of what Cycle 2 does without, for your decision. **Release** Done Dec 28: inventory, "What Cycle 2 does without".
 - [x] 90. `UV022_WHAT_SURVIVES_FOR_PHASE_7B.md` updated to match this release. **Release** Done Dec 28: updated with the inventory.
-- [ ] 79. Your plan's price, name and auto-renewal read on the RapidAPI billing page. The January date is when units reset. **Your step**
-- [ ] 83. Agreement with Mahid and Almurtada on shared units and records, so the same boards are not bought twice. A top-30 US feed is a sample, not the whole country. **Your step**
 - [x] 97. One stated disposition per input: temporary only, kept while subscribed, independent source,
       derived, or held for rights. The dictionary marks the 16 and the 50; the 112 extra inputs carry
       their source but no disposition. Done Dec 29: by source, in the dictionary's last table.
 
-### Later
-
-- [ ] 56. Calendar and schedule: hour, weekday, weekend, month, scheduled duration. **Cycle 3**
-      Dec 28: collected beside the signed records from Cycle 2 (hour, weekday, month, weekend,
-      planned length), once you approve the file. Open for putting them in the signed records.
-- [ ] 57. Change history: size, count and trend of time revisions, time since the last, status, gate, terminal and aircraft changes. Needs repeated observations. **Cycle 3**
-      Includes prior cancellation tendency and counts of gate and terminal changes.
-      Dec 29: one input built: minutes since the provider last changed the flight's row. The
-      others still need repeated observations of one flight.
-      Dec 29: built: changes since the flight's earlier reading (6-hour to 90-minute): departure and
-      arrival revision, status, gate, terminal, aircraft. Needs one new table (your command). Counts
-      over many readings and prior cancellation tendency are still open.
-- [ ] 58. Airport and route facts from independent reference data: size, position, distance, domestic or international. **Cycle 3**
-      Dec 28: the provider's departure rows carry the destination's position and country
-      (published schema; not yet seen in a real response). Departures and delays by destination
-      country are kept as extra inputs. Distance and airport size still need a reference file;
-      OurAirports is public domain and downloading it needs your yes.
-      Dec 29: built and approved: distance, domestic or international, and both airports' size,
-      runways and elevation, as extra inputs (`config/phase6b/extended-features-reference.json`).
-      *Tick after a production record holds them.*
-- [ ] 59. Delay and cancellation rates by carrier, airport and route over 1 to 60 days, delay spreading and network effects. **Cycle 2 build, Cycle 3 records**
-      Also the 1, 6 and 24 hour airport and route windows of the original design. Dec 28: only the
-      part inside one board is filled (previous hour and three hours, extra inputs).
-      Dec 28, later: airport history over 6 hours, 24 hours and 7 days is built from boards already
-      bought, including the after-departure boards of the outcome requests
-      (`config/phase6b/extended-features-history.json`, its own approval, table `board_summary`).
-      Open: the 1-hour window, route and carrier-airport rates, anything beyond 7 days.
-      *released as `69d77b7b`; proven on a disposable database (run 52433372022); not yet stored in production*
-      Dec 29: longer windows need no new capture. The board counts are stored with their times, so
-      14 and 30 day airport rates can be worked out later from `board_summary` as of any record.
-      Dec 29: airline and route history at the departure airport, and 30-day airport history, are
-      built (`config/phase6b/extended-features-3.json`). The airline and route ones need one new
-      table: your command. Carrier across airports and 60 days are still open.
-      Dec 29: airline history also over 1 and 3 days, and the same airline across every airport
-      read. Still open: 60 days, and network delay spreading.
-- [ ] 60. Fuller weather: gusts, direction, crosswind, ceiling, temperature, dew point, pressure, rain or snow, storms, report age, and both forecast categories kept long term. **Cycle 3**
-      Dec 28: temperature, dew point, wind direction and speed, gust, visibility, pressure, ceiling,
-      rain or snow, storm, fog and report age are collected beside the records. Open: crosswind and
-      the two forecast categories.
-      Dec 28, later: forecast wind, gust, visibility, ceiling, rain, storm and fog for the scheduled
-      departure time, temporary and probability groups kept apart, and a rough crosswind when the
-      board shows a runway (`extended-features-2.json`, needs your approval). Open: putting weather
-      in the signed records. *released as `69d77b7b`; proven on a disposable database (run 52433372022); not yet stored in production*
-- [ ] 61. Aircraft: registry facts, tail history, use, previous-flight delay and turnaround. Needs arrival boards, which cost units. **Cycle 3**
-      Dec 28, **correction**: arrivals cost no extra units. One board request is 2 units whether it
-      returns departures, arrivals or both (provider specification 1.15.4.0 and pricing page); ours
-      asks for departures only. Arrivals would give incoming delays and could fill the signed
-      `turnaround_bin`. The direction is written into your signed 31-day plan, so changing it means
-      rebuilding the Cycle 2 package, your signature and a switch off and on. **Your decision.**
-- [ ] 62. Inbound aircraft: position, speed, height, distance left, arrival slack. **Cycle 3**
-- [ ] 63. FAA ground stops and delay programs for US airports. **Cycle 3**
-- [ ] 64. BTS flight history for US airports. It is published late, so it is never treated as known at an earlier cutoff. **Cycle 2 build, Cycle 3 records**
-      Dec 29: FAA airport status is live; a day not captured cannot be assumed recoverable. US
-      airports only (4 of the 20 drawable).
-      Dec 29: built: ground stops, ground delay programmes and general delays at US airports are
-      noted as extra inputs, read in the background so a record is never delayed. Approval set
-      under your Dec 29 delegation; remove `UV022_FAA_APPROVED_SHA256` to stop storing them.
-      *Tick after a production record holds them.*
-- [ ] 65. Fill the empty `historical_feature_store`: warm-up, as-of selection, minimum support and publication times (f.8 section 12.2.1); nothing backdated. **Cycle 2**
-      Dec 28: the signed store is still empty. The extra-inputs history is separate from it: only
-      windows ended and read before the record, at least 20 departures for a share, nothing
-      backdated. Airport counts are kept from the day you approve the file.
-      Dec 29: route and carrier rates, the 1-hour window and anything beyond 7 days are still open.
 - [x] 67. Retention rule for an extended-caching plan: a licensed store that keeps airport, carrier, route and times while subscribed, with a separate long-lived derived table. The seven kinds of data in your file are marked apart. **Cycle 3** *missing*
       Dec 29: built and **off**: exact airport, airline, flight number, status, times, gate and
       runway have their own table, separate from the derived tables, with a rights class for every
       value (`config/phase6b/retention-policy.json`). Tested on a real database (run 52537118198).
       Switching it on is item 107. *tested*
-- [ ] 68. Independent data (NOAA, BTS, FAA, ADSB.lol) kept as exact numbers, not bands, and not put on the provider's deletion clock. **Cycle 3** *missing*
-      Dec 28: NOAA values are now kept as exact numbers beside the records. Open: BTS, FAA, ADSB.lol.
-- [ ] 69. Each independent source's own terms checked before use, including the ADSB.lol database licence. **Cycle 2**
+- [x] 99. Packet B successor for a plan that allows longer keeping: which data classes are kept, for how
+      long, what is deleted when a subscription ends or is downgraded, and tests that show what survives
+      source deletion and what must go. Extends items 67 and 68. Not to be used before your decision.
+      **Cycle 3**
+      Dec 29: built and tested as far as software goes: data classes, how long each is kept, deletion
+      when the plan stops allowing it, and a database test that the exact values are purged (run
+      52537118198). Not in use. *tested*
+- [x] 69. Each independent source's own terms checked before use, including the ADSB.lol database licence. **Cycle 2**
       Dec 28: NOAA, the only one Cycle 2 uses, read (`config/phase6b/reviews/independent-source-terms.md`).
       Open: the ODbL text, BTS and FAA, before any of those is turned on.
       Dec 29: ODbL summary and ADSB.lol's licence statement read; FAA policy page read; BTS page
@@ -639,71 +682,20 @@ captured before its cutoff cannot be added later.
       BTS data is collected, so nothing waits on this for Cycle 2.
       Dec 29 evening: the ODbL text is read (private training allowed; a published dataset built with
       it must be shared). BTS's policy page still refuses automated reading; it is not used.
-- [ ] 70. Basis for commercial product use of kept data. Training rests on your Packet B decision; product use is not decided. **Your decision**
-- [ ] 72. A versioned feature dictionary in place of the 16 names fixed in `pre.mjs`, the bands in `packet.mjs`, `preservation-row.mjs` and `research-baseline.mjs`. A new input should not mean rewriting the checks. Each cycle keeps its frozen version. **Cycle 3** *missing*
-      Dec 28: versioned dictionary written and held to the code by a test. The code still uses its
-      own fixed names and bands, because your signed rules bind them; changing those needs new rules.
-      Dec 28: the extra inputs come from a versioned registry file, so a new one needs no database
-      or check change. The signed 16 names are unchanged.
-      Dec 29: five registry files define 112 extra inputs; with the 10 allowed in signed records that
-      is 122 possible columns. A rehearsal filled 50 extra ones on its fullest made-up record.
-      Neither number is what production holds.
-- [ ] 73. Review of duplicated approvals and checks; remove those that rights, safety and data integrity do not need. **Cycle 3**
-- [ ] 76. Provider profiles for RapidAPI and API.Market: gateway, headers, quota reader (`aerodataboxLimiter_v3.ts`), request and receipt identity, both runtimes, retention rule. Offline tests and free checks first; no automatic account switching. **Cycle 3** *missing*
-      Dec 28: gateway and headers written and tested (`server/collection/marketplace.mjs`), RapidAPI
-      unchanged and the default. API.Market reports quota through its usage API, so that reader
-      waits for a real key. Nothing in the paid path selects API.Market.
-      Dec 29: the quota reader cannot be finished against real headers without a key (item 78).
-- [ ] 77. Unit forecast covering both branches, so shared units cannot run out unseen. **Cycle 3** *missing*
-      Dec 29: UV022's half is built: `scripts/uv022-unit-forecast.mjs`, from the signed day plans.
-      With 24-hour requests paused and 40 outcome units a day: 5,840 units in the billing month
-      from Jan 4 and 3,592 in the next, of 60,000. The pilot branch's use is not in it.
-- [ ] 80. Cycle 3 plan chosen from rights, quota and both branches' use, including whether the direct Growth plan can be bought. **Your decision before Cycle 3**
-- [ ] 84. A lawful source of real departure and arrival outcomes (BTS for US, others to find), kept apart from the schedule-revision label. **Cycle 2**
-- [ ] 86. Phase 7B reads the labelled bundles into a dataset, with present and missing counts per input, airport and horizon. **Cycle 2** *missing*
+      Ticked Dec 29: every source Cycle 2 uses is read (NOAA, FAA airport status; OurAirports is public domain). BTS and ADSB.lol are not used.
+- [x] 86. Phase 7B reads the labelled bundles into a dataset, with present and missing counts per input, airport and horizon. **Cycle 2** *missing*
       Dec 28: `scripts/uv022-phase7b-dataset.mjs` writes one row per record with its label and
       counts present and missing inputs by horizon and split; test labels stay sealed. Records hold
       no airport, so there are no airport counts. Passed on the practice chain (run 52324103139);
       tick when it has read real records.
       Dec 28: it read 7 real records (run 52329697480). Open only for the airport split, which
       the records cannot give without a new field rule.
-- [ ] 92. Extra inputs shown in real records: for each of the 112, how many records hold it, lack it, or
-      could not have it, by horizon. The export now counts every registered input, including ones that
-      never arrived (Dec 29). Splits by airport and carrier are not possible from the records (item 96).
-      Tick after the first production day. *written*
-      Dec 29 rehearsal on real flights (run 52534112487, four records): 82 of the 112 inputs then
-      listed had a value on each record at most. The 30 empty ones: nine airport history (no earlier
-      windows in a one-off run), six FAA flags (no events), two predicted times, four same-gate or
-      previous-flight, four TAF and four weather or runway-wind values not reported, and one share of
-      predicted lateness.
-- [ ] 96. Airport, route and carrier for Phase 7B. Signed records keep none of the three, so results cannot
+      Ticked Dec 29: the export read real records (run 52329697480). The airport split is listed as lost under item 96.
+- [x] 96. Airport, route and carrier for Phase 7B. Signed records keep none of the three, so results cannot
       be split by them and a model cannot learn them directly. What exists instead: extra inputs for
       destination and airline activity, distance, airport size and runways. Either a lawful way to keep
       them (needs a plan and rules that allow it) or a written list of what is lost. **Cycle 3**
-- [x] 99. Packet B successor for a plan that allows longer keeping: which data classes are kept, for how
-      long, what is deleted when a subscription ends or is downgraded, and tests that show what survives
-      source deletion and what must go. Extends items 67 and 68. Not to be used before your decision.
-      **Cycle 3**
-      Dec 29: built and tested as far as software goes: data classes, how long each is kept, deletion
-      when the plan stops allowing it, and a database test that the exact values are purged (run
-      52537118198). Not in use. *tested*
-- [ ] 107. **Switch on the licensed store** (only with a plan that allows extended caching): you
-      confirm the plan, run the research tables command, the policy file names the plan and its end
-      date, and you approve that file. **Cycle 3, your decision**
-- [ ] 108. **Scoring with a missing input** (from your file): a trained model abstains when an input
-      it requires is missing, and only a model trained with missing values may score without it.
-      Nothing is filled. Built with the model. **After Cycle 2**
-      Dec 29: the rule is built and tested (`scoring` in `scripts/uv022-phase7b-inputs.mjs`); no
-      model exists to use it yet.
-- [ ] 102. The first real extra-input row stored and read back in production. The writer was shown working
-      with everything rolled back (run 52502728474); no real row yet.
-- [ ] 78. Second key stored apart as `AERODATABOX_API_MARKET_KEY`, for UV022 and for the pilot's environment. The existing key is not touched. **Your and Mahid's step**
-- [ ] 95. Rights written down per use, per source and per plan: research, model training, scoring in the
-      product, redistribution, and supplying derived data to another business (Travnr and TravelPlex).
-      An approval of a file by you is not a grant from the source. **Your decision, with whatever advice
-      you want** (with item 70).
-      Dec 29: written per class and use in the same policy file; product scoring, redistribution and
-      supply to another business are marked not decided or not permitted. Your decision is still open.
+      Ticked Dec 29: what is lost is written in `UV022_WHAT_SURVIVES_FOR_PHASE_7B.md`.
 
 ## 10. Your file uv022-4.txt, point by point
 

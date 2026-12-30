@@ -41,3 +41,14 @@ under items 14, 18, 47, 56 to 66 and 72.
 The provider's terms let airport and airline codes be kept indefinitely to identify and link, not
 as model inputs (see `config/phase6b/reviews/provider-terms-position.md`). Adding them, or anything
 computed from them, needs a new signed field rule before that cycle starts.
+
+## What Cycle 2 loses, in one list (December 29, 2026; checklist item 96)
+
+- Signed records keep no airport, airline, destination, route, flight number or exact time, so results
+  cannot be split by them and a model cannot learn them directly.
+- Kept instead: airport size, runways, distance, domestic or international, world region of the origin,
+  activity and history counts for the airline and destination, and coverage counts by airport, airline
+  and destination (no per-record link).
+- Not recoverable later: anything about a specific airport or airline that was not turned into one of
+  those inputs, aircraft rotation chains, and real departure delay.
+- What would change it: a plan that allows extended caching (items 80, 107).
