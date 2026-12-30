@@ -1,6 +1,6 @@
 # E09 / E07 — source-mixture sensitivity of E04 exposed historical model errors
 
-**December 29, 2026 Pacific. Research-only, code authored; exact new CI PENDING.** Canonical `pilot` branch. Do not interpret any number here as a fresh independent evaluation, score intended for a customer, or permission to reweight a fitted model.
+**December 29, 2026 Pacific / December 30 UTC. Research-only. Exact archived-source CI, offline tests and blind guard VERIFIED; no customer GO.** Canonical `pilot` branch. Do not interpret any number here as a fresh independent evaluation, score intended for a customer, or permission to reweight a fitted model.
 
 ## Question and original evidence
 
@@ -30,6 +30,17 @@ Source population dev group counts: ATL 49,693; DEN 50,135; DFW 48,027; LAX 29,7
 - **JOINT minus FAA cancellation Brier:** retained **−0.0001803**, origin-only **−0.0001792**, month-only **about −0.0001909**. The average remains favorable to JOINT under either separate mix, but the margin is very small. Original subgroup summaries show JOINT worse than FAA at **LAX and ORD**, better in the other four sampled origins; do not claim uniform improvement.
 - **JOINT minus FAA Material60 Brier:** retained **−0.0017937**, origin-only **−0.0017906**, month-only **about −0.0017942**. All six *sampled* origin subgroups have lower JOINT Brier, but these are retrospective descriptive comparisons without paired date-group confidence intervals or legitimate original as-of clocks.
 - Stronger interpretation prohibited: we do not have the **2×6 joint origin×month outcome-error cross-tabulation** or individual original population predictions/outcomes. We cannot simultaneously adjust origin and month (or carrier), cannot infer original-population errors under within-group selection, cannot quantify paired uncertainty from aggregate metrics, cannot select/post-hoc promote JOINT, and cannot claim the live candidate/teammate `ui2h-2026-10` is validated by this E04 study.
+
+## Exact SHA-pinned successor acceptance
+
+Corrected original-research replay `abcfb9fa79fce3807b25427c43f2f9358edd61de` has all exact-hosted **SUCCESS**: [archive model + source-mix auditor and adversarial suite 52644363350](https://github.com/HKcode22/ReplitTranvr/actions/runs/52644363350), [full offline regression 52644363286](https://github.com/HKcode22/ReplitTranvr/actions/runs/52644363286), [blind model-promotion 52644363314](https://github.com/HKcode22/ReplitTranvr/actions/runs/52644363314). Downloaded and independently inspected the source-only output artifact `18196686532` (`pilot-e04-exposed-original-source-mix-audit`), which contains only frozen subgroup aggregate Brier, original BTS source counts, model/source receipts and NO-GO flags. The 90 original BTS month×origin cells, eight archived model variants and all original-source train/calibration/development count conservation passed, including previously missed 2025 train-month count/role/expansion tamper rejection.
+
+Exact artifact one-way source count standardization:
+- Cancellation JOINT: retained **0.019633026289**, origin-only **0.019653452**, month-only **0.020221488**. JOINT−FAA: origin-only **−0.000179236**; month-only **−0.000190849**.
+- Material60 JOINT: retained **0.082948193647**, origin-only **0.083034017**, month-only **0.084078428**. JOINT−FAA: origin-only **−0.001790557**; month-only **−0.001794213**.
+- The output declares `sourceMixEstimatesAreObservedOriginalPopulationMetrics:false`, `twoAxisJointOutcomeAdjustmentAvailable:false`, `pairedRowOrDateUncertaintyComputed:false`, `developmentLabelsUsedForSelection:false`, `modelWeightsChanged:false`, `independentProspectiveValidation:false`, `customerReady:false`, `promotionAllowed:false`. This is scientific evidence of a **source-mix sensitivity calculation**, not proof of future usable performance.
+
+The initial [source replay 52643890299](https://github.com/HKcode22/ReplitTranvr/actions/runs/52643890299) failure and its nested 2025 source tamper repair remain archived; no earlier checkpoint rewritten. Both governing plans now check off only this **bounded historical aggregate source mix** task.
 
 ## First hosted CI and strengthened complete-source frame guard
 
