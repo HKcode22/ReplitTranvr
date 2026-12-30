@@ -26,12 +26,42 @@ def january_chronological_diagnostic(scores, labels, dates):
         raise ValueError('E07_SUBFOLD_HOLD: only matching January historical scores and labels')
     first=d<=TRAIN_END
     later=d>=VALID_START
-    if (not np.all(first|later) or not first.any() or not later.any()
-        or not set(d[first]).isdisjoint(set(d[later]))
-        or len(set(d[later]))<7
-        or min(int(y[first].sum()),int(first.sum()-y[first].sum()))<100
-        or min(int(y[later].sum()),int(later.sum()-y[later].sum()))<20):
-        raise ValueError('E07_SUBFOLD_HOLD: chronological January split or class support')
+    if not np.all(first|later) or not set(d[first]).isdisjoint(set(d[later])):
+        raise ValueError('E07_SUBFOLD_HOLD: invalid chronology or overlapping time roles')
+    fit_rows=int(first.sum());validation_rows=int(later.sum())
+    fit_events=int(y[first].sum());validation_events=int(y[later].sum())
+    validation_days=len(set(d[later]))
+    support={
+        'trainStart':'2026-01-01','trainEnd':TRAIN_END,
+        'validationStart':VALID_START,'validationEnd':'2026-01-31',
+        'trainRows':fit_rows,'trainEvents':fit_events,
+        'trainNonEvents':fit_rows-fit_events,
+        'validationRows':validation_rows,'validationEvents':validation_events,
+        'validationNonEvents':validation_rows-validation_events,
+        'validationDayCount':validation_days,
+        'fittingIsHistoricalOnly':True,'labelPublicationClocksQualified':False,
+        'independentBlindValidation':False,
+        'developmentLabelsUsedForFitting':False,'modelPromotionAllowed':False,
+    }
+    # A retrospective subfold can be unfit for rare-event calibration when
+    # January's events cluster after the fixed split. Preserve the original
+    # protocol and thresholds: emit a documented NO-FIT support result, never
+    # lower support minima or move the split after seeing the real labels.
+    holds=[]
+    if min(fit_events,fit_rows-fit_events)<100:
+        holds.append('EARLY_JANUARY_MIN_CLASS_100_NOT_MET')
+    if min(validation_events,validation_rows-validation_events)<20:
+        holds.append('LATE_JANUARY_MIN_CLASS_20_NOT_MET')
+    if validation_days<7:
+        holds.append('LATE_JANUARY_FEWER_THAN_SEVEN_DATES')
+    if holds:
+        return {
+            **support,'status':'RETROSPECTIVE_JANUARY_SUBFOLD_SUPPORT_HOLD',
+            'holdReasons':holds,'newCalibrationOptimizerFits':0,
+            'baselineShift':None,'calibrationFits':{},
+            'metrics':None,'pairedCandidateMinusEarlyGlobal':{},
+            'disposition':'NO_FIT_NO_SELECTION_SUPPORT_HOLD',
+        }
     # These four optimizer fits across both target heads are separate from
     # the pre-existing four full-January challenger calibrations.
     fits=fit_january_calibrators(p[first],y[first],d[first])
@@ -46,17 +76,9 @@ def january_chronological_diagnostic(scores, labels, dates):
     }
     return {
         'status':'RETROSPECTIVE_JANUARY_WITHIN_MONTH_STABILITY_ONLY',
-        'trainStart':'2026-01-01','trainEnd':TRAIN_END,
-        'validationStart':VALID_START,'validationEnd':'2026-01-31',
-        'fittingIsHistoricalOnly':True,
-        'labelPublicationClocksQualified':False,
-        'independentBlindValidation':False,
-        'developmentLabelsUsedForFitting':False,
-        'modelPromotionAllowed':False,
+        **support,
         'newCalibrationOptimizerFits':len(FAMILIES),
-        'trainRows':int(first.sum()),'trainEvents':int(y[first].sum()),
-        'validationRows':int(later.sum()),'validationEvents':int(y[later].sum()),
-        'validationDayCount':len(set(d[later])),
+        'holdReasons':[],
         'baselineShift':shift,'calibrationFits':fits,
         'metrics':scores,'pairedCandidateMinusEarlyGlobal':paired,
         'disposition':'RESEARCH_DIAGNOSTIC_ONLY_DO_NOT_SELECT_SERVING_MODEL'

@@ -125,17 +125,23 @@ def run(path,out):
                     for family in FAMILIES},
                 'capacity':evaluate_all_scheduled_review_budget(dev.date.to_numpy(),dev.identity.to_numpy(),
                     [None if pd.isna(v) else int(v) for v in dev[t]],pred)}
+    subfold_fits=sum(t['januarySubfold']['newCalibrationOptimizerFits'] for t in results.values())
     report={'schema':'travnr-e07-faa-regime-calibration-v1','sourceMonths':list(MONTHS),
         'referenceArtifactId':pin[1],'referenceZipSha256':pin[2],'exactOriginalSourceAndDerivedCsvVerified':True,
         'developmentIdentitySha256':hashlib.sha256('\n'.join(dev.identity).encode()).hexdigest(),
         'historicalFullRosterHashIndependentlyRecomputed':False,'reusedModelWeights':2,'newBaseModelFits':0,
         'newJanuaryCalibrationFits':2*len(FAMILIES),
-        'newJanuarySubfoldCalibrationFits':2*len(FAMILIES),
-        'totalNewJanuaryCalibrationOptimizerFits':4*len(FAMILIES),
+        'newJanuarySubfoldCalibrationFits':subfold_fits,
+        'totalNewJanuaryCalibrationOptimizerFits':2*len(FAMILIES)+subfold_fits,
         'calibrationCandidateSelectionUsedDevelopment':False,
         'regimeDefinition':'RETAINED_NOTICE_FEATURE_SUPPORT_NOT_OPERATIONAL_SOURCE_HEALTH','protectedMonthsOpened':False,
         'developmentUsedForSelection':False,'independentHoldoutEvaluated':False,'customerReady':False,'promotionAllowed':False,'targets':results}
     write(out/'source-receipts.json',{'records':receipts});write(out/'report.json',report)
+    print('E07_JANUARY_SUBFOLD_SUPPORT',json.dumps({
+        t:{k:a['januarySubfold'][k] for k in ('status','trainRows','trainEvents',
+             'validationRows','validationEvents','validationDayCount','holdReasons',
+             'newCalibrationOptimizerFits')}
+        for t,a in results.items()},allow_nan=False),flush=True)
     print('E07_REGIME_COMPLETE',json.dumps({t:{'metrics':{k:{m:v[m] for m in ('brier','rocAuc','ece')} for k,v in a['metrics'].items()},'paired':a['pairedRegimeMinusGlobal'],'maps':a['maps']} for t,a in results.items()},allow_nan=False),flush=True)
 
 if __name__=='__main__':

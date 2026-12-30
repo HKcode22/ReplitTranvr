@@ -53,8 +53,10 @@ jobs:
           assert r['sourceMonths']==['2026-01','2026-02','2026-03']
           assert r['newBaseModelFits']==0 and r['reusedModelWeights']==2 and r['exactOriginalSourceAndDerivedCsvVerified']
           assert r['newJanuaryCalibrationFits']==4 and r['calibrationCandidateSelectionUsedDevelopment'] is False
-          assert r['newJanuarySubfoldCalibrationFits']==4
-          assert r['totalNewJanuaryCalibrationOptimizerFits']==8
+          assert r['newJanuarySubfoldCalibrationFits'] in (0,2,4)
+          assert r['newJanuarySubfoldCalibrationFits']==sum(
+              v['januarySubfold']['newCalibrationOptimizerFits'] for v in r['targets'].values())
+          assert r['totalNewJanuaryCalibrationOptimizerFits']==4+r['newJanuarySubfoldCalibrationFits']
           assert not any(r[k] for k in ('protectedMonthsOpened','developmentUsedForSelection','independentHoldoutEvaluated','customerReady','promotionAllowed'))
           for t in r['targets'].values():
               assert t['originalMetricsReproduced'] and not t['maps']['developmentLabelsUsed']
@@ -65,15 +67,21 @@ jobs:
                          and m['monotoneByConstruction'] for m in t['calibrationFits'].values())
               assert set(t['metrics'])=={'GLOBAL','REGIME_SHRUNK','PLATT_LOGIT','BETA_MONOTONE'}
               j=t['januarySubfold']
-              assert j['status']=='RETROSPECTIVE_JANUARY_WITHIN_MONTH_STABILITY_ONLY'
+              assert j['status'] in ('RETROSPECTIVE_JANUARY_WITHIN_MONTH_STABILITY_ONLY',
+                                    'RETROSPECTIVE_JANUARY_SUBFOLD_SUPPORT_HOLD')
               assert j['trainEnd']=='2026-01-20' and j['validationStart']=='2026-01-21'
-              assert j['validationDayCount']>=7 and j['newCalibrationOptimizerFits']==2
-              assert j['trainRows']>0 and j['validationRows']>0
+              assert j['trainRows']+j['validationRows']==26126
+              assert j['trainEvents']+j['validationEvents']==t['calibrationFits']['PLATT_LOGIT']['fitEvents']
               assert not any(j[k] for k in ('labelPublicationClocksQualified',
                     'independentBlindValidation','developmentLabelsUsedForFitting','modelPromotionAllowed'))
-              assert set(j['metrics'])=={'EARLY_GLOBAL','PLATT_LOGIT','BETA_MONOTONE'}
-              assert set(j['calibrationFits'])=={'PLATT_LOGIT','BETA_MONOTONE'}
-              assert set(j['pairedCandidateMinusEarlyGlobal'])=={'PLATT_LOGIT','BETA_MONOTONE'}
+              if j['status']=='RETROSPECTIVE_JANUARY_SUBFOLD_SUPPORT_HOLD':
+                  assert j['newCalibrationOptimizerFits']==0 and j['holdReasons']
+                  assert j['metrics'] is None and j['calibrationFits']=={} and j['pairedCandidateMinusEarlyGlobal']=={}
+              else:
+                  assert j['validationDayCount']>=7 and j['newCalibrationOptimizerFits']==2 and not j['holdReasons']
+                  assert set(j['metrics'])=={'EARLY_GLOBAL','PLATT_LOGIT','BETA_MONOTONE'}
+                  assert set(j['calibrationFits'])=={'PLATT_LOGIT','BETA_MONOTONE'}
+                  assert set(j['pairedCandidateMinusEarlyGlobal'])=={'PLATT_LOGIT','BETA_MONOTONE'}
           PY
       - uses: actions/upload-artifact@v4
         if: always()

@@ -39,13 +39,21 @@ class JanuarySubfoldTests(unittest.TestCase):
 
     def test_requires_real_early_and_late_class_support_and_seven_dates(self):
         p,y,d=self.cohort()
-        with self.assertRaises(ValueError):
-            january_chronological_diagnostic(p,np.zeros_like(y),d)
+        zero=january_chronological_diagnostic(p,np.zeros_like(y),d)
+        self.assertEqual(zero['status'],'RETROSPECTIVE_JANUARY_SUBFOLD_SUPPORT_HOLD')
+        self.assertEqual(zero['newCalibrationOptimizerFits'],0)
+        self.assertIsNone(zero['metrics'])
+        self.assertIn('EARLY_JANUARY_MIN_CLASS_100_NOT_MET',zero['holdReasons'])
         late=y.copy();late[d>='2026-01-21']=0
-        with self.assertRaises(ValueError):january_chronological_diagnostic(p,late,d)
+        v=january_chronological_diagnostic(p,late,d)
+        self.assertIn('LATE_JANUARY_MIN_CLASS_20_NOT_MET',v['holdReasons'])
+        self.assertEqual(v['newCalibrationOptimizerFits'],0)
         d2=d.copy();d2[d2>='2026-01-21']='2026-01-21'
-        with self.assertRaises(ValueError):january_chronological_diagnostic(p,y,d2)
+        v=january_chronological_diagnostic(p,y,d2)
+        self.assertIn('LATE_JANUARY_FEWER_THAN_SEVEN_DATES',v['holdReasons'])
         d3=d.copy();d3[d3<='2026-01-20']='2026-01-21'
-        with self.assertRaises(ValueError):january_chronological_diagnostic(p,y,d3)
+        v=january_chronological_diagnostic(p,y,d3)
+        self.assertIn('EARLY_JANUARY_MIN_CLASS_100_NOT_MET',v['holdReasons'])
+        self.assertEqual(v['newCalibrationOptimizerFits'],0)
 
 if __name__=='__main__':unittest.main()
