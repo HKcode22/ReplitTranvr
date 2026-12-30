@@ -130,8 +130,8 @@ test("airport counts are kept only when the history file is approved",()=>{
 });
 test("the new tables are a separate schema and the writer cannot read them back",()=>{
  assert.ok(researchTableStatements().every(s=>s.includes("uv022_research")));
- // The writer reads airport counts, and no record's inputs or labels.
- assert.ok(notesWriterGrants().filter(s=>/GRANT[^;]*\bSELECT\b(?!\()/.test(s)).every(s=>/ ON uv022_research\.(board(_group)?_summary|flight_observation) TO /.test(s)));
+ // The writer reads airport and coverage counts, and no record's inputs or labels.
+ assert.ok(notesWriterGrants().filter(s=>/GRANT[^;]*\bSELECT\b(?!\()/.test(s)).every(s=>/ ON uv022_research\.(board(_group)?_summary|flight_observation|coverage_summary) TO /.test(s)));
 });
 
 // The complete-main copy does not hold this branch's workflows.

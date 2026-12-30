@@ -56,4 +56,5 @@ jobs:
           UV022_PG16_ONLY: later-chain
           # Airport status is read as production reads it, so its inputs are counted.
           UV022_FAA_STATUS: '1'
+          UV022_DESTINATION_WEATHER: '1'
         run: bash tests/production-contract-pg16.sh

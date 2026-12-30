@@ -165,6 +165,7 @@ const REVIEWED_DESTRUCTIVE = new Map([
   ["scripts/uv022-outcome-inputs.mjs", "replaces only its own runner-temporary inputs file for this run"],
   ["scripts/uv022-pre-attest-once.mjs", "removes only its own runner-temporary signed handoff after each pass"],
  ["scripts/uv022-notes-publish.mjs", "removes only expired rows of the two new research tables it writes"],
+ ["scripts/uv022-coverage.mjs", "removes only expired rows of the coverage counts table it writes"],
  ["scripts/uv022-owner-research-tables.mjs", "creates a new schema only; its one DROP line is the undo note in the header comment"],
  ["scripts/uv022-cycle-turnover.mjs", "moves a finished cycle's day-numbered rows to history before removing them; refusals and exact restore proved on PostgreSQL"],
  ["server/collection/closed-epoch-retirement.mjs", "fenced, exact closed-day retirement with inventory and count checks"],

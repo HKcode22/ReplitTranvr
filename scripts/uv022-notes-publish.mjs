@@ -156,6 +156,8 @@ export async function expireNotes(client,policy=loadPolicy(),now=Date.now()){
  if((await client.query("SELECT to_regclass('uv022_research.licensed_observation') IS NOT NULL AS x")).rows?.[0]?.x===true)
   expired+=(await client.query("DELETE FROM uv022_research.licensed_observation"+
    (planKeepsContents(policy,now)?" WHERE research_expiry_utc<=clock_timestamp()":""))).rowCount;
+ if((await client.query("SELECT to_regclass('uv022_research.coverage_summary') IS NOT NULL AS x")).rows?.[0]?.x===true)
+  await client.query("DELETE FROM uv022_research.coverage_summary WHERE research_expiry_utc<=clock_timestamp()");
  for(const table of ["extended_feature","label_status"])
   expired+=(await client.query("DELETE FROM uv022_research."+table+" WHERE research_expiry_utc<=clock_timestamp()")).rowCount;
  return expired;
@@ -175,7 +177,7 @@ export async function checkWriter(client){
   // The history tables are skipped silently when absent, so name them here.
   // The licensed table is left out: it stays off until a plan allows it.
   const found=await client.query("SELECT t,coalesce(has_table_privilege(to_regclass(t),'INSERT'),false) ok FROM unnest($1::text[]) t",
-   [["uv022_research.board_group_summary","uv022_research.flight_observation"]]);
+   [["uv022_research.board_group_summary","uv022_research.flight_observation","uv022_research.coverage_summary"]]);
   const missing=found.rows.filter(r=>!r.ok).map(r=>r.t);
   if(missing.length)return {status:"UV022_NOTES_WRITER_TABLES_MISSING",missing};
  }finally{await client.query("ROLLBACK")}
@@ -204,7 +206,7 @@ async function main(){
  if(!e.UV022_NOTES_DB){alarm("Notes were taken but no writer login is configured.");console.log(JSON.stringify({status:"UV022_NOTES_TABLES_NOT_INSTALLED"}));return}
  const notes=sortNotes(readFileSync(file,"utf8"),{parts:loadExtendedParts(),
   licensedApproval:e.UV022_LICENSED_APPROVED_SHA256,
-  approved:[e.UV022_EXTENDED_APPROVED_SHA256,e.UV022_EXTENDED_APPROVED_SHA256_2,e.UV022_HISTORY_APPROVED_SHA256,e.UV022_REFERENCE_APPROVED_SHA256,e.UV022_FAA_APPROVED_SHA256,e.UV022_EXTENDED_APPROVED_SHA256_3]});
+  approved:[e.UV022_EXTENDED_APPROVED_SHA256,e.UV022_EXTENDED_APPROVED_SHA256_2,e.UV022_HISTORY_APPROVED_SHA256,e.UV022_REFERENCE_APPROVED_SHA256,e.UV022_FAA_APPROVED_SHA256,e.UV022_EXTENDED_APPROVED_SHA256_3,e.UV022_DESTINATION_APPROVED_SHA256]});
  const client=await writerClient(e.UV022_NOTES_DB);
  try{
   const out=await storeNotes(client,notes);

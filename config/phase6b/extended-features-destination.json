@@ -1,0 +1,199 @@
+{
+ "schema": "travnr.uv022.extended-features.v1",
+ "version": 1,
+ "about": "Weather and forecast at the destination airport, from public NOAA reports published before the record. No airport code is stored.",
+ "features": [
+  {
+   "name": "destination_wx_temperature_c",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": -90,
+   "max": 60,
+   "about": "at the destination: air temperature"
+  },
+  {
+   "name": "destination_wx_dewpoint_c",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": -90,
+   "max": 40,
+   "about": "at the destination: dew point"
+  },
+  {
+   "name": "destination_wx_wind_direction_deg",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": 0,
+   "max": 360,
+   "about": "at the destination: wind direction, missing when variable"
+  },
+  {
+   "name": "destination_wx_wind_speed_kt",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": 0,
+   "max": 250,
+   "about": "at the destination: wind speed"
+  },
+  {
+   "name": "destination_wx_wind_gust_kt",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": 0,
+   "max": 300,
+   "about": "at the destination: gust, missing when none is reported"
+  },
+  {
+   "name": "destination_wx_visibility_sm",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": 0,
+   "max": 100,
+   "about": "at the destination: visibility in statute miles, 10 or 6 where the report only gives at least"
+  },
+  {
+   "name": "destination_wx_altimeter_hpa",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": 800,
+   "max": 1100,
+   "about": "at the destination: altimeter setting"
+  },
+  {
+   "name": "destination_wx_ceiling_ft",
+   "source": "NOAA_METAR",
+   "type": "number",
+   "min": 0,
+   "max": 100000,
+   "about": "at the destination: lowest broken or overcast base"
+  },
+  {
+   "name": "destination_wx_precipitation",
+   "source": "NOAA_METAR",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "at the destination: rain, snow, drizzle or ice reported"
+  },
+  {
+   "name": "destination_wx_thunderstorm",
+   "source": "NOAA_METAR",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "at the destination: thunderstorm reported"
+  },
+  {
+   "name": "destination_wx_low_visibility_weather",
+   "source": "NOAA_METAR",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "at the destination: fog, mist, haze or smoke reported"
+  },
+  {
+   "name": "destination_wx_report_age_minutes",
+   "source": "NOAA_METAR",
+   "type": "integer",
+   "min": 0,
+   "max": 360,
+   "about": "at the destination: age of the report used"
+  },
+  {
+   "name": "destination_taf_wind_speed_kt",
+   "source": "NOAA_TAF",
+   "type": "number",
+   "min": 0,
+   "max": 150,
+   "about": "at the destination: forecast wind speed for the scheduled arrival time"
+  },
+  {
+   "name": "destination_taf_wind_gust_kt",
+   "source": "NOAA_TAF",
+   "type": "number",
+   "min": 0,
+   "max": 200,
+   "about": "at the destination: forecast gust"
+  },
+  {
+   "name": "destination_taf_visibility_sm",
+   "source": "NOAA_TAF",
+   "type": "number",
+   "min": 0,
+   "max": 100,
+   "about": "at the destination: forecast visibility in statute miles"
+  },
+  {
+   "name": "destination_taf_ceiling_ft",
+   "source": "NOAA_TAF",
+   "type": "number",
+   "min": 0,
+   "max": 60000,
+   "about": "at the destination: lowest forecast broken or overcast base"
+  },
+  {
+   "name": "destination_taf_precipitation",
+   "source": "NOAA_TAF",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "at the destination: rain, snow, drizzle or ice forecast"
+  },
+  {
+   "name": "destination_taf_thunderstorm",
+   "source": "NOAA_TAF",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "at the destination: thunderstorm forecast"
+  },
+  {
+   "name": "destination_taf_low_visibility_weather",
+   "source": "NOAA_TAF",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "at the destination: fog, mist, haze or smoke forecast"
+  },
+  {
+   "name": "destination_taf_temporary_precipitation",
+   "source": "NOAA_TAF",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "at the destination: precipitation in a temporary or probability group for that time"
+  },
+  {
+   "name": "destination_taf_temporary_thunderstorm",
+   "source": "NOAA_TAF",
+   "type": "integer",
+   "min": 0,
+   "max": 1,
+   "about": "at the destination: thunderstorm in a temporary or probability group"
+  },
+  {
+   "name": "destination_taf_temporary_visibility_sm",
+   "source": "NOAA_TAF",
+   "type": "number",
+   "min": 0,
+   "max": 100,
+   "about": "at the destination: lowest visibility in those groups"
+  },
+  {
+   "name": "destination_taf_temporary_ceiling_ft",
+   "source": "NOAA_TAF",
+   "type": "number",
+   "min": 0,
+   "max": 60000,
+   "about": "at the destination: lowest ceiling in those groups"
+  },
+  {
+   "name": "destination_taf_issue_age_hours",
+   "source": "NOAA_TAF",
+   "type": "number",
+   "min": 0,
+   "max": 48,
+   "about": "at the destination: age of the forecast used"
+  }
+ ]
+}

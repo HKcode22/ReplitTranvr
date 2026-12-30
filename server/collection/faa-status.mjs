@@ -33,6 +33,9 @@ export function refreshFaa(env=process.env,now=Date.now(),get=fetch){
  return reading;
 }
 
+// Read once as the job starts, so that its first record has it too.
+refreshFaa();
+
 /** Only a report read before the record was made, and not long before. */
 export function faaFeatures(originIcao,destinationIcao,anchorMs,report=held){
  if(!report||!Number.isFinite(anchorMs)||Math.abs(anchorMs-report.at)>FRESH_MS||report.at>anchorMs+60000)return {};

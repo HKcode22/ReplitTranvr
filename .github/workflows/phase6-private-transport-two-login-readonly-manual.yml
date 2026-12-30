@@ -1336,6 +1336,7 @@ jobs:
         env:
           UV022_NOTES_FILE: ${{ runner.temp }}/uv022-notes.jsonl
           UV022_FAA_STATUS: '1'
+          UV022_DESTINATION_WEATHER: '1'
           UV022_LICENSED_APPROVED_SHA256: ${{ vars.UV022_LICENSED_APPROVED_SHA256 }}
           V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
           P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
@@ -1375,6 +1376,7 @@ jobs:
           UV022_HISTORY_APPROVED_SHA256: ${{ vars.UV022_HISTORY_APPROVED_SHA256 }}
           UV022_REFERENCE_APPROVED_SHA256: ${{ vars.UV022_REFERENCE_APPROVED_SHA256 }}
           UV022_FAA_APPROVED_SHA256: ${{ vars.UV022_FAA_APPROVED_SHA256 }}
+          UV022_DESTINATION_APPROVED_SHA256: ${{ vars.UV022_DESTINATION_APPROVED_SHA256 }}
           UV022_EXTENDED_APPROVED_SHA256_3: ${{ vars.UV022_EXTENDED_APPROVED_SHA256_3 }}
           UV022_LICENSED_APPROVED_SHA256: ${{ vars.UV022_LICENSED_APPROVED_SHA256 }}
         run: node scripts/uv022-notes-publish.mjs
@@ -1623,6 +1625,7 @@ jobs:
         env:
           UV022_NOTES_FILE: ${{ runner.temp }}/uv022-notes.jsonl
           UV022_FAA_STATUS: '1'
+          UV022_DESTINATION_WEATHER: '1'
           UV022_LICENSED_APPROVED_SHA256: ${{ vars.UV022_LICENSED_APPROVED_SHA256 }}
           P5_V39_T24_WITNESS_DATABASE_URL: ${{ vars.P6_PRIVATE_T24_EXECUTION_ENABLED == '1' && vars.P6_T24_CUSTODY_ENABLED == '1' && secrets.P6_T24_CUSTODY_APPROVED == '1' && secrets.P5_CD_GH_T24_PREPARE_APPROVED == '1' && secrets.P5_CD_GH_T24_WITNESS_APPROVED == '1' && secrets.P5_V39_T24_WITNESS_DATABASE_URL || '' }}
         run: |
@@ -1642,6 +1645,7 @@ jobs:
           UV022_HISTORY_APPROVED_SHA256: ${{ vars.UV022_HISTORY_APPROVED_SHA256 }}
           UV022_REFERENCE_APPROVED_SHA256: ${{ vars.UV022_REFERENCE_APPROVED_SHA256 }}
           UV022_FAA_APPROVED_SHA256: ${{ vars.UV022_FAA_APPROVED_SHA256 }}
+          UV022_DESTINATION_APPROVED_SHA256: ${{ vars.UV022_DESTINATION_APPROVED_SHA256 }}
           UV022_EXTENDED_APPROVED_SHA256_3: ${{ vars.UV022_EXTENDED_APPROVED_SHA256_3 }}
           UV022_LICENSED_APPROVED_SHA256: ${{ vars.UV022_LICENSED_APPROVED_SHA256 }}
         run: node scripts/uv022-notes-publish.mjs
@@ -2124,6 +2128,18 @@ jobs:
           set -Eeuo pipefail
           set +x
           node --import tsx scripts/uv022-collection-yield.mjs
+
+      # Packet B: compare what was seen with what was kept while the source rows
+      # still exist. Runs even when the report above fails.
+      - name: Keep coverage counts before the source rows expire
+        if: ${{ !cancelled() }}
+        env:
+          UV022_OWNER_DATABASE_URL: ${{ secrets.V39_PRODUCTION_DATABASE_OWNER_URL }}
+          UV022_NOTES_DB: ${{ secrets.UV022_NOTES_DB }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-coverage.mjs --store
 
   protected-branch-cycle-package:
     # Writes the preparation package of the staged cycle as a reviewable

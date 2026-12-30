@@ -11,6 +11,7 @@ import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,d
 import {selectBoundPreFeatures} from "./pre.mjs";
 import {boardCongestionRows,recordWeather} from "./derived-features.mjs";
 import {refreshFaa,faaFeatures} from "./faa-status.mjs";
+import {refreshDestinationWeather,destinationWeatherFeatures} from "./destination-weather.mjs";
 import {licensedObservation} from "./retention-policy.mjs";
 import {rememberExtended,boardFeatures,weatherFeatures,runwayWindFeatures,forecastFeatures,airportFeatures,noteBoard,updateAgeFeatures,readingAgeFeatures,flightMarks} from "./extended-features.mjs";
 import {loadPausedHorizons,HORIZONS} from "./paused-horizons.mjs";
@@ -826,7 +827,7 @@ function selectPermitReviewCandidates(p,{limit,afterFlightInstanceId},a,rows,at)
    ...(recordWeather()?.rows({...own,selectedNativeTUtc:k.selectedNativeTUtc,anchorUtc:availableAtUtc})??[])];
   const supplemental=[...given,...worked.filter(w=>!given.some(x=>x?.field===w.field))];
   // More inputs from the same bytes, noted only; they never reach the signed record.
-  refreshFaa();
+  refreshFaa();refreshDestinationWeather();
   let selfRow=null;
   // Used only to look up history; never stored with the record.
   const lookup={origin:m.dep_airport_icao,destination:m.arr_airport_icao,anchorUtc:availableAtUtc};
@@ -841,6 +842,7 @@ function selectPermitReviewCandidates(p,{limit,afterFlightInstanceId},a,rows,at)
    return {...(board?boardFeatures(board.rows,board.self,m.dep_airport_icao):{}),...weatherFeatures(report,available),
     ...runwayWindFeatures(report,board?.self.departure?.runway),...forecastFeatures(forecast,utc(k.selectedNativeTUtc),available),
     ...airportFeatures(m.dep_airport_icao,m.arr_airport_icao),...faaFeatures(m.dep_airport_icao,m.arr_airport_icao,available),
+    ...destinationWeatherFeatures(m.arr_airport_icao,Date.parse(String(board?.self.arrival?.scheduledTime?.utc??"").replace(" ","T")),available),
     ...(board?updateAgeFeatures(board.self,available):{}),...readingAgeFeatures(cutoff,available),identity_conditional:+Boolean(conditional)};
   },lookup,
   ()=>licensedObservation(selfRow,{originIcao:m.dep_airport_icao,destinationIcao:m.arr_airport_icao}));

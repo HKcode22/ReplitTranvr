@@ -202,3 +202,11 @@ Registry: `config/phase6b/extended-features-faa.json`, version 1, SHA-256
 Read from the FAA's public airport status feed, a US government source, at most every five
 minutes while a record job runs, and used only if read within 15 minutes of the record. Only US
 airports have a value. No airport code is stored. No paid request.
+
+## Destination weather (December 29, 2026)
+
+`config/phase6b/extended-features-destination.json`: 24 inputs, the current report and the forecast for
+the scheduled arrival time at the destination airport. Source: NOAA aviationweather.gov (public US
+government data, same terms as the origin reports). The collector asks for all large airports at once, so
+no request names a flight's destination. No airport code is stored. Stored only when
+`UV022_DESTINATION_APPROVED_SHA256` holds this file's sha256.

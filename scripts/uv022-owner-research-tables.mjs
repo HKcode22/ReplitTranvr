@@ -50,6 +50,13 @@ export function researchTableStatements(){
   "CREATE TABLE IF NOT EXISTS uv022_research.label_status("+
    "group_id uuid NOT NULL,status text NOT NULL CHECK(status ~ '^[A-Z_]{1,64}$'),"+
    "recorded_on date NOT NULL DEFAULT CURRENT_DATE,research_expiry_utc timestamptz NOT NULL,PRIMARY KEY(group_id,status))",
+  // How much of what the boards showed became a kept record, per departure
+  // airport and, within it, per airline or destination. Counts only.
+  "CREATE TABLE IF NOT EXISTS uv022_research.coverage_summary("+
+   "as_of_date date NOT NULL,airport_icao text NOT NULL CHECK(airport_icao ~ '^[A-Z]{4}$'),"+
+   "group_kind text NOT NULL CHECK(group_kind IN ('AIRPORT','AIRLINE','DESTINATION')),group_code text NOT NULL CHECK(group_code ~ '^([A-Z0-9]{3,4}|unknown)$'),"+
+   "seen integer NOT NULL CHECK(seen>0),enrolled integer NOT NULL,kept integer NOT NULL,research_expiry_utc timestamptz NOT NULL,"+
+   "CHECK(kept BETWEEN 0 AND enrolled AND enrolled BETWEEN 0 AND seen),PRIMARY KEY(as_of_date,airport_icao,group_kind,group_code))",
   // Exact provider values. Empty unless the retention policy and the owner's
   // approval both allow it; purged when the plan stops allowing it.
   "CREATE TABLE IF NOT EXISTS uv022_research.licensed_observation("+
@@ -71,7 +78,8 @@ export function notesWriterGrants(role=NOTES_ROLE){
   // Airport counts are read back to work out history; they hold no record.
   "GRANT INSERT,DELETE,SELECT ON uv022_research.board_summary TO "+role,
   "GRANT INSERT,DELETE,SELECT ON uv022_research.board_group_summary TO "+role,
-  "GRANT INSERT,DELETE,SELECT ON uv022_research.flight_observation TO "+role
+  "GRANT INSERT,DELETE,SELECT ON uv022_research.flight_observation TO "+role,
+  "GRANT INSERT,UPDATE,DELETE,SELECT ON uv022_research.coverage_summary TO "+role
  ];
 }
 const reportGrants=[

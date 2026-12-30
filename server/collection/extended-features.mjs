@@ -13,7 +13,8 @@ const REGISTRY_FILES=[REGISTRY_FILE,new URL("../../config/phase6b/extended-featu
  new URL("../../config/phase6b/extended-features-history.json",import.meta.url),
  new URL("../../config/phase6b/extended-features-reference.json",import.meta.url),
  new URL("../../config/phase6b/extended-features-faa.json",import.meta.url),
- new URL("../../config/phase6b/extended-features-3.json",import.meta.url)];
+ new URL("../../config/phase6b/extended-features-3.json",import.meta.url),
+ new URL("../../config/phase6b/extended-features-destination.json",import.meta.url)];
 const NAME=/^[a-z][a-z0-9_]{2,60}$/;
 const STATUS=["Unknown","Expected","EnRoute","CheckIn","Boarding","GateClosed","Departed","Delayed","Approaching","Arrived","Canceled","Diverted","CanceledUncertain"];
 const HOUR=3600000;
