@@ -72,5 +72,5 @@ test('same-day lane checks exact feed and its own cached board scope before paid
  assert.ok(source.includes("if (fresh(rec,'sameday'))"));
  const lane=source.slice(source.indexOf('async function sameDayPick() {'));
  assert.ok(lane.indexOf("if (fresh(feedRec,'feed'))")<lane.indexOf('const r = await adb.board(apt,'));
- assert.ok(source.includes('SAME_DAY_BOARD_MAX_AGE'));
+ assert.ok(source.includes('SAMEDAY_BOARD_MAX_AGE'));
 });
