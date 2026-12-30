@@ -1751,3 +1751,8 @@ snapshot rows past the 7-day source limit.
 
 2026-12-29, release 99: the whole-cycle counts query failed in production on release 98 (run
 52667694510, SQL syntax). Fixed, and the real-database chain test now runs the counts and safety checks.
+
+2026-12-29, release 100: the whole-cycle counts compare the response ID as text (chain run 52668566230
+failed on release 99; 52674172936 passed). Adds `uv022-blank-copied-times.mjs` for Amendment E section H
+(copied provider values kept at most 7 days), off until the owner rehearses it and sets
+`UV022_BLANK_COPIED_TIMES=1`. It deletes no row and changes only the exact time and its cutoff.
