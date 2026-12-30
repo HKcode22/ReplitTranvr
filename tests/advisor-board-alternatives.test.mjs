@@ -110,7 +110,7 @@ function browser(responses={}){
   if(url==='/api/alerts')return {ok:true,json:async()=>({alerts:(responses.alerts??[card]).map(a=>({reviewRevision:'c'.repeat(64),...a}))})};
   if(url==='/api/status')return {ok:true,json:async()=>({chain:{ok:true,count:0}})};
   if(url.startsWith('/api/board-alternatives')){
-   const q=new URLSearchParams(url.split('?')[1]),r=responses.board;
+   const q=new URLSearchParams(url.split('?')[1]),r=await responses.board;
    return {...r,json:async()=>({alertId:q.get('alertId'),scoredAt:Number(q.get('scoredAt')),scheduleBinding:q.get('scheduleBinding'),reviewRevision:q.get('reviewRevision'),...await r.json()})};
   }
   throw Error('unexpected '+url);
@@ -414,4 +414,18 @@ test('board query rejects omitted, duplicate, foreign and coercible snapshot val
  }
  assert.equal(parseAdvisorBoardQuery(new URLSearchParams({...valid,unknown:'1'})),null);
  assert.equal(parseAdvisorBoardQuery(new URLSearchParams({...valid,scheduleBinding:'bad'})),null);
+});
+
+test('board response with mismatched or omitted display revision cannot alter the draft',async()=>{
+ const option={id:'BOARD-1',priceUsd:null,seatsAvailable:null,segments:[{carrier:'WN',flightNumber:'1006',date:'2026-12-22',origin:'STL',dest:'DEN',departureLocal:'13:10',arrivalLocal:'14:35'}]};
+ for(const reviewRevision of ['f'.repeat(64),undefined]){
+  const b=browser({board:{ok:true,status:200,json:async()=>({reviewRevision,options:[option],details:[],inventoryVerified:false,bookingActionAuthorized:false})}});
+  await b.api.load();b.api.openCheck('a');
+  const draft=JSON.stringify([{...option,id:'OPTION-PRIVATE'}]);
+  b.get('options').value=draft;
+  await b.api.fillFromBoard();
+  assert.equal(b.get('options').value,draft);
+  assert.equal(b.get('fill-board').disabled,false);
+  assert.match(b.get('option-message').textContent,/Departures board unavailable/);
+ }
 });
