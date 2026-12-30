@@ -31,3 +31,22 @@ Source: exact `E05_COMPLETE_STRONG_DROPOUT` native job log, not manually invente
 The challenger improved **normal-source** historical Brier slightly on both heads but was worse in **all three missing-family settings for both heads** under the fixed nominal January calibration. More severe training-source dropout is not automatically more robust, and this negative result limits the value of blind missingness augmentation. **No model is promoted**, no original nine-head V3.1 customer model was changed, and no real source clocks or source rights were certified. Next E05 comparison should prioritize lawful source-compatible specialists and earlier-fold selection with fresh, independently authorized source evidence, not simply increase dropout further.
 
 **Status:** Source-run training **PASS**; finite cross-checked saved archive scorecard **IN PROGRESS** pending its own CI. L0 research demonstration only; L1 partner-authorized limited shadow and L2 validated customer release HOLD. `LIVE_CUSTOMER_HOLD` unchanged.
+
+## Independent archive audit verification — final finite E05 experimental closure (Dec 29, 2026, 08:59 PM PST)
+
+The follow-on pinned original artifact audit [#52682944940](https://github.com/HKcode22/ReplitTranvr/actions/runs/52682944940) **SUCCESS** on source commit `3e689737edcaf1abca4057544718b82d611ca54f`, independently rehashed **all 12 original native saved-weight files**, recalculated model-by-model paired Brier point differences and confirmed the January/February–March role boundaries and every retrospective all-scheduled fixed reviewer capacity. The bounded, nonpersonal derived scorecard artifact is **18212761677**. Exact source-commit [offline #52682944860](https://github.com/HKcode22/ReplitTranvr/actions/runs/52682944860), [ML governance #52682944840](https://github.com/HKcode22/ReplitTranvr/actions/runs/52682944840), and [blind gate #52682944910](https://github.com/HKcode22/ReplitTranvr/actions/runs/52682944910) all **SUCCESS**.
+
+| Target | Source condition | Stronger minus standard Brier | Descriptive 95% paired-day interval | Known events captured in 10% reviewer slots: standard → strong |
+|---|---|---:|---|---|
+| Cancellation | Normal | -0.0000536 | [-0.0014827, +0.0010634] | 291 → 299 |
+| Cancellation | Origin FAA unavailable | +0.0002735 | [-0.0000170, +0.0006395] | 210 → 184 |
+| Cancellation | Peer FAA unavailable | +0.0002649 | [-0.0003091, +0.0008530] | 312 → 309 |
+| Cancellation | All FAA unavailable | **+0.0003748** | **[+0.0001648, +0.0006167]** | **222 → 207** |
+| Material60 | Normal | -0.0002722 | [-0.0015686, +0.0007542] | 1216 → 1218 |
+| Material60 | Origin FAA unavailable | +0.0001753 | [-0.0007974, +0.0011354] | 876 → 877 |
+| Material60 | Peer FAA unavailable | +0.0001426 | [-0.0007478, +0.0008790] | 1287 → 1292 |
+| Material60 | All FAA unavailable | +0.0004252 | [-0.0002898, +0.0010495] | **1006 → 982** |
+
+The cancellation all-FAA-unavailable retrospective interval is wholly positive, supporting a **negative result for this stronger-dropout design on this historical cohort**. This is a descriptive 59-day bootstrap, not an independent confirmatory prospective estimate; other intervals include zero. The fixed reviewer slots retain unknown-outcome accounting, and captured events are known retrospective BTS outcomes, not measured advisor utility. Stop treating the stronger model as an improved candidate; retain its failed challenge scientifically and do not promote or tune using the exposed Feb–Mar comparisons. Full source rights, true as-of clocks, partner permission and L1/L2 release remain HOLD.
+
+**Finite E05 stronger source-dropout experiment status: [x] PASS as a verified negative result.** Historical model training operation count +12, but only 2 new challenger designs, 0 promoted models, 0 new customer/paid-source permissions. `LIVE_CUSTOMER_HOLD` retained.

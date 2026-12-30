@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 08:59 PM PST — E05 finite stronger FAA training negative result [x] PASS after independently verified 12 native saved weights and reviewer capacity with source-independent artifact audit #52682944940.** All FAA unavailable simulation worse for both heads, no model promotion or live authorization. [checkpoint](./2026-12-30/2026-12-30T04-59-06-525Z-3e689737edca.md).
+
 **Dec 29, 2026, 08:57 PM PST — E05 native 12-fit historical source experiment original SUCCESS #52679888762, stronger training dropout worse in ALL FAA-missing historical Brier for both cancellation and Material60; independent immutable archive verifier pending. E09 actual V3.1 missing-family fixed-review top-four rank audit source #52682400150 PASS, scoped [x].** New source-free readback workflow emitted, no source reacquisition, selection or partner GO. [checkpoint](./2026-12-30/2026-12-30T04-57-39-123Z-ecfcfdefe70a.md).
 
 **Dec 29, 2026, 08:53 PM PST — E09 review-rank original-source script typo repaired after native CI #52682227586 FAILED 2/3 tests; new exact source CI pending.** No changes to ranking formula/serving; [checkpoint](./2026-12-30/2026-12-30T04-53-14-318Z-4ea30c8ff813.md).
