@@ -1742,3 +1742,6 @@ with a checked command to clear a deletion stop (F015); launch requirements adde
 
 2026-12-29, release 97: whole-cycle counts by study day, slot, horizon and split (Phase 6B section 3), and an
 audit ledger of governing sources read and unread.
+
+2026-12-29, release 98: completes release 97, which stopped at a GitHub request limit after the branch was
+pushed and before the relay pin moved. No job started on the unpinned head. Adds the audit ledger entries.
