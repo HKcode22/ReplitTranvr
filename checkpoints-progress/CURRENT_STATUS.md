@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 09:43 PM PST — independent source-free original saved NovDec E05 frozen-model report audit [x] SUCCESS #52688510588, 52,472 original historical scheduled rows, ten old weights scored, zero training.** Source original CI failed after original saved report, original rerun pending; L1/L2 and actual source rights still HOLD. [checkpoint](./2026-12-30/2026-12-30T05-43-34-295Z-3b81675a2020.md).
+
 **Dec 29, 2026, 09:40 PM PST — Independent pinned original NovDec 2025 frozen-native source report audit implemented; recovered original completed report after stdout-only failure.** 52,472 historical schedules and zero native fits; original report/raw SHA, 5 negative tests locally pass; exact GitHub CI pending. No partner GO. [checkpoint](./2026-12-30/2026-12-30T05-40-02-883Z-64331eb15c7a.md).
 
 **Dec 29 Pacific — E05/E12 repair batch.** E05 frozen transfer [run 52687266807](https://github.com/HKcode22/ReplitTranvr/actions/runs/52687266807) failed at final stdout serialization after writing report (`flush=True` passed to JSON encoder); artifact 18214777154 exists but final validation was skipped. Corrected print flush and strict JSON output, added regression. E12 same-timestamp persisted-alert changes during async board reads now refuse stale review, with risk/headline/reasons/frozen-evidence and serialization-error tests. Successor CI pending; no new fits, promotion or live GO. [Checkpoint](./2026-12-30/2026-12-30T05-36-00-000Z-52860d4d82c7.md). LIVE_CUSTOMER_HOLD.
