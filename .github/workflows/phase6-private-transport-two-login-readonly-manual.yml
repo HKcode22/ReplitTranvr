@@ -2140,6 +2140,16 @@ jobs:
           set +x
           node scripts/uv022-safety-stop.mjs
 
+      # Phase 6B section 3: the whole cycle by day, slot, horizon and split.
+      - name: Show counts for the whole cycle
+        if: ${{ !cancelled() }}
+        env:
+          UV022_OWNER_DATABASE_URL: ${{ secrets.V39_PRODUCTION_DATABASE_OWNER_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-cycle-counts.mjs
+
       # Packet B: compare what was seen with what was kept while the source rows
       # still exist. Runs even when the report above fails.
       - name: Keep coverage counts before the source rows expire

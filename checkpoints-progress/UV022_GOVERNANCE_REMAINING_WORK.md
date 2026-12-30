@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **146 items: 86 done, 60 open.** Before launch: 5 (115 is yours; 140 rehearsal; 141 to 143 happen by themselves and are read). After launch: 19. Before Cycle 3: 6. Later: 30. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **150 items: 87 done, 63 open.** Before launch: 5 (115 is yours; 140 rehearsal; 141 to 143 happen by themselves and are read). After launch: 20. Before Cycle 3: 6. Later: 32. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -124,6 +124,9 @@ Each item says what is needed, how we know it is done, and by when. Times are Pa
       *tested*
 - [x] 146. **Draw and day-preparation lanes run in production.** Dec 30, runs 52656106262 and
       52656178110: both reached the database and reported no day due, with no provider request. *production*
+- [x] 147. **Whole-cycle counts.** Planned, asked, stored, enrolled, preserved and missed by study day,
+      airport slot, horizon and split, printed by the daily report job (Phase 6B section 3).
+      `scripts/uv022-cycle-counts.mjs`. *tested; its queries are not yet proven in production*
 
 ## B. Happens by itself after launch, and can only be checked then
 
@@ -230,6 +233,8 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       runways and elevation, as extra inputs (`config/phase6b/extended-features-reference.json`).
       *Tick after a production record holds them.*
 - [ ] 63. FAA ground stops and delay programs for US airports. **Cycle 3**
+- [ ] 149. After the first stored response, read the whole-cycle counts and check the planned column
+      matches the signed schedule and no record is listed without a source request.
 
 ## C. Before Cycle 3 (by February 18)
 
@@ -442,6 +447,12 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       wait for a model. *written*
 
 # Finished items and notes, by subject
+- [ ] 148. **Aircraft chains are not collected.** The data plan (f.8 section 17.2) asks for chain counts
+      and hoped to use delay passed from an aircraft's earlier flight. Requests ask for departures only, so
+      the inbound flight is not seen. Adding arrivals costs more units and a new signed schedule, so it is a
+      Cycle 3 design choice.
+- [ ] 150. Finish reading the sources marked unread in `UV022_AUDIT_LEDGER.md` (I, T, S and C tier entries,
+      the rest of f.8). Anything found that affects Cycle 2 moves up to section A.
 
 ## 1. Dates that cannot move
 
@@ -914,4 +925,3 @@ workflow can reach; that found items 49 and 50.
 | 50 | 91, 33 |
 | 51 | 34, 80 |
 | 52 | this list |
-

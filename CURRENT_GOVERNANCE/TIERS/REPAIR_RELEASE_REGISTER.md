@@ -1739,3 +1739,6 @@ launch section of the checklist rewritten with proof and date per item; live reh
 
 2026-12-29, release 96: the daily report fails when a safety stop or a late deletion would block paid requests,
 with a checked command to clear a deletion stop (F015); launch requirements added to the checklist.
+
+2026-12-29, release 97: whole-cycle counts by study day, slot, horizon and split (Phase 6B section 3), and an
+audit ledger of governing sources read and unread.

@@ -1,0 +1,30 @@
+# UV022 audit ledger: what has been read, what it required, what is still unread
+
+Read this before reading a governing document again. Add to it; do not rewrite old findings.
+A source marked "partly" has only the named parts read. Long lines were read to a few hundred characters.
+
+## Sources
+
+| Source (CURRENT_GOVERNANCE/) | Read | Unread |
+|---|---|---|
+| V3.9_F8_FULL_PLAN.md | partly: 6.0, 6.1, 7.3, 7.4, 8.1, 10.2, 13.6, 16, 17.2, 18 | the other sections have no record here |
+| PHASE_6B.md | all, long lines cut; December 15 to 16 candidate notes yield no new Cycle 2 requirement | ends of long paragraphs |
+| PHASE_7B.md | all | none |
+| TIERS/WHY_HOW_CAUSAL_REGISTER.md | the 62 failure families and W063 to W076 | W077 onward, dated appendices |
+| TIERS/RECOVERY_REGISTER.md | open failure rows, see UV022_OPEN_FAILURE_ROWS.md | I, T and C entries |
+| TIERS/SIMPLIFICATION_REGISTER.md | closure count table only | the S items |
+| TIERS/TIER_I_IMPLEMENTATIONS.md, TIER_T_REGRESSIONS.md | layout only | all entries |
+| C_PLUS_D_ARCHITECTURE.md, AMENDMENT_E_*.md, PHASE_5B.md, PACKET_A, PACKET_B | earlier sessions, not itemised here | treat as unrecorded |
+
+## Findings, December 30 UTC, 2026
+
+| # | From | Requirement | State in UV022 | Action |
+|---|---|---|---|---|
+| 1 | F015; f.8 16 gate P | a deletion failure stops new paid requests until a person reviews it | the stop existed; nothing reported it and no tool cleared it | built: `scripts/uv022-safety-stop.mjs` (checklist 145) |
+| 2 | Phase 6B 3 | counts per day, slot, horizon and split | only per finished day in the daily report's logs | built: `scripts/uv022-cycle-counts.mjs` (checklist 147) |
+| 3 | Phase 6B 3 | minimum sample sizes written before outcomes | written: UV022_CYCLE2_PREDECLARED_ANALYSIS.md | none |
+| 4 | f.8 17.2 | aircraft-chain counts and propagation inputs | not built. Requests ask for departures only, so the inbound leg of an aircraft is not seen | recorded as a limit (checklist 148) |
+| 5 | W070, H070 | one late member must not abort a whole batch | enrollment handles each member on its own | none |
+| 6 | F047, F055 | no redirect follow; only HTTP 200 is a response | `fids.mjs` uses a single request, no redirect, non-200 has no body | none |
+| 7 | W067 | deletion must run before the deadline, not only after it | due at 23 h, refused at 24 h, late alarm at 23 h 30 m | none |
+| 8 | Phase 7B 3 | dataset inventory and QA from the start | export and missing-label scripts exist | first run after the first records |
