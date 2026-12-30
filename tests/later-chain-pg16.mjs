@@ -19,6 +19,7 @@ import {researchDigest,loadPacketBPolicy} from "../server/collection/packet.mjs"
 import {createDetachedSettlementAuthority} from "../server/collection/association.mjs";
 import {preservationRow,installPreservationRow} from "../server/collection/preservation-row.mjs";
 import {loadLaterInputs,runLaterStage,stageEnvironment} from "../scripts/uv022-branch-later-runtime.mjs";
+import {readProductionSignedT24Roster} from "../server/collection/signed-day.mjs";
 import {runEnrollmentPasses,originalReviewedLaterScope} from "../scripts/uv022-prepare-runtime.mjs";
 import {runPrePasses,reviewedNativePreProofArchive} from "../scripts/uv022-branch-pre-runtime.mjs";
 import {contract,profile,setup,h} from "./packet-fixture.mjs";
@@ -49,7 +50,9 @@ const step=name=>console.log("UV022_LATER_CHAIN",name);
 // The same chain for either later horizon. Only 6-hour records are verified
 // and labelled, so a 90-minute run ends at the kept record.
 const HORIZON=process.env.UV022_LATER_HORIZON||"T-6h";
-const OFFSET={"T-6h":21600000,"T-90m":5400000}[HORIZON];
+const OFFSET={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000}[HORIZON];
+// A 24-hour run ends where the collector reads the stored packets back.
+const EARLY=HORIZON==="T-24h";
 assert.ok(OFFSET,"unknown horizon");
 // With a provider key, the same chain runs on real flights (the live rehearsal).
 // The database is still disposable, and nothing from a flight may reach this
@@ -339,8 +342,11 @@ try{
  const dailyPolicy=Buffer.from(JSON.stringify({schema:"v39.phase6.delegated-daily-source-review-policy.v1",delegatedDailyPacketProductionApproved:true,approvedCodeSha:code,manifestSha256:manifest,calendarSha256:cal,releaseSha256:release,rightsSha256:rights,
   validFromUtc:iso(now-86400000),validUntilUtc:iso(now+40*86400000),dayPlanSha256s:dayPlans.map((b,i)=>({runDayIndex:i+1,sha256:hash(b)})),
   nativeLaterReview:{approved:true,privatePublicationApproved:true,laterReviewerFingerprintSha256:fp("later"),laterReviewerPublicKeyPem:pem("later"),standaloneNoT24ProtocolSha256:standalone,frameSha256:frame,configSha256:cfg,runAndRetentionEvidenceSha256:h("run"),
+   ...(EARLY?{nativeT24ReviewApproved:true,independentT24WitnessProtocolReviewed:true,reviewedWitnessOnlyRole:"phase5_fids_t24_witness_prod_20261107",
+    t24WitnessDocumentSha256:h("witness"),conditionalT24Scope:{protocolSha256:conditional,externalContentUseReviewSha256:content}}:{}),
    selectedTConfig:{version:"v1",artifactHash:h("time"),semanticsEvidenceSha256:h("time"),verifiedProviderNativeSchedule:true,milestone:"departure.scheduledTime.utc"},
    maximumPopulationStalenessSeconds:10800,maximumPrivateRetentionHours:168,proofReviewLeadSecondsByHorizon:{"T-24h":900,"T-6h":300,"T-90m":300},validFromUtc:iso(now-86400000),validUntilUtc:iso(now+40*86400000)},
+  ...(EARLY?{nativePreFeatureReview:{approved:true,rightsSha256:rights,externalContentUseReviewSha256:content}}:{}),
   conditionalPreFeatureReview:{schema:"v39.phase5.conditional-pre-feature-review-policy.v1",approved:true,rightsSha256:rights,protocolSha256:conditional,externalContentUseReviewSha256:content}}));
  const env={GITHUB_SHA:code,P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:b64(stable),
   V39_P5_MANIFEST_SHA256:manifest,V39_P5_RELEASE_SHA256:release,V39_P5_RIGHTS_SHA256:rights,
@@ -352,7 +358,8 @@ try{
   P6_NONPAID_DAILY_POLICY_BASE64:b64(dailyPolicy.toString("utf8")),P6_NONPAID_DAILY_POLICY_SHA256:hash(dailyPolicy),
   P5_CD_GH_STANDALONE_LATER_APPROVED:"1",P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256:standalone,P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:conditional,
   P6_NONPAID_REGISTRY_REVIEWER_PRIVATE_KEY_BASE64:secretKey("day"),P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64:secretKey("lane"),
-  P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64:secretKey("proof")};
+  P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64:secretKey("proof"),
+  ...(EARLY?{P6_PRIVATE_LATER_REVIEWER_KEY_BASE64:secretKey("later")}:{})};
 
  // This cycle's preservation row, through the same code the stage job runs.
  const added=await installPreservationRow(admin,preservationRow({storedPolicyBase64:env.P6_PHASE7_PRE_POLICY_BASE64,manifestSha256:manifest,
@@ -366,7 +373,8 @@ try{
  const records=await survivesDeath("RECORDS",()=>stageRun("records"));
  console.log(JSON.stringify(records));
  assert.equal(records.ok,true);
- const published=records.packets.published;
+ const published=EARLY?records.t24.published:records.packets.published;
+ if(EARLY)assert.equal(records.packets.published,0,"a 24-hour response made a later record");
  if(!LIVE&&!DIES){assert.equal(published,FLIGHTS);assert.equal(records.receipts.stored,FLIGHTS);}
  else if(LIVE){report("RECORDS",records);assert.ok(published>=1,"no flight became a packet");}
  step("PACKETS_AND_RECEIPTS_PUBLISHED");
@@ -379,6 +387,17 @@ try{
  assert.equal(again.packets.published,0);assert.equal(again.receipts.due,0);assert.equal(proofsAgain.proofs.due,0);
  for(const each of LIVE?[]:[records,proofs,again])for(const value of ["WSSS","OMAA","SIA","SQ 123","SQ 789"])assert.ok(!JSON.stringify(each).includes(value),"a source value reached the log");
  step("SECOND_RUN_ADDS_NOTHING");
+ if(EARLY){
+  assert.equal(again.t24.published,0,"a flight got a second 24-hour packet");
+  const roster=await readProductionSignedT24Roster({pool:store.reader,trust:stable,runDayIndex:1,
+   scope:originalReviewedLaterScope(stable,{independentlyApprovedStandaloneProtocolSha256:standalone,conditionalPreScope:{protocolSha256:conditional,externalContentUseReviewSha256:content}}),
+   t24Policy:{policyBytes:dailyPolicy,policySha256:hash(dailyPolicy),reviewerPublicKeyPem:pem("later")}});
+  console.log("UV022_LATER_CHAIN_T24",JSON.stringify({status:roster.status,selected:roster.selected,reviewed:roster.reviewed,rejected:roster.rejected,heldShards:roster.heldShards}));
+  assert.equal(roster.status,"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO");
+  assert.deepEqual([roster.selected,roster.rejected,roster.heldShards],[FLIGHTS,0,0]);
+  step("COLLECTOR_ACCEPTS_STORED_24_HOUR_PACKETS");
+  process.exit(0);
+ }
 
  // Enrollment, as the protected PREPARE job calls it.
  const calendar={policyBytes:dailyPolicy,policySha256:hash(dailyPolicy),dayPlans};

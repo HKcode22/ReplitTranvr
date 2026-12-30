@@ -186,3 +186,12 @@ test("logged failures are codes, never messages that could quote a stored value"
  assert.equal(safeCode(Error('duplicate key value "WSSS" violates')),"UNCLASSIFIED");
  assert.equal(safeCode({message:"secret value here",code:"23505"}),"POSTGRES_23505");
 });
+
+test("a cycle with 24-hour records on never claims none was observed",()=>{
+ const make=over=>buildLaterPacket({candidate:candidate(),facts:facts(over),codeSha:"a".repeat(40),
+  builderSha256:h("builder"),builderFrozenAtUtc:iso(NOW-86400000)}).prePermit.reviewedStandaloneLaterNoT24;
+ assert.equal(make().missingT24Class,"HONEST_T24_UNOBSERVED_NOT_BACKFILLED");
+ const on=make({nativeT24ReviewApproved:true});
+ assert.equal(on.missingT24Class,"T24_NOT_READ_BY_THIS_RECORD");
+ assert.equal(on.schema,"v39.phase5.standalone-later-asof-t24-not-read.v1");
+});

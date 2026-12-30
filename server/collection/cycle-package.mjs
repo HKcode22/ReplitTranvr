@@ -67,7 +67,7 @@ function preCaptureSections({preCapture,input,rightsSha256,study,laterReviewerKe
  const t24=s.t24Records?.enabled===true;
  need(!t24||HEX.test(d.t24Witness??""),"PRE_CAPTURE_DOCUMENTS");
  const t24Review=t24?{nativeT24ReviewApproved:true,independentT24WitnessProtocolReviewed:true,
-  reviewedWitnessOnlyRole:productionActors.WITNESS.group,
+  reviewedWitnessOnlyRole:productionActors.WITNESS.group,t24WitnessDocumentSha256:d.t24Witness,
   conditionalT24Scope:{protocolSha256:d.conditionalScope,externalContentUseReviewSha256:d.contentUse}}:{};
  return {
   signing:{conditionalServicePolicy:{schema:"v39.phase5.conditional-source-signing-policy.v1",

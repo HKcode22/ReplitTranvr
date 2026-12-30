@@ -15,7 +15,8 @@ import {protectedUv022WorkflowRefApproved,UV022_LEGACY_WORKFLOW_REF} from "./uv0
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
 import {parseReviewedNativePrePolicy,reviewedNativePreProofArchive} from "./uv022-branch-pre-runtime.mjs";
 import {nativeStandaloneLaterProtocol} from "./uv022-standalone-approval.mjs";
-import {reviewerKey,REVIEWER_KEY_NAMES} from "./uv022-cycle-package.mjs";
+import {reviewerKey,REVIEWER_KEY_NAMES,LATER_REVIEWER_KEY_NAME} from "./uv022-cycle-package.mjs";
+import {publishT24Packets,t24RecordsOk} from "../server/collection/t24-publish.mjs";
 import {laterCycleFacts,laterTimingPolicyBytes,bindReferenceLinkPolicy,publishLaterPackets,
  publishLaneReceipts,publishFieldProofs,safeCode,laterRecordsOk,laterProofsOk} from "../server/collection/later-producer.mjs";
 
@@ -25,7 +26,7 @@ const LANE_PRIVATE="P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64";
 const PROOF_PRIVATE="P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64";
 // Each stage runs without the keys of the other.
 export const WITHHELD=Object.freeze({records:Object.freeze([PROOF_PRIVATE]),
- proofs:Object.freeze([LANE_PRIVATE,REVIEWER_KEY_NAMES.daily,REVIEWER_KEY_NAMES.registry])});
+ proofs:Object.freeze([LANE_PRIVATE,REVIEWER_KEY_NAMES.daily,REVIEWER_KEY_NAMES.registry,LATER_REVIEWER_KEY_NAME])});
 export const LATER_ROLES=Object.freeze({DAY_READER:"P6_PRIVATE_READER_DATABASE_URL",
  SOURCE_READ:"V39_P5_SOURCE_DATABASE_URL",REVIEW_PUBLISHER:"P6_PRIVATE_PUBLISHER_DATABASE_URL"});
 
@@ -75,7 +76,11 @@ export function loadLaterInputs(env,code,{read=readFileSync,builtAt,stage}){
   need(sha64(env.P6_PHASE7_PRE_REFERENCE_LINK_POLICY_SHA256)&&hash(stored)===env.P6_PHASE7_PRE_REFERENCE_LINK_POLICY_SHA256,"REFERENCE_POLICY_PIN");
   const linkPolicy=bindReferenceLinkPolicy({stored:JSON.parse(stored.toString("utf8")),policy:fieldProofTrust.policy,
    policySha256:fieldProofTrust.policySha256,facts});
-  return Object.freeze({...inputs,dayKey,laneKey,linkPolicy});
+  // Read only for a cycle with 24-hour records; its list is signed with the later reviewer's key.
+  if(!facts.t24Records)return Object.freeze({...inputs,dayKey,laneKey,linkPolicy});
+  const laterKey=reviewerKey(env,LATER_REVIEWER_KEY_NAME);
+  need(fingerprint(laterKey)===facts.laterReviewerFingerprintSha256,"LATER_KEY_DOES_NOT_MATCH");
+  return Object.freeze({...inputs,dayKey,laneKey,linkPolicy,laterKey,policySha256Daily:env.P6_NONPAID_DAILY_POLICY_SHA256});
  }
  need(stage==="proofs"&&!env[LANE_PRIVATE]&&!env[REVIEWER_KEY_NAMES.daily]&&!env[REVIEWER_KEY_NAMES.registry],"SIGNING_KEY_IN_PROOF_STAGE");
  const proofKey=reviewerKey(env,PROOF_PRIVATE);
@@ -87,12 +92,16 @@ export async function runLaterStage({stage,inputs,pools,sourceReadTrust,assertCo
  const trust={...inputs.trust,expectedPublisherSessionLogin:inputs.publisherLogin};
  const config={...inputs,trust,pools,sourceReadTrust,assertCommissioned,signal};
  if(stage==="records"){
-  const packets=await publishLaterPackets(config),receipts=await publishLaneReceipts(config);
+  const packets=await publishLaterPackets(config);
+  // The 24-hour step comes second and cannot stop the other two horizons.
+  let early=null;
+  if(inputs.facts.t24Records)try{early=await publishT24Packets(config)}catch(e){early={failedShards:1,unreadable:0,failures:{[safeCode(e)]:1}}}
+  const receipts=await publishLaneReceipts(config);
   // A stored response with no published day behind it gets no record. Say so
   // without stopping the proofs of the other flights.
   if(packets.noLiveDay||packets.noSourceRoute)console.log("::warning::UV022 responses without a published day: "+(packets.noLiveDay+packets.noSourceRoute));
-  return {status:"UV022_LATER_RECORDS_DONE",packets,receipts,providerCalls:0,paidGo:false,
-   ok:laterRecordsOk(packets,receipts)};
+  return {status:"UV022_LATER_RECORDS_DONE",packets,receipts,...(early?{t24:early}:{}),providerCalls:0,paidGo:false,
+   ok:laterRecordsOk(packets,receipts)&&(!early||t24RecordsOk(early))};
  }
  const proofs=await publishFieldProofs(config);
  return {status:"UV022_LATER_PROOFS_DONE",proofs,providerCalls:0,paidGo:false,ok:laterProofsOk(proofs)};

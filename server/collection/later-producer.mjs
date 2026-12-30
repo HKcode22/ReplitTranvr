@@ -56,7 +56,7 @@ export function laterCycleFacts({dailyPolicyBytes,dailyPolicySha256,standalonePr
   v.selectedTConfig?.artifactHash,v.selectedTConfig?.semanticsEvidenceSha256,c.externalContentUseReviewSha256].every(x=>HEX.test(x??"")),"LATER_REVIEW_DIGESTS");
  need(Number.isSafeInteger(v.maximumPopulationStalenessSeconds)&&Number.isSafeInteger(v.maximumPrivateRetentionHours)&&
   Object.keys(OFFSETS).every(h=>Number.isSafeInteger(v.proofReviewLeadSecondsByHorizon?.[h]))&&ms(v.validFromUtc)<ms(v.validUntilUtc),"LATER_REVIEW_LIMITS");
- return Object.freeze({t24Records:v.nativeT24ReviewApproved===true,frameSha256:v.frameSha256,configSha256:v.configSha256,
+ return Object.freeze({t24Records:v.nativeT24ReviewApproved===true,t24WitnessDocumentSha256:v.t24WitnessDocumentSha256??null,frameSha256:v.frameSha256,configSha256:v.configSha256,
   runAndRetentionEvidenceSha256:v.runAndRetentionEvidenceSha256,selectedTConfig:Object.freeze({...v.selectedTConfig}),
   maximumPopulationStalenessSeconds:v.maximumPopulationStalenessSeconds,
   maximumPrivateRetentionHours:v.maximumPrivateRetentionHours,
@@ -75,10 +75,10 @@ export function laterLeadMs(facts,horizon,conditional){
 /** Members that can still be prepared honestly. `taken` holds flight|horizon
  * pairs already published: a second packet for one would make the collector
  * reject both. */
-export function selectLaterCandidates({candidates,taken,nowMs,facts}){
+export function selectLaterCandidates({candidates,taken,nowMs,facts,offsets=OFFSETS}){
  const selected=[],skipped={otherHorizon:0,alreadyPublished:0,tooLateForProof:0,outsideCycle:0,protocolMismatch:0,sourceTooOld:0};
  for(const c of candidates){
-  if(!Object.hasOwn(OFFSETS,c.horizon)){skipped.otherHorizon++;continue}
+  if(!Object.hasOwn(offsets,c.horizon)){skipped.otherHorizon++;continue}
   const key=c.flightInstanceId+"|"+c.horizon,conditional=c.candidateIdentityTier===CONDITIONAL;
   if(taken.has(key)){skipped.alreadyPublished++;continue}
   if(conditional&&c.candidateProtocolSha256!==facts.conditionalProtocolSha256){skipped.protocolMismatch++;continue}
@@ -325,7 +325,7 @@ export async function insertLaterShard({publisherPool,shard,runDayIndex,shardInd
  }
 }
 
-const dbNow=async pool=>new Date((await query(pool,"SELECT clock_timestamp() AS now",[])).rows[0].now).getTime();
+export const dbNow=async pool=>new Date((await query(pool,"SELECT clock_timestamp() AS now",[])).rows[0].now).getTime();
 
 async function publishShard({pools,trust,facts,dayKey,dayPublicKeyPem,head,items,sourceRoute,runDayIndex,shardIndex}){
  const shard=buildLaterShard({items,sourceRoute,runDayIndex,shardIndex,trust});
@@ -353,7 +353,7 @@ async function publishShard({pools,trust,facts,dayKey,dayPublicKeyPem,head,items
  return shard.packets.length;
 }
 
-async function allReferences({sourcePool,sourceReadTrust,assertCommissioned,signal}){
+export async function allReferences({sourcePool,sourceReadTrust,assertCommissioned,signal}){
  // `truncated` marks a list that stopped at the page limit with more to read.
  const refs=[];let after=null;refs.truncated=false;
  for(let page=0;page<32&&!signal.aborted;page++){
@@ -423,6 +423,12 @@ export async function publishLaterPackets({pools,trust,sourceReadTrust,facts,day
  return report;
 }
 
+/** The 24-hour registries of one day. They are signed by themselves, outside the day index. */
+export async function readT24Registries({readerPool,trust,runDayIndex}){
+ const q=await query(readerPool,"SELECT shard_index,payload_bytes FROM "+PACKETS+" WHERE kind='T24_PRE_DAY_REGISTRY' AND run_day_index=$1 AND manifest_sha256=$2 AND retention_not_after_utc>clock_timestamp() ORDER BY shard_index",[runDayIndex,trust.manifestSha256]);
+ return q.rows.map(r=>({shardIndex:r.shard_index,entries:JSON.parse(r.payload_bytes.toString("utf8")).entries}));
+}
+
 /** Published packets whose cutoff is still far enough ahead to prove. */
 export async function readPublishedPermits({pools,trust,facts,sourceReadTrust,assertCommissioned,signal}){
  const days=new Set((await allReferences({sourcePool:pools.source,sourceReadTrust,assertCommissioned,signal})).map(r=>r.runDayIndex));
@@ -439,6 +445,16 @@ export async function readPublishedPermits({pools,trust,facts,sourceReadTrust,as
   const rows=await readRows(pools.reader,due.map(({entry})=>({filePath:entry.filePath,fileSha256:entry.expectedPacketSha256})),"LATER_PRE_PACKET");
   for(const {entry} of due){
    const bytes=rows.get(entry.filePath);
+   if(!bytes)continue;
+   const packet=JSON.parse(bytes.toString("utf8"));
+   if(packet.reviewedCodeSha===trust.reviewedCodeSha)permits.push(packet.prePermit);
+  }
+  if(!facts.t24Records)continue;
+  const later=(await readT24Registries({readerPool:pools.reader,trust,runDayIndex})).flatMap(r=>r.entries)
+   .filter(e=>ms(e.cutoffUtc)-now>laterLeadMs(facts,"T-24h",true));
+  const early=await readRows(pools.reader,later.map(e=>({filePath:e.filePath,fileSha256:e.packetSha256})),"T24_PRE_PACKET");
+  for(const e of later){
+   const bytes=early.get(e.filePath);
    if(!bytes)continue;
    const packet=JSON.parse(bytes.toString("utf8"));
    if(packet.reviewedCodeSha===trust.reviewedCodeSha)permits.push(packet.prePermit);

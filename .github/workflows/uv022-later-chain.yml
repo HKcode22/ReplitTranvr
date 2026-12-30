@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        horizon: [T-6h, T-90m]
+        horizon: [T-24h, T-6h, T-90m]
     services:
       postgres:
         image: postgres:16
