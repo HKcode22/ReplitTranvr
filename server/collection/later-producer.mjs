@@ -69,7 +69,7 @@ export function laterCycleFacts({dailyPolicyBytes,dailyPolicySha256,standalonePr
 /** How far ahead of its cutoff a flight must still be for a proof to be issued. */
 export function laterLeadMs(facts,horizon,conditional){
  const floor=conditional?conditionalReviewFloorMs(null,{}):0;
- return Math.max(facts.leadSeconds[horizon]*1000,floor);
+ return Math.max((facts.leadSeconds[horizon]??facts.leadSeconds["T-6h"])*1000,floor);
 }
 
 /** Members that can still be prepared honestly. `taken` holds flight|horizon
@@ -202,7 +202,7 @@ export function bindReferenceLinkPolicy({stored,policy,policySha256,facts}){
  * durably stored source response, and nothing more. */
 export function buildLaneReceipt({permit,material,policy,policySha256,linkPolicy,authorityKey}){
  const at=material.observedAtUtc,selected=material.buildAt(at),scope=selected.scope;
- const cutoff=ms(permit.selectedTNativeUtc)-OFFSETS[permit.horizon];
+ const cutoff=ms(permit.selectedTNativeUtc)-{...OFFSETS,"T-24h":86400000}[permit.horizon];
  const dispositions=new Map(policy.dispositions.map(d=>[d.field,d]));
  const permitSha256=researchDigest(permit),fields=[];
  for(const f of selected.features){

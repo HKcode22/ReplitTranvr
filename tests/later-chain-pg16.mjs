@@ -602,7 +602,11 @@ try{
  if(!LIVE){
  for(const [name,cutoff,total] of [["FIRST_FLIGHT",cutoffFirst,1],["SECOND_FLIGHT",cutoffSecond,2]]){
   await waitUntil(cutoff-170000);
-  assert.equal(await preOnce(),1,name+" was not preserved before its cutoff");
+  const kept=await preOnce();
+  // Say where the clock and the queue stood, so a miss can be explained from the log.
+  if(kept!==1)console.log("UV022_LATER_CHAIN_MISSED",JSON.stringify({flight:name,secondsToCutoff:Math.round((cutoff-await dbNow())/1000),clockMovedSeconds:moved,
+   states:(await q("SELECT state,count(*)::int n FROM clean.phase5_cd_pre_task_v39 GROUP BY 1 ORDER BY 1")).rows}));
+  assert.equal(kept,1,name+" was not preserved before its cutoff");
   assert.equal(await n("SELECT count(*) FROM phase7_private.pre_fragment_v39"),total);
   step("PRESERVED_"+name);
   if(name==="FIRST_FLIGHT"&&HORIZON==="T-6h")await attest();
