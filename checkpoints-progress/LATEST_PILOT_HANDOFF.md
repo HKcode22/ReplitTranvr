@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec 29, 2026, 08:25 PM PST — E12 canonical checkpoint schema/index repair implemented; new CI pending.** Original source/adv regression passed, but offline #52678558092 failed required checkpoint verification. Corrected own malformed report, regenerated exact full indexes, preserved failed run and old version in git history. [repair checkpoint](./2026-12-30/2026-12-30T04-25-42-909Z-b1a61f8bbfc2.md). No fit/promotion, LIVE_CUSTOMER_HOLD.
+
 **Dec 29, 2026, 08:23 PM PST — E12 cached advisor historical-label boundary IN PROGRESS (new exact CI PENDING).** Original source `b2affe16a6c9` readback-only fail-closed fix and four negative regressions, immutable checkpoint [2026-12-30T04-23-37-948Z-b2affe16a6c9.md](./2026-12-30/2026-12-30T04-23-37-948Z-b2affe16a6c9.md). Actual new fits 0; L1/L2 and LIVE_CUSTOMER_HOLD unchanged.
 
 **Dec29 PST / Dec30 UTC — E11 gap intersections and witness validation implemented, CI pending.** Exact missing-family signature partitions and single-family-only gap diagnostics added to current native archive audit; strict duplicate/refusal tests. No model/score/source rights, partner GO or paid-call change. Both plans mark this scoped work IN PROGRESS; [checkpoint](2026-12-30/2026-12-30T04-20-08-000Z-31b9f233051f.md).

@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 08:25 PM PST — E12 checkpoint format failure diagnosed and corrected, new CI pending.** All six except full offline prior CI passed; source tests also passed, but offline #52678558092 failed canonical checkpoint schema. Exact successor pending. [repair checkpoint](./2026-12-30/2026-12-30T04-25-42-909Z-b1a61f8bbfc2.md).
+
 **Dec 29, 2026, 08:23 PM PST — E12 legacy advisor research headline certainty guard implemented, new CI pending.** No original data/model/customer approval altered. [Checkpoint](./2026-12-30/2026-12-30T04-23-37-948Z-b2affe16a6c9.md).
 
 **Dec 29 Pacific — E07 preflight defect repaired; E09 aggregate readback implemented.** Exact e6790feb 1112/1112, 670 reports and three software CI green; E07 research CI failed date parsing before archive access. Exact January whitelist repair and fourth test. E09 pinned aggregate readback verifies all partitions/subgroups; two tests pending. E02/E08 active. Both plans 25/18 scoped checks, no new closure. [Checkpoint 671](2026-12-29/2026-12-29T10-55-00-000Z-e6790febb88c.md). LIVE_CUSTOMER_HOLD.
