@@ -97,7 +97,19 @@ function modelCoverageMarkup(a){
  const gaps=Number.isSafeInteger(ev.distinctMissingInputIndicators)&&
    ev.distinctMissingInputIndicators>=0&&ev.distinctMissingInputIndicators<=1000
     ?' · '+ev.distinctMissingInputIndicators+' model input gap indicators':'';
- return '<p class="muted">Retrospective model feature completeness: '+esc(detail+gaps)+
+ const allowed=new Set(['FAA advisories','FAA plans','Predecessor legs','Origin weather',
+   'Destination weather','Historical flight inputs','Aircraft attributes',
+   'Network/airline history','Schedule inputs','Airport-board inputs',
+   'Origin NWS context','Destination NWS context','Inbound NWS context',
+   'Model encoding','Prior historical outcomes','Aircraft model code']);
+ const familyRows=ev.modelInputGapsAreNotProviderOutages===true&&
+   ev.sourceFamilyOutageVerified===false&&Array.isArray(ev.modelGapFamilies)&&ev.modelGapFamilies.length<=5
+   ?ev.modelGapFamilies.filter(r=>r&&allowed.has(r.family)&&
+     Number.isSafeInteger(r.missingModelInputs)&&r.missingModelInputs>=1&&r.missingModelInputs<=1000):[];
+ const familyHint=familyRows.length
+   ?' · Missing model-input families (NOT verified provider outages): '+
+      familyRows.map(r=>r.family+' '+r.missingModelInputs).join(', '):'';
+ return '<p class="muted">Retrospective model feature completeness: '+esc(detail+gaps+familyHint)+
   '. This does not verify airline/weather source timing, provider rights or live prediction validity.</p>';
 }
 function optionMarkup(o){

@@ -157,6 +157,31 @@ test('E12 bounded model feature completeness never claims verified source; readb
  assert.ok(!JSON.stringify(read.modelInputEvidence).includes('secret@example.com'));
  assert.deepEqual(researchOnlyAdvisorCard(read).modelInputEvidence,read.modelInputEvidence);
 });
+test('E12 advisor shows redacted model-input family gaps, never raw names or genuine source outage claims',()=>{
+ const names=['z_o_plan','z_d_plan','z_o_gs','inbound_bucket','slack_bucket',
+  'wxfo_cat','secret@example.com','z_o_plan',null];
+ const ev=advisorModelInputEvidence({},names);
+ assert.equal(ev.distinctMissingInputIndicators,7);
+ assert.deepEqual(ev.modelGapFamilies,[
+  {family:'FAA plans',missingModelInputs:2},
+  {family:'Predecessor legs',missingModelInputs:2},
+  {family:'FAA advisories',missingModelInputs:1},
+  {family:'Origin weather',missingModelInputs:1}
+ ]);
+ assert.equal(ev.modelInputGapsAreNotProviderOutages,true);
+ assert.equal(ev.sourceFamilyOutageVerified,false);
+ assert.ok(!JSON.stringify(ev.modelGapFamilies).includes('secret@example.com'));
+ assert.ok(!JSON.stringify(ev.modelGapFamilies).includes('z_o_plan'));
+ const raw=alert({...base});
+ raw.missingInputs=names;
+ raw.modelInputEvidence={modelGapFamilies:[{family:'TravelPlex source confirmed',missingModelInputs:9999}],
+   sourceFamilyOutageVerified:true};
+ const view=researchOnlyAdvisorCard(raw);
+ assert.deepEqual(view.modelInputEvidence.modelGapFamilies,ev.modelGapFamilies);
+ assert.equal(view.modelInputEvidence.sourceFamilyOutageVerified,false);
+ assert.deepEqual(researchOnlyAdvisorCard(view),view);
+ assert.deepEqual(advisorModelInputEvidence({},Array(1001).fill('z_o_plan')).modelGapFamilies,[]);
+});
 test('E12 advisor displays bounded model coverage with original source caveat',()=>{
  const src=readFileSync(new URL('../server/live/advisor.js',import.meta.url),'utf8');
  assert.ok(src.includes('function modelCoverageMarkup(a)'));

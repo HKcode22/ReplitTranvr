@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Dec 29, 2026, 08:37 PM PST — E12 redacted model feature-family gap display implemented, exact CI pending.** Live provider status NOT inferred, only saved model missing input group names/counts; E05 scientific training remains in progress. [checkpoint](./2026-12-30/2026-12-30T04-37-27-127Z-318341fd43e9.md).
+
 **Dec 29, 2026, 08:36 PM PST — E11 archived input family/witness audit scope verified [x] on old exact source commit; E05 model challenge remains running.** Native #52678468843, offline #52678468848, governance #52678468876 and blind #52678468828 SUCCESS. [checkpoint](./2026-12-30/2026-12-30T04-36-00-598Z-cb7f65e7c01b.md). L1/L2 HOLD.
 
 **Dec 29, 2026, 08:33 PM PST — E05 actual-source model training challenge launched by new `pilot` push, CI/FITS PENDING.** Fixed synthetic FAA correlated-outage training sensitivity (baseline 25% each vs stress 50% both FAA absent), 2 new modes and 10 required comparator refits, no source/partner GO. See [checkpoint](./2026-12-30/2026-12-30T04-33-43-908Z-5a99bb68d9ef.md).

@@ -60,6 +60,8 @@ First improve source quality/identity, legitimate data support and missingness; 
 
 - [ ] **IN PROGRESS (scoped E05 stronger training-side FAA family dropout; 12 actual fits intended, CI pending):** Prespecified 25/12.5/12.5/50% deterministic date+origin source stress as a new candidate compared against original 25%-each dropout and clean/specialist/static controls. Preserve original 2025 fit / January calibration / Feb–Mar diagnosis, exact source SHA, native replay and fixed all-scheduled review budgets. No claim of gain before real artifact/CI, no source-clock authenticity or L1/L2 approval. [protocol](../../docs/PILOT_E05_CORRELATED_FAA_DROPOUT_PROTOCOL_2026_12_29.md) · [checkpoint](../../checkpoints-progress/2026-12-30/2026-12-30T04-33-43-908Z-5a99bb68d9ef.md).
 
+- [ ] **IN PROGRESS (scoped E12 advisor missing model-family explanation, exact CI pending):** Added bounded nonpersonal family labels/counts derived on private server readback, distinguishing FAA plan/advisory, historical/aircraft/weather and other missing model feature inputs. Never display source names/PII or claim real provider outage/timing/rights. Regression and browser output checks authored. This improves human interpretation of missing historical model inputs only; weights/source rights/L1/L2 remain unchanged. [checkpoint](../../checkpoints-progress/2026-12-30/2026-12-30T04-37-27-127Z-318341fd43e9.md).
+
 ## 5. P0 readiness evidence — release-critical checklist
 
 | Area | Done when | If missing | Current status |

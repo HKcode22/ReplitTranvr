@@ -1,4 +1,5 @@
 import {advisorScheduleBinding} from '../booking/advisor-schedule-binding.mjs';
+import {featureFamily} from './provenance.mjs';
 // What a TravelPlex advisor sees when a watched flight looks risky, and how it hands off to the rules engine.
 // Advisor-only: nothing here contacts a traveler, books, rebooks or changes a ticket. The advisor decides.
 // The cut-offs are starting points for the shadow pilot, not validated alert thresholds (PILOT_CONTRACT.md):
@@ -15,6 +16,31 @@ export const THRESHOLDS = {
 // Model input completeness is an advisor-facing descriptive property only.
 // No original source-issued/received clock, vendor rights or live GO follows.
 const COVERAGE_HEADS=['dot','material','cancel'];
+// Static, non-sensitive labels only: never send model feature names, provider
+// event details, raw source values or PII to the advisor for this diagnostic.
+const MODEL_GAP_FAMILY_LABELS=Object.freeze({
+ faaAdvisories:'FAA advisories',faaPlans:'FAA plans',planeLegs:'Predecessor legs',
+ weatherOrigin:'Origin weather',weatherDest:'Destination weather',
+ flightHistory:'Historical flight inputs',aircraft:'Aircraft attributes',
+ nationalFeed:'Network/airline history',targetFlight:'Schedule inputs',
+ airportBoards:'Airport-board inputs',nwsOrigin:'Origin NWS context',
+ nwsDest:'Destination NWS context',nwsInboundOrigin:'Inbound NWS context',
+ modelEncoding:'Model encoding',ownOutcomeLog:'Prior historical outcomes',
+ aircraftModelCode:'Aircraft model code'
+});
+export function advisorMissingModelFamilies(missingInputs){
+ if(!Array.isArray(missingInputs)||missingInputs.length>1000)return [];
+ const counts=new Map();
+ const unique=new Set(missingInputs.filter(x=>typeof x==='string'&&x.length>0&&x.length<=80));
+ for(const name of unique){
+  const family=featureFamily(name);
+  if(!Object.hasOwn(MODEL_GAP_FAMILY_LABELS,family))continue;
+  const label=MODEL_GAP_FAMILY_LABELS[family];
+  counts.set(label,(counts.get(label)||0)+1);
+ }
+ return [...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))
+  .slice(0,5).map(([family,missingModelInputs])=>({family,missingModelInputs}));
+}
 const asPct=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1?Math.round(100*v):null;
 const asCount=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000?v:null;
 export function advisorModelInputEvidence(coverageByHead,missingInputs){
@@ -30,7 +56,9 @@ export function advisorModelInputEvidence(coverageByHead,missingInputs){
  const gaps=Array.isArray(missingInputs)&&missingInputs.length<=1000
    ?new Set(missingInputs.filter(x=>typeof x==='string'&&x.length<=80)).size:null;
  return {kind:'RETROSPECTIVE_MODEL_FEATURE_COMPLETENESS_ONLY',heads,
-  distinctMissingInputIndicators:gaps,originalSourceClocksVerified:false,
+  distinctMissingInputIndicators:gaps,modelGapFamilies:advisorMissingModelFamilies(missingInputs),
+  modelInputGapsAreNotProviderOutages:true,sourceFamilyOutageVerified:false,
+  originalSourceClocksVerified:false,
   providerRightsVerified:false,prospectiveProbabilityValidated:false,bookingAuthority:false};
 }
 
