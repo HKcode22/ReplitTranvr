@@ -1,0 +1,81 @@
+name: Pilot E05 — frozen Jan-Aug weights on Nov-Dec 2025 temporal transfer
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e05-novdec-frozen-transfer.yml'
+      - 'scripts/pilot_e05_novdec_frozen_transfer.py'
+      - 'scripts/test_pilot_e05_novdec_frozen_transfer.py'
+  workflow_dispatch:
+concurrency:
+  group: pilot-e05-2025-novdec-no-fit-transfer
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  original-saved-model-transfer:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test original 2025 frozen-date and native-role admission before source use
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          python -m py_compile scripts/pilot_e05_novdec_frozen_transfer.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_e05_novdec_frozen_transfer.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_e05_2025_forward_archive.py -v
+      - name: Authenticate uniquely pinned original 20-weight source archive
+        run: |
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/52683620977" --jq .head_sha)" = "b928afc65318057e635e84ac409e52c91aa7e2ba"
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/52683620977" --jq .conclusion)" = "success"
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/52686618074" --jq .conclusion)" = "success"
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18212814296" --jq .workflow_run.id)" = "52683620977"
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18212814296" --jq .name)" = "pilot-e05-2025-forward-two-fold-source-routing"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/18212814296/zip" > original-e05-2025-frozen-native.zip
+      - name: Score original August-trained weights on Nov-Dec source-only matched schedule roster
+        run: PYTHONPATH=scripts python scripts/pilot_e05_novdec_frozen_transfer.py original-e05-2025-frozen-native.zip e05-novdec-frozen
+      - name: Refuse fabricated new fitting, later labels or customer/model admission
+        run: |
+          python - <<'PY'
+          import json
+          x=json.load(open('e05-novdec-frozen/report.json'))
+          assert x['schema']=='travnr-e05-2025-novdec-frozen-forward-transfer-v1'
+          assert x['status']=='EXPLORE_HISTORICAL_NOVDEC_TRANSFER_NO_NEW_FITS'
+          assert x['sourceMonths']==['2025-11','2025-12']
+          assert x['actualNewModelFitCount']==0 and x['originalNativeFold2WeightsRead']==10
+          assert x['sourcePopulationIsSampled'] and not x['sixHubEligibleCensusEstablished']
+          assert x['novDecNeverTrainedInTheseFold2Weights'] and not x['novDecGloballyUnexposedSealed']
+          assert x['sourceRegimesAreHypothetical']
+          assert not any(x[k] for k in ('originalHistoricalReceiverClocksVerified',
+            'realProviderOutageRateMeasured','faaPlansUsedAsFeatures',
+            'protectedMonthsOpened','january2026Opened','febMarch2026Opened',
+            'independentProspectiveValidation','customerReady','promotionAllowed'))
+          assert x['scheduledRows']>100 and set(x['targets'])=={'cancellation','material_60'}
+          for target,regimes in x['targets'].items():
+            assert set(regimes)=={'NOMINAL','ORIGIN_UNAVAILABLE','PEER_UNAVAILABLE','ALL_FAA_UNAVAILABLE'}
+            for state,s in regimes.items():
+              p=s['pairedCompatibleMinusDropoutBrier']
+              assert p['notProspective'] and p['noPromotion']
+              assert s['allScheduledCapacity']['selectedUsingLabels'] is False
+              assert set(s['allScheduledCapacity']['capacities'])=={'0.05','0.1','0.2'}
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-e05-original-frozen-2025-novdec-transfer-no-fit
+          path: e05-novdec-frozen/report.json
+          retention-days: 30
+          if-no-files-found: warn
