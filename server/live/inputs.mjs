@@ -294,12 +294,21 @@ function countsAt(network, target, T, { cancMinPastMin = 0 } = {}) {
 
 // ---- outcome-log inputs (build_extra_hist.py): only from days fully over by T, and only where the log covers them
 function lagDays(target, T) { return localDate(T, target.originTz) === localDate(target.schedDep, target.originTz) ? 1 : 2; }
+// Dec 30 (availability lag): with lagFinalAt (local date -> UTC ms when that day's national record is final),
+// yesterday counts only once it is final everywhere; before then the outcome rollups use the day before. A 6 h
+// point at 1:40 AM ET otherwise needs yesterday's west-coast flights, which are still flying.
+export function outcomeLagDays(target, T, lagFinalAt = null) {
+  const L = lagDays(target, T);
+  if (L !== 1 || typeof lagFinalAt !== 'function') return L;
+  const finalAt = lagFinalAt(addDays(localDate(target.schedDep, target.originTz), -1));
+  return Number.isFinite(finalAt) && T >= finalAt ? 1 : 2;
+}
 function knownDay(l) { // the local date at the origin on which this leg's outcome is surely known (landing + 3 h)
   if (!Number.isFinite(l.schedDep) || !validArrival(l)) return null;
   const land = l.schedArr + 3 * HOUR;
   return localDate(land, l.originTz ?? 'UTC');
 }
-export function logFeatures(target, T, { log, covered, scheduleCovered = covered }) {
+export function logFeatures(target, T, { log, covered, scheduleCovered = covered, lagFinalAt = null }) {
   const z = {}, missing = [];
   // Quarantined identities must not reappear in padding, taxi or timetable
   // history just because those features do not call outcomeOf().
@@ -319,7 +328,7 @@ export function logFeatures(target, T, { log, covered, scheduleCovered = covered
     // event actually precedes BOTH provider first receipt and scoring T.
     return observed(l,'actArr') ? outcomeOf(l) : null;
   };
-  const L = lagDays(target, T);
+  const L = outcomeLagDays(target, T, lagFinalAt);
   const flightDate = localDate(target.schedDep, target.originTz);
   const day1 = addDays(flightDate, -L);
   const dayStats = (pred, apt) => {
@@ -698,10 +707,10 @@ export function buildInput(ctx) {
     zn[`z_${s}_spc`] = f.spcKnown ? f.spc : null;
     for (const c of NWS_CATEGORIES) zn[`z_${s}_nws_${c}`] = f.vtecKnown ? f[c] : null;
   }
-  const lf = logFeatures(target, T, { log: ctx.log ?? [], covered: ctx.covered ?? (() => false), scheduleCovered });
+  const lf = logFeatures(target, T, { log: ctx.log ?? [], covered: ctx.covered ?? (() => false), scheduleCovered, lagFinalAt: ctx.lagFinalAt ?? null });
   if (ctx.national?.days) {
     // Dec 27: airline-wide, plane and aircraft-model records from the national feed (national.mjs).
-    const nat = nationalFeatures(target, T, addDays(date, -lagDays(target, T)), date, ctx.national.days,
+    const nat = nationalFeatures(target, T, addDays(date, -outcomeLagDays(target, T, ctx.lagFinalAt ?? null)), date, ctx.national.days,
       { tailReg: ctx.national.tailReg, model: ctx.national.model, historyModels: ctx.national.historyModels ?? [], modelKey: ctx.national.modelKey ?? 'adb' });
     Object.assign(lf.z, nat.z);
     lf.missing = lf.missing.filter(m => !['z_car_*', 'z_tail*', 'z_type60_*', 'z_ftyp_type60'].includes(m)).concat(nat.missing);
