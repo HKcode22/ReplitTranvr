@@ -28,7 +28,7 @@ import { sourceReceiptFor } from './source-receipt-link.mjs';
 import { verifyBoardScheduleWitness } from './board-schedule-witness.mjs';
 import {recoverGradeReceipts} from './grade-receipt-recovery.mjs';
 import { dayPairs, usualInboundInputs, UI_PAIR_DAYS } from './usual-inbound.mjs';
-import { fetchLampRuns, lampFeatures, lampOn, lampRunAvailable, LAMP_KEYS } from './lamp.mjs';
+import { fetchLampRuns, lampFeatures, lampOn, lampRunAvailable, lampRunFor, LAMP_KEYS } from './lamp.mjs';
 // Dec 30: the 39 airports the LAMP training files cover (plane-source-research lamp/lav_<IATA>.csv)
 export const LAMP_AIRPORTS = Object.freeze(['ATL', 'AUS', 'BNA', 'BOS', 'BWI', 'CLT', 'DAL', 'DCA', 'DEN', 'DFW', 'DTW', 'EWR', 'FLL',
   'HOU', 'IAD', 'IAH', 'IND', 'JFK', 'LAS', 'LAX', 'LGA', 'MCI', 'MCO', 'MDW', 'MIA', 'MSP', 'MSY', 'ORD', 'PDX', 'PHL', 'PHX', 'RDU',
@@ -97,6 +97,9 @@ export function settings(env = process.env) {
     shadow6Model: env.LIVE_SHADOW_6H_MODEL || null,
     // Dec 31: side-by-side models load and score only while the heap is under this share of its limit
     // (LIVE_SHADOW_HEAP_MAX_SHARE, default 0.7), so a shadow never pushes the live run out of memory.
+    // Dec 31: LAMP fetches share one time budget per cycle (LIVE_LAMP_BUDGET_MS, default 45 s) so a slow
+    // Iowa State server cannot hold up live scoring; airports not fetched in time stay gaps for the shadow.
+    lampBudgetMs: (v => Number.isFinite(v) && v >= 1000 ? v : 45000)(Number(env.LIVE_LAMP_BUDGET_MS ?? 45000)),
     shadowHeapMaxShare: (v => Number.isFinite(v) && v > 0 && v <= 1 ? v : 0.7)(Number(env.LIVE_SHADOW_HEAP_MAX_SHARE ?? 0.7)),
     // Dec 30: LIVE_LAMP=on adds NOAA GFS-LAMP forecasts (lamp.mjs, free IEM source, no API units) to the 6 h
     // shadow candidate's input. Training had them only at LAMP_AIRPORTS; elsewhere they are NaN, as in training.
@@ -228,6 +231,31 @@ export function arrivalDayAtDest(arrivalLocal, dep, destTz) {
   const arrMin = Number(m[1]) * 60 + Number(m[2]);
   if (arrMin >= 24 * 60) return null;
   return arrMin < localMinutes(dep, destTz) ? addDays(localDate(dep, destTz), 1) : null;
+}
+/** Dec 31: fetchLampRuns for many airports, 4 at a time, inside one time budget. A failed airport for a run
+ * is not asked again for 15 min. Late or failed airports are missing from the result, which lampInputs
+ * reports as gaps, so the shadow refuses those flights instead of filling anything in. */
+export async function boundedLampRuns(apts, T, { fetch = globalThis.fetch, cache, receivedAt, failedAt = new Map(), budgetMs = 45000, now = Date.now, workers = 4 } = {}) {
+  const runtime = lampRunFor(T), out = {};
+  if (runtime === null) return out;
+  const deadline = now() + budgetMs, queue = [...new Set(apts)];
+  const timedFetch = (url, opts) => {
+    const left = deadline - now();
+    if (left <= 0) return Promise.reject(Error('LAMP budget spent'));
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), left);
+    opts?.signal?.addEventListener?.('abort', () => ctl.abort());
+    return fetch(url, { ...opts, signal: ctl.signal }).finally(() => clearTimeout(t));
+  };
+  const work = async () => {
+    for (let apt; (apt = queue.shift()) !== undefined;) {
+      const k = `${apt}|${runtime}`;
+      if (failedAt.has(k) && now() - failedAt.get(k) < 15 * 60_000) continue;
+      const r = await fetchLampRuns([apt], T, { fetch: timedFetch, cache, receivedAt, timeoutMs: Math.max(1, Math.min(15000, deadline - now())) });
+      if (r[apt]) { out[apt] = r[apt]; failedAt.delete(k); } else failedAt.set(k, now());
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, workers) }, work));
+  return out;
 }
 /** Dec 31: true while the heap leaves room for the side-by-side models (used below maxShare of its limit). */
 export function shadowHeapOk(maxShare, report = null, stats = getHeapStatistics()) {
@@ -630,6 +658,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   // rows; the model code needs the list to as well, and to equal the committed list when there is one.
   let faaMemo = null;
   let weatherMemo = {};
+  const lampFailedAt = new Map(); // Dec 31: airport|runtime -> last failed LAMP fetch (ms), retried after 15 min
   const WEATHER_LAST_GOOD = 'weather/last-good.json';
   // Dec 28: the checked registry is kept as a compact file (faa/registry-checked.json) and reused by
   // every cycle; the FAA file is fetched and checked again only when that copy is missing or stale.
@@ -875,7 +904,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     let lampRuns = null;
     if (cfg.lamp && cfg.usualInbound && cfg.shadow6Model) {
       try {
-        lampRuns = await fetchLampRuns(LAMP_AIRPORTS, T, { fetch, receivedAt: now,
+        lampRuns = await boundedLampRuns(LAMP_AIRPORTS, T, { fetch, receivedAt: now, failedAt: lampFailedAt, budgetMs: cfg.lampBudgetMs,
           cache: { get: k => readJson(store, `${k}.json`), set: (k, v) => writeJson(store, `${k}.json`, v) } });
         report.lampRuns = Object.keys(lampRuns).length;
       } catch (e) { log('note: LAMP runs: ' + e.message); lampRuns = {}; }
