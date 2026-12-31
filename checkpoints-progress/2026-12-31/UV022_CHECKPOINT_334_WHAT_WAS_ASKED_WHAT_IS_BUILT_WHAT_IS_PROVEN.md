@@ -128,3 +128,8 @@ boards: day 1 includes Decatur (KDEC), a very small airport.
 ## 8. What I am doing next
 Real-flight rehearsal of all three horizons on the current code; read the owner queries against what the
 rehearsal stores; fix anything that fails; write results as checkpoint 337.
+
+## Correction note (Dec 31, release 134)
+- Section 6 said a source row past its limit "can no longer block new requests". That overstates it. An overdue source row can still, correctly, trigger a safety refusal. What changed is that an ordinary late row no longer causes an unintended stop of unrelated requests.
+- The emails (hourly watch) and the daily report make a silent loss less likely. They do not guarantee that none happens.
+- The database queries were tightened: see the correction note at the end of checkpoint 335.

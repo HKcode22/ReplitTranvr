@@ -767,15 +767,41 @@ try{
    // The queries the owner pastes into production, run on what this chain stored.
    // Rows are counts; the one that shows a whole record is only counted.
    const checks=readFileSync(new URL("../checkpoints-progress/UV022_OWNER_DATA_CHECK.sql",import.meta.url),"utf8").split(/^-- @/m).slice(1);
-   assert.equal(checks.length,16);
+   assert.equal(checks.length,18);
    for(const check of checks){
     const name=check.slice(0,check.search(/\s/)),{rows}=await q(check.slice(check.indexOf("\n")+1));
     console.log("UV022_LATER_CHAIN_OWNER_CHECK",name,rows.length,
-     ["02_record_states","03_kept_records","04_record_inputs","08_labels","13_records_outliving_their_source"].includes(name)?JSON.stringify(rows).slice(0,1500):"");
+     ["02_record_states","03_kept_records","04_record_inputs","08_labels","13_source_links","14_provider_data_still_held"].includes(name)?JSON.stringify(rows).slice(0,1500):"");
     if(name==="06_values_out_of_range")assert.equal(rows.length,0,"a stored value is outside its range");
     if(name==="07_records_missing_extras")assert.equal(Number(rows[0].without_extras),0,"a kept record has no extra inputs");
     if(name==="03_kept_records")assert.ok(rows.length>0,"no kept record found by the owner query");
    }
+   // The queries must measure what their titles say, so feed them rows that differ in exactly one way.
+   const run=async name=>(await q(checks.find(c=>c.startsWith(name+" ")).replace(/^[^\n]*\n/,""))).rows;
+   const total05=async()=>(await run("05_extra_inputs")).reduce((n,r)=>n+Number(r.records),0);
+   const base05=await total05();
+   assert.ok(base05>0,"the extra-inputs query counted nothing");
+   const copy=(id,features,expiry)=>q("INSERT INTO uv022_research.extended_feature(release_row_id,horizon,registry_sha256,research_expiry_utc,features) SELECT $1,horizon,registry_sha256,"+(expiry?"research_expiry_utc+interval '400 days'":"research_expiry_utc")+",("+features+") FROM uv022_research.extended_feature LIMIT 1",[id]);
+   // another cycle: not counted
+   await copy("66666666-6666-4666-8666-666666666666","features",true);
+   assert.equal(await total05(),base05,"a record of another cycle was counted in the newest cycle");
+   await q("DELETE FROM uv022_research.extended_feature WHERE release_row_id='66666666-6666-4666-8666-666666666666'");
+   // a key the definition does not list, a wrong type, and a missing key
+   const regKey=registry.features[0].name;
+   await copy("77777777-7777-4777-8777-777777777777","(features-'"+regKey+"')||jsonb_build_object('zz_not_registered',1)");
+   await copy("88888888-8888-4888-8888-888888888888","features||jsonb_build_object('"+regKey+"','text')");
+   const bad=await run("06_values_out_of_range");
+   assert.ok(bad.some(r=>r.input==="zz_not_registered"&&r.problem==="unregistered"),"an unregistered key was not reported");
+   assert.ok(bad.some(r=>r.input===regKey&&r.problem==="wrong_type"),"a wrong type was not reported");
+   assert.ok((await run("06b_missing_keys")).some(r=>r.input===regKey&&Number(r.records_missing_it)>=1),"a missing key was not reported");
+   await q("DELETE FROM uv022_research.extended_feature WHERE release_row_id IN ('77777777-7777-4777-8777-777777777777','88888888-8888-4888-8888-888888888888')");
+   assert.equal((await run("06_values_out_of_range")).length,0,"the bad rows were not removed");
+   // planned, reserved and answered are three different columns
+   const r01=await run("01_requests_by_day");
+   assert.ok(r01.every(r=>Number(r.reserved_before_call)<=Number(r.planned)&&Number(r.answer_saved)<=Number(r.planned)),"requests by day count more than planned");
+   // an expired link is not a deletion: the held-data query reads the tables, not the link date
+   const held=(await run("14_provider_data_still_held"))[0];
+   assert.ok("provider_answers_held" in held&&"flight_rows_held" in held&&"links_over_an_hour_past_end" in held,"the held-data query lost a column");
    for(const value of sources)assert.ok(!JSON.stringify(data.rows.map(r=>r.extended)).includes(value),"a source value is in the extra inputs");
    await q("UPDATE uv022_research.extended_feature SET research_expiry_utc=clock_timestamp()-interval '1 second'");
    assert.equal((await storeNotes(writer,{features:[],labels:[],registry})).expired,rowsKept.length);

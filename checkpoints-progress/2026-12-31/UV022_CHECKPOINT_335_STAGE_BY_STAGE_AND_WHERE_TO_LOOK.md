@@ -32,9 +32,9 @@ table writes were read from the scripts and their database tests.
 |---|---|
 | Jobs | dispatcher `protected-branch-source-batch-no-provider` (checks what is due, no paid call), then `protected-branch-signed-source-one-get` (the one paid request, `uv022-branch-source-runtime.mjs`) |
 | Writes | `clean.phase5_fids_physical_attempt_v39` (the reservation, written first: `reservation_sha256`, `query_digest`, `charged_reserved_units` = 2, `committed_at_utc`), then `clean.fids_query_response` (`population_query_id`, `response_hash`, `raw_payload`, `fids_retrieval_utc`, `raw_expired_at_utc`), `clean.phase5_fids_original_binding_v39` (links response to request: `normalized_members_count`, `source_expires_at_utc`), `clean.flight_population` (one row per flight: `flight_number`, `dep_airport_icao`, `arr_airport_icao`, `dep_scheduled_utc`) |
-| Query | 01 (`sent`, `answer_saved`) |
-| Good | `sent` = `planned` for requests whose time passed; `answer_saved` close to `sent` |
-| Bad | `sent` 0 after the time; `sent` above `answer_saved` (a paid request with no saved answer: counted, never repeated) |
+| Query | 01 (`planned`, `reserved_before_call`, `answer_saved`) |
+| Good | `reserved_before_call` = `planned` for requests whose time passed; `answer_saved` close to `reserved_before_call` |
+| Bad | `reserved_before_call` 0 after the time; `reserved_before_call` above `answer_saved` (units reserved but no answer stored: the call failed or the answer was lost; the units stay counted and the request is never repeated). A reservation is NOT proof a call went out; only a saved answer is. |
 | Note | A small airport can return few or no flights. Judge a day, not one request. |
 
 ## Stage 3: enrol flights
@@ -88,7 +88,7 @@ table writes were read from the scripts and their database tests.
 |---|---|
 | Job | `protected-branch-retention-due-only` (`uv022-branch-retention-runtime.mjs`) |
 | Deletes | `clean.fids_query_response.raw_payload`, `clean.flight_population` values, `pre_source_link_v39` rows once `expires_at_utc` passes |
-| Queries | 13 (records stay while sources go), 14 (late deletions: must be 0) |
+| Queries | 13 (kept records and how many source links have expired: an expired link is NOT proof of deletion), 14 (provider answers and flight rows still stored, and links over an hour past their end: the first two must fall to 0 once purchased data is over 23 hours old) |
 | Good | `source_already_gone` rises, `records` never falls |
 | Bad | `late` above 0 |
 
@@ -108,12 +108,12 @@ horizon), `protected-branch-hourly-watch` (lost requests, answers, records, atte
 ## What to look at, when (Pacific)
 | When | Query | Good |
 |---|---|---|
-| Dec 31, after 4:15 PM | 01 | 24-hour requests for the day sent |
+| Dec 31, after 4:15 PM | 01 | 24-hour requests for the day reserved and answered |
 | Dec 31, after 4:30 PM | 02, 03 | 24-hour records `VERIFIED_ON_TIME` |
 | Jan 1, after noon | 02, 03, 05 | 6-hour records and extra inputs |
 | Jan 1, after 3 PM | 02, 03 | 90-minute records |
 | Jan 2, after 9 AM | 08, 09, 13 | labels or reasons; sources gone, records kept |
-| any time | 06, 07, 14 | no rows, 0, 0 |
+| any time | 06, 06b, 07, 14 | no rows, no rows, 0, answers/rows held fall to 0 after 23 hours |
 
 ## Judging values, not only counts
 - Query 16: bands and counts are plausible; no airport, airline, flight number or time.
@@ -123,3 +123,10 @@ horizon), `protected-branch-hourly-watch` (lost requests, answers, records, atte
 - These checks catch impossible values. They cannot prove a plausible value is the true one, because the
   provider data it came from is deleted within a day. The rehearsal results (checkpoint 337) are the
   evidence for correctness; production shows that data arrives and stays in range.
+
+## Correction note (Dec 31, release 134): what the queries now separate
+- Cycle: queries 03 to 09, 12, 13 and 16 read only the newest cycle (matched by `research_expiry_utc` against the newest `pre_preservation_policy_v39` row). Query 00 lists every cycle so you can see which one that is. Queries 10 and 11 add up history across cycles on purpose.
+- Planned, reserved, answered: query 01 shows three columns. Only `answer_saved` proves an answer arrived.
+- Expired link versus deletion: query 13 counts expired links; query 14 counts what is still stored. Neither alone proves a deletion happened on time; the safety-stop report is the check the system itself runs.
+- Extra inputs: query 06 reports a number outside its range, a wrong type, and a key the definition does not list. Query 06b reports a record lacking a key the definition lists. `with_value` in queries 04 and 05 counts filled values; a key present but null does not count.
+- A passing test run proves each query runs and that these cases are told apart on test data. It does not prove production numbers.
