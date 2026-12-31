@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **157 items: 105 done, 52 open.** Before launch: 0. After launch: 19. Before Cycle 3: 6. Later: 27. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **157 items: 106 done, 51 open.** Before launch: 0. After launch: 18. Before Cycle 3: 6. Later: 27. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -237,12 +237,13 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       windows in a one-off run), six FAA flags (no events), two predicted times, four same-gate or
       previous-flight, four TAF and four weather or runway-wind values not reported, and one share of
       predicted lateness.
-- [ ] 112. **The backup clock keeps its schedules on.** GitHub switches off scheduled jobs in a public
+- [x] 112. **The backup clock keeps its schedules on.** GitHub switches off scheduled jobs in a public
       repository after 60 days without activity, which would have stopped lease renewal between
       cycles. The relay now re-enables its three scheduled jobs daily (relay PR 55, merged Dec 29).
       Tick after its first scheduled run. *merged*
       Dec 29: that merge also stopped the clock's UV022 wake for about 15 minutes until the approved
       relay value was moved to the new commit. Fixed; nothing was due.
+      Dec 30: done. The scheduled run at 17:10 UTC ran the keep-alive step (run 52799452445). *live*
 - [ ] 131. **A weekly report on what the data contains** (f.8 section 17.2): distinct airlines and
       destinations, share of airports, hours and days, late and cancelled events, from the history
       tables and the records. Aircraft chains cannot be counted, since no aircraft identity is kept
