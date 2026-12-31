@@ -11,6 +11,7 @@ import {readBoundedAuditFile,parseAuditJson} from '../../scripts/read-bounded-au
 import { readOrFetchAirport } from './airport-record.mjs';
 import {validateMailboxTripIndex} from '../booking/mailbox/intake.mjs';
 import { resolve } from 'node:path';
+import { getHeapStatistics } from 'node:v8';
 import { localDate, localMinutes, addDays, zonedToUtc, MIN, HOUR, DAY, canonical, sha256 } from './util.mjs';
 import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationDays, isDomestic, boardResponseScopeQualified, mergeVisibleLegs, legSeenBy, normalizeRotationResponse, liveRotationTargetCompatible } from './normalize.mjs';
 import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
@@ -94,6 +95,9 @@ export function settings(env = process.env) {
     // Dec 30: LIVE_SHADOW_6H_MODEL names a 6 h candidate folder (no plane, availability lag, usual-inbound inputs)
     // scored beside the run at each flight's 6 h point (shadow/ui6h/). Never changes a live score.
     shadow6Model: env.LIVE_SHADOW_6H_MODEL || null,
+    // Dec 31: side-by-side models load and score only while the heap is under this share of its limit
+    // (LIVE_SHADOW_HEAP_MAX_SHARE, default 0.7), so a shadow never pushes the live run out of memory.
+    shadowHeapMaxShare: (v => Number.isFinite(v) && v > 0 && v <= 1 ? v : 0.7)(Number(env.LIVE_SHADOW_HEAP_MAX_SHARE ?? 0.7)),
     // Dec 30: LIVE_LAMP=on adds NOAA GFS-LAMP forecasts (lamp.mjs, free IEM source, no API units) to the 6 h
     // shadow candidate's input. Training had them only at LAMP_AIRPORTS; elsewhere they are NaN, as in training.
     lamp: lampOn(env),
@@ -224,6 +228,12 @@ export function arrivalDayAtDest(arrivalLocal, dep, destTz) {
   const arrMin = Number(m[1]) * 60 + Number(m[2]);
   if (arrMin >= 24 * 60) return null;
   return arrMin < localMinutes(dep, destTz) ? addDays(localDate(dep, destTz), 1) : null;
+}
+/** Dec 31: true while the heap leaves room for the side-by-side models (used below maxShare of its limit). */
+export function shadowHeapOk(maxShare, report = null, stats = getHeapStatistics()) {
+  const ok = stats.used_heap_size < maxShare * stats.heap_size_limit;
+  if (!ok && report) report.shadowSkippedHeap = (report.shadowSkippedHeap ?? 0) + 1;
+  return ok;
 }
 /** Dec 30: the 22 LAMP inputs for one flight at T, and the gaps that block a LAMP-reading candidate. At an
  * airport outside LAMP_AIRPORTS the values are null, as training's NaN; at a covered airport a run missing or
@@ -1127,6 +1137,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         // Dec 29: shadow usual-inbound 2 h inputs (LIVE_USUAL_INBOUND=on). Written beside the run for
         // later side-by-side scoring; never read by the live score below. A failure here is logged only.
         let uiShadowInputs = null;
+        const shadowRoom = (due === 2 || due === 6) && (cfg.uiShadowModel || cfg.shadow6Model) ? shadowHeapOk(cfg.shadowHeapMaxShare, report) : true;
         if (cfg.usualInbound && due === 2) {
           try {
             const pairDays = await uiPairDays(oDate);
@@ -1150,7 +1161,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         // Dec 30: 6 h shadow candidate (LIVE_SHADOW_6H_MODEL): no plane inputs, yesterday's outcomes only once the
         // national record is final (availability lag), plus the 17 usual-inbound inputs. Its own input is built from
         // the same stored boards (no provider call); never changes a live score, frozen record or alert.
-        if (due === 6 && cfg.usualInbound && cfg.shadow6Model && shadow6Bundle()) {
+        if (due === 6 && cfg.usualInbound && cfg.shadow6Model && shadowRoom && shadow6Bundle()) {
           try {
             const pairDays = await uiPairDays(oDate);
             const ui6 = usualInboundInputs({ target: leg, T: capturedAt, legs: network, pairDays });
@@ -1160,7 +1171,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
               liveGaps: relevantGaps([...new Set(missing)], horizonFeatures(bundle, 6)), report });
           } catch (e) { log('note: 6 h shadow score: ' + e.message); }
         }
-        if (uiShadowInputs && uiModelBundle()) {
+        if (uiShadowInputs && shadowRoom && uiModelBundle()) {
           try { await shadowUiScore({ a, leg, input, missing, capturedAt, leadAtCapture, uiInputs: uiShadowInputs, liveGaps: sourceGaps, report }); }
           catch (e) { log('note: usual-inbound shadow score: ' + e.message); }
         }
@@ -1260,7 +1271,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       try { await shadowUiGrade(T, report); } catch (e) { log('note: usual-inbound shadow grades: ' + e.message); }
     }
     await writeJson(store, 'status/last-cycle.json', report);
-    log(`cycle: ${report.watched} watched, ${report.scored} scored, ${report.frozen} frozen, ${report.alerts} alerts, ${report.graded} graded, ${report.errors.length} errors`);
+    const hs = getHeapStatistics();
+    report.heapUsedMB = Math.round(hs.used_heap_size / 1048576); report.heapLimitMB = Math.round(hs.heap_size_limit / 1048576);
+    log(`cycle: ${report.watched} watched, ${report.scored} scored, ${report.frozen} frozen, ${report.alerts} alerts, ${report.graded} graded, ${report.errors.length} errors, heap ${report.heapUsedMB}/${report.heapLimitMB} MB`);
     return report;
   }
 
