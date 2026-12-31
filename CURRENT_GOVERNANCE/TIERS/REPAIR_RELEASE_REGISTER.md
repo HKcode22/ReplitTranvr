@@ -1852,3 +1852,8 @@ Offline programs only; no collection rule, record, database object or signed val
 `scripts/uv022-phase7b-train.py` writes a model release identity, refits and compares the chosen
 model before opening sealed test labels, and declines mistyped inputs. New
 `scripts/uv022-bts-history.mjs` computes as-of BTS history rates; nothing calls it.
+
+## Release 128 (2026-12-30): producibility test, shared unit forecast, approval review
+
+Tests, one offline forecast script and documents only; no collection rule, record, database object or
+signed value changes.

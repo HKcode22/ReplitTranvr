@@ -453,6 +453,8 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       is 122 possible columns. A rehearsal filled 50 extra ones on its fullest made-up record.
       Neither number is what production holds.
 - [ ] 73. Review of duplicated approvals and checks; remove those that rights, safety and data integrity do not need. **Cycle 3**
+      Dec 30: the 18 collection switches are reviewed in `UV022_APPROVAL_SWITCH_REVIEW.md`; about 8 would
+      do if the merge candidates hold. Nothing removed: each needs its readers traced first.
 - [ ] 76. Provider profiles for RapidAPI and API.Market: gateway, headers, quota reader (`aerodataboxLimiter_v3.ts`), request and receipt identity, both runtimes, retention rule. Offline tests and free checks first; no automatic account switching. **Cycle 3** *missing*
       Dec 28: gateway and headers written and tested (`server/collection/marketplace.mjs`), RapidAPI
       unchanged and the default. API.Market reports quota through its usage API, so that reader
@@ -462,6 +464,8 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       Dec 29: UV022's half is built: `scripts/uv022-unit-forecast.mjs`, from the signed day plans.
       With 24-hour requests paused and 40 outcome units a day: 5,840 units in the billing month
       from Jan 4 and 3,592 in the next, of 60,000. The pilot branch's use is not in it.
+      Dec 30: the forecast now also shows pilot's worst case (its own 1,200 units a day). With outcomes at
+      their signed 640 a day too, the busiest billing month still leaves 1,960 of 60,000 units.
 - [ ] 78. Second key stored apart as `AERODATABOX_API_MARKET_KEY`, for UV022 and for the pilot's environment. The existing key is not touched. **Your and Mahid's step**
 - [ ] 84. A lawful source of real departure and arrival outcomes (BTS for US, others to find), kept apart from the schedule-revision label. **Cycle 2**
 - [x] 93. **Before the 24-hour path can run** (split from item 16): a flight with a 24-hour record must
@@ -503,6 +507,8 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       signed records, and the rest are not built. Each of the rest needs arrivals (item 94), kept history
       (65), ADS-B (18) or repeated observations of one flight (57).
       Dec 29: fourteen more now have an extra input (dictionary, candidate rows 06 to 37).
+      Dec 30: a test now proves every one of the 170 registered extra inputs has code that can produce it,
+      inside its range. Those a rehearsal left empty were empty for lack of data, not of code.
 - [ ] 106. Phase 7B beyond the export: eligibility rules for a row, the model input contract, training and
       held-out evaluation. Needs real labelled rows. **After Cycle 2**
       Dec 29: eligibility rules and the model input contract are built and unit tested

@@ -15,3 +15,9 @@ test("the signed cycle fits the monthly quota",()=>{
  const out=unitForecast({plans:readPlans("config/phase6b/cycle-02"),paused:["T-24h"],quota:60000,firstResetUtc:"2027-01-04T02:21:00.000Z"});
  assert.ok(out.length>=1&&out.every(p=>p.needed>0&&p.leftForOthers>0),JSON.stringify(out));
 });
+
+test("pilot's worst case on a shared key is shown beside what this cycle needs",()=>{
+ const plans=[{templates:[template("2027-01-10T10:00:00.000Z")]}];
+ const [p]=unitForecast({plans,outcomePerDay:0,quota:60000,firstResetUtc:"2027-02-04T02:00:00.000Z"});
+ assert.deepEqual([p.otherWorstCase,p.spareInWorstCase],[31*1200,60000-2-31*1200]);
+});

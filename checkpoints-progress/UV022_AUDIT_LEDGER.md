@@ -104,3 +104,4 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 77 | entry 76 against production, read back by the owner 2026-12-30 (Pacific) | the witness login can read all six tables | production already grants them; the reviewed list is narrower than the grants | nothing to change in production |
 | 78 | role check after V0132 was applied (release 122) | POST_SCOPED refused: old function fingerprint | correct refusal; contract and refresh now expect V0132's body, that change only | release 123 |
 | 79 | held database login (entry 75) | the check discarded the error | cause unknowable from those runs | it now reports the failed step and error code |
+| 80 | the one failed run between release 126 and 127 (wake 52913536014, 06:08 UTC Dec 31) | one lane, attestation, got no dispatch reply | red by design, never re-sent blindly; 1 of 70 runs since 05:40 UTC; next wake asks again | no change |

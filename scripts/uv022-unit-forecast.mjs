@@ -1,13 +1,16 @@
 // How many provider units the signed day plans need in each billing month, so a
 // shared key is not used up unseen. Reads committed files only; no request.
-//   node scripts/uv022-unit-forecast.mjs <quota> <first reset, UTC> [outcome units a day]
+// The `pilot` branch can share the key: its client stops itself at 1,200 units a
+// day (AERODATABOX_DAILY_UNIT_CAP), so that worst case is shown as well.
+//   node scripts/uv022-unit-forecast.mjs <quota> <first reset, UTC> [outcome units a day] [pilot units a day]
 import {readFileSync,readdirSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {resolve} from "node:path";
 
-export function unitForecast({plans,paused=[],outcomePerDay=40,quota,firstResetUtc}){
+export const PILOT_DAILY_UNIT_CAP=1200;
+export function unitForecast({plans,paused=[],outcomePerDay=40,otherPerDay=PILOT_DAILY_UNIT_CAP,quota,firstResetUtc}){
  const first=new Date(firstResetUtc);
- if(!Number.isFinite(first.getTime())||!(quota>0))throw Error("UV022_FORECAST_INPUT");
+ if(!Number.isFinite(first.getTime())||!(quota>0)||!(otherPerDay>=0))throw Error("UV022_FORECAST_INPUT");
  const month=n=>{const d=new Date(first);d.setUTCMonth(d.getUTCMonth()+n);return d.getTime()};
  const periods=new Map();
  const add=(atMs,kind,units)=>{
@@ -26,7 +29,8 @@ export function unitForecast({plans,paused=[],outcomePerDay=40,quota,firstResetU
  // Outcome requests follow the service day.
  for(const day of outcomeDays)add(Date.parse(day+"T12:00:00.000Z")+86400000,"outcomes",outcomePerDay);
  return [...periods.values()].sort((a,b)=>a.fromUtc.localeCompare(b.fromUtc))
-  .map(p=>({...p,needed:p.collection+p.outcomes,leftForOthers:quota-p.collection-p.outcomes}));
+  .map(p=>{const needed=p.collection+p.outcomes,otherWorstCase=otherPerDay*Math.round((Date.parse(p.toUtc)-Date.parse(p.fromUtc))/86400000);
+   return {...p,needed,leftForOthers:quota-needed,otherWorstCase,spareInWorstCase:quota-needed-otherWorstCase};});
 }
 
 export function readPlans(folder){
@@ -35,8 +39,9 @@ export function readPlans(folder){
 }
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
- const [quota,firstResetUtc,outcome]=process.argv.slice(2);
+ const [quota,firstResetUtc,outcome,other]=process.argv.slice(2);
  console.log(JSON.stringify(unitForecast({plans:readPlans("config/phase6b/cycle-02"),
   paused:JSON.parse(readFileSync("config/phase6b/paused-horizons.json","utf8")).paused,
-  quota:Number(quota),firstResetUtc,outcomePerDay:outcome===undefined?40:Number(outcome)}),null,1));
+  quota:Number(quota),firstResetUtc,outcomePerDay:outcome===undefined?40:Number(outcome),
+  otherPerDay:other===undefined?PILOT_DAILY_UNIT_CAP:Number(other)}),null,1));
 }
