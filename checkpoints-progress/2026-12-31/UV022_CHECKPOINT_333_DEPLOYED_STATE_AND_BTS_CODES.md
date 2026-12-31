@@ -16,3 +16,12 @@ at 3:45 PM Pacific, so nothing here says a flight has been collected.
   your approval), BTS reuse terms (their policy pages refused automated reading), a table and an
   approved registry file.
 - Alaska, Hawaii and territory airports are not translated; the airport reference holds no IATA code.
+
+## Added before release
+- The release-gap check ignored 24-hour requests because those records wait for no outcome. It now
+  also refuses a release from a 24-hour request until its cutoff, while the record is being written
+  and witnessed. In this plan only the first one (Dec 31, 3:45 to 4:00 PM Pacific) falls outside
+  another day's busy period.
+- The temporary folder holding the release worktree had been partly cleaned by macOS. The files were
+  restored from git, and the pinned baseline role plan was fetched again from run 52026157707; its
+  fingerprint matched the value in the code.

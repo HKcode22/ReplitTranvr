@@ -27,6 +27,21 @@ export function busyPeriods(root,{paused=loadPausedHorizons(),settleHours=outcom
  return periods.sort((a,b)=>a.from-b.from);
 }
 
+// A 24-hour record is being written and witnessed from its request until its
+// cutoff. A release in between would change the code under it.
+export function captureWindows(root,{paused=loadPausedHorizons()}={}){
+ const base=join(root,"config/phase6b"),windows=[];
+ if(paused.includes("T-24h"))return windows;
+ for(const cycle of readdirSync(base).filter(n=>/^cycle-\d{2}$/.test(n)))
+  for(const file of readdirSync(join(base,cycle)).filter(n=>/^phase6-source-day-\d{2}\.json$/.test(n))){
+   const templates=JSON.parse(readFileSync(join(base,cycle,file),"utf8")).templates.filter(t=>t.horizon==="T-24h");
+   if(!templates.length)continue;
+   windows.push({from:Math.min(...templates.map(t=>Date.parse(t.scheduledRequestUtc))),
+    until:Math.max(...templates.map(t=>Date.parse(t.earliestPlannedCutoffUtc)))});
+  }
+ return windows.sort((a,b)=>a.from-b.from);
+}
+
 export function releaseGap(periods,nowMs,hours=RELEASE_HOURS){
  const clash=periods.find(p=>nowMs<p.until&&nowMs+hours*HOUR>p.from);
  if(!clash)return {safeNow:true,nextBusyUtc:periods.find(p=>p.from>nowMs)?.from??null};
@@ -37,7 +52,8 @@ export function releaseGap(periods,nowMs,hours=RELEASE_HOURS){
 }
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
- const out=releaseGap(busyPeriods(process.cwd()),Date.now());
+ const root=process.cwd();
+ const out=releaseGap([...busyPeriods(root),...captureWindows(root)].sort((a,b)=>a.from-b.from),Date.now());
  const iso=ms=>ms===null?null:new Date(ms).toISOString();
  console.log(JSON.stringify(out.safeNow?{safeNow:true,nextBusyUtc:iso(out.nextBusyUtc)}:{safeNow:false,safeFromUtc:iso(out.safeFromUtc)}));
  if(!out.safeNow)process.exitCode=3;

@@ -1866,3 +1866,5 @@ Checklist and audit wording only.
 
 Checklist title, one offline function with its test, and a checkpoint; no collection rule, record,
 database object or signed value changes.
+It also makes the release-gap check refuse a release while a 24-hour record is being written
+(request to cutoff).
