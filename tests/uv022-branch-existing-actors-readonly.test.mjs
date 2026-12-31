@@ -55,6 +55,15 @@ test("S068 actual restricted pool selection stays scoped and sanitized with inde
  assert.equal(r.secretValuesPrinted,false);
  assert.doesNotMatch(JSON.stringify(r),/postgresql:\/\/|secret@|phase5_p5_source_login_20261108:secret/);
 });
+test("a held login names the failed step and the error code, never the message",async()=>{
+ const env={...base,V39_P5_SOURCE_DATABASE_URL:fixtureUrl};
+ const fail=code=>()=>({connect:async()=>{throw Object.assign(Error(fixtureUrl),{code})},end:async()=>{}});
+ const held=(await observeExistingActorSessions(env,code,{createPool:fail("ETIMEDOUT")})).actors[0];
+ assert.deepEqual([held.status,held.failedStep,held.errorCode],["ACTOR_SESSION_HELD","OPEN","ETIMEDOUT"]);
+ const odd=(await observeExistingActorSessions(env,code,{createPool:fail(fixtureUrl)})).actors[0];
+ assert.equal(odd.errorCode,"NO_CODE");
+ assert.doesNotMatch(JSON.stringify([held,odd]),/postgresql:|secret/);
+});
 test("S068 existing reviewed endpoint mismatch refuses checkout without new permissions",async()=>{
  const env={...base,V39_P5_SOURCE_DATABASE_URL:fixtureUrl,
   P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256:"b".repeat(64)};

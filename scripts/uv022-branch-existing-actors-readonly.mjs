@@ -115,7 +115,7 @@ export async function observeExistingActorSessions(e,code,{createPool=createRest
    observations.push(Object.freeze({actor:slot.name,status:"EXISTING_CREDENTIAL_NOT_EXPOSED_IN_THIS_JOB"}));
    continue;
   }
-  let pool=null,c=null,stage="ACTOR_SESSION_HELD";
+  let pool=null,c=null,stage="ACTOR_SESSION_HELD",step="OPEN";
   try{
    const ep=endpointScope(raw,endpoint);
    if(ep.contradicts){
@@ -129,6 +129,7 @@ export async function observeExistingActorSessions(e,code,{createPool=createRest
    pool=createPool({actor:slot.actor,expectedLogin:login,raw,
     endpointSha256:endpoint||ep.pin,maxConnections:1});
    c=await pool.connect();
+   step="READBACK";
    const query=await c.query("SELECT current_user AS actor,session_user AS login");
    need(query?.rowCount===1&&query.rows?.length===1&&
     query.rows[0].actor===productionActors[slot.actor].group&&
@@ -149,6 +150,7 @@ export async function observeExistingActorSessions(e,code,{createPool=createRest
    // connection. Destroy it first so the SAME production code-owned
    // READ ONLY preflight can acquire a fresh independently verified role
    // checkout. No private function-body/credential/endpoint leaks.
+   step="CATALOG";
    let runtimeCodeVisibleSqlCatalog=null;
    if(slot.actor==="SOURCE"||slot.actor==="PRE"){
     c.release(true);c=null;
@@ -162,8 +164,12 @@ export async function observeExistingActorSessions(e,code,{createPool=createRest
     independentFunctionAndTableContractNotVerified:true,
     ...(prepareCatalog?{prepareCodePinnedSqlCatalog:prepareCatalog}:{}),
     ...(runtimeCodeVisibleSqlCatalog?{runtimeCodeVisibleSqlCatalog}:{})}));
-  }catch{
-   observations.push(Object.freeze({actor:slot.name,status:stage}));
+  }catch(error){
+   // Which step failed and the error's code only: never a message, which can
+   // carry an address or a login.
+   const code=String(error?.code??"");
+   observations.push(Object.freeze({actor:slot.name,status:stage,failedStep:step,
+    errorCode:/^[A-Z0-9_]{2,80}$/.test(code)?code:"NO_CODE"}));
   }finally{
    try{c?.release(true)}catch{}
    try{await pool?.end()}catch{}

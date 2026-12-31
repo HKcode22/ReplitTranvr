@@ -75,3 +75,14 @@ test("the source access period may change only to the committed setting",()=>{
  assert.throws(()=>run(82801,accepted),/MATERIAL_CONTRACT_DRIFT/);
  assert.throws(()=>run(82800,pinned),/MATERIAL_CONTRACT_DRIFT/);
 });
+
+test("the one reviewed function change is accepted, and no other fingerprint",()=>{
+ const x=mk(),from="d".repeat(64),to="f".repeat(64);
+ const accepted={...x.accepted,bodyRebase:{role:"ROLE0",from,to}};
+ const run=(body,role="ROLE0",acc=accepted)=>{const f=structuredClone(x.fresh);f.roles[role].functions[0].bodySha256=body;
+  return compareRoleRefresh(x.raw,Buffer.from(JSON.stringify(f)),x.e,next,acc,now)};
+ assert.equal(run(to).roles,15);
+ assert.throws(()=>run("e".repeat(64)),/MATERIAL_CONTRACT_DRIFT/);
+ assert.throws(()=>run(to,"ROLE1"),/MATERIAL_CONTRACT_DRIFT/);
+ assert.throws(()=>run(to,"ROLE0",x.accepted),/MATERIAL_CONTRACT_DRIFT/);
+});

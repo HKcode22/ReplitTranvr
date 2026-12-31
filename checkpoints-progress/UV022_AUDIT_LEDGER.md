@@ -101,3 +101,6 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 74 | database chain run with a moved clock | passes at any time of day | wrong: started near UTC midnight it failed, because outcome requests are held until after it | test now starts past midnight; product rule unchanged |
 | 75 | source database login check, Dec 30 23:26 and 23:28 UTC | held | passed at 23:29 with nothing changed; cause unknown | watch for it at the next release |
 | 76 | witness login rights against what the witness step needs | four tables reviewed | wrong: the table check reads three more, so every witness would be refused | owner check and grant; test grants the six it needs |
+| 77 | entry 76 against production, read back by the owner 2026-12-30 (Pacific) | the witness login can read all six tables | production already grants them; the reviewed list is narrower than the grants | nothing to change in production |
+| 78 | role check after V0132 was applied (release 122) | POST_SCOPED refused: old function fingerprint | correct refusal; contract and refresh now expect V0132's body, that change only | release 123 |
+| 79 | held database login (entry 75) | the check discarded the error | cause unknowable from those runs | it now reports the failed step and error code |

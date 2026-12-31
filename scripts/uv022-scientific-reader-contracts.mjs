@@ -15,7 +15,7 @@ function body(sql,tag){
 export function installedScientificReaderBodies(){
  return Object.freeze({
   POST_CENSUS:body(buildDetachedPostCustodyCensusCandidate()[0],"census"),
-  POST_SCOPED:body(readFileSync(new URL("../migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql",import.meta.url),"utf8"),"read")
+  POST_SCOPED:body(readFileSync(new URL("../migrations/staged/V0132__phase7_detached_t6_read_beside_t24_v39.sql",import.meta.url),"utf8"),"read")
  });
 }
 export function installedScientificReaderPins(){

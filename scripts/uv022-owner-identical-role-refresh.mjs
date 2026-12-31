@@ -9,7 +9,10 @@ import {pathToFileURL} from "node:url";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
 const need=(v,c)=>{if(!v)throw Error("UV022_ROLE_REFRESH_"+c)};
-export const baseline=Object.freeze({code:"092645a539313dffb33a0c2c3a85ec248671a084",run:"52026157707",planSha256:"0bb8336aa3f6aa87951e765eaca0e75f42c13d5fc31abc257b0eb7c818e58b61",acceptedReadbackRun:"52026329841",rightsRebase:Object.freeze({from:"2026-12-27T04:00:00.000Z",to:"2027-02-14T06:00:00.000Z"})});
+export const baseline=Object.freeze({code:"092645a539313dffb33a0c2c3a85ec248671a084",run:"52026157707",planSha256:"0bb8336aa3f6aa87951e765eaca0e75f42c13d5fc31abc257b0eb7c818e58b61",acceptedReadbackRun:"52026329841",rightsRebase:Object.freeze({from:"2026-12-27T04:00:00.000Z",to:"2027-02-14T06:00:00.000Z"}),
+ // V0132, applied by the owner on 2026-12-30 (Pacific), replaced one reader's
+ // body. Exactly that change of fingerprint is accepted.
+ bodyRebase:Object.freeze({role:"POST_SCOPED",from:"2a9707d70939a7798c6157f7a1a200ec424c807a72a3b6a09eef59ede4d24c3b",to:"21df865338c333c4a5ec842c43e05560835e4110f3cfa3d49ffcb7401ebf9685"})});
 export function compareRoleRefresh(oldBytes,newBytes,evidence,expectedCode,accepted=baseline,now=Date.now()){
  need(Buffer.isBuffer(oldBytes)&&Buffer.isBuffer(newBytes)&&oldBytes.length<=262144&&newBytes.length<=262144&&hash(oldBytes)===accepted.planSha256&&sha(expectedCode)&&sha(accepted.code),"BASELINE_PIN");
  const old=JSON.parse(oldBytes),fresh=JSON.parse(newBytes);
@@ -32,7 +35,11 @@ export function compareRoleRefresh(oldBytes,newBytes,evidence,expectedCode,accep
  if(accepted.sourceAccessSeconds!==undefined&&fresh.sourceLimits?.sourceAccessSeconds===accepted.sourceAccessSeconds&&Object.hasOwn(old.sourceLimits??{},"sourceAccessSeconds"))
   limits.sourceAccessSeconds=old.sourceLimits.sourceAccessSeconds;
  if(manifest!==oldManifest&&(accepted.cycleManifests??[]).includes(manifest))limits.manifestSha256=oldManifest;
- need(old.roles.WITNESS?.actor==="WITNESS"&&isDeepStrictEqual({...fresh,reviewedCodeSha:accepted.code,sourceLimits:limits},old),"MATERIAL_CONTRACT_DRIFT");
+ let roles=fresh.roles;
+ const b=accepted.bodyRebase,was=b&&old.roles[b.role]?.functions,is=b&&fresh.roles[b.role]?.functions;
+ if(was?.length===1&&is?.length===1&&was[0].bodySha256===b.from&&is[0].bodySha256===b.to)
+  roles={...roles,[b.role]:{...roles[b.role],functions:[{...is[0],bodySha256:b.from}]}};
+ need(old.roles.WITNESS?.actor==="WITNESS"&&isDeepStrictEqual({...fresh,roles,reviewedCodeSha:accepted.code,sourceLimits:limits},old),"MATERIAL_CONTRACT_DRIFT");
  need(evidence?.schema==="uv022.role-plan-candidate-review-evidence.v1"&&evidence.releaseSha===expectedCode&&evidence.reviewCandidateUsable===true&&evidence.lanes?.all===true&&evidence.providerCalls===0&&evidence.databaseWrites===0&&evidence.ownerApprovalGranted===false&&evidence.independentCatalogReviewerApproval===false&&evidence.secretValuesPrinted===false&&evidence.sourceAccessNotAfter===fresh.sourceLimits.rightsNotAfterUtc,"EVIDENCE_SCOPE");
  need(isDeepStrictEqual(Object.keys(evidence.actorEvidence??{}).sort(),Object.keys(fresh.roles).sort())&&Object.values(evidence.actorEvidence).every(x=>x.reviewCandidateUsable===true),"ACTOR_EVIDENCE");
  need(Number.isFinite(Date.parse(fresh.sourceLimits.rightsNotAfterUtc))&&Number.isFinite(now)&&Date.parse(fresh.sourceLimits.rightsNotAfterUtc)>now,"EXPIRED_EXISTING_SCOPE");

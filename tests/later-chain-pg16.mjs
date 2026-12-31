@@ -630,14 +630,15 @@ try{
   step("PRESERVED_"+name);
   if(EARLY){assert.equal(await n("SELECT count(*) FROM clean.phase5_t24_postcommit_witness_v39"),total);step("WITNESSED_"+name)}
   if(name==="FIRST_FLIGHT"&&HORIZON==="T-6h"){
-   // A cycle with 24-hour records gives each 6-hour flight an earlier record
-   // too, here one that failed to get its witness. It must not stop signing.
+   // One flight then holds all three records, the 24-hour one without its
+   // witness. Signing the 6-hour record must not be stopped by either other.
    const owner=await admin.connect();
    try{
     await owner.query("SET session_replication_role=replica");
-    const peer=(await owner.query("INSERT INTO clean.flight_snapshots SELECT (jsonb_populate_record(s,jsonb_build_object('id',nextval('clean.flight_snapshots_id_seq'),'horizon','T-24h'))).* FROM clean.flight_snapshots s WHERE s.horizon='T-6h' AND s.prediction_state='PRE_DEPARTURE' RETURNING id")).rows[0];
-    try{await attest();step("SIGNED_BESIDE_A_24_HOUR_RECORD")}
-    finally{await owner.query("DELETE FROM clean.flight_snapshots WHERE id=$1",[peer.id])}
+    const peers=(await owner.query("INSERT INTO clean.flight_snapshots SELECT (jsonb_populate_record(s,jsonb_build_object('id',nextval('clean.flight_snapshots_id_seq'),'horizon',h))).* FROM clean.flight_snapshots s CROSS JOIN unnest(ARRAY['T-24h','T-90m']) h WHERE s.horizon='T-6h' AND s.prediction_state='PRE_DEPARTURE' RETURNING id")).rows.map(r=>r.id);
+    assert.equal(peers.length,2);
+    try{await attest();step("SIGNED_BESIDE_THE_OTHER_TWO_RECORDS")}
+    finally{await owner.query("DELETE FROM clean.flight_snapshots WHERE id=ANY($1)",[peers])}
    }finally{await owner.query("SET session_replication_role=origin").catch(()=>{});owner.release()}
   }
  }
