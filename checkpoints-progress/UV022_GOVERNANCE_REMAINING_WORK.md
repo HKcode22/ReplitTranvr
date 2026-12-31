@@ -7,12 +7,12 @@ Updated 2026-12-30 UTC. **157 items: 105 done, 52 open.** Before launch: 0. Afte
 | Engineering acceptance target | Wed Dec 30, 2026 |
 | Signed calendar switched on | done Dec 29 (run 52698897175), starts Jan 2 UTC |
 | Airport draw and Day 1 publication | done Dec 30, 00:08 and 00:11 (07:08 and 07:11 UTC) |
-| First paid request | Fri Jan 1, about 9:45 AM (the Dec 31 24-hour request is paused) |
+| First paid request | Thu Dec 31, 3:45 PM (the first 24-hour request) |
 | First service window | Fri Jan 1, 4:00 PM (Jan 2 00:00 UTC) |
 | Last run day | Feb 14; source access ends Feb 17 06:00 UTC |
 
 Sections A to D hold every open item. Section A is what stands between now and the first request.
-Production has collected nothing yet. Checks that only real flights can make are also in
+Production has collected nothing yet (as of Dec 30). Checks that only real flights can make are also in
 [UV022_AFTER_DEPLOYMENT_CHECKS.md](UV022_AFTER_DEPLOYMENT_CHECKS.md).
 
 Tick an item only when its proof exists. **written**: code and unit tests. **tested**: run against a
@@ -27,7 +27,7 @@ on your direction, after a second reading of `uv022-4.txt`. They replace the for
 
 "Tested" means unit tests or a throwaway database. "Real flights" means the rehearsal, which uses real
 provider data and a throwaway database. "Production" means run against the real database. Nothing has
-collected a flight in production yet; the first paid request is Fri Jan 1.
+collected a flight in production yet; the first paid request is Thu Dec 31.
 
 | # | Requirement | Proven by | Proven where | Still open |
 |---|---|---|---|---|
@@ -50,7 +50,7 @@ collected a flight in production yet; the first paid request is Fri Jan 1.
 | Records not written before the cutoff | F026, F027 | producer and writer rebuilt; load tested | unproven in production until Jan 1 |
 | Optional inputs blocked whole records | F024 | a missing input never blocks a record (tests) | no known path |
 | Paid request with no saved response | F003 | never replayed; counted and reported | yes, one request at a time |
-| Too many requests at once (HTTP 429) | F016 | paced requests; 24-hour requests paused | possible; reported |
+| Too many requests at once (HTTP 429) | F016 | paced requests | possible; reported |
 
 ## A. Before the first request: what is still open
 

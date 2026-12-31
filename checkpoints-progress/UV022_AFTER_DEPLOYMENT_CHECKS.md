@@ -6,8 +6,8 @@ of the pre-deployment list.
 ## First days of collection
 
 - [ ] First real day published, request stored and expired on time.
-- [ ] First real T-6h and T-90m records read back. No 24-hour record is expected in Cycle 2: that path is
-      paused (checklist 14 to 16 and 93). A first one is checked only after it is switched on.
+- [ ] First real T-24h, T-6h and T-90m records read back, and the first 24-hour witness. 24-hour records
+      were switched on Dec 30 (release 125).
 - [ ] First Packet B bundle read back before the source copy expires.
 - [ ] Read the share of enrolled records kept each day. The alarm emails only below half
       (`config/phase6b/yield-alarm.json`); every miss is counted in the report. Raise the share to what the

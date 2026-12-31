@@ -23,6 +23,15 @@ const RECORDS="SELECT count(*)::int due,count(*) FILTER (WHERE state='VERIFIED_O
  "count(*) FILTER (WHERE state='VERIFIED_ON_TIME' AND horizon='T-6h')::int six,"+
  "count(*) FILTER (WHERE state='QUARANTINED')::int uncertain "+
  "FROM clean.phase5_cd_pre_task_v39 WHERE manifest_sha256=$1 AND prediction_cutoff_utc>=$2 AND prediction_cutoff_utc<$3";
+// The same two counts per horizon. One horizon that records nothing must not be
+// hidden by another that does.
+const BOARDS_BY_HORIZON="SELECT q.horizon,count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b "+
+ "WHERE b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256))::int stored,min(q.planned_dispatch_utc) first "+
+ "FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 AND q.planned_dispatch_utc>=$2 AND q.planned_dispatch_utc<$3 "+
+ "AND NOT (q.horizon=ANY($4::text[])) AND EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 a WHERE a.query_digest=q.query_digest) "+
+ "GROUP BY q.horizon ORDER BY 1";
+const ENROLLED_BY_HORIZON="SELECT task.horizon,count(*)::int due FROM clean.phase5_cd_pre_task_v39 task "+
+ "WHERE task.manifest_sha256=$1 AND task.prediction_cutoff_utc>=$2 AND task.prediction_cutoff_utc<$3 GROUP BY task.horizon";
 const WINDOWS="SELECT min(service_window_start_utc) first,max(service_window_end_utc) last FROM clean.phase5_fids_allowed_query_v39 "+
  "WHERE manifest_sha256=$1 AND horizon='T-6h' AND service_window_end_utc>=$2 AND service_window_end_utc<$3";
 
@@ -42,11 +51,13 @@ export async function hourlyWatch({client,root,now,attestationOn=false,outcomesO
  const paused=[...loadPausedHorizons()];
  const boards=await row(BOARDS,[m,iso(now-RECENT_MS-15*MINUTE),iso(now-15*MINUTE),paused]);
  if(boards.asked>0&&boards.stored<boards.asked*minimumShare.stored)add("ANSWERS_NOT_STORED",boards.asked-boards.stored,boards.asked);
- // Two or more stored boards and not one flight waiting for its record.
- const older=await row(BOARDS,[m,iso(now-3*HOUR),iso(now-45*MINUTE),paused]);
- if(older.stored>=2){
-  const enrolled=await row(RECORDS,[m,iso(new Date(older.first).getTime()),iso(now+DAY_AHEAD)]);
-  if(enrolled.due===0)add("NOTHING_ENROLLED",0,older.stored);
+ // Two or more stored boards of one horizon and not one flight waiting for its record.
+ const older=(await client.query(BOARDS_BY_HORIZON,[m,iso(now-3*HOUR),iso(now-45*MINUTE),paused])).rows.filter(x=>x.stored>=2);
+ if(older.length){
+  const since=Math.min(...older.map(x=>new Date(x.first).getTime()));
+  const enrolled=(await client.query(ENROLLED_BY_HORIZON,[m,iso(since),iso(now+DAY_AHEAD)])).rows;
+  for(const x of older)if(!enrolled.some(e=>e.horizon===x.horizon&&e.due>0))
+   problems.push({problem:"NOTHING_ENROLLED",count:0,of:x.stored,horizon:x.horizon});
  }
 
  const recent=[m,iso(now-RECENT_MS),iso(now-5*MINUTE)],records=await row(RECORDS,recent);

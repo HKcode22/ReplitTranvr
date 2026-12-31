@@ -7,9 +7,12 @@ import {plannedTimes} from "../scripts/uv022-collection-yield.mjs";
 const root=process.cwd();
 // An hour before the current cycle's first request, whatever its dates are.
 const now=Math.min(...plannedTimes(root,2))-3600000;
-const healthy={overdue:0,published:30,asked:4,stored:4,due:20,kept:18,six:12,uncertain:0,attested:11,matched:9,waiting:12};
+const healthy={overdue:0,enrolledHorizons:["T-24h","T-6h"],published:30,asked:4,stored:4,due:20,kept:18,six:12,uncertain:0,attested:11,matched:9,waiting:12};
 // Answers by query, so each fault can be set on its own.
+const boardsByHorizon=x=>["T-24h","T-6h"].map(horizon=>({horizon,stored:x.stored,first:new Date(now-9000000)}));
 const client=(x,on=true)=>({query:async(sql,args)=>({rows:[
+ sql.includes("GROUP BY q.horizon")?boardsByHorizon(x):
+ sql.includes("GROUP BY task.horizon")?x.enrolledHorizons.map(horizon=>({horizon,due:5})):
  sql.includes("adb_phase6_authorization")?(on?{manifest_sha256:"a".repeat(64)}:undefined):
  sql.includes("int overdue")?{overdue:x.overdue}:
  sql.includes("GROUP BY q.airport_icao")?{airport:"WSSS",published:x.published,requested:0,stored:0}:
@@ -18,7 +21,7 @@ const client=(x,on=true)=>({query:async(sql,args)=>({rows:[
  sql.includes("service_window_end_utc) last")?{first:new Date(now-5*3600000),last:new Date(now-3*3600000)}:
  sql.includes("int due")?{due:x.due,kept:x.kept,uncertain:x.uncertain,six:Date.parse(args[2])<now-6*3600000?x.waiting:x.six}:
  sql.includes("int attested")?{attested:x.attested}:
- sql.includes("int matched")?{matched:x.matched}:{units:0}].filter(Boolean)})});
+ sql.includes("int matched")?{matched:x.matched}:{units:0}].flat().filter(Boolean)})});
 const run=(change={},options={attestationOn:true,outcomesOn:true})=>hourlyWatch({client:client({...healthy,...change}),root,now,...options});
 const names=async change=>(await run(change)).problems.map(p=>p.problem);
 
@@ -31,7 +34,9 @@ test("each kind of loss is named within the hour",async()=>{
  assert.deepEqual(await names({overdue:3}),["REQUESTS_NOT_SENT"]);
  assert.deepEqual(await names({published:0}),["DAY_NOT_PUBLISHED"]);
  assert.deepEqual(await names({stored:3}),["ANSWERS_NOT_STORED"]);
- assert.deepEqual(await names({due:0,kept:0,six:0,waiting:0}),["NOTHING_ENROLLED"]);
+ assert.deepEqual(await names({due:0,kept:0,six:0,waiting:0,enrolledHorizons:[]}),["NOTHING_ENROLLED","NOTHING_ENROLLED"]);
+ // One silent horizon is named even while the other one records flights.
+ assert.deepEqual((await run({enrolledHorizons:["T-6h"]})).problems,[{problem:"NOTHING_ENROLLED",count:0,of:4,horizon:"T-24h"}]);
  // A worker that never ran leaves records unfinished rather than marked missed.
  assert.deepEqual(await names({kept:2,six:2}),["RECORDS_MISSED"]);
  // One record with an unknown write result is reported, however small the run.

@@ -1839,3 +1839,9 @@ step and error code (checkpoint 328).
 
 2026-12-31, releases 124 and 125: V0132 carried into the composed-main check; new cycle package stored
 with 24-hour review fields; acceptance report section 15 and checklist 93 (checkpoint 329).
+
+### UV022 release 126: the hourly watch checks each horizon (2026-12-30)
+
+`scripts/uv022-hourly-watch.mjs` reported `NOTHING_ENROLLED` only when no horizon at all had a flight
+waiting, so working 6-hour records could hide a dead 24-hour path. It now compares stored boards with
+enrolled flights for each horizon. Read-only. Stale lines saying 24-hour requests are paused are corrected.
