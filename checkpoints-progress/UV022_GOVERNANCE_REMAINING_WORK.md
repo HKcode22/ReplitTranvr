@@ -534,6 +534,8 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       Nothing is filled. Built with the model. **After Cycle 2**
       Dec 29: the rule is built and tested (`scoring` in `scripts/uv022-phase7b-inputs.mjs`); no
       model exists to use it yet.
+      Dec 30: the trainer saves a model and applies this rule when scoring (tested on made-up rows).
+      Open: a model fitted on real labelled rows.
 - [ ] 132. **Dataset and model releases carry their own identities** (Phase 7B section 4): each
       dataset release has a manifest of features, labels, split, provenance and a fingerprint; each
       model release names the dataset, code, settings and results it came from. **After Cycle 2**,
@@ -611,6 +613,8 @@ exist and nothing drives them.
       Dec 28: fixed and shown (run 52289671165).
 
 ## 3. The 24-hour horizon
+
+**Now (Dec 30): on for Cycle 2 since release 124. The paragraph below is history.**
 
 **Paused for now (Dec 28):** no 24-hour request is sent, so no units are spent on responses that
 cannot become records (`config/phase6b/paused-horizons.json`; empty the list to resume). Items 14
@@ -920,7 +924,7 @@ Read in full (5,546 lines), and again on Dec 29 (items 91 to 106).
 | Relax Packet B, keep more under an extended plan | 67, 68, 70 | Open; needs a plan that allows it and your decision. Cycle 2 keeps your 7-day plan |
 | API.Market support, second key, both branches' units | 76, 77, 78, 83 | Gateway written; quota reader, key and agreement open |
 | Real departure delay, cancellations, diversions | 6, 84 | Schedule change is the only label; it is not actual delay |
-| 24-hour horizon | 14, 15, 16 | Paused; a limited launch |
+| 24-hour horizon | 14, 15, 16 | Paused then; on since release 124 (Dec 30) |
 | Phase 7B reads everything | 86 | Built; no production records yet |
 | Report built, filled, tested, installed and accepted apart | 33, 52 | For the final release record |
 | Finish, keep Dec 30, no new system | all | Kept |
