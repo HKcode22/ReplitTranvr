@@ -1830,3 +1830,6 @@ collection rule change for Cycle 2.
 
 2026-12-31, release 121: tests and records only. The 24-hour path passed its practice run (checkpoint
 326); it stays off. No product code, schema or collection rule change.
+
+2026-12-31, release 122: 24-hour records switched on for Cycle 2 (checkpoint 327); release-safety rule
+ignores 24-hour requests. Needs a new cycle package and two owner database changes.

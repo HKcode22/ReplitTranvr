@@ -448,7 +448,8 @@ try{
   await q("ALTER ROLE "+login+" LOGIN PASSWORD '"+password+"'");
   await q("GRANT "+role+" TO "+login+" WITH SET TRUE, INHERIT FALSE, ADMIN FALSE");
   await q("GRANT USAGE ON SCHEMA clean TO "+role);
-  await q("GRANT SELECT ON clean.flight_snapshots,clean.phase5_fids_original_binding_v39,clean.fids_query_response TO "+role);
+  // The witness table's own check reads these as the witness, so all six are needed.
+  await q("GRANT SELECT ON clean.flight_snapshots,clean.phase5_fids_original_binding_v39,clean.fids_query_response,clean.flight_population,clean.phase5_fids_allowed_query_v39,clean.phase5_fids_physical_attempt_v39 TO "+role);
   await q("GRANT SELECT,INSERT ON clean.phase5_t24_postcommit_witness_v39 TO "+role);
   witness={t24ReviewerPublicKeyPem:pem("later"),witnessPool:scopedPool(role,login),assertWitnessCommissioned:async()=>true};
  }

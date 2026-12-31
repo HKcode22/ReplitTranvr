@@ -100,3 +100,4 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 73 | release 119 against the files committed | complete | wrong: the new witness review document was never added, so CI failed and the clock stayed pinned to release 118 | added in release 120; new files are staged by name before release |
 | 74 | database chain run with a moved clock | passes at any time of day | wrong: started near UTC midnight it failed, because outcome requests are held until after it | test now starts past midnight; product rule unchanged |
 | 75 | source database login check, Dec 30 23:26 and 23:28 UTC | held | passed at 23:29 with nothing changed; cause unknown | watch for it at the next release |
+| 76 | witness login rights against what the witness step needs | four tables reviewed | wrong: the table check reads three more, so every witness would be refused | owner check and grant; test grants the six it needs |

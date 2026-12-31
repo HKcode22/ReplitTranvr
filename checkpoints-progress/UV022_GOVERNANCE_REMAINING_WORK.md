@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **157 items: 103 done, 54 open.** Before launch: 0. After launch: 19. Before Cycle 3: 6. Later: 29. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **157 items: 104 done, 53 open.** Before launch: 0. After launch: 19. Before Cycle 3: 6. Later: 28. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -328,8 +328,10 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       and a practice run of enrollment, PRE record and witness.
       Dec 31, run 52870316748: built and run end to end on a disposable database. It stays switched off
       until a cycle's package turns it on and `T-24h` is taken off the paused list.
-- [ ] 15. A 24-hour failure never blocks 6-hour or 90-minute records. *check with item 16*
+- [x] 15. A 24-hour failure never blocks 6-hour or 90-minute records. *check with item 16*
       Dec 29: see item 93 for the three places that must change first.
+      Dec 31, run 52878723542: a 6-hour record was signed and labelled beside a 24-hour record that
+      had no witness, and a 24-hour witness failure left its record saved.
 - [x] 16. Practice run for the 24-hour path. *missing*
       Dec 30, run 52860364504: on a disposable database, 24-hour packets were stored, receipted and
       proved, and the collector's own reader accepted both flights. Not yet run: enrollment, PRE
@@ -466,6 +468,8 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       read" instead of "none observed", signing and matching carry it, and V0132 is the database read
       without the three clauses. Not applied to production, and no database test yet has a flight with
       both records.
+      Dec 31: 24-hour records switched on in the files. The code is done and proven. Open: your two
+      database commands (V0132, and read rights on three tables for the witness login).
 - [ ] 94. **More from AeroDataBox than the departure board gives now: arrivals and aircraft
       position.** The signed requests ask for departures only and no position. Arrivals would give
       incoming delays and turnaround (item 61) at the same 2 units a call (provider specification;
