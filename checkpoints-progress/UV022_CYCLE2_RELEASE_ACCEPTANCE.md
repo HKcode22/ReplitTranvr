@@ -208,3 +208,15 @@ By your instruction. It replaces "24-hour requests paused" in sections 4, 5 and 
 
 A 24-hour record gets no label of its own. A release no longer counts 24-hour requests when deciding
 whether it is safe, since no 24-hour record waits for an outcome.
+
+## 16. Releases 129 and 130 (Dec 31, Pacific): current state
+
+- UV022 is deployed. The clock starts jobs only when the branch head equals its pinned commit.
+- All three horizons are on. No paid request has been made yet; the first is Dec 31 at 3:45 PM.
+- Release 129 changed wording only.
+- Release 130: the checklist is retitled; the unused BTS reader translates our airport and airline
+  codes; and a release is now refused from a 24-hour request until its cutoff. This adds to section
+  15, where a release no longer counted 24-hour requests at all.
+- Units at the Dec 31 free check (run 52963321553): 56,377 of 60,000 left, 920 scheduled before the
+  renewal on Jan 3 at 6:21 PM, floor 1,000 kept.
+

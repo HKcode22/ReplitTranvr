@@ -1868,3 +1868,7 @@ Checklist title, one offline function with its test, and a checkpoint; no collec
 database object or signed value changes.
 It also makes the release-gap check refuse a release while a 24-hour record is being written
 (request to cutoff).
+
+## Release 131 (2026-12-31): current state in the acceptance report
+
+Acceptance report section 16 and a checklist note on BTS column names. Wording only.

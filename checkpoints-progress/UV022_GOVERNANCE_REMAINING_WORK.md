@@ -439,6 +439,9 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       Dec 31: fixed a mismatch before it could matter. BTS uses codes like JFK and AA; our records
       carry KJFK and AAL. `flightRates()` now translates them. An airport or airline it cannot
       translate surely stays missing.
+      Dec 31: BTS's own field page lists FlightDate, Reporting_Airline, Origin, Dest, DepDel15 and
+      Cancelled. Diverted was not confirmed, and no page showed the real file's header row or reuse
+      terms. A real file settles the names.
 - [ ] 65. Fill the empty `historical_feature_store`: warm-up, as-of selection, minimum support and publication times (f.8 section 12.2.1); nothing backdated. **Cycle 2**
       Dec 28: the signed store is still empty. The extra-inputs history is separate from it: only
       windows ended and read before the record, at least 20 departures for a share, nothing
