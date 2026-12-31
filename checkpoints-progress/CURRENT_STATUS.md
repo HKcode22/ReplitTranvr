@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**LAMP matched reduced-candidate replay verified (CI 52881383175, zero fits); plan gains experiment register and owner-action queue.** Local offline 1283/1283 on `b367f8b5`; five parent workflows green. L0 ready, L1 HOLD on partner authorization, L2 not started. No promotion. [Checkpoint](./2026-12-31/2026-12-31T14-19-34-821Z-b367f8b5f564.md).
+
 **E07 individual specialists independently verified; E08 frozen nested-probability replay implemented.** 22 recent independently verified native fits, 32 maps (not lifetime unique weights), exact parent 1254/1254. New replay intended zero fits/maps, pending. [Checkpoint](./2026-12-30/2026-12-30T08-45-00-000Z-f92ab39d2315.md).
 
 **E07/E09 four actual CatBoost fits and sixteen calibration maps completed; independent archive audit pending.** 18 previously independently verified fits plus 4 new source-CI verified fits; 16 prior maps plus 16 new source-CI verified maps (recent batch counts, not deduplicated lifetime). E12 board guards verified 1254/1254; all six parent workflows green. [Checkpoint](./2026-12-30/2026-12-30T08-32-00-000Z-6f81a4b74581.md).
