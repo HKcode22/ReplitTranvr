@@ -1884,3 +1884,7 @@ New read-only query file (tested against the chain tables in CI, run 52973536348
 ## Release 134 (2026-12-31): owner SQL tightened, live rehearsal test fix
 
 Owner database queries now separate cycles, reservations from stored answers, expired links from data still held, and report unregistered, mistyped and missing extra inputs; tests feed them bad rows. The live rehearsal test compares the signed 24-hour roster with the number published instead of the offline count; the rehearsal workflow can be limited to chosen horizons. Checkpoints 337 (part 1) and 338, corrections to 334 and 335. No collection rule, record, database object or signed value changes.
+
+## Release 135 (2026-12-31): checkpoint 339
+
+Real-flight rehearsal results part 2 (T-24h repeat passed, T-90m passed), extra-input census across three horizons, deadline margins. Documentation only; no collection rule, record, database object or signed value changes.
