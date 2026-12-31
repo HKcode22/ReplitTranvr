@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **157 items: 101 done, 56 open.** Before launch: 0. After launch: 19. Before Cycle 3: 6. Later: 31. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **157 items: 103 done, 54 open.** Before launch: 0. After launch: 19. Before Cycle 3: 6. Later: 29. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -310,7 +310,7 @@ Needed for collection to carry on after Cycle 2.
 
 Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
 
-- [ ] 14. Build the 24-hour record path: its own witness step, enrollment and PRE record
+- [x] 14. Build the 24-hour record path: its own witness step, enrollment and PRE record
       (f.8 section 5.2). The writer accepts 24-hour records only with that witness. *missing job*
       Dec 28: correction, a witness login secret and a reviewer key from November are stored (not yet
       checked). What is missing is a wake lane, the 24-hour review step and a practice run.
@@ -326,9 +326,11 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       Dec 30, release 120: the 6 and 90-minute record job now also publishes and signs the 24-hour
       packets when the switch is on, with their receipts and proofs. Still open: resuming the requests
       and a practice run of enrollment, PRE record and witness.
+      Dec 31, run 52870316748: built and run end to end on a disposable database. It stays switched off
+      until a cycle's package turns it on and `T-24h` is taken off the paused list.
 - [ ] 15. A 24-hour failure never blocks 6-hour or 90-minute records. *check with item 16*
       Dec 29: see item 93 for the three places that must change first.
-- [ ] 16. Practice run for the 24-hour path. *missing*
+- [x] 16. Practice run for the 24-hour path. *missing*
       Dec 30, run 52860364504: on a disposable database, 24-hour packets were stored, receipted and
       proved, and the collector's own reader accepted both flights. Not yet run: enrollment, PRE
       record, witness.
@@ -357,6 +359,8 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       24-hour records (the current setting).
       **Decided Dec 29: you chose to launch without 24-hour records.** Items 14 to 16 stay open and
       are not work for Cycle 2.
+      Dec 31, run 52870316748: passed. Both flights were stored, proved, enrolled, recorded and
+      witnessed. No 24-hour flight has been collected in production.
 - [ ] 17. Weather as known at the cutoff, 4 features (origin visibility and wind, origin and
       destination forecast category), stored with its time, never blocking PRE (f.8 section 10;
       Amendment E).

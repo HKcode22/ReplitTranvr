@@ -1827,3 +1827,6 @@ V0132 written and not applied). Cycle 2's package, records and database are unch
 2026-12-30, release 120: the record job publishes 24-hour packets for a cycle that switches them on (off
 for Cycle 2); adds the witness document release 119 left out; database chain test fixes. No schema or
 collection rule change for Cycle 2.
+
+2026-12-31, release 121: tests and records only. The 24-hour path passed its practice run (checkpoint
+326); it stays off. No product code, schema or collection rule change.
