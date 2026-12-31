@@ -13,7 +13,22 @@ concurrency:
   group: uv022-live-rehearsal
   cancel-in-progress: false
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      horizons: ${{ steps.pick.outputs.horizons }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      # "horizons" in the config file limits the run to some horizons (a repeat of one that failed
+      # for a test reason). Left out, all three run.
+      - id: pick
+        run: |
+          node -e 'const c=JSON.parse(require("fs").readFileSync("config/phase6b/live-rehearsal.json","utf8"));const ok=["T-6h","T-24h","T-90m"];const h=Array.isArray(c.horizons)&&c.horizons.length&&c.horizons.every(x=>ok.includes(x))?c.horizons:ok;console.log("horizons="+JSON.stringify(h))' >> "$GITHUB_OUTPUT"
   live-rehearsal:
+    needs: plan
     environment: phase6-protected-runtime
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -22,7 +37,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        horizon: [T-6h, T-24h, T-90m]
+        horizon: ${{ fromJSON(needs.plan.outputs.horizons) }}
     services:
       postgres:
         image: postgres:16

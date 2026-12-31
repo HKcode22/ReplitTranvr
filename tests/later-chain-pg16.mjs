@@ -399,7 +399,7 @@ try{
    t24Policy:{policyBytes:dailyPolicy,policySha256:hash(dailyPolicy),reviewerPublicKeyPem:pem("later")}});
   console.log("UV022_LATER_CHAIN_T24",JSON.stringify({status:roster.status,selected:roster.selected,reviewed:roster.reviewed,rejected:roster.rejected,heldShards:roster.heldShards}));
   assert.equal(roster.status,"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO");
-  assert.deepEqual([roster.selected,roster.rejected,roster.heldShards],[FLIGHTS,0,0]);
+  assert.deepEqual([roster.selected,roster.rejected,roster.heldShards],[LIVE?records.t24.published:FLIGHTS,0,0]);
   step("COLLECTOR_ACCEPTS_STORED_24_HOUR_PACKETS");
  }
 

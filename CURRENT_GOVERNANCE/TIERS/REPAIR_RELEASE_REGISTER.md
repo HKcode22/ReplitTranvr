@@ -1880,3 +1880,7 @@ New read-only query file (tested against the chain tables in CI, run 52973536348
 ## Release 133 (2026-12-31): retention policy version 2
 
 `retention-policy.json` records model training on coarse bands and derived statistics as allowed (restating the Dec 28 owner decision); checklist notes on items 65 and 95. No collection rule, record, database object or signed value changes.
+
+## Release 134 (2026-12-31): owner SQL tightened, live rehearsal test fix
+
+Owner database queries now separate cycles, reservations from stored answers, expired links from data still held, and report unregistered, mistyped and missing extra inputs; tests feed them bad rows. The live rehearsal test compares the signed 24-hour roster with the number published instead of the offline count; the rehearsal workflow can be limited to chosen horizons. Checkpoints 337 (part 1) and 338, corrections to 334 and 335. No collection rule, record, database object or signed value changes.

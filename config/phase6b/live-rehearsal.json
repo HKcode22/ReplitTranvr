@@ -1,1 +1,8 @@
-{"schema":"travnr.uv022.live-rehearsal.v1","run":8,"about":"Raise run by one to rehearse again. 4 provider units for each of the three horizons."}
+{
+ "schema": "travnr.uv022.live-rehearsal.v1",
+ "run": 9,
+ "about": "Raise run by one to rehearse again. 4 provider units for each horizon. \"horizons\" (optional) limits the run to some of T-6h, T-24h, T-90m; left out, all three run.",
+ "horizons": [
+  "T-24h"
+ ]
+}
