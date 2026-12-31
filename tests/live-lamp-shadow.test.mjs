@@ -46,3 +46,18 @@ test('covered airport with impossible receipt or no matching rows is a shadow ga
     assert.equal(out.z.z_d_lamp_cig, 4);
   }
 });
+
+test('covered airport with a received run but no usable target-time values is a shadow gap', () => {
+  for (const badRun of [new Map([[dep - 3600000, [4, 6, 10, 0, 5, 10, 20, 0, 0]]]),
+    new Map([[dep, Array(9).fill(NaN)]])]) {
+    const out = lampInputs({ ...runs, ORD: { ...runs.ORD, run: badRun } }, { origin: 'ORD', dest: 'DFW', schedDep: dep, schedArr: arr }, T);
+    assert.deepEqual(out.gaps, ['z_o_lamp_* (no usable target-time forecast values)']);
+    assert.ok(LAMP_KEYS.filter(k => k.startsWith('z_o_')).every(k => out.z[k] === null));
+    assert.equal(out.z.z_d_lamp_cig, 4);
+  }
+});
+test('partial target-time weather and valid zero remain usable, not a whole-source gap', () => {
+  const partial = new Map([[dep, [NaN, NaN, NaN, 0, NaN, NaN, NaN, NaN, NaN]]]);
+  const out = lampInputs({ ...runs, ORD: { ...runs.ORD, run: partial } }, { origin: 'ORD', dest: 'DFW', schedDep: dep, schedArr: arr }, T);
+  assert.deepEqual(out.gaps, []); assert.equal(out.z.z_o_lamp_gst, 0); assert.equal(out.z.z_o_lamp_cig, null);
+});

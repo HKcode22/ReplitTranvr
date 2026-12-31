@@ -33,13 +33,21 @@ jobs:
           import assert from 'node:assert/strict';
           import {readFileSync} from 'node:fs';
           const r=JSON.parse(readFileSync('research-e08/lamp-candidate.json','utf8'));
-          assert.equal(r.schema,'travnr-e08-lamp-candidate-archive-v1');
+          assert.equal(r.schema,'travnr-e08-lamp-candidate-archive-v2');
+          assert.equal(r.reducedIdentity.version,'travnr-combined-ui6h-av-2026-10');
+          assert.equal(r.census.uniqueOperatingFlights,null);
+          assert.equal(r.census.totalHeadInputReferences,r.groups.reduce((n,g)=>n+g.rows,0));
+          assert.ok(r.census.distinctInputObjects>0&&r.census.distinctInputObjects<=r.census.totalHeadInputReferences);
+          assert.equal(r.reducedCandidateSelected,false);assert.equal(r.reducedCandidateAccuracyMeasured,false);
           assert.equal(r.groups.length,3);
           assert.equal(r.actualNewModelFits+r.newCalibrationFits,0);
           for(const k of ['actualSourceOutage','actualOriginalSourceReceiptVerified','independentProspectiveAccuracyMeasured','outcomeLabelsAccessed','selectionPerformed','projectionApplied','modelPromotionAllowed','customerReady'])assert.equal(r[k],false);
           for(const g of r.groups){
             assert.ok(g.rows>=30&&g.maxRawParityError<1e-6);
             assert.equal(Object.keys(g.scenarios).length,3);
+            assert.equal(g.reducedCandidate.allLampMaskInvariant,true);
+            assert.equal(g.reducedCandidate.raw.rows,g.rows);
+            for(const a of [...Object.values(g.reducedCandidate.rankVsFull),...Object.values(g.reducedCandidate.rankVsMasked)])assert.equal(a.retained+a.replaced,a.slots);
             for(const z of Object.values(g.scenarios)){
               assert.equal(z.raw.rows,g.rows);assert.equal(z.calibrated.rows,g.rows);
               assert.ok(z.originalFiniteCells<=z.maskedCells);

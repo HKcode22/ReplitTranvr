@@ -12,6 +12,7 @@ import {featureVector} from '../server/ml/combined/features.mjs';
 import {probability,isotonic} from '../server/ml/combined/lightgbm-text.mjs';
 import {LAMP_KEYS} from '../server/live/lamp.mjs';
 import {exactShadow6Horizon} from '../server/live/shadow-6h-evidence.mjs';
+import {canonical} from '../server/live/util.mjs';
 
 const HEADS=['cancel','material','dot'];
 const SCENARIOS={ORIGIN_LAMP_NULL:LAMP_KEYS.filter(k=>k.startsWith('z_o_')),
@@ -47,6 +48,21 @@ export function rankChange(before,after,head){
  return {slots,retained,replaced:slots-retained,changedRows:delta.filter(x=>x>1e-12).length,
   meanAbsoluteChange:avg(delta),maximumAbsoluteChange:Math.max(...delta)};
 }
+// Hash exact canonical input objects, not labels, row identities or model outputs.
+// Distinct input vectors are not necessarily distinct operating flights.
+export function archiveInputCensus(groups){
+ need(Array.isArray(groups)&&groups.length>0&&groups.length<=3,'bounded archive groups');
+ const seen=new Set(),byGroup=[];
+ for(const g of groups){
+  need(object(g)&&HEADS.includes(g.head)&&Array.isArray(g.rows)&&g.rows.length>0&&g.rows.length<=500,'invalid census group');
+  const hashes=g.rows.map(r=>{need(object(r?.input),'invalid census input');return hash(canonical(r.input));});
+  const set=new Set(hashes);for(const h of set)seen.add(h);
+  byGroup.push({head:g.head,rows:hashes.length,distinctInputObjects:set.size,orderedInputDigest:hash(canonical(hashes))});
+ }
+ return {totalHeadInputReferences:byGroup.reduce((n,g)=>n+g.rows,0),distinctInputObjects:seen.size,
+  sameOrderedInputsAcrossHeads:new Set(byGroup.map(g=>g.orderedInputDigest)).size===1,byGroup,
+  uniqueOperatingFlights:null};
+}
 function nativeScores(bundle,h,input){
  const raw={},calibrated=scoreCombined(bundle,input,6);
  need(calibrated.horizonHours===6&&typeof calibrated.abstain==='boolean','wrong scored horizon/support');
@@ -71,14 +87,24 @@ export function auditLampCandidate(){
  need(bytes.length>0&&bytes.length<=30_000_000,'archive compressed bounds');
  const fixtures=JSON.parse(gunzipSync(bytes,{maxOutputLength:60_000_000}).toString('utf8'));
  need(Array.isArray(fixtures)&&fixtures.length===3&&HEADS.every(k=>fixtures.filter(g=>g?.head===k&&g.hours===6&&g.component===0).length===1),'exact three original parity groups');
+ const census=archiveInputCensus(fixtures);
+ const reducedDir=fileURLToPath(new URL('../models/candidates/ui6h-av-2026-10/',import.meta.url));
+ const reduced=loadModel(reducedDir),reducedIdentity=loadedModelIdentity(reduced);
+ need(JSON.stringify(reducedIdentity)===JSON.stringify(savedModelIdentity(reducedDir)),'reduced artifact readback differs');
+ need(reducedIdentity.version==='travnr-combined-ui6h-av-2026-10'&&reduced.manifest.candidate===true&&reduced.manifest.shadowOnly===true&&reducedIdentity.componentCount===3&&reducedIdentity.horizonsHours.length===1&&reducedIdentity.horizonsHours[0]===6,'wrong reduced candidate');
+ need(canonical(bundle.manifest.label)===canonical(reduced.manifest.label),'candidate target definitions differ');
+ const rh=exactShadow6Horizon(reduced);
+ for(const k of HEADS)need(rh.heads[k].length===1&&rh.heads[k][0].kind==='lgbm'&&rh.heads[k][0].meta.features.every(n=>!LAMP_KEYS.includes(n)),'reduced candidate must not read LAMP features');
  const groups=[];
  for(const g of fixtures){
   need(Array.isArray(g.rows)&&g.rows.length>=30&&g.rows.length<=500,'bounded parity group');
-  const original=JSON.stringify(g.rows),base=[],masks=Object.fromEntries(Object.keys(SCENARIOS).map(k=>[k,{scores:[],maskedCells:0,originalFiniteCells:0}]));
+  const original=JSON.stringify(g.rows),base=[],reducedScores=[],masks=Object.fromEntries(Object.keys(SCENARIOS).map(k=>[k,{scores:[],maskedCells:0,originalFiniteCells:0}]));
   let maxRawParityError=0;
   for(const row of g.rows){
    need(object(row)&&object(row.input)&&object(row.input.extra)&&valid(row.p),'invalid archive input');
    const b=nativeScores(bundle,h,row.input);base.push(b);
+   const q=nativeScores(reduced,rh,row.input),qNull=nativeScores(reduced,rh,maskLamp(row.input,LAMP_KEYS).input);
+   need(canonical(q)===canonical(qNull),'reduced candidate changed under LAMP-only mask');reducedScores.push(q);
    maxRawParityError=Math.max(maxRawParityError,Math.abs(b.raw[g.head]-row.p));
    need(maxRawParityError<1e-6,'Python parity tolerance');
    for(const [name,keys] of Object.entries(SCENARIOS)){
@@ -90,11 +116,15 @@ export function auditLampCandidate(){
   const summary=a=>({raw:coherence(a.map(r=>r.raw)),calibrated:coherence(a.map(r=>r.calibrated)),
     supportAbstentionRows:a.filter(r=>r.calibrated.abstain).length});
   groups.push({archiveHead:g.head,rows:g.rows.length,maxRawParityError,baseline:summary(base),
+   reducedCandidate:{...summary(reducedScores),allLampMaskInvariant:true,
+    rankVsFull:Object.fromEntries(HEADS.map(k=>[k,rankChange(base.map(x=>x.calibrated),reducedScores.map(x=>x.calibrated),k)])),
+    rankVsMasked:Object.fromEntries(HEADS.map(k=>[k,rankChange(masks.ALL_LAMP_NULL.scores.map(x=>x.calibrated),reducedScores.map(x=>x.calibrated),k)]))},
    scenarios:Object.fromEntries(Object.entries(masks).map(([name,z])=>[name,{
     maskedCells:z.maskedCells,originalFiniteCells:z.originalFiniteCells,...summary(z.scores),
     calibratedRankChange:Object.fromEntries(HEADS.map(k=>[k,rankChange(base.map(x=>x.calibrated),z.scores.map(x=>x.calibrated),k)]))}]))});
  }
- return {schema:'travnr-e08-lamp-candidate-archive-v1',identity,archiveCompressedSha256:hash(bytes),featureCounts,groups,
+ return {schema:'travnr-e08-lamp-candidate-archive-v2',identity,reducedIdentity,census,archiveCompressedSha256:hash(bytes),featureCounts,groups,
+  reducedCandidateSelected:false,reducedCandidateAccuracyMeasured:false,
   archiveRowsNotIndependentFlights:true,uniqueFlightCount:null,actualNewModelFits:0,newCalibrationFits:0,
   actualSourceOutage:false,actualOriginalSourceReceiptVerified:false,independentProspectiveAccuracyMeasured:false,
   outcomeLabelsAccessed:false,selectionPerformed:false,projectionApplied:false,modelPromotionAllowed:false,customerReady:false};
@@ -104,5 +134,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
  const report=auditLampCandidate();mkdirSync(dirname(resolve(a[1])),{recursive:true});
  writeFileSync(resolve(a[1]),JSON.stringify(report,null,2)+'\n',{flag:'wx',mode:0o600});
  console.log('E08_LAMP_CANDIDATE_IDENTITY',JSON.stringify(report.identity));
+ console.log('E08_LAMP_REDUCED_IDENTITY',JSON.stringify(report.reducedIdentity));
+ console.log('E08_LAMP_ARCHIVE_CENSUS',JSON.stringify(report.census));
  for(const g of report.groups)console.log('E08_LAMP_CANDIDATE_GROUP',JSON.stringify(g));
 }

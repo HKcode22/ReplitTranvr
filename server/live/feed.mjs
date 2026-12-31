@@ -234,6 +234,8 @@ export function lampInputs(runs, leg, T) {
     if (!LAMP_AIRPORT_SET.has(apt)) { for (const k of LAMP_KEYS) if (k.startsWith(`z_${side}_`)) z[k] = null; continue; }
     const r = runs?.[apt];
     if (!lampRunAvailable(r, T)) gaps.push(`z_${side}_lamp_* (LAMP run not received by T)`);
+    else if (LAMP_KEYS.filter(k => k.startsWith(`z_${side}_`)).every(k => z[k] === null))
+      gaps.push(`z_${side}_lamp_* (no usable target-time forecast values)`);
   }
   return { z, gaps };
 }
