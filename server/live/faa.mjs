@@ -68,6 +68,22 @@ function nums(lines, k) {
  * feed only the new z_o_plan_now / z_d_plan_now inputs; z_o_plan / z_d_plan stay exactly as before.
  * Off by default: no model uses the new inputs until a retrain with the matching training parser. */
 export const faaUntilOn = (env = process.env) => env.LIVE_FAA_UNTIL === 'on';
+// Dec 31: FAA posts some flow-evaluation (FEA/FCA) route advisories with no SIGNATURE line or DCCOPS
+// footer (ADVZY 015 of Dec 31 2026). Such a page failed the identity check, marked the whole FAA feed
+// incomplete and refused every flight for three days. Behind LIVE_FAA_UNSIGNED_FEA=on (default off),
+// an unsigned page counts as read only when its header names an FEA or FCA advisory of that day and
+// number and it parses to no program and no plan; any other unsigned page still fails closed.
+export const faaUnsignedFeaOn = (env = process.env) => env.LIVE_FAA_UNSIGNED_FEA === 'on';
+export function unsignedFeaPage(raw, day, number) {
+  if (!Array.isArray(raw) || raw.some(x => typeof x !== 'string')) return false;
+  const L = raw.filter(x => x !== 'ATCSCC Advisory'), h = HDR.exec(L[0] ?? '');
+  if (!h || !/^(FEA|FCA)\b/.test(h[6])) return false;
+  if (L.some(x => x.startsWith('SIGNATURE') || /DCCOPS/.test(x))) return false;
+  const yr = Number(h[5]) + (h[5].length === 2 ? 2000 : 0), clock = civilUtc(yr, Number(h[3]), Number(h[4]));
+  if (clock === null || new Date(clock).toISOString().slice(0, 10) !== day || Number(h[1]) !== number) return false;
+  const r = parseAdvisory(raw, { untilPlans: true });
+  return r.events.length === 0 && r.plans.length === 0;
+}
 // Next UTC time at or after the plan's signature with the given HHMM.
 export function untilTime(sig, hhmm) {
   const h = Math.floor(hhmm / 100), m = hhmm % 100;
@@ -339,7 +355,7 @@ export function advisoryListSendTimes(html) {
 export async function fetchAdvisories(now, {
   fetch = globalThis.fetch, cache, maxPages = 400,
   collectionDeadlineMs = 20000, requestDeadlineMs = 6000,
-  receivedAt = () => Date.now(), utcDays = 2, untilPlans = faaUntilOn()
+  receivedAt = () => Date.now(), utcDays = 2, untilPlans = faaUntilOn(), unsignedFea = faaUnsignedFeaOn()
 } = {}) {
   if (!Number.isSafeInteger(collectionDeadlineMs) || collectionDeadlineMs < 25 ||
       collectionDeadlineMs > 60000 || !Number.isSafeInteger(requestDeadlineMs) ||
@@ -354,7 +370,7 @@ export async function fetchAdvisories(now, {
   if (![2, 3].includes(utcDays)) throw Error('Invalid FAA acquisition limits');
   const days = Array.from({ length: utcDays }, (_, k) => new Date(now - k * 86_400_000).toISOString().slice(0, 10));
   const events = [], plans = [];
-  let pages = 0, failed = 0, truncated = false;
+  let pages = 0, failed = 0, truncated = false, unsignedFeaSkipped = 0;
   const done = new Set();
   for (const d of days) {
     if (remaining() <= 0) { truncated = true; break; }
@@ -375,11 +391,13 @@ export async function fetchAdvisories(now, {
         if (h === null) { failed++; continue; }
         lines = advisoryLines(h);
         const id=advisoryIdentity(lines);
+        if(!id&&unsignedFea&&unsignedFeaPage(lines,d,Number(link.split('advn=')[1]))){unsignedFeaSkipped++;if(cache)await cache.set(link,lines);continue;}
         if(!id||id.day!==d||id.number!==Number(link.split('advn=')[1])){failed++;continue;}
         firstSeen = receivedAt();
         if (cache) await cache.set(link, lines);
       }
       const id=advisoryIdentity(lines);
+      if(!id&&unsignedFea&&unsignedFeaPage(lines,d,Number(link.split('advn=')[1]))){unsignedFeaSkipped++;continue;}
       if(!id||id.day!==d||id.number!==Number(link.split('advn=')[1])){failed++;continue;}
       const r = parseAdvisory(lines, { untilPlans });
       events.push(...r.events);
@@ -393,7 +411,7 @@ export async function fetchAdvisories(now, {
   if (!Number.isFinite(fetchedAt) || fetchedAt < now)
     throw Error('FAA source clock reversed');
   const coversFrom = Date.parse(days.at(-1) + 'T00:00:00Z');
-  return { events, plans, fetchedAt, coversFrom, pagesFetched: pages, failed,
+  return { events, plans, fetchedAt, coversFrom, pagesFetched: pages, failed, unsignedFeaSkipped,
     truncated, complete: failed===0 && !truncated };
 }
 
