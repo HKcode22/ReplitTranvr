@@ -4,7 +4,7 @@ name: UV022 live label (real flights to a matched label, disposable database)
 # it, asks the provider for the real outcome and matches it. About 6 provider
 # units, a database thrown away with the runner, and no production access.
 # Nothing from a flight is printed. Change this file's run number to repeat.
-# run: 2
+# run: 3
 on:
   push:
     branches: [phase6b/uv022-clean-restart]

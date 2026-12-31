@@ -1,5 +1,5 @@
 name: UV022 live rehearsal (real flights, disposable database)
-# Runs the practice chain on real flights: two real provider requests (4 units),
+# Runs the practice chain on real flights: two real provider requests (4 units) for each horizon,
 # a database that is thrown away with the runner, and no production access.
 # The provider key is the only stored value it reads, and nothing from a flight
 # is printed. Ask for a run by raising "run" in config/phase6b/live-rehearsal.json.
@@ -17,6 +17,12 @@ jobs:
     environment: phase6-protected-runtime
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    # One at a time: two at once would trip the provider's request limit.
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        horizon: [T-6h, T-24h, T-90m]
     services:
       postgres:
         image: postgres:16
@@ -54,6 +60,7 @@ jobs:
           UV022_LIVE_PROVIDER_KEY: ${{ secrets.AERODATABOX_API_KEY }}
           PGPASSWORD: uv022_disposable_fixture_only
           UV022_PG16_ONLY: later-chain
+          UV022_LATER_HORIZON: ${{ matrix.horizon }}
           # Airport status is read as production reads it, so its inputs are counted.
           UV022_FAA_STATUS: '1'
           UV022_DESTINATION_WEATHER: '1'

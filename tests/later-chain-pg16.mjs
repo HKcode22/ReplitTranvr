@@ -764,6 +764,18 @@ try{
    console.log("UV022_LATER_CHAIN_EXTENDED",JSON.stringify({registered:registry.features.length,records:data.summary.recordsWithExtended,
     mostPresentOnOneRecord:best,present:data.summary.extendedPresent}));
    assert.ok(best>=(LIVE?25:30),"fewer extra inputs than expected: "+best);
+   // The queries the owner pastes into production, run on what this chain stored.
+   // Rows are counts; the one that shows a whole record is only counted.
+   const checks=readFileSync(new URL("../scripts/uv022-owner-data-check.sql",import.meta.url),"utf8").split(/^-- @/m).slice(1);
+   assert.equal(checks.length,16);
+   for(const check of checks){
+    const name=check.slice(0,check.search(/\s/)),{rows}=await q(check.slice(check.indexOf("\n")+1));
+    console.log("UV022_LATER_CHAIN_OWNER_CHECK",name,rows.length,
+     ["02_record_states","03_kept_records","04_record_inputs","08_labels","13_records_outliving_their_source"].includes(name)?JSON.stringify(rows).slice(0,1500):"");
+    if(name==="06_values_out_of_range")assert.equal(rows.length,0,"a stored value is outside its range");
+    if(name==="07_records_missing_extras")assert.equal(Number(rows[0].without_extras),0,"a kept record has no extra inputs");
+    if(name==="03_kept_records")assert.ok(rows.length>0,"no kept record found by the owner query");
+   }
    for(const value of sources)assert.ok(!JSON.stringify(data.rows.map(r=>r.extended)).includes(value),"a source value is in the extra inputs");
    await q("UPDATE uv022_research.extended_feature SET research_expiry_utc=clock_timestamp()-interval '1 second'");
    assert.equal((await storeNotes(writer,{features:[],labels:[],registry})).expired,rowsKept.length);
