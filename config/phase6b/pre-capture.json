@@ -1,6 +1,6 @@
 {
  "schema": "travnr.uv022.pre-capture.v1",
- "about": "Reviewed settings for collecting T-6h and T-90m records. Nothing here names a cycle, date or airport. To change a value: edit this file, release, then rebuild and store the cycle package.",
+ "about": "Reviewed settings for collecting T-24h, T-6h and T-90m records. Nothing here names a cycle, date or airport. To change a value: edit this file, release, then rebuild and store the cycle package.",
  "adoptedAtUtc": "2026-12-27T11:30:00.000Z",
  "reviewedRightsSha256": "0e921e6e945637d8eaae52a7e523de3da6b11b7c21124e6b807de993dd849e13",
  "documents": {
@@ -10,7 +10,7 @@
   "departureTime": "config/phase6b/reviews/selected-departure-time.md",
     "t24Witness": "config/phase6b/reviews/t24-witness.md"
  },
-  "t24Records": { "enabled": false },
+  "t24Records": { "enabled": true },
  "departureTimeVersion": "provider-scheduled-departure-first-reported-v1",
  "sourceAccessSeconds": 82800,
  "maximumPopulationStalenessSeconds": 10800,

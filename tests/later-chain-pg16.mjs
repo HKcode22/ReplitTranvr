@@ -448,7 +448,7 @@ try{
   await q("ALTER ROLE "+login+" LOGIN PASSWORD '"+password+"'");
   await q("GRANT "+role+" TO "+login+" WITH SET TRUE, INHERIT FALSE, ADMIN FALSE");
   await q("GRANT USAGE ON SCHEMA clean TO "+role);
-  await q("GRANT SELECT ON clean.flight_snapshots,clean.phase5_fids_original_binding_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_fids_allowed_query_v39,clean.fids_query_response,clean.flight_population TO "+role);
+  await q("GRANT SELECT ON clean.flight_snapshots,clean.phase5_fids_original_binding_v39,clean.fids_query_response TO "+role);
   await q("GRANT SELECT,INSERT ON clean.phase5_t24_postcommit_witness_v39 TO "+role);
   witness={t24ReviewerPublicKeyPem:pem("later"),witnessPool:scopedPool(role,login),assertWitnessCommissioned:async()=>true};
  }
@@ -628,7 +628,17 @@ try{
   assert.equal(await n("SELECT count(*) FROM phase7_private.pre_fragment_v39"),total);
   step("PRESERVED_"+name);
   if(EARLY){assert.equal(await n("SELECT count(*) FROM clean.phase5_t24_postcommit_witness_v39"),total);step("WITNESSED_"+name)}
-  if(name==="FIRST_FLIGHT"&&HORIZON==="T-6h")await attest();
+  if(name==="FIRST_FLIGHT"&&HORIZON==="T-6h"){
+   // A cycle with 24-hour records gives each 6-hour flight an earlier record
+   // too, here one that failed to get its witness. It must not stop signing.
+   const owner=await admin.connect();
+   try{
+    await owner.query("SET session_replication_role=replica");
+    const peer=(await owner.query("INSERT INTO clean.flight_snapshots SELECT (jsonb_populate_record(s,jsonb_build_object('id',nextval('clean.flight_snapshots_id_seq'),'horizon','T-24h'))).* FROM clean.flight_snapshots s WHERE s.horizon='T-6h' AND s.prediction_state='PRE_DEPARTURE' RETURNING id")).rows[0];
+    try{await attest();step("SIGNED_BESIDE_A_24_HOUR_RECORD")}
+    finally{await owner.query("DELETE FROM clean.flight_snapshots WHERE id=$1",[peer.id])}
+   }finally{await owner.query("SET session_replication_role=origin").catch(()=>{});owner.release()}
+  }
  }
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots WHERE prediction_state='PRE_DEPARTURE' AND created_at<prediction_cutoff_utc"),2);
  }else{

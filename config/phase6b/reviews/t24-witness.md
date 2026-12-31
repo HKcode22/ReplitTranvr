@@ -1,7 +1,8 @@
-# The 24-hour witness step (draft, not in use)
+# The 24-hour witness step
 
-Status: draft. It takes effect only when `t24Records.enabled` is turned on in
-`config/phase6b/pre-capture.json` and a cycle package is built from it, which needs the owner's yes.
+Adopted 2026-12-31 by an AI agent under the owner's instruction of 2026-12-30 (Pacific) to have 24-hour
+records running before 2027-01-02. This is a technical review, not an independent human signature. It
+takes effect through a cycle package built with `t24Records.enabled` on.
 
 A 24-hour record counts only when a second database login, which can read the record and add one witness
 row and nothing else, reads the committed record back before its cutoff and writes that row. It cannot

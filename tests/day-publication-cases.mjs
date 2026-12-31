@@ -71,16 +71,16 @@ assert.ok(Date.parse(daily.nativeLaterReview.validFromUtc)>=Date.parse(readPreCa
 assert.throws(()=>buildCyclePackage({preCapture:{settings:{...readPreCapture(root).settings,reviewedRightsSha256:"0".repeat(64)},documentSha256:{}},
  ...packageInput}),/PRE_CAPTURE_RIGHTS_REVIEW_CHANGED/);
 
-// 24-hour records: refused by the current package, accepted once switched on.
+// 24-hour records: accepted by the current package, refused when switched off.
 {
  const gate=v=>({GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",P6_PRIVATE_T24_ENROLL_ENABLED:"1",
   P5_CD_GH_T24_PREPARE_APPROVED:"1",P5_CD_GH_T24_WITNESS_APPROVED:"1",P6_NONPAID_DAILY_POLICY_SHA256:v.P6_NONPAID_DAILY_POLICY_SHA256});
  const check=v=>selectBranchT24Enrollment(gate(v),{policyBytes:Buffer.from(v.P6_NONPAID_DAILY_POLICY_BASE64,"base64"),
   policySha256:v.P6_NONPAID_DAILY_POLICY_SHA256},JSON.parse(Buffer.from(v.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64,"base64"))).status;
- assert.equal(readPreCapture(root).settings.t24Records.enabled,false,"off until the owner says so");
- assert.equal(check(values),"T24_ENROLLMENT_CONFIGURATION_HELD");
- const pre=readPreCapture(root),preCapture={...pre,settings:{...pre.settings,t24Records:{enabled:true}}};
- assert.equal(check(buildCyclePackage({preCapture,...packageInput})),"T24_ENROLLMENT_REVIEW_CONFIGURED");
+ assert.equal(readPreCapture(root).settings.t24Records.enabled,true,"on since 2026-12-31");
+ assert.equal(check(values),"T24_ENROLLMENT_REVIEW_CONFIGURED");
+ const pre=readPreCapture(root),preCapture={...pre,settings:{...pre.settings,t24Records:{enabled:false}}};
+ assert.equal(check(buildCyclePackage({preCapture,...packageInput})),"T24_ENROLLMENT_CONFIGURATION_HELD");
 }
 
 const plans=stage.files.map(f=>JSON.parse(f.bytes));

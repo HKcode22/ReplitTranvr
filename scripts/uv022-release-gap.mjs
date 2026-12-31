@@ -17,7 +17,9 @@ export function busyPeriods(root,{paused=loadPausedHorizons(),settleHours=outcom
  const base=join(root,"config/phase6b"),periods=[];
  for(const cycle of readdirSync(base).filter(n=>/^cycle-\d{2}$/.test(n)))
   for(const file of readdirSync(join(base,cycle)).filter(n=>/^phase6-source-day-\d{2}\.json$/.test(n))){
-   const templates=JSON.parse(readFileSync(join(base,cycle,file),"utf8")).templates.filter(t=>!paused.includes(t.horizon));
+   const templates=JSON.parse(readFileSync(join(base,cycle,file),"utf8")).templates
+    // A 24-hour record never waits for an outcome, so a release cannot void one.
+    .filter(t=>!paused.includes(t.horizon)&&t.horizon!=="T-24h");
    if(!templates.length)continue;
    periods.push({from:Math.min(...templates.map(t=>Date.parse(t.scheduledRequestUtc))),
     until:Math.max(...templates.map(t=>Date.parse(t.serviceWindowEndUtc)))+settleHours*HOUR});
