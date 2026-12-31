@@ -3,7 +3,7 @@
 Replaces the shorter first draft of this report. Companion reports:
 [335: stage by stage, and where each thing lands in your database](UV022_CHECKPOINT_335_STAGE_BY_STAGE_AND_WHERE_TO_LOOK.md),
 [336: every input, with range and meaning](UV022_CHECKPOINT_336_EVERY_INPUT_AND_TABLE.md).
-The queries to paste are in [`scripts/uv022-owner-data-check.sql`](../../scripts/uv022-owner-data-check.sql).
+The queries to paste are in [`checkpoints-progress/UV022_OWNER_DATA_CHECK.sql`](../UV022_OWNER_DATA_CHECK.sql).
 
 ## 1. The plain answer
 

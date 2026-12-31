@@ -1,6 +1,6 @@
 # UV022 checkpoint 335: stage by stage, and where each thing lands (2026-12-31)
 
-How to use: pick a stage, paste its query from [`scripts/uv022-owner-data-check.sql`](../../scripts/uv022-owner-data-check.sql)
+How to use: pick a stage, paste its query from [`checkpoints-progress/UV022_OWNER_DATA_CHECK.sql`](../UV022_OWNER_DATA_CHECK.sql)
 into the SQL runner of the **production** database, compare with "good" and "bad". Queries only read.
 Times in the database are UTC; Pacific is 8 hours behind. Job names are the GitHub job names inside the
 run called "Phase6 private transport credentials — main-only real READ ONLY (No Provider)" (an old title

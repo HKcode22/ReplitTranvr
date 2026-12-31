@@ -766,7 +766,7 @@ try{
    assert.ok(best>=(LIVE?25:30),"fewer extra inputs than expected: "+best);
    // The queries the owner pastes into production, run on what this chain stored.
    // Rows are counts; the one that shows a whole record is only counted.
-   const checks=readFileSync(new URL("../scripts/uv022-owner-data-check.sql",import.meta.url),"utf8").split(/^-- @/m).slice(1);
+   const checks=readFileSync(new URL("../checkpoints-progress/UV022_OWNER_DATA_CHECK.sql",import.meta.url),"utf8").split(/^-- @/m).slice(1);
    assert.equal(checks.length,16);
    for(const check of checks){
     const name=check.slice(0,check.search(/\s/)),{rows}=await q(check.slice(check.indexOf("\n")+1));
