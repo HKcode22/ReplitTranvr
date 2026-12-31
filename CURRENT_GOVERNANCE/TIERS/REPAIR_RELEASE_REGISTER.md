@@ -1857,3 +1857,7 @@ model before opening sealed test labels, and declines mistyped inputs. New
 
 Tests, one offline forecast script and documents only; no collection rule, record, database object or
 signed value changes.
+
+## Release 129 (2026-12-30): outdated 24-hour wording
+
+Checklist and audit wording only.
