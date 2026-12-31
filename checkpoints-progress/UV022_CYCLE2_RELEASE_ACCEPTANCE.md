@@ -1,6 +1,7 @@
 # UV022 Cycle 2: release acceptance report
 
-Written 2026-12-29, brought up to date 2026-12-30 (release 115; release 114 stopped in CI and never ran). The version you accepted is in commit
+Written 2026-12-29, brought up to date 2026-12-30 (release 115; release 114 stopped in CI and never ran).
+Section 15 (release 124, 24-hour records on) overrides anything above it that says 24-hour is paused. The version you accepted is in commit
 `32147897`. Nothing has been
 collected in production yet, so no line below claims that real flights have proved it.
 
@@ -190,3 +191,19 @@ scoring. Release 118 adds two checks and changes no collection rule or record:
 
 Day 1 is drawn (run 52700445354) and published (run 52700800400, 192 queries). 24-hour records are not
 built into this cycle: see checklist items 14 and 93.
+
+## 15. Release 124 (Dec 30, Pacific): 24-hour records on
+
+By your instruction. It replaces "24-hour requests paused" in sections 4, 5 and 14.
+
+| Item | State |
+|---|---|
+| 24-hour requests | on; the first leaves Dec 31 at 3:45 PM Pacific |
+| Units | about 8,200 of 60,000 in the first full month, plus outcomes |
+| Cycle package | stored Dec 30; enrollment and witness jobs report 24-hour review configured (runs 52884621907, 52884819618) |
+| Database | V0132 applied and read back by you; the witness login can read the six tables its check needs |
+| Tests | CI 52883308027 passed; release jobs 52883897111, 52884041063, 52884140126 passed |
+| Not yet seen | a real 24-hour record, witness or label: none exists until Cycle 2 requests run |
+
+A 24-hour record gets no label of its own. A release no longer counts 24-hour requests when deciding
+whether it is safe, since no 24-hour record waits for an outcome.

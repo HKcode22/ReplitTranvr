@@ -1836,3 +1836,6 @@ ignores 24-hour requests. Needs a new cycle package and two owner database chang
 
 2026-12-31, release 123: role contract follows V0132 as applied by the owner; held logins report their
 step and error code (checkpoint 328).
+
+2026-12-31, releases 124 and 125: V0132 carried into the composed-main check; new cycle package stored
+with 24-hour review fields; acceptance report section 15 and checklist 93 (checkpoint 329).

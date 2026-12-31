@@ -1,6 +1,6 @@
 # UV022: work left before deployment
 
-Updated 2026-12-30 UTC. **157 items: 104 done, 53 open.** Before launch: 0. After launch: 19. Before Cycle 3: 6. Later: 28. The launch requirements are the table below the dates.
+Updated 2026-12-30 UTC. **157 items: 105 done, 52 open.** Before launch: 0. After launch: 19. Before Cycle 3: 6. Later: 27. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -328,6 +328,7 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       and a practice run of enrollment, PRE record and witness.
       Dec 31, run 52870316748: built and run end to end on a disposable database. It stays switched off
       until a cycle's package turns it on and `T-24h` is taken off the paused list.
+      Dec 30 (Pacific): on for Cycle 2 from release 124.
 - [x] 15. A 24-hour failure never blocks 6-hour or 90-minute records. *check with item 16*
       Dec 29: see item 93 for the three places that must change first.
       Dec 31, run 52878723542: a 6-hour record was signed and labelled beside a 24-hour record that
@@ -363,6 +364,7 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       are not work for Cycle 2.
       Dec 31, run 52870316748: passed. Both flights were stored, proved, enrolled, recorded and
       witnessed. No 24-hour flight has been collected in production.
+      Dec 30, run 52870316748: enrollment, record and witness also passed.
 - [ ] 17. Weather as known at the cutoff, 4 features (origin visibility and wind, origin and
       destination forecast category), stored with its time, never blocking PRE (f.8 section 10;
       Amendment E).
@@ -457,7 +459,7 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       from Jan 4 and 3,592 in the next, of 60,000. The pilot branch's use is not in it.
 - [ ] 78. Second key stored apart as `AERODATABOX_API_MARKET_KEY`, for UV022 and for the pilot's environment. The existing key is not touched. **Your and Mahid's step**
 - [ ] 84. A lawful source of real departure and arrival outcomes (BTS for US, others to find), kept apart from the schedule-revision label. **Cycle 2**
-- [ ] 93. **Before the 24-hour path can run** (split from item 16): a flight with a 24-hour record must
+- [x] 93. **Before the 24-hour path can run** (split from item 16): a flight with a 24-hour record must
       still get its 6-hour record signed and labelled. Change the database read (migration V0131),
       `server/collection/pre-attestation.mjs` and the outcome association, and test all three horizons
       with one failing. Needs a production database change, so your yes. Not for Cycle 2.
@@ -470,6 +472,8 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       both records.
       Dec 31: 24-hour records switched on in the files. The code is done and proven. Open: your two
       database commands (V0132, and read rights on three tables for the witness login).
+      Dec 30 (Pacific): you applied V0132. A 6-hour record is signed on a flight that also holds 24-hour
+      and 90-minute records (release 124 database run). The outcome association reads 6-hour rows only.
 - [ ] 94. **More from AeroDataBox than the departure board gives now: arrivals and aircraft
       position.** The signed requests ask for departures only and no position. Arrivals would give
       incoming delays and turnaround (item 61) at the same 2 units a call (provider specification;
