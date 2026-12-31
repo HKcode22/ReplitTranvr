@@ -1845,3 +1845,10 @@ with 24-hour review fields; acceptance report section 15 and checklist 93 (check
 `scripts/uv022-hourly-watch.mjs` reported `NOTHING_ENROLLED` only when no horizon at all had a flight
 waiting, so working 6-hour records could hide a dead 24-hour path. It now compares stored boards with
 enrolled flights for each horizon. Read-only. Stale lines saying 24-hour requests are paused are corrected.
+
+## Release 127 (2026-12-30): model release identity, scoring type check, BTS history reader
+
+Offline programs only; no collection rule, record, database object or signed value changes.
+`scripts/uv022-phase7b-train.py` writes a model release identity, refits and compares the chosen
+model before opening sealed test labels, and declines mistyped inputs. New
+`scripts/uv022-bts-history.mjs` computes as-of BTS history rates; nothing calls it.

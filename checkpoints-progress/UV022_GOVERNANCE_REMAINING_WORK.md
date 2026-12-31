@@ -432,6 +432,10 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       noted as extra inputs, read in the background so a record is never delayed. Approval set
       under your Dec 29 delegation; remove `UV022_FAA_APPROVED_SHA256` to stop storing them.
       *Tick after a production record holds them.*
+      Dec 30: note added here for BTS: `scripts/uv022-bts-history.mjs` turns a BTS monthly file into
+      30, 90 and 365 day late and cancelled shares by airport, airline at the airport and route, and
+      never uses a file before it was available. Tested on made-up rows. Not yet run on a real BTS
+      file, no registry file or table, not used by collection.
 - [ ] 65. Fill the empty `historical_feature_store`: warm-up, as-of selection, minimum support and publication times (f.8 section 12.2.1); nothing backdated. **Cycle 2**
       Dec 28: the signed store is still empty. The extra-inputs history is separate from it: only
       windows ended and read before the record, at least 20 departures for a share, nothing
@@ -515,6 +519,7 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       Dec 30: the sentence above saying training is not built is history. Scoring now also declines a
       record with nothing from a source that 99 in 100 training records had, and marks every score
       research-only. Open: real labelled rows, a real evaluation, and approval for any product use.
+      Dec 30: scoring also declines a record that holds text where the model learned a number.
 - [ ] 107. **Switch on the licensed store** (only with a plan that allows extended caching): you
       confirm the plan, run the research tables command, the policy file names the plan and its end
       date, and you approve that file. **Cycle 3, your decision**
@@ -528,6 +533,9 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       model release names the dataset, code, settings and results it came from. **After Cycle 2**,
       with item 106. Dec 29: the export now writes a manifest with each file's identity; model releases
       wait for a model. *written*
+      Dec 30: model releases now get their own identity (`REPORT.json.release.json`: dataset, code,
+      settings, library versions, report), and the test step refuses to open the sealed labels unless it
+      refits exactly the chosen model. Tested on made-up rows. Tick with a release from real rows.
 - [ ] 148. **Aircraft chains are not collected.** The data plan (f.8 section 17.2) asks for chain counts
       and hoped to use delay passed from an aircraft's earlier flight. Requests ask for departures only, so
       the inbound flight is not seen. Adding arrivals costs more units and a new signed schedule, so it is a

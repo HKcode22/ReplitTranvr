@@ -8,8 +8,11 @@
 labels are not sealed. It writes REPORT.json and REPORT.json.frozen.json, the
 choice that `test` must use. `test` can be run once per output file.
 `develop` also writes REPORT.json.model.json, the fitted model as plain JSON (no
-pickle: loading it runs no code). `score` gives each 6-hour record a probability,
-or none when the record holds less than the model was fitted on. A score says
+pickle: loading it runs no code), and REPORT.json.release.json, the model
+release: which dataset, code, settings and report that model came from. `test`
+refuses to run unless it refits exactly the chosen model. `score` gives each 6-hour record a probability,
+or none when the record holds less than the model was fitted on, or holds text where the
+model learned a number. A score says
 nothing about whether the model is good: only the test report does.
 Section numbers in comments are sections of the plan.
 """
@@ -202,7 +205,7 @@ def predict_saved(artifact, rows):
 
 
 def identity(artifact):
-    body = {k: v for k, v in artifact.items() if k != "model_id"}
+    body = {k: v for k, v in artifact.items() if k not in ("model_id", "release_id")}
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
 
@@ -233,18 +236,58 @@ def load_model(path):
     return artifact
 
 
+def wrong_types(artifact, row):
+    """Inputs the model learned as numbers that this record holds as something else.
+    They would otherwise be filled in as missing without anyone knowing."""
+    numeric = [p[0] for p in artifact["parameters"].get("plan", []) if p[1] is None]
+    return sorted(n for n in numeric if value(row, n) is not None and not (isinstance(value(row, n), (int, float)) and np.isfinite(value(row, n))))
+
+
+def release_for(data_path, root, artifact, report_path):
+    """A model release's own identity (Phase 7B section 4)."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    def installed(name):
+        try:
+            return version(name)
+        except PackageNotFoundError:
+            return None
+
+    dataset_release, manifest = None, data_path + ".manifest.json"
+    if os.path.exists(manifest):
+        with open(manifest, encoding="utf8") as f:
+            stated = json.load(f)
+        if stated.get("fileSha256") != artifact["dataset_sha256"]:
+            fail("DATASET_DOES_NOT_MATCH_ITS_MANIFEST")
+        dataset_release = {"releaseId": stated.get("releaseId"), "codeSha": stated.get("codeSha"),
+                           "inputContractSha256": stated.get("inputContractSha256")}
+    base = os.path.join(root, "config", "phase6b")
+    code = {"scripts/uv022-phase7b-train.py": sha256(os.path.abspath(__file__))}
+    code.update({"config/phase6b/" + f: sha256(os.path.join(base, f)) for f in sorted(os.listdir(base))
+                 if f.startswith("extended-features") and f.endswith(".json")})
+    out = {"schema": "uv022.phase7b.model-release.v1", "model_id": artifact["model_id"], "claim": artifact["development_claim"],
+           "dataset_sha256": artifact["dataset_sha256"], "dataset_release": dataset_release, "code": code,
+           "settings": {"seed": SEED, "replicates": REPLICATES, "horizon": HORIZON, "floor": FLOOR, "folds": FOLDS, "age_buckets": AGE_BUCKETS},
+           "libraries": {"python": sys.version.split()[0], **{n: installed(n) for n in ("numpy", "scikit-learn", "xgboost")}},
+           "development_report_sha256": sha256(report_path), "use": "RESEARCH_ONLY"}
+    out = json.loads(json.dumps(out))
+    return {**out, "release_id": identity(out)}
+
+
 def score(artifact, rows):
     out = []
     for r in rows:
         have = present(r, artifact["inputs"])
         missing = sorted(f for f, members in artifact.get("required_families", {}).items() if not present(r, members))
-        why = ("OTHER_HORIZON" if r.get("horizon") != artifact["horizon"] else "TOO_FEW_INPUTS" if have < artifact["fewest_inputs_to_score"]
+        mistyped = wrong_types(artifact, r)
+        why = ("OTHER_HORIZON" if r.get("horizon") != artifact["horizon"] else "INPUT_TYPE_MISMATCH" if mistyped
+               else "TOO_FEW_INPUTS" if have < artifact["fewest_inputs_to_score"]
                else "REQUIRED_SOURCE_MISSING" if missing else None)
         p = None if why else float(predict_saved(artifact, [r])[0])
         if p is not None and not 0 <= p <= 1:  # also catches not-a-number
             p, why = None, "NO_USABLE_PROBABILITY"
         out.append({"releaseRowId": r.get("releaseRowId"), "model_id": artifact["model_id"], "inputs_present": have,
-                    "inputs_used_by_model": len(artifact["inputs"]), "probability": p, "not_scored": why, "missing_sources": missing,
+                    "inputs_used_by_model": len(artifact["inputs"]), "probability": p, "not_scored": why, "missing_sources": missing, "mistyped_inputs": mistyped,
                     # Approval for product use is a separate, later decision.
                     "use": "RESEARCH_ONLY"})
     return out
@@ -466,7 +509,7 @@ def write_new(path, value):
 def main(argv):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if len(argv) in (3, 4) and argv[0] == "develop":
-        for p in (argv[2], argv[2] + ".frozen.json", argv[2] + ".model.json"):
+        for p in (argv[2], argv[2] + ".frozen.json", argv[2] + ".model.json", argv[2] + ".release.json"):
             if os.path.exists(p):
                 fail("OUTPUT_EXISTS")
         report, frozen = develop(load(argv[1]), registry_sources(root), window_shapes(argv[3]) if len(argv) == 4 else None)
@@ -475,9 +518,12 @@ def main(argv):
             frozen["dataset_sha256"] = report["dataset_sha256"]
             artifact = artifact_for(load(argv[1]), frozen, report["claim"], registry_sources(root))
             report["model_id"] = frozen["model_id"] = artifact["model_id"]
+            frozen["development_claim"] = artifact["development_claim"]
             write_new(argv[2] + ".model.json", artifact)
             write_new(argv[2] + ".frozen.json", frozen)
         write_new(argv[2], report)
+        if frozen:
+            write_new(argv[2] + ".release.json", release_for(argv[1], root, artifact, argv[2]))
         print(json.dumps({"status": report["status"], "claim": report["claim"], "chosen": report.get("chosen")}))
     elif len(argv) == 5 and argv[0] == "test":
         if os.path.exists(argv[4]):
@@ -486,9 +532,15 @@ def main(argv):
             frozen = json.load(f)
         if frozen["dataset_sha256"] != sha256(argv[1]):
             fail("DATASET_CHANGED_AFTER_THE_CHOICE")
+        # Refit before the sealed labels are opened: a different model (changed code,
+        # registry or library) must not use up the one look.
+        rows = load(argv[1])
+        refit = artifact_for(rows, frozen, frozen.get("development_claim"), registry_sources(root))["model_id"]
+        if refit != frozen.get("model_id"):
+            fail("EVALUATED_MODEL_DIFFERS_FROM_THE_CHOSEN_ONE")
         with open(argv[2], encoding="utf8") as f:
             labels = [json.loads(line) for line in f if line.strip()]
-        report = test(load(argv[1]), labels, frozen)
+        report = {**test(rows, labels, frozen), "model_id": refit, "script_sha256": sha256(os.path.abspath(__file__))}
         write_new(argv[4], {**report, "dataset_sha256": frozen["dataset_sha256"], "frozen_sha256": sha256(argv[3])})
         print(json.dumps({"status": report["status"], "claim": report["claim"], "gates": report["gates"]}))
     elif len(argv) == 4 and argv[0] == "score":

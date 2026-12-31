@@ -47,7 +47,18 @@ class Train(unittest.TestCase):
             # Taking away the source that carries the signal removes the skill.
             self.assertLess(report["without_source"]["AERODATABOX_BOARD"], 0.05)
             self.assertEqual(len(report["learning_curve"]), 4)
+            release = json.load(open(out + ".release.json"))
+            self.assertEqual((release["model_id"], release["dataset_sha256"], release["development_report_sha256"]),
+                             (report["model_id"], T.sha256(data), T.sha256(out)))
+            self.assertEqual(release["release_id"], T.identity(release))
+            self.assertIsNone(release["dataset_release"])
+            chosen = json.load(open(out + ".frozen.json"))
+            json.dump({**chosen, "model_id": "0" * 64}, open(out + ".other.json", "w"))
+            with self.assertRaisesRegex(SystemExit, "EVALUATED_MODEL_DIFFERS"):
+                T.main(["test", data, labels, out + ".other.json", final])
+            self.assertFalse(os.path.exists(final))
             T.main(["test", data, labels, out + ".frozen.json", final])
+            self.assertEqual(json.load(open(final))["model_id"], report["model_id"])
             self.assertTrue(json.load(open(final))["gates"]["better_than_base_rate"])
             with self.assertRaisesRegex(SystemExit, "TEST_ALREADY_OPENED"):
                 T.main(["test", data, labels, out + ".frozen.json", final])
@@ -99,6 +110,23 @@ class Train(unittest.TestCase):
             json.dump(changed, open(model, "w"))
             with self.assertRaisesRegex(SystemExit, "MODEL_FILE_CHANGED"):
                 T.main(["score", model, new, scores + "2"])
+
+    def test_text_where_a_number_was_learned_is_not_scored(self):
+        rows, _ = dataset(per_day=40)
+        frozen = {"model": "logistic", "missing_label_weights": False, "inputs": T.input_names(rows), "dataset_sha256": "x"}
+        model = T.artifact_for(rows, frozen, "EXPLORATORY_ONLY")
+        bad = {**rows[0], "extended": {**rows[0]["extended"], "wx_wind_speed_kt": "12"}}
+        got = T.score(model, [bad])[0]
+        self.assertEqual((got["not_scored"], got["mistyped_inputs"], got["probability"]), ("INPUT_TYPE_MISMATCH", ["wx_wind_speed_kt"], None))
+
+    def test_a_dataset_that_differs_from_its_manifest_is_refused(self):
+        rows, _ = dataset(per_day=10)
+        with tempfile.TemporaryDirectory() as d:
+            data, out = (os.path.join(d, n) for n in ("d.jsonl", "r.json"))
+            lines(data, rows)
+            json.dump({"fileSha256": "0" * 64}, open(data + ".manifest.json", "w"))
+            with self.assertRaisesRegex(SystemExit, "DOES_NOT_MATCH_ITS_MANIFEST"):
+                T.main(["develop", data, out])
 
     def test_noise_is_not_called_usable(self):
         rows, sealed = dataset(signal=0.0, seed=3)

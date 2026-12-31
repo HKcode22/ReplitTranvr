@@ -46,7 +46,7 @@ How to read the state words:
 | Outcome job (post) pre-check of its own gate | 52761719525 | every gate open, nothing unmet, 0 requests |
 | Hourly watch for lost data | 52761723863 | clear (nothing due yet) |
 
-These are checks without a request. The first real request is Jan 1. Checklist 154, the missing unit-price
+These are checks without a request. The first real request is Dec 31 at 3:45 PM Pacific (section 15). Checklist 154, the missing unit-price
 approval, is closed. The approved lists were read back Dec 30: seven input lists (170 inputs) and two
 reviews, each equal to its file.
 
@@ -56,7 +56,7 @@ reviews, each equal to its file.
 |---|---|
 | Signed calendar | manifest `4641c661...`, calendar `f8bed3a2...`, cost `811a1db5...`, 31 run days, service windows 2 January to 14 February 2027 (UTC), 41,954 units |
 | Unit ceiling signed for the cycle | 49,468, with a floor of 1,000 units never spent |
-| Forecast actual use (24-hour requests paused) | 8,192 units for flight boards: 536 before the Jan 3 renewal, 5,352 in the next billing month, 2,304 after; plus outcome requests. Plan: 60,000 a month |
+| Forecast actual use (all three horizons) | about 8,200 units in the first full billing month, plus outcome requests. Plan: 60,000 a month |
 | Outcome requests | at most 640 units a day, signed; about 24 to 40 expected |
 | Provider rights | `CURRENT_GOVERNANCE/REFERENCE/PROVIDER_RIGHTS_REVIEW.md`; position on kept values in `config/phase6b/reviews/provider-terms-position.md` |
 | Raw provider data | deleted within 7 days (standard plan, no extended caching) |
@@ -69,9 +69,9 @@ reviews, each equal to its file.
 
 | On | Off, on purpose |
 |---|---|
-| Airport draw, day preparation, board requests | 24-hour requests and records (items 14 to 16, 93) |
-| 6-hour and 90-minute records, proofs, attestation | ADS-B positions (share-alike licence; item 18) |
-| Outcome requests, matching and labelled bundles (6-hour records) | BTS data (terms not read; not collected) |
+| Airport draw, day preparation, board requests | |
+| 24-hour, 6-hour and 90-minute records, proofs, attestation | ADS-B positions (share-alike licence; item 18) |
+| Outcome requests, matching and labelled bundles (6-hour records) | BTS data (an offline reader exists, `scripts/uv022-bts-history.mjs`; no file loaded, not used by collection) |
 | 170 extra inputs in seven approved lists | Real gate-departure delay as a label (no lawful source yet; item 84) |
 | Weather (NOAA), airport reference (OurAirports), FAA status for US airports | Licensed store for exact values (needs a plan that allows it; item 107) |
 | Deletion of expired source data | Arrivals board and aircraft position (signed plan asks for departures; item 94) |
@@ -143,7 +143,8 @@ says whether now is safe.
 ## 10. Monitoring in Cycle 2
 
 - Dec 30 after 4 PM: the airport draw happened.
-- Jan 1 before 9:45 AM: Day 1 was prepared; then the first records exist before their cutoffs.
+- Dec 31 after 3:45 PM: the first 24-hour requests and records.
+- Jan 1: the first 6-hour records exist before their cutoffs.
 - Jan 1 to 3: first attestation, first outcome request, first label.
 - Jan 3 after 6:21 PM: units renewed.
 - Every hour: lost requests, answers, records, attestations and outcomes; each emails you.
