@@ -1876,3 +1876,7 @@ Acceptance report section 16 and a checklist note on BTS column names. Wording o
 ## Release 132 (2026-12-31): owner data queries and three-horizon rehearsal
 
 New read-only query file (tested against the chain tables in CI, run 52973536348), checkpoints 334 to 336, and the real-flight rehearsal now runs each horizon. No collection rule, record, database object or signed value changes.
+
+## Release 133 (2026-12-31): retention policy version 2
+
+`retention-policy.json` records model training on coarse bands and derived statistics as allowed (restating the Dec 28 owner decision); checklist notes on items 65 and 95. No collection rule, record, database object or signed value changes.

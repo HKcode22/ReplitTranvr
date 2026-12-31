@@ -447,6 +447,15 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       windows ended and read before the record, at least 20 departures for a share, nothing
       backdated. Airport counts are kept from the day you approve the file.
       Dec 29: route and carrier rates, the 1-hour window and anything beyond 7 days are still open.
+      Dec 31: reconciled with the plan (f.8 section 12.2.1). The plan's store is one table keyed by
+      airport, route, airline-at-airport, aircraft and weather, each row with its value, source time and
+      the time it became available. Cycle 2 holds that idea in two tables instead: `board_summary`
+      (airport) and `board_group_summary` (airline and destination), each row stamped with the board
+      window and `observed_at_utc`, and read back only for rows ended and observed before the record.
+      Covered: airport, airline at the airport, route, airline across airports. Weather is stored per
+      record (it is known at the cutoff, not history). **Not covered: aircraft (tail) history**, which
+      needs the arrivals board and an aircraft job (items 61, 148). The table named
+      `historical_feature_store` itself was never created, and nothing needs it.
 - [ ] 68. Independent data (NOAA, BTS, FAA, ADSB.lol) kept as exact numbers, not bands, and not put on the provider's deletion clock. **Cycle 3** *missing*
       Dec 28: NOAA values are now kept as exact numbers beside the records. Open: BTS, FAA, ADSB.lol.
 - [ ] 70. Basis for commercial product use of kept data. Training rests on your Packet B decision; product use is not decided. **Your decision**
@@ -509,6 +518,11 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       you want** (with item 70).
       Dec 29: written per class and use in the same policy file; product scoring, redistribution and
       supply to another business are marked not decided or not permitted. Your decision is still open.
+      Dec 31: model training on the coarse record bands and on the counts over many boards is now
+      written as **allowed** in `retention-policy.json` (version 2). That restates your Dec 28 Packet B
+      decision, which the training code already relied on, and grants nothing from the provider. Product
+      scoring stays not decided; redistribution and supply to another business stay not permitted or
+      not decided. Those still need your decision (item 70).
 - [ ] 104. The 50 proposed inputs: 11 are also collected as extra inputs (dictionary, last table), 1 is in
       signed records, and the rest are not built. Each of the rest needs arrivals (item 94), kept history
       (65), ADS-B (18) or repeated observations of one flight (57).
