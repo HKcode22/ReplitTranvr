@@ -4,7 +4,7 @@ import {execFileSync} from "node:child_process";
 import {mkdtempSync,readFileSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {aggregate,csvFields,rates,snapshot} from "../scripts/uv022-bts-history.mjs";
+import {aggregate,btsAirport,csvFields,flightRates,rates,snapshot} from "../scripts/uv022-bts-history.mjs";
 
 const HEADER='"FlightDate","Reporting_Airline","Origin","OriginCityName","Dest","DepDel15","Cancelled","Diverted"';
 const row=(date,late,{carrier="AA",origin="JFK",dest="LAX",cancelled=0}={})=>
@@ -63,4 +63,19 @@ test("the command writes a snapshot once",()=>{
  execFileSync(process.execPath,args,{stdio:"pipe"});
  assert.equal(JSON.parse(readFileSync(out,"utf8")).flights,6);
  assert.throws(()=>execFileSync(process.execPath,args,{stdio:"pipe"}));
+});
+
+test("our ICAO codes are translated, and an uncertain one is not guessed",async()=>{
+ const s=await made(month("2026","09",30,4,4),"2026-12-01T00:00:00Z");
+ const at={asOfUtc:"2027-01-01T00:00:00Z"};
+ const got=flightRates([s],{...at,origin:"KJFK",destination:"KLAX",airline:"AAL"});
+ assert.equal(got.bts_origin_late_share_pct_30d,25);
+ assert.equal(got.bts_carrier_origin_late_share_pct_30d,25);
+ assert.equal(got.bts_route_late_share_pct_30d,25);
+ assert.equal(btsAirport("PANC"),null);
+ assert.equal(btsAirport("EGLL"),null);
+ const unknown=flightRates([s],{...at,origin:"KJFK",destination:"EGLL",airline:"BAW"});
+ assert.equal(unknown.bts_route_late_share_pct_30d,null);
+ assert.equal(unknown.bts_carrier_origin_late_share_pct_30d,null);
+ assert.equal(unknown.bts_origin_late_share_pct_30d,25);
 });

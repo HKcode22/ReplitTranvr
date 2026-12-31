@@ -1,6 +1,6 @@
-# UV022: work left before deployment
+# UV022: production operation and remaining work
 
-Updated 2026-12-30 UTC. **157 items: 106 done, 51 open.** Before launch: 0. After launch: 18. Before Cycle 3: 6. Later: 27. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **157 items: 106 done, 51 open.** Before launch: 0. After launch: 18. Before Cycle 3: 6. Later: 27. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -11,8 +11,8 @@ Updated 2026-12-30 UTC. **157 items: 106 done, 51 open.** Before launch: 0. Afte
 | First service window | Fri Jan 1, 4:00 PM (Jan 2 00:00 UTC) |
 | Last run day | Feb 14; source access ends Feb 17 06:00 UTC |
 
-Sections A to D hold every open item. Section A is what stands between now and the first request.
-Production has collected nothing yet (as of Dec 30). Checks that only real flights can make are also in
+Sections A to D hold every open item. Section A was written for the run up to the first request.
+Production has collected nothing yet (as of Dec 31, 5 AM Pacific). Checks that only real flights can make are also in
 [UV022_AFTER_DEPLOYMENT_CHECKS.md](UV022_AFTER_DEPLOYMENT_CHECKS.md).
 
 Tick an item only when its proof exists. **written**: code and unit tests. **tested**: run against a
@@ -436,6 +436,9 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       30, 90 and 365 day late and cancelled shares by airport, airline at the airport and route, and
       never uses a file before it was available. Tested on made-up rows. Not yet run on a real BTS
       file, no registry file or table, not used by collection.
+      Dec 31: fixed a mismatch before it could matter. BTS uses codes like JFK and AA; our records
+      carry KJFK and AAL. `flightRates()` now translates them. An airport or airline it cannot
+      translate surely stays missing.
 - [ ] 65. Fill the empty `historical_feature_store`: warm-up, as-of selection, minimum support and publication times (f.8 section 12.2.1); nothing backdated. **Cycle 2**
       Dec 28: the signed store is still empty. The extra-inputs history is separate from it: only
       windows ended and read before the record, at least 20 departures for a share, nothing

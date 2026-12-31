@@ -1861,3 +1861,8 @@ signed value changes.
 ## Release 129 (2026-12-30): outdated 24-hour wording
 
 Checklist and audit wording only.
+
+## Release 130 (2026-12-31): deployed-state wording and BTS code translation
+
+Checklist title, one offline function with its test, and a checkpoint; no collection rule, record,
+database object or signed value changes.

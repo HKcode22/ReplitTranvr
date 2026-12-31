@@ -104,6 +104,19 @@ export function rates(snapshots,{asOfUtc,origin,dest,carrier}){
  return out;
 }
 
+// BTS names airports by their three-letter US code and airlines by their
+// two-character code; flight records carry the ICAO forms. Only the certain
+// cases are translated. Outside the K prefix (Alaska, Hawaii, territories) the
+// two codes often differ, so those stay missing rather than guessed.
+export const BTS_CARRIER_BY_ICAO=Object.freeze({AAL:"AA",AAY:"G4",ASA:"AS",ASH:"YV",DAL:"DL",EDV:"9E",ENY:"MQ",FFT:"F9",HAL:"HA",
+ JBU:"B6",JIA:"OH",NKS:"NK",PDT:"PT",RPA:"YX",SKW:"OO",SWA:"WN",UAL:"UA"});
+export const btsAirport=icao=>/^K[A-Z]{3}$/.test(icao??"")?icao.slice(1):null;
+
+/** rates() for a flight named the way our records name it. */
+export function flightRates(snapshots,{asOfUtc,origin,destination,airline}){
+ return rates(snapshots,{asOfUtc,origin:btsAirport(origin),dest:btsAirport(destination),carrier:BTS_CARRIER_BY_ICAO[airline]??null});
+}
+
 async function main(argv){
  const [command,file,availableAtUtc,output]=argv;
  need(command==="snapshot"&&file&&availableAtUtc&&output,"USAGE");
