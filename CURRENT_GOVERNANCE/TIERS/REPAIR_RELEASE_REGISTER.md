@@ -1872,3 +1872,7 @@ It also makes the release-gap check refuse a release while a 24-hour record is b
 ## Release 131 (2026-12-31): current state in the acceptance report
 
 Acceptance report section 16 and a checklist note on BTS column names. Wording only.
+
+## Release 132 (2026-12-31): owner data queries and three-horizon rehearsal
+
+New read-only query file (tested against the chain tables in CI, run 52973536348), checkpoints 334 to 336, and the real-flight rehearsal now runs each horizon. No collection rule, record, database object or signed value changes.
