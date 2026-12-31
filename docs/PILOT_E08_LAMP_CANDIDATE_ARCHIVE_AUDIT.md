@@ -1,0 +1,9 @@
+# E08/E09 — six-hour NOAA LAMP candidate archive audit
+
+Protocol fixed before result inspection. Exact PR #1170 shadow-only LightGBM DOT, cancellation and Material60 package, original three parity groups, native raw Python parity (<1e-6) and existing isotonic calibration. Hash the actual loaded artifact set and compressed archive. Independently compare loaded bytes to on-disk identity. Do not use outcomes, train models or refit calibration. Do not open protected labels.
+
+For each original parity group separately (not a pooled independent sample), compare unchanged inputs against fixed 11 origin, 11 destination and 22 all-LAMP null masks. Record originally finite cells (including numeric zero), logical cancellation>Material60 before/after existing calibration, mean/max absolute calibrated probability change, top 10% review-slot replacement (stable archive-position tie-break), and support-abstention counts. No corrections or score changes. DOT is not ordered against Material60 because arrival vs departure endpoints differ. No selection from this archive.
+
+An all-null source replay is a simulated input stress, not actual weather outage, actual receiver clock evidence, predictive accuracy, or a recommendation to allow scoring during missing source receipts. No independent validation claim from October 2026 calibration. Source admission remains fail-closed and candidate default-off. Report aggregate only; no archived per-flight inputs, identifiers, or labels in artifact.
+
+Implementation: [script](../scripts/audit-pilot-e08-lamp-candidate.mjs), [negative tests](../tests/pilot-e08-lamp-candidate.test.mjs), [dedicated CI](../.github/workflows/pilot-e08-lamp-candidate.yml). Exact successor CI pending at authoring. Previous source receipt guard [offline #52863835410](https://github.com/HKcode22/ReplitTranvr/actions/runs/52863835410) passed 1268/1268; all six workflows successful on bc118253. This is not a customer release.

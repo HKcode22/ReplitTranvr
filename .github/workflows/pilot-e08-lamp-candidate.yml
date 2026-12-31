@@ -1,0 +1,56 @@
+name: Pilot E08 — actual six-hour LAMP candidate coherence and missing-source stress
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-e08-lamp-candidate.yml'
+      - 'scripts/audit-pilot-e08-lamp-candidate.mjs'
+      - 'tests/pilot-e08-lamp-candidate.test.mjs'
+permissions:
+  contents: read
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PILOT_LIVE_PAID_AUTHORIZED: 'NO'
+      PILOT_ADB_ORIGINAL_RETENTION_AUTHORIZED: 'NO'
+      AERODATABOX_API_KEY: ''
+      ALERT_EMAIL_MODE: shadow
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Check mask, coherence, roster and negative cases
+        run: node --test tests/pilot-e08-lamp-candidate.test.mjs
+      - name: Replay native saved weights and fixed weather source masks
+        run: |
+          node scripts/audit-pilot-e08-lamp-candidate.mjs --out research-e08/lamp-candidate.json
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const r=JSON.parse(readFileSync('research-e08/lamp-candidate.json','utf8'));
+          assert.equal(r.schema,'travnr-e08-lamp-candidate-archive-v1');
+          assert.equal(r.groups.length,3);
+          assert.equal(r.actualNewModelFits+r.newCalibrationFits,0);
+          for(const k of ['actualSourceOutage','actualOriginalSourceReceiptVerified','independentProspectiveAccuracyMeasured','outcomeLabelsAccessed','selectionPerformed','projectionApplied','modelPromotionAllowed','customerReady'])assert.equal(r[k],false);
+          for(const g of r.groups){
+            assert.ok(g.rows>=30&&g.maxRawParityError<1e-6);
+            assert.equal(Object.keys(g.scenarios).length,3);
+            for(const z of Object.values(g.scenarios)){
+              assert.equal(z.raw.rows,g.rows);assert.equal(z.calibrated.rows,g.rows);
+              assert.ok(z.originalFiniteCells<=z.maskedCells);
+              for(const a of Object.values(z.calibratedRankChange))assert.equal(a.retained+a.replaced,a.slots);
+            }
+          }
+          console.log('E08_LAMP_ARCHIVE_REPORT_VERIFIED_NO_PROMOTION');
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-e08-lamp-candidate-aggregate
+          path: research-e08/lamp-candidate.json
+          if-no-files-found: error
+          retention-days: 30
