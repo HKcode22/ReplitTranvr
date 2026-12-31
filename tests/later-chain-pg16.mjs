@@ -786,7 +786,10 @@ try{
  }
  console.log(JSON.stringify(totals));
  if(!LIVE){assert.equal(totals.enrolled,2);assert.equal(totals.preserved,2);}
- assert.ok(totals.published>0&&totals.requested>0&&totals.stored>0,"the yield report does not see the source steps");
+ // The report leaves out requests of a paused horizon.
+ const {loadPausedHorizons}=await import("../server/collection/paused-horizons.mjs");
+ if([...loadPausedHorizons()].includes(HORIZON))assert.deepEqual([totals.published,totals.requested,totals.stored],[0,0,0],"a paused request was counted");
+ else assert.ok(totals.published>0&&totals.requested>0&&totals.stored>0,"the yield report does not see the source steps");
  const {readOverdue}=await import("../scripts/uv022-collection-yield.mjs");
  assert.equal(await readOverdue(admin,stable.manifestSha256,Date.now()+3600000),0,"a requested query was reported overdue");
  // The outcome count, against the real budget rows. Only the 6-hour run sends one.
