@@ -1,0 +1,32 @@
+# Travnr pilot: the models as one system (proposal, research only)
+
+Nothing here is connected to a live feed or approved for a customer. V3.1 stays the incumbent shadow model.
+
+| Layer | Purpose | Model | Needs at prediction time | State |
+|---|---|---|---|---|
+| Incumbent | reference | V3.1 | its own inputs | unchanged |
+| Early warning | about 6.5 hours before | X59 / X71 candidates | schedule, earlier-flight statuses, forecasts | historical results; X71 running |
+| Short term | 2.5 hours before | X56 (saved) | schedule, FAA notices, weather, statuses, usual inbound | saved; refuses without weather and FAA |
+| Reduced source | any US airport, status only | X52 inputs, X84 saved model | origin departure board, usual inbound status | X84 building |
+| Reduced source | six hubs without FAA/weather | X81 | schedule, statuses | running |
+| Cancellation | rare events | none accepted yet | | X89 (monthly retraining, error audit) running |
+| Connection | layover risk | X65 table (saved) | carrier, airports, time band, layover | delay proxy, not a miss probability |
+
+## Choosing what answers
+1. Use the richest model whose inputs are actually present and fresh.
+2. Never fill a missing group with blanks in a model that was not tested that way: answer NO_SCORE or use a model
+   trained without that group.
+3. Report which model answered, its fingerprint, what status it saw and when it was pulled.
+
+Only rule 2 and the reporting in rule 3 are implemented. Automatic routing between model sets is open (plan item A3b).
+
+## Comparing with V3.1 (plan item A7)
+The saved V3 manifest says it was trained on BTS October 2025 to August 2026 and mapped on September 2026. Our test
+months October-December 2025 are inside that training, so a comparison there would favour V3.1. July-September 2025 is
+outside it (earlier than its training) and is the only candidate window; it still needs V3.1's own inputs rebuilt for
+those flights. Later 2026 months are restricted or protected by the data standard. No comparison has been run.
+
+## Saved artifacts
+`python scripts/pilot_candidate_inventory.py` verifies hashes, feature order and calibration maps of every saved
+candidate. Today: X56 material-60 (76 reference and 90 candidate inputs, 300 trees each for reference, CatBoost and
+LightGBM) and the X65 connection table. The cancellation X56 model failed its acceptance rule and is not saved here.

@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Saved the connection-delay table, added an artifact verification check, and wrote the one-system model design with the V3.1 comparison limits.** [Checkpoint](./2027-01-01/2027-01-01T12-20-57-040Z-35f56d4cf1d9.md).
+
 **Prediction log now binds model fingerprints and status provenance, refuses replaced forecasts and conflicting outcomes, survives crashes and detects truncation against an anchor.** [Checkpoint](./2027-01-01/2027-01-01T12-20-12-123Z-d92e15dbeec5.md).
 
 **X88 (clean April-only tuning) and X89 (monthly retraining plus error audit) launched for audit items A5 and A6.** [Checkpoint](./2027-01-01/2027-01-01T12-19-18-713Z-4fa38829de11.md).

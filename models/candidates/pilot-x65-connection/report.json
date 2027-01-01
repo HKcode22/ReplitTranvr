@@ -1,0 +1,577 @@
+{
+  "schema": "travnr-x65-connection-v1",
+  "minConnectMinutes": 30,
+  "periods": {
+    "TEST": {
+      "45": {
+        "arrivals": 1233806,
+        "missRate": 0.2671197903073903,
+        "brierFlat": 0.1974498225522969,
+        "brierTable": 0.18094644978583765,
+        "tableMinusFlat": {
+          "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+          "dateBlocks": 62,
+          "replicates": 320,
+          "catboostMinusNodeBrierPoint": -0.01650337276645927,
+          "interval95": [
+            -0.019331989369966305,
+            -0.014410358421572017
+          ],
+          "notProspective": true,
+          "noPromotion": true
+        },
+        "reliability": [
+          {
+            "said": 0.06588944868420256,
+            "happened": 0.08569627210708397,
+            "arrivals": 123716
+          },
+          {
+            "said": 0.11070681423928468,
+            "happened": 0.12467041481084852,
+            "arrivals": 123261
+          },
+          {
+            "said": 0.14163895732984944,
+            "happened": 0.15899150389911793,
+            "arrivals": 123233
+          },
+          {
+            "said": 0.170468731897977,
+            "happened": 0.18936023258428772,
+            "arrivals": 124514
+          },
+          {
+            "said": 0.20027645982897352,
+            "happened": 0.22663606546703452,
+            "arrivals": 122871
+          },
+          {
+            "said": 0.23163514631182594,
+            "happened": 0.2678350449190814,
+            "arrivals": 124446
+          },
+          {
+            "said": 0.26613066884874736,
+            "happened": 0.31521248944317354,
+            "arrivals": 121959
+          },
+          {
+            "said": 0.3028642552571581,
+            "happened": 0.37208282582216806,
+            "arrivals": 123150
+          },
+          {
+            "said": 0.349805568390682,
+            "happened": 0.4313039951328331,
+            "arrivals": 123275
+          },
+          {
+            "said": 0.4404663363899487,
+            "happened": 0.5010658042972581,
+            "arrivals": 123381
+          }
+        ]
+      },
+      "60": {
+        "arrivals": 1233806,
+        "missRate": 0.1925683616387017,
+        "brierFlat": 0.15672705010731103,
+        "brierTable": 0.14552794994294765,
+        "tableMinusFlat": {
+          "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+          "dateBlocks": 62,
+          "replicates": 320,
+          "catboostMinusNodeBrierPoint": -0.011199100164363504,
+          "interval95": [
+            -0.013582900038913525,
+            -0.009439674682520318
+          ],
+          "notProspective": true,
+          "noPromotion": true
+        },
+        "reliability": [
+          {
+            "said": 0.03748641777252087,
+            "happened": 0.05666397415185784,
+            "arrivals": 123800
+          },
+          {
+            "said": 0.06705424736344665,
+            "happened": 0.07951875787505588,
+            "arrivals": 123015
+          },
+          {
+            "said": 0.08835378933899607,
+            "happened": 0.10219806039197259,
+            "arrivals": 123427
+          },
+          {
+            "said": 0.10911954016382354,
+            "happened": 0.12465039358588766,
+            "arrivals": 123353
+          },
+          {
+            "said": 0.1316817191036156,
+            "happened": 0.1547893650600947,
+            "arrivals": 123555
+          },
+          {
+            "said": 0.15610301839682902,
+            "happened": 0.18357104053319928,
+            "arrivals": 123331
+          },
+          {
+            "said": 0.1831949246160299,
+            "happened": 0.22377225353826188,
+            "arrivals": 123295
+          },
+          {
+            "said": 0.21511045306327922,
+            "happened": 0.2719920832555989,
+            "arrivals": 123283
+          },
+          {
+            "said": 0.25635971892414544,
+            "happened": 0.33029350783983413,
+            "arrivals": 123472
+          },
+          {
+            "said": 0.3424042581566207,
+            "happened": 0.39858852159805314,
+            "arrivals": 123275
+          }
+        ]
+      },
+      "90": {
+        "arrivals": 1233806,
+        "missRate": 0.12005453045292372,
+        "brierFlat": 0.10627096236326536,
+        "brierTable": 0.10080272142623983,
+        "tableMinusFlat": {
+          "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+          "dateBlocks": 62,
+          "replicates": 320,
+          "catboostMinusNodeBrierPoint": -0.005468240937025565,
+          "interval95": [
+            -0.007009832762481509,
+            -0.004347824888708439
+          ],
+          "notProspective": true,
+          "noPromotion": true
+        },
+        "reliability": [
+          {
+            "said": 0.017719500411181213,
+            "happened": 0.03500040462895525,
+            "arrivals": 123570
+          },
+          {
+            "said": 0.035663026994657926,
+            "happened": 0.04689249947247967,
+            "arrivals": 123218
+          },
+          {
+            "said": 0.048011448266173165,
+            "happened": 0.05871688828818621,
+            "arrivals": 123559
+          },
+          {
+            "said": 0.060083699910932056,
+            "happened": 0.0716667883833589,
+            "arrivals": 123237
+          },
+          {
+            "said": 0.07383225519355824,
+            "happened": 0.09066005107153247,
+            "arrivals": 123748
+          },
+          {
+            "said": 0.08960418667168975,
+            "happened": 0.10668236440402729,
+            "arrivals": 123160
+          },
+          {
+            "said": 0.1079679234253716,
+            "happened": 0.13365458594857257,
+            "arrivals": 123475
+          },
+          {
+            "said": 0.13106829173479292,
+            "happened": 0.17047871045241303,
+            "arrivals": 123206
+          },
+          {
+            "said": 0.16149738922639903,
+            "happened": 0.20940458708897525,
+            "arrivals": 123259
+          },
+          {
+            "said": 0.23168421078835064,
+            "happened": 0.2776760095319922,
+            "arrivals": 123374
+          }
+        ]
+      },
+      "120": {
+        "arrivals": 1233806,
+        "missRate": 0.08463243005788593,
+        "brierFlat": 0.07782451090141458,
+        "brierTable": 0.0748983347984144,
+        "tableMinusFlat": {
+          "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+          "dateBlocks": 62,
+          "replicates": 320,
+          "catboostMinusNodeBrierPoint": -0.0029261761030001353,
+          "interval95": [
+            -0.003921823746699755,
+            -0.0021880640977777134
+          ],
+          "notProspective": true,
+          "noPromotion": true
+        },
+        "reliability": [
+          {
+            "said": 0.010065657011193411,
+            "happened": 0.025524923866004166,
+            "arrivals": 124780
+          },
+          {
+            "said": 0.022690477490228764,
+            "happened": 0.033224142166898694,
+            "arrivals": 122110
+          },
+          {
+            "said": 0.03159065215703412,
+            "happened": 0.04072747756810043,
+            "arrivals": 124265
+          },
+          {
+            "said": 0.040311931543772085,
+            "happened": 0.05124185963834979,
+            "arrivals": 123766
+          },
+          {
+            "said": 0.04945989062980374,
+            "happened": 0.060850111856823264,
+            "arrivals": 122925
+          },
+          {
+            "said": 0.06029394859168839,
+            "happened": 0.07431274916345122,
+            "arrivals": 124918
+          },
+          {
+            "said": 0.0735219009931529,
+            "happened": 0.09360449248633315,
+            "arrivals": 120913
+          },
+          {
+            "said": 0.09017904662307373,
+            "happened": 0.11884656990167428,
+            "arrivals": 123874
+          },
+          {
+            "said": 0.11351233610168945,
+            "happened": 0.14644711925293194,
+            "arrivals": 123041
+          },
+          {
+            "said": 0.17086582229207134,
+            "happened": 0.20251757105523724,
+            "arrivals": 123214
+          }
+        ]
+      }
+    },
+    "LATER": {
+      "45": {
+        "arrivals": 2321136,
+        "missRate": 0.2158408641285991,
+        "brierFlat": 0.16935873750265734,
+        "brierTable": 0.16412547928013055,
+        "tableMinusFlat": {
+          "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+          "dateBlocks": 122,
+          "replicates": 320,
+          "catboostMinusNodeBrierPoint": -0.005233258222526756,
+          "interval95": [
+            -0.0063373132989486955,
+            -0.004117821557852852
+          ],
+          "notProspective": true,
+          "noPromotion": true
+        },
+        "reliability": [
+          {
+            "said": 0.06652660882543551,
+            "happened": 0.09214658332651277,
+            "arrivals": 232141
+          },
+          {
+            "said": 0.11121458553444621,
+            "happened": 0.1281013241416968,
+            "arrivals": 234416
+          },
+          {
+            "said": 0.1418085205006713,
+            "happened": 0.15255400872482056,
+            "arrivals": 230148
+          },
+          {
+            "said": 0.16967555443094673,
+            "happened": 0.17750402222250977,
+            "arrivals": 231837
+          },
+          {
+            "said": 0.19853284513976305,
+            "happened": 0.2017332587845684,
+            "arrivals": 232510
+          },
+          {
+            "said": 0.22905872433150495,
+            "happened": 0.2221502814323699,
+            "arrivals": 231672
+          },
+          {
+            "said": 0.26246632308447454,
+            "happened": 0.24604268812849522,
+            "arrivals": 232102
+          },
+          {
+            "said": 0.298707803025439,
+            "happened": 0.27331094173879344,
+            "arrivals": 232230
+          },
+          {
+            "said": 0.3445423984158785,
+            "happened": 0.3087781455811869,
+            "arrivals": 232008
+          },
+          {
+            "said": 0.4340366209275039,
+            "happened": 0.35646695853011134,
+            "arrivals": 232072
+          }
+        ]
+      },
+      "60": {
+        "arrivals": 2321136,
+        "missRate": 0.14662863356563338,
+        "brierFlat": 0.1252433423837134,
+        "brierTable": 0.12250261771603929,
+        "tableMinusFlat": {
+          "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+          "dateBlocks": 122,
+          "replicates": 320,
+          "catboostMinusNodeBrierPoint": -0.0027407246676741485,
+          "interval95": [
+            -0.003674105387206587,
+            -0.001793537239403836
+          ],
+          "notProspective": true,
+          "noPromotion": true
+        },
+        "reliability": [
+          {
+            "said": 0.038124935204937406,
+            "happened": 0.05920110496301255,
+            "arrivals": 236026
+          },
+          {
+            "said": 0.06757479982309333,
+            "happened": 0.08246621400344956,
+            "arrivals": 229015
+          },
+          {
+            "said": 0.08848492913726401,
+            "happened": 0.09785332803290872,
+            "arrivals": 231428
+          },
+          {
+            "said": 0.10893239525554982,
+            "happened": 0.11482376038128204,
+            "arrivals": 232269
+          },
+          {
+            "said": 0.13105887905430763,
+            "happened": 0.1334909018904014,
+            "arrivals": 237357
+          },
+          {
+            "said": 0.1548426738131571,
+            "happened": 0.14643372307370495,
+            "arrivals": 229469
+          },
+          {
+            "said": 0.18086440587095676,
+            "happened": 0.16757630975526822,
+            "arrivals": 229394
+          },
+          {
+            "said": 0.21187327105228385,
+            "happened": 0.1875215220385675,
+            "arrivals": 232320
+          },
+          {
+            "said": 0.252220381435786,
+            "happened": 0.21675692456279536,
+            "arrivals": 231928
+          },
+          {
+            "said": 0.33631688068147303,
+            "happened": 0.261307290992972,
+            "arrivals": 231930
+          }
+        ]
+      },
+      "90": {
+        "arrivals": 2321136,
+        "missRate": 0.08603847426432575,
+        "brierFlat": 0.07871552467617211,
+        "brierTable": 0.07795574283474792,
+        "tableMinusFlat": {
+          "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+          "dateBlocks": 122,
+          "replicates": 320,
+          "catboostMinusNodeBrierPoint": -0.0007597818414242596,
+          "interval95": [
+            -0.0013086540816970387,
+            -0.00019120955662261228
+          ],
+          "notProspective": true,
+          "noPromotion": true
+        },
+        "reliability": [
+          {
+            "said": 0.017961561516582382,
+            "happened": 0.03668135750175776,
+            "arrivals": 233252
+          },
+          {
+            "said": 0.03593050161580531,
+            "happened": 0.048480509903530596,
+            "arrivals": 231887
+          },
+          {
+            "said": 0.04812276593743725,
+            "happened": 0.05491530400314345,
+            "arrivals": 231593
+          },
+          {
+            "said": 0.060196846091120214,
+            "happened": 0.06391035748442629,
+            "arrivals": 232122
+          },
+          {
+            "said": 0.07361864677322168,
+            "happened": 0.07578053042497697,
+            "arrivals": 232342
+          },
+          {
+            "said": 0.08884855576388212,
+            "happened": 0.08611182464252076,
+            "arrivals": 233580
+          },
+          {
+            "said": 0.1065264549688743,
+            "happened": 0.09596016453777874,
+            "arrivals": 230950
+          },
+          {
+            "said": 0.12888626968171576,
+            "happened": 0.10656685507183845,
+            "arrivals": 231770
+          },
+          {
+            "said": 0.1589419697999589,
+            "happened": 0.1295157073709459,
+            "arrivals": 231802
+          },
+          {
+            "said": 0.22724613813593925,
+            "happened": 0.1628378436666983,
+            "arrivals": 231838
+          }
+        ]
+      },
+      "120": {
+        "arrivals": 2321136,
+        "missRate": 0.05860147789702973,
+        "brierFlat": 0.0552191371736921,
+        "brierTable": 0.05511464093576438,
+        "tableMinusFlat": {
+          "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+          "dateBlocks": 122,
+          "replicates": 320,
+          "catboostMinusNodeBrierPoint": -0.00010449623792773453,
+          "interval95": [
+            -0.00046878350175495303,
+            0.00025662438427833366
+          ],
+          "notProspective": true,
+          "noPromotion": true
+        },
+        "reliability": [
+          {
+            "said": 0.010210135169766666,
+            "happened": 0.027673138840310765,
+            "arrivals": 233873
+          },
+          {
+            "said": 0.022774945293019,
+            "happened": 0.033733361100987486,
+            "arrivals": 230484
+          },
+          {
+            "said": 0.031610038843969734,
+            "happened": 0.038802951743723245,
+            "arrivals": 232405
+          },
+          {
+            "said": 0.04034384028792797,
+            "happened": 0.04504989406055635,
+            "arrivals": 234096
+          },
+          {
+            "said": 0.04936509686835836,
+            "happened": 0.05089671855828888,
+            "arrivals": 229838
+          },
+          {
+            "said": 0.05984699711900549,
+            "happened": 0.05678643613939776,
+            "arrivals": 233031
+          },
+          {
+            "said": 0.07263101325007684,
+            "happened": 0.06402242140882908,
+            "arrivals": 232278
+          },
+          {
+            "said": 0.08889824162855318,
+            "happened": 0.07217690460220265,
+            "arrivals": 231085
+          },
+          {
+            "said": 0.11156742577839143,
+            "happened": 0.08510253239282467,
+            "arrivals": 232073
+          },
+          {
+            "said": 0.16784704633301975,
+            "happened": 0.11199579261379557,
+            "arrivals": 231973
+          }
+        ]
+      }
+    }
+  },
+  "helpsBothPeriods": {
+    "45": true,
+    "60": true,
+    "90": true,
+    "120": false
+  },
+  "customerReady": false
+}

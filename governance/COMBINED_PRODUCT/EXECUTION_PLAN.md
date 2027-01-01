@@ -611,10 +611,10 @@ Science (P1)
 - [ ] **PARTLY DONE LOCALLY (hashes, horizon, status fingerprint, no repeats or conflicts, lock, crash recovery, anchor check); still to do: reuse of the older receipt infrastructure and an externally kept anchor — A4 prediction log:** reuse the frozen prediction and receipt infrastructure; add model and calibrator hashes, operating-flight identity, schedule version, horizon, source provenance, outcome de-duplication, concurrency and truncation protection.
 - [ ] **A5 tuning chronology:** May-June labels were used to compare April tuning settings; list affected experiments and repair.
 - [ ] **A6 cancellation:** error analysis (November spike, carriers, airports), weather, FAA, inbound and changing-regime features.
-- [ ] **A7 compare new candidates with V3.1** on the same eligible flights.
-- [ ] **A8 one system:** early warning, 2.5-hour, reduced-source, cancellation, connection risk; each model with a stated purpose.
+- [ ] **A7 compare new candidates with V3.1** on the same eligible flights. Only July-September 2025 lies outside V3's stated training months; needs V3.1 inputs rebuilt ([system note](../../docs/PILOT_MODEL_SYSTEM.md)).
+- [x] **PROPOSED (routing not built) — A8 one system** ([document](../../docs/PILOT_MODEL_SYSTEM.md)): early warning, 2.5-hour, reduced-source, cancellation, connection risk; each model with a stated purpose.
 - [ ] **A9 advisor prototype:** predictions, reasons, freshness, connection proxy, booking intake, client policy, waivers, alternatives.
-- [ ] **A10 verify saved artifacts** (hashes, feature order, maps, fit counts) and one current model inventory.
+- [x] **DONE LOCALLY, CI PENDING — A10 verify saved artifacts** ([script](../../scripts/pilot_candidate_inventory.py)) (hashes, feature order, maps, fit counts) and one current model inventory.
 - [ ] **A11 reconcile stale progress text** and duplicate tasks without removing evidence.
 Data standard gaps for the new candidates (sections 3-5 and 14)
 - [ ] **S1** per-candidate run record: exact rows, events and dates per split and target, missingness per input group, library versions, fit times, model hashes.
