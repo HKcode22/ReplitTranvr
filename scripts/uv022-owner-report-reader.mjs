@@ -25,6 +25,8 @@ export function reportReaderGrants(role=REPORT_ROLE){
   "GRANT SELECT(packet_id) ON phase7_private.derived_release_bundle_v39 TO "+role,
   // Coarse kept values only, to count which inputs the records hold.
   "GRANT SELECT(row_id,packet_bytes) ON phase7_private.pre_fragment_v39 TO "+role,
+  // Which requests got an empty answer, so they are not counted as losses.
+  "GRANT SELECT(source_reservation_sha256,http_status) ON clean.phase5_http_non200_receipt_v39 TO "+role,
   // Which records are recent. Never which flight: no snapshot column.
   "GRANT SELECT(row_id,expires_at_utc) ON phase7_private.pre_source_link_v39 TO "+role];
 }

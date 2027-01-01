@@ -317,6 +317,7 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       one real alarm email.
       Dec 31, 9:38 PM PT: released; the wake failed and named both failed watches (53095604208). Gmail showed
       no such email by 10 PM. Left: confirm one arrives, or send alarms another way.
+      Confirmed: the email did arrive at 9:39 PM PT (my first search was too narrow). Left: the duplicated-record test.
 - [ ] 169. **Counts hidden in public logs.** *Added Dec 31, 7:10 PM PT.* Some on/off flags are stored as GitHub
       secrets holding 0 or 1, so GitHub masks those digits in every count. Store the flags as variables.
 

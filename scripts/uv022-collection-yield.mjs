@@ -50,7 +50,8 @@ export const EMPTY_ANSWER_SQL=
 // them from everyone). Then empty answers cannot be told apart and count as owed,
 // as before, rather than stopping the whole report.
 export async function emptyAnswerColumn(client){
- const q=await client.query("SELECT has_table_privilege(to_regclass('clean.phase5_http_non200_receipt_v39'),'SELECT') AS empty_readable");
+ const q=await client.query("SELECT has_column_privilege(to_regclass('clean.phase5_http_non200_receipt_v39'),'source_reservation_sha256','SELECT') AND "+
+  "has_column_privilege(to_regclass('clean.phase5_http_non200_receipt_v39'),'http_status','SELECT') AS empty_readable");
  return q.rows[0]?.empty_readable===true?EMPTY_ANSWER_SQL:"NULL::int AS empty";
 }
 // One row per airport, all counted over the same requests: those planned for that
