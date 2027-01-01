@@ -69,3 +69,5 @@ for(const [name,rows,expected] of [
  ["old run finished recently",[watch(5,{run_started_at:ago(160)})],false],
  ["valid recent watch with pending peer",[watch(8),watch(2,{status:"queued"})],false]
 ])test(name,()=>assert.equal(completedWatchMissing(rows,now),expected));
+test("a run arriving between pages does not make the census unreadable",async()=>
+ assert.equal((await census([{workflow_runs:pageRows(1,100),total_count:101},{workflow_runs:pageRows(100,2),total_count:102}])).length,101));

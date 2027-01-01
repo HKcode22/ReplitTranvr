@@ -28,16 +28,20 @@ const runsUrl=(since,page,status)=>REPO+"/actions/workflows/"+WORKFLOW+"/runs?br
 // A bounded, complete census. An incomplete census must not return CLEAR.
 export async function readAlarmPages(get, urlForPage, key, maxPages=5){
  const all=[], seen=new Set();
+ let expected=null;
  for(let page=1;page<=maxPages;page++){
   const body=await get(urlForPage(page));
   const rows=body?.[key];
   if(!Array.isArray(rows)||rows.length>100)throw Error("UV022_ALARM_CHECK_UNREADABLE");
+  if(page===1)expected=body.total_count;
   for(const row of rows){
-   if(!Number.isSafeInteger(row?.id)||row.id<=0||seen.has(row.id))throw Error("UV022_ALARM_CHECK_UNREADABLE");
-   seen.add(row.id);all.push(row);
+   if(!Number.isSafeInteger(row?.id)||row.id<=0)throw Error("UV022_ALARM_CHECK_UNREADABLE");
+   // A run started between two pages pushes the list down, so one repeats.
+   if(!seen.has(row.id)){seen.add(row.id);all.push(row);}
   }
   if(rows.length<100){
-   if(!Number.isSafeInteger(body.total_count)||body.total_count!==all.length)throw Error("UV022_ALARM_CHECK_UNREADABLE");
+   expected??=body.total_count;
+   if(!Number.isSafeInteger(expected)||all.length<expected)throw Error("UV022_ALARM_CHECK_UNREADABLE");
    return all;
   }
  }

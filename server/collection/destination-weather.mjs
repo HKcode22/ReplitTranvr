@@ -46,9 +46,11 @@ refreshDestinationWeather();
 
 const prefixed=values=>Object.fromEntries(Object.entries(values).map(([name,v])=>["destination_"+name,v]));
 
-/** Only reports published before the record, from a recent read. */
-export function destinationWeatherFeatures(destinationIcao,arrivalMs,anchorMs,report=held){
- if(!destinationWeatherAvailable(report,anchorMs))return {};
+/** Only reports published before the anchor, from a read finished by the cutoff.
+ * The anchor is when the flight list was received, which is before this job reads
+ * the weather, so the read is judged against the cutoff and not the anchor. */
+export function destinationWeatherFeatures(destinationIcao,arrivalMs,anchorMs,report=held,cutoffMs=anchorMs){
+ if(!Number.isFinite(anchorMs)||!destinationWeatherAvailable(report,cutoffMs))return {};
  const metar=report.metar.get(destinationIcao),taf=report.taf.get(destinationIcao);
  const seen=metar&&metar.obsTime*1000<=anchorMs?metar:null;
  const issued=taf&&Date.parse(taf.issueTime)<=anchorMs?taf:null;

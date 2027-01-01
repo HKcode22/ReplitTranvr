@@ -33,3 +33,13 @@ test("weather retrieved after the anchor is not usable even when published earli
  assert.deepEqual(destinationWeatherFeatures("EGLL",next+3600000,next),{});
  assert.equal(destinationWeatherFeatures("EGLL",next+3600000,next+1000).destination_wx_temperature_c,4);
 });
+
+test("a read after the flight list and before the cutoff is used; one after the cutoff is not",async()=>{
+ const next=at+22*60000;
+ await refreshDestinationWeather({UV022_DESTINATION_WEATHER:"1"},next-1000,get,["EGLL"],()=>next);
+ const listReceived=next-15*60000;
+ assert.equal(destinationWeatherFeatures("EGLL",next+3600000,listReceived,undefined,next+60000).destination_wx_temperature_c,4);
+ assert.deepEqual(destinationWeatherFeatures("EGLL",next+3600000,listReceived,undefined,next-1),{});
+ // Published after the anchor: still not used.
+ assert.equal(destinationWeatherFeatures("EGLL",next+3600000,at-700000,undefined,next+60000).destination_wx_temperature_c,undefined);
+});
