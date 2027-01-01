@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""X53: private scoring endpoint around a saved X47/X56 candidate. Loopback only, research only.
+
+POST /score  {"asOf": ISO time, "flight": {carrier, flight, origin, dest, schedDep, schedArr},
+              "base": {the nine schedule categories plus any FAA/weather values the caller has},
+              "snapshot": [flight status records, see pilot_live_features], "usualInbound": {"name","share"}}
+It refuses to score (status NO_SCORE with a reason) rather than guess. Live status inputs are used only when the
+request is made no earlier than 150 minutes before departure, the point the model was built for; before that, or
+with no snapshot, the reference model answers. Nothing is sent to a traveler and nothing is stored."""
+import argparse,json
+from datetime import timedelta
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from pathlib import Path
+import pandas as pd
+import pilot_live_features as live
+MAX_BODY=2_000_000
+def no_score(reason):return {"status":"NO_SCORE","reason":reason}
+def score(candidates,request):
+    try:
+        flight=request["flight"];base=dict(request["base"]);departure=live.utc(flight["schedDep"]);as_of=live.utc(request["asOf"])
+        if departure is None or as_of is None:return no_score("schedDep and asOf are required")
+        fields=next(iter(candidates.values())).m["categoricalFields"]
+        missing=[k for k in fields if base.get(k) in (None,"")]
+        if missing:return no_score("missing schedule fields: "+", ".join(missing))
+        if any(str(base[k])!=str(flight[k]) for k in ("carrier","origin","dest")) or base["route"]!=f"{flight['origin']}-{flight['dest']}":
+            return no_score("schedule fields do not match the flight")
+        if flight["origin"] not in live.HUBS:return no_score("origin is outside the six hubs the model was built on")
+        if as_of>=departure:return no_score("flight is at or past scheduled departure")
+        on_time=as_of>=departure-timedelta(minutes=live.CUTOFF);snapshot=request.get("snapshot") or []
+        if on_time and snapshot:
+            base.update(live.same_day(flight,snapshot));usual=request.get("usualInbound") or {}
+            base.update(live.usual_inbound(flight,snapshot,usual.get("name"),usual.get("share",float("nan"))))
+        elif any(k.startswith(("today_","usual_")) for k in base):return no_score("live status inputs may not be supplied directly")
+        row=pd.DataFrame([base]);out={"status":"SCORED","asOf":request["asOf"],"liveStatusUsed":False,"unknownCategories":[],"targets":{},
+            "researchOnly":True,"customerAlert":False}
+        for target,model in candidates.items():
+            r=model.score(row).iloc[0];used=r.model=="CANDIDATE";out["liveStatusUsed"]|=bool(used)
+            columns=model.m["candidateColumns" if used else "referenceColumns"]
+            out["targets"][target]={"probability":float(r.probability),"model":r.model,
+                "inputsPresentShare":float(row.reindex(columns=columns).notna().iloc[0].mean())}
+        cats=next(iter(candidates.values())).m["categories"]
+        out["unknownCategories"]=sorted(k for k in fields if str(base[k]) not in cats[k])
+        return out
+    except (KeyError,TypeError,ValueError,AttributeError) as error:
+        return no_score("invalid request: "+type(error).__name__)
+def handler(candidates):
+    class Handler(BaseHTTPRequestHandler):
+        def reply(self,code,body):
+            data=json.dumps(body).encode();self.send_response(code);self.send_header("Content-Type","application/json")
+            self.send_header("Content-Length",str(len(data)));self.send_header("Cache-Control","no-store");self.end_headers();self.wfile.write(data)
+        def do_POST(self):
+            # A browser page cannot send this content type cross-site without a preflight, which is never answered.
+            host=(self.headers.get("Host") or "").rsplit(":",1)[0]
+            if self.path!="/score" or host not in ("127.0.0.1","localhost") or self.headers.get("Content-Type")!="application/json":return self.reply(404,no_score("not found"))
+            try:
+                length=int(self.headers.get("Content-Length") or 0)
+                if not 0<length<=MAX_BODY:return self.reply(413,no_score("request size"))
+                request=json.loads(self.rfile.read(length))
+            except ValueError:return self.reply(400,no_score("invalid JSON"))
+            self.reply(200,score(candidates,request))
+        def log_message(self,*args):pass   # request content is never logged
+    return Handler
+def serve(folders,port=0):
+    from pilot_candidate_scorer import Candidate
+    candidates={json.loads((Path(f)/"model.json").read_text())["target"]:Candidate(f) for f in folders}
+    return ThreadingHTTPServer(("127.0.0.1",port),handler(candidates))
+if __name__=="__main__":
+    a=argparse.ArgumentParser();a.add_argument("folders",nargs="+",type=Path);a.add_argument("--port",type=int,default=8765);x=a.parse_args()
+    serve(x.folders,x.port).serve_forever()

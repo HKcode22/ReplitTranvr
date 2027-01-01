@@ -527,9 +527,12 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [ ] **X50 tuning and seed stability** of the candidate.
 - [ ] **X51 more history:** fit on 2024 plus early 2025 and test the same periods.
 - [ ] **X52 all major airports, not six:** does the candidate hold outside the six hubs?
-- [ ] **X53 serving service:** private scoring endpoint around the saved candidate with input validation and a no-score path.
-- [ ] **X54 live feature builder:** compute same-day and usual-inbound inputs from a status snapshot file; parity against the research features.
+- [x] **PASS LOCALLY, CI PENDING — X53 serving service** ([service](../../scripts/pilot_scoring_service.py), [tests](../../scripts/test_pilot_scoring_service.py)): loopback-only scoring endpoint, refuses instead of guessing, reference model before T-150. Schedule, FAA and weather values must still be supplied by the caller (X57).
+- [x] **PASS LOCALLY, CI PENDING — X54 live feature builder** ([module](../../scripts/pilot_live_features.py), [tests](../../scripts/test_pilot_live_features.py)): same-day shares and usual-inbound inputs match the research code on synthetic cases. Not connected to a status provider.
 - [ ] **X55 monitoring:** drift and rolling calibration report from scored flights and outcomes.
+- [ ] **X56 same-day inputs from all flights** ([script](../../scripts/pilot_x56_census_candidate.py)): X47 counted earlier flights inside a ~20% sample; a live feed counts all of them. Retrain on full counts before any live use. Launch when fewer pilot runs are going.
+- [ ] **X57 live schedule, FAA and weather inputs:** build the reference-model inputs at request time, with parity against the research matrix.
+- [ ] **X58 usual-inbound table:** publish the recent connection history the service needs, with its age, and refuse a stale one.
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 

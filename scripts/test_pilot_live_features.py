@@ -1,0 +1,49 @@
+import math,random,unittest
+from datetime import datetime,timedelta,timezone
+import numpy as np,pandas as pd
+import pilot_live_features as live,pilot_x28_observable_sameday as x28
+START=datetime(2025,3,2,6,0,tzinfo=timezone.utc)
+def iso(t):return "" if t is None else t.isoformat()
+def record(carrier,flight,origin,dest,sched,delay=0,cancelled=False,block=120):
+    left=None if cancelled else sched+timedelta(minutes=delay)
+    return {"carrier":carrier,"flight":flight,"origin":origin,"dest":dest,"schedDep":iso(sched),"schedArr":iso(sched+timedelta(minutes=block)),
+            "actualDep":iso(left),"actualArr":iso(None if left is None else left+timedelta(minutes=block)),"cancelled":cancelled}
+class LiveFeatureTests(unittest.TestCase):
+    def test_same_day_shares_match_the_research_features(self):
+        rng=random.Random(5);flights=[]
+        for i in range(400):
+            o,d=rng.sample(["STL","ORD","ATL","DFW"],2);cancel=rng.random()<.05
+            flights.append(record(rng.choice(["AA","UA"]),i,o,d,START+timedelta(minutes=rng.randrange(0,1080)),rng.choice([0,5,59,60,61,240,600]),cancel))
+        m=pd.DataFrame({"origin":[f["origin"] for f in flights],"dest":[f["dest"] for f in flights],"carrier":[f["carrier"] for f in flights]})
+        m["cancellation"]=[float(f["cancelled"]) for f in flights]
+        m["material_60"]=[1. if f["cancelled"] else float(live.utc(f["actualDep"])-live.utc(f["schedDep"])>=timedelta(minutes=60)) for f in flights]
+        minutes=np.array([(live.utc(f["schedDep"])-START).total_seconds()/60 for f in flights])
+        research=x28.observable_features(m,minutes)
+        for i in range(0,400,7):
+            got=live.same_day(flights[i],flights)
+            for k,v in got.items():
+                w=research[k].iloc[i]
+                self.assertTrue((math.isnan(v) and math.isnan(w)) or abs(v-w)<1e-12,(i,k,v,w))
+    def test_inbound_uses_only_facts_before_the_cutoff(self):
+        dep=datetime(2025,3,2,15,0,tzinfo=timezone.utc);flight=record("AA",20,"ORD","ATL",dep)
+        def run(delay):return live.usual_inbound(flight,[record("AA",10,"STL","ORD",dep-timedelta(minutes=210),delay,block=90)],"AA10",.8)
+        self.assertEqual(run(0)["usual_state"],1.);late=run(200);self.assertEqual((late["usual_state"],late["usual_known_delay"]),(2.,60.))
+        self.assertEqual(run(200),run(500))
+        self.assertEqual(live.usual_inbound(flight,[],"AA10",.8)["usual_found"],0.)
+        with self.assertRaises(ValueError):live.utc("2025-03-02T10:00:00")
+
+
+class InboundParityTests(unittest.TestCase):
+    def test_live_inbound_matches_research_rule(self):
+        import pilot_x46_usual_inbound as x46
+        def leg(date,flight,origin,dest,dep,arr,delay):
+            return dict(FlightDate=date,Reporting_Airline="AA",Flight_Number_Reporting_Airline=flight,Tail_Number="N1",Origin=origin,Dest=dest,CRSDepTime=dep,CRSArrTime=arr,CRSElapsedTime=90,DepDelay=delay,ArrDelay=delay,Cancelled=0)
+        base=datetime(2025,3,4,0,0,tzinfo=timezone.utc)
+        for delay in (0,45,130,200,400):
+            rows=[leg(f"2025-03-0{i}",n,o,d,t,a,delay if (i,n)==(4,10) else 0) for i in (1,2,3,4) for n,o,d,t,a in ((10,"MSN","ORD",1130,1300),(20,"ORD","ATL",1500,1800))]
+            f=x46.build([pd.DataFrame(rows)]);want=f[(f.date=="2025-03-04")&(f.origin=="ORD")].iloc[0]
+            flight=record("AA",20,"ORD","ATL",base+timedelta(hours=15))
+            got=live.usual_inbound(flight,[record("AA",10,"MSN","ORD",base+timedelta(hours=11,minutes=30),delay,block=90)],"AA10",1.)
+            for k,v in got.items():
+                self.assertTrue((math.isnan(v) and math.isnan(want[k])) or abs(v-want[k])<1e-9,(delay,k,v,want[k]))
+if __name__=="__main__":unittest.main()

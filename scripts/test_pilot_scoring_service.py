@@ -1,0 +1,43 @@
+import json,tempfile,threading,unittest,urllib.request,urllib.error
+from pathlib import Path
+from unittest import mock
+import numpy as np,pandas as pd
+import pilot_x47_candidate_model as x47,pilot_bank_matrix as bm,pilot_bank_experiments as be,pilot_scoring_service as svc
+from test_pilot_x14_weather_ablation_audit import synth
+class ServiceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        d,f,w=synth(150);m,g=bm.assemble(d,f,w);m["localMinute"]=np.tile([360,600,900,1200],len(m))[:len(m)];rng=np.random.default_rng(3)
+        today=x47.x28.observable_features(m,x47.x26.departure_minutes(m))
+        usual=pd.DataFrame(rng.normal(size=(len(m),6)),columns=list(x47.x46.COLS),index=m.index)
+        cls.tmp=tempfile.TemporaryDirectory();folder=Path(cls.tmp.name)/"m"
+        with mock.patch.dict(be.CAT_PARAMS,iterations=15,depth=3,learning_rate=.1),mock.patch.dict(be.PARAMS,n_estimators=15,learning_rate=.1):
+            x47.run_target(m,g,today,usual,usual,today,"material_60",folder)
+        cls.server=svc.serve([folder]);threading.Thread(target=cls.server.serve_forever,daemon=True).start()
+        row=m.iloc[0];cls.base={k:str(row[k]) for k in x47.FIELDS}
+        cls.base.update(origin="ORD",dest="ATL",route="ORD-ATL")
+    @classmethod
+    def tearDownClass(cls):cls.server.shutdown();cls.server.server_close();cls.tmp.cleanup()
+    def post(self,body,kind="application/json"):
+        url=f"http://127.0.0.1:{self.server.server_address[1]}/score"
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url,data=json.dumps(body).encode(),headers={"Content-Type":kind}),timeout=20) as r:return r.status,json.load(r)
+        except urllib.error.HTTPError as e:return e.code,json.load(e)
+    def request(self,as_of="2025-09-02T13:00:00Z",**extra):
+        flight={"carrier":self.base["carrier"],"flight":20,"origin":"ORD","dest":"ATL","schedDep":"2025-09-02T15:00:00Z","schedArr":"2025-09-02T17:00:00Z"}
+        status={"carrier":self.base["carrier"],"flight":9,"origin":"ORD","dest":"DEN","schedDep":"2025-09-02T09:00:00Z","schedArr":"2025-09-02T11:00:00Z","actualDep":"2025-09-02T10:30:00Z","actualArr":""}
+        return {"asOf":as_of,"flight":flight,"base":dict(self.base),"snapshot":[status],**extra}
+    def test_scores_with_live_status_and_falls_back_without_it(self):
+        code,out=self.post(self.request());self.assertEqual((code,out["status"],out["liveStatusUsed"]),(200,"SCORED",True))
+        self.assertTrue(0<=out["targets"]["material_60"]["probability"]<=1);self.assertFalse(out["customerAlert"])
+        early=self.post(self.request("2025-09-02T06:00:00Z"))[1];self.assertFalse(early["liveStatusUsed"])
+        empty=self.request();empty["snapshot"]=[];self.assertEqual(self.post(empty)[1]["targets"]["material_60"]["model"],"REFERENCE_NO_LIVE_STATUS")
+    def test_refuses_instead_of_guessing(self):
+        late=self.post(self.request("2025-09-02T15:00:00Z"))[1];self.assertEqual(late["status"],"NO_SCORE")
+        outside=self.request();outside["flight"]["origin"]="JFK";outside["base"].update(origin="JFK",route="JFK-ATL")
+        self.assertIn("six hubs",self.post(outside)[1]["reason"])
+        mismatch=self.request();mismatch["base"]["dest"]="DFW";self.assertEqual(self.post(mismatch)[1]["status"],"NO_SCORE")
+        injected=self.request("2025-09-02T06:00:00Z");injected["base"]["today_origin_n"]=5;self.assertEqual(self.post(injected)[1]["status"],"NO_SCORE")
+        naive=self.request("2025-09-02T13:00:00");self.assertEqual(self.post(naive)[1]["status"],"NO_SCORE")
+        self.assertEqual(self.post(self.request(),"text/plain")[0],404)
+if __name__=="__main__":unittest.main()
