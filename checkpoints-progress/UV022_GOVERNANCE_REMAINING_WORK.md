@@ -627,9 +627,11 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
 - [ ] 172. **Names that outlive a version.** *Added Dec 31, 7:10 PM PT.* Plan a permanent branch such as
       `phase6b/data-collection` and list every place that fixes the branch name in code, workflows, approvals
       and the relay, so it can be set in one place. **Your decision** when; not while a cycle is collecting. Later.
-      Proposed numbering (needs your yes): a release is UV022-R<number>; a new generation, UV023, is
+      Numbering rule (agreed Dec 31): a release is UV022-R<number>; a new generation, UV023, is
       started on the same branch only when a change to the signed rules or the database breaks older releases
       or records. Bug fixes and added inputs stay UV022.
+      Dec 31, 7:25 PM PT: you agreed the numbering rule and asked for the rename. Release 138 makes the name
+      one setting (checkpoint 342). Left: relay pull 59, the new branch, your yes for the environment rule.
 
 # Finished items and notes, by subject
 - [x] 151. **History of earlier days as an input: built. This item was wrong when added.** Records get the

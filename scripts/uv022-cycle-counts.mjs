@@ -22,11 +22,13 @@ export const RECORDS_SQL=
  "ON q.query_digest=b.query_digest AND q.manifest_sha256=b.manifest_sha256 WHERE b.manifest_sha256=$1) "+
  "SELECT s.run_day_index AS day,s.airport_icao airport,s.slot_id slot,t.horizon,count(*)::int enrolled,"+
  "count(*) FILTER (WHERE t.state='VERIFIED_ON_TIME')::int preserved,count(*) FILTER (WHERE t.state='MISSED')::int missed,"+
- "count(*) FILTER (WHERE t.state='QUARANTINED')::int quarantined "+
+ "count(*) FILTER (WHERE t.state='QUARANTINED')::int quarantined,"+
+ // Past its cutoff with no final state: neither kept nor reported as lost yet.
+ "count(*) FILTER (WHERE t.state NOT IN ('VERIFIED_ON_TIME','MISSED','QUARANTINED') AND t.prediction_cutoff_utc<=clock_timestamp())::int overdue "+
  "FROM clean.phase5_cd_pre_task_v39 t LEFT JOIN source s ON s.population_query_id=t.source_population_query_id "+
  "WHERE t.manifest_sha256=$1 GROUP BY 1,2,3,4 ORDER BY 1,3,4";
 
-const FIELDS=["planned","requested","stored","enrolled","preserved","missed","quarantined"];
+const FIELDS=["planned","requested","stored","enrolled","preserved","missed","quarantined","overdue"];
 export function cycleCounts(requests,records){
  const rows=new Map(),splits={};
  for(const part of [...requests,...records]){

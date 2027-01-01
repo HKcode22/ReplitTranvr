@@ -1900,3 +1900,9 @@ merged separately (TravnrClockRelay pull 58). Held signed shards now report a fi
 check before a purchase is tried three times and reports a fixed reason; an unreadable feature count is
 reported; the kept and attested alarm floor is 0.8. No paid request, write or rights rule changed. Evidence:
 checkpoint 341. Production effect not yet read.
+
+## Release 138 (2026-12-31 Pacific): the production branch name is one setting
+
+Scripts read config/phase6b/release-branch.json; a rename command rewrites the workflow files and a test holds
+them to it. Behaviour under the present name is unchanged. The cycle count report adds overdue records. The
+rename itself is not done. Evidence: checkpoint 342.
