@@ -414,3 +414,12 @@ Time to deadlines from this snapshot (PST): science freeze Jan 4 18:00 ≈ 107 h
 5. Provide a sample of the Concur itinerary format if TravelPlex will share one.
 
 **Engineering actions continuing without owner input:** exact-head CI on every commit, immutable checkpoint per commit, science-freeze evidence dossier before Jan 4 18:00, code-freeze packaging before Jan 5 20:00, and the PROPOSED experiments above once preregistered.
+
+
+### 12.2 X3 implementation and paired notice measurement (Dec 31 PST)
+
+- [ ] **IN PROGRESS — code and synthetic test cases added, exact-head CI not yet verified:** [paired notice audit](../../server/ml/paired-advisor-notice.mjs), [private aggregate CLI](../../scripts/audit-pilot-paired-advisor-notice.mjs), [regressions](../../tests/paired-advisor-notice.test.mjs). Predeclared common 24h window per unique operating-leg hash, exact schedule version, separate first useful notice/complete no-notice/unknown states and independent outcome receipt. Report both-source timing only for paired observed notices; preserve all scheduled legs, unknown outcomes, one-sided notices, no-notice and incomplete coverage separately. Positive minutes means Travnr earlier. No inferred FlightAware timestamps, no real case access or release. Next: exact CI; agree usefulness rubric and observation window with partner before data collection, separately authenticate coverage/notice/outcome receipts, and measure real authorized cases. 4–5 traveler feasibility cannot validate forecast accuracy.
+
+- [ ] **X3 partner measurement protocol:** Agree advisor-useful notice definition, first observed notice (not a backfilled event), paired observation coverage, frozen itinerary version, reason, policy correctness, advisor handling minutes, false reviews, no-score, missed events and unresolved outcomes. Retain source-specific observation start/end and independent verification; count incomplete windows, do not compare absent provider evidence as a loss. Obtain consent and secure scope before use. Existing E12/T006/C006 remain open; no additional gate or release claim.
+
+See [checkpoint](../../checkpoints-progress/2027-01-01/2027-01-01T03-13-00-000Z-b3d55cb12e8e.md). No previous checklist item removed or marked complete.

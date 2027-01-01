@@ -284,3 +284,8 @@ These are requirements to test on actual authorized cases; synthetic tests can o
 ## 10. Research-to-serving contract
 
 The serving package must use exactly the admitted training feature order and units, source eligibility rules, categorical dictionaries, missingness, model/calibrator hash, target/horizon, and support conditions. Native reload plus Node/Python parity when applicable; a model is not deployed merely because CI saved an artifact. Validate threshold/decision separately from probability. Freeze source identity, cutoff and schedule revision, preserve previous predictions. Compare drift and no-score/coverage over actual periods, disable only affected unsupported capability; rollback to approved incumbent or no-score, never experimental fallback automatically.
+
+
+### Advisor notice lead-time measurement (Dec 31 PST; X3)
+
+The [paired notice research auditor](../../server/ml/paired-advisor-notice.mjs) implements a deliberately conservative common 24-hour observation window and aggregate-only comparison of first useful notices against an incumbent workflow. This is an instrument for the existing E12 acceptance question, not proof of earlier warning. Unknown coverage is distinct from confirmed no notice; material, nonmaterial and unknown outcomes are separated. A real partner trial must independently validate notice usefulness, receipt clocks, advisor effort and policy accuracy and agree the observation protocol before collection. No alerts, booking actions, customer data or model promotion are authorized by this change. [Execution register](EXECUTION_PLAN.md#122-x3-implementation-and-paired-notice-measurement-dec-31-pst).
