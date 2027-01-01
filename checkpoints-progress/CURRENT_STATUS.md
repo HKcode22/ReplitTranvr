@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Data checks pass (0 label mismatches); X23 inbound-aircraft ceiling is large but uses hindsight; X46 no-hindsight inbound test launched.** [Checkpoint](./2027-01-01/2027-01-01T09-50-27-241Z-f6a61c862825.md).
+
 **Readiness report published; X38 rolling recalibration launched.** [Checkpoint](./2027-01-01/2027-01-01T09-35-38-856Z-f72ce7603c48.md).
 
 **X31 warning-ladder study launched (early flags before the 2-hour window).** [Checkpoint](./2027-01-01/2027-01-01T09-35-01-866Z-6ea805c02dcb.md).

@@ -485,12 +485,12 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 [Requirement map](../../docs/PILOT_TRAVELPLEX_REQUIREMENT_MAP_2027_01_01.md), from the December 15 call notes and pilot deck. An X is one experiment (a question); a model is the thing that predicts.
 
 **Data and labels**
-- [ ] **IN PROGRESS — X33 label check** ([script](../../scripts/pilot_x33_data_truth.py), [workflow](../../.github/workflows/pilot-x33-data-truth.yml)): recompute cancellation and 60-minute labels from raw BTS for a sample and compare with the cohort; count diversions.
-- [ ] **IN PROGRESS — X34 sampling check** (same run): does the capped national sample distort rates by hub, carrier, month or hour against the full monthly files?
-- [ ] **IN PROGRESS — X35 route coverage** (same run): share of likely TravelPlex routes (STL origin; Hawaii and Mexico trips) outside the six-hub model.
+- [x] **PASS (run 53119943813) — X33 label check** ([script](../../scripts/pilot_x33_data_truth.py), [workflow](../../.github/workflows/pilot-x33-data-truth.yml)): recompute cancellation and 60-minute labels from raw BTS for a sample and compare with the cohort; count diversions.
+- [x] **PASS (run 53119943813) — X34 sampling check** (same run): does the capped national sample distort rates by hub, carrier, month or hour against the full monthly files?
+- [x] **PASS (run 53119943813; coverage gap recorded) — X35 route coverage** (same run): share of likely TravelPlex routes (STL origin; Hawaii and Mexico trips) outside the six-hub model.
 
 **Inputs**
-- [ ] **IN PROGRESS — X23 inbound aircraft, upper bound** ([script](../../scripts/pilot_x23_inbound_aircraft.py), [workflow](../../.github/workflows/pilot-x23-inbound.yml)): operated flights only, actual (hindsight) tail; only what is observable 150 minutes ahead. Fixed rule in the script.
+- [x] **PASS (scoped upper bound only, not deployable; run 53119776146) — X23 inbound aircraft, upper bound** ([script](../../scripts/pilot_x23_inbound_aircraft.py), [workflow](../../.github/workflows/pilot-x23-inbound.yml)): operated flights only, actual (hindsight) tail; only what is observable 150 minutes ahead. Fixed rule in the script.
 - [ ] **IN PROGRESS — X36 where same-day status helps** ([script](../../scripts/pilot_x36_alert_table.py), [workflow](../../.github/workflows/pilot-x36-alert-table.yml)): X28 gain by hour, hub, carrier and month.
 - [ ] **X37 forecast plus same-day together**, after X30 is read.
 
@@ -510,6 +510,10 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 
 **Pilot design**
 - [x] **PASS (planning arithmetic) — X32 pilot size** ([script](../../scripts/pilot_x32_pilot_size.py)): 4–5 travelers cannot measure accuracy; about 550–800 flights are needed to measure capture to within 10 points.
+
+**X23 result ([run 53119776146](https://github.com/HKcode22/ReplitTranvr/actions/runs/53119776146), operated flights, 60+ minute departure delay):** inbound inputs: Brier 0.09706→0.07974 and 0.06797→0.05644; AUC 0.707→0.824 and 0.702→0.831; captures at 10% 1683→2668 and 1910→3676. Uses the aircraft that actually flew, so this is a ceiling, not an accuracy.
+**X33–X35 result ([run 53119943813](https://github.com/HKcode22/ReplitTranvr/actions/runs/53119943813)):** 313,932 of 314,050 cohort flights joined to raw BTS with 0 label mismatches; 857 diverted; cohort rates close to the full six-hub files (overall 60-minute rate 10.42% vs 10.50%; largest of 42 checks: United 60-minute rate, z −3.3). The six hubs originate 22% of US domestic departures and 12% of Hawaii flights; Mexico is not in this data at all.
+- [ ] **IN PROGRESS — X46 usual inbound flight, no hindsight** ([script](../../scripts/pilot_x46_usual_inbound.py), [tests](../../scripts/test_pilot_x46_usual_inbound.py), [workflow](../../.github/workflows/pilot-x46-usual-inbound.yml)): the inbound flight that most often fed the departure in the previous 14 days; today's tail unused; cancellations kept. Fixed rule: Brier interval below zero in both periods.
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 
