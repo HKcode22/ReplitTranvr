@@ -50,5 +50,8 @@ Groups need at least 30 events.
 | X81, cancellation (no FAA or weather) | Sep-Dec | origin DEN | 21,850 | 0.8% | 0.6% |
 | X81, cancellation (no FAA or weather) | Sep-Dec | origin ORD | 24,228 | 1.4% | 2.2% |
 
+## Refitting the percentages on recent months (X96)
+[Run 53158185234](https://github.com/HKcode22/ReplitTranvr/actions/runs/53158185234). Not adopted: no model improved in both periods. For serious delays it helped in Sep-Dec and brought the percentages closer to what happened, but made no clear difference in Jul-Aug. It did not help cancellation.
+
 ## Limits
 No route-level breakdown, no missing-input share per input group, no share of refused requests, and no live data source. Every flight here had a known outcome in BTS.

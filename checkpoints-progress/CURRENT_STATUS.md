@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**X96 recalibration not adopted (helps Sep-Dec only); forecast replay rerun (run 53155887073) still pending.** [Checkpoint](./2027-01-01/2027-01-01T15-35-00-813Z-6f0e60b6cf3b.md).
+
 **X96 recalibration experiment launched; forecast replay rerun (run 53155887073) still pending.** [Checkpoint](./2027-01-01/2027-01-01T15-22-55-608Z-9b6c06ea4ad0.md).
 
 **X95 scorecards done: serious-delay model close to reality overall, cancellation weak and now marked ranking only; forecast replay rerunning.** [Checkpoint](./2027-01-01/2027-01-01T15-22-10-785Z-dcdaf1453f87.md).

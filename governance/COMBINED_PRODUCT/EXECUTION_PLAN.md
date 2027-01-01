@@ -636,7 +636,8 @@ Data standard gaps for the new candidates (sections 3-5 and 14)
   - [ ] Rerun after the harness fix (forecasts issued on the next UTC date were not being sent). The cause is a hypothesis until the rerun passes; forecast input mismatches are now reported.
 - [x] **X95 scorecards for the saved X56 and X81 models** (run 53155887107, [scorecards](../../docs/PILOT_SCORECARDS.md)). Cancellation is weak and uneven across airlines and airports; do not present it as a trustworthy percentage. X81 over-states serious delays in Sep-Oct.
   - [ ] Remaining from S1-S5: route-level breakdown, missing share per input group, library versions and fit times, refused-request share, receipt ledger for live pulls.
-  - [ ] **IN PROGRESS — X96** ([script](../../scripts/pilot_x96_recalibration.py)): refit only the percentage map of each saved model on the last one or two months; same two-period rule.
+  - [x] **X96 recalibration** (run 53158185234): not adopted. No saved model passes the two-period rule. It helps both material-60 models in Sep-Dec only (Brier interval below zero there, not in Jul-Aug) and brings their percentages closer to reality; it does not help cancellation.
+  - [ ] Next for cancellation: new inputs (airline schedule cuts and ground stops known in advance), not a new percentage map.
   - [x] Mark cancellation output from the service as ranking only (`use: RANKING_ONLY`; the advisor page shows serious delay only).
 - [x] **PASS (run 53142692273, historical BTS) — X92 replay the saved X81 models** through the service (same fixed rule as X75).
 - [ ] **X93 cancellation after a policy shock:** November 2025 cancellations were far above what any model said, then December was over-predicted by the monthly retrain.
