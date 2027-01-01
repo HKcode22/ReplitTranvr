@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**X7 balanced-mask training SUCCESS; augmentation not adopted.** LightGBM small unresolved Brier gains, CatBoost adverse on Material60; independent audit passed locally; X6 rerun in progress. [Checkpoint](./2027-01-01/2027-01-01T04-41-17-481Z-d1f7489c0efe.md).
+
 **X6 first CI run failed (CatBoostRanker scoring bug); repaired with native-reload regression, rerun launched; X6/X7 independent readback and TravelPlex delivery package added.** Local offline 1295/1295. No X6 result claimed. [Checkpoint](./2027-01-01/2027-01-01T04-39-11-799Z-7ade19885eff.md).
 
 **Dec 31 Pacific — X8 internal native prototype package verified, scoped checkbox closed.** Four native weights, 48 synthetic pairs, zero incoherent fixtures, artifact 18380667734; all four exact workflows green. X5/X6/X7 active. No customer GO. [Checkpoint](./2027-01-01/2027-01-01T04-28-31-000Z-b4a79432511f.md).

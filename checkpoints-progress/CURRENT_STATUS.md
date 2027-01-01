@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**X7 balanced-mask training SUCCESS; augmentation not adopted.** LightGBM small unresolved Brier gains, CatBoost adverse on Material60; independent audit passed locally; X6 rerun in progress. [Checkpoint](./2027-01-01/2027-01-01T04-41-17-481Z-d1f7489c0efe.md).
+
 **X6 first CI run failed (CatBoostRanker scoring bug); repaired with native-reload regression, rerun launched; X6/X7 independent readback and TravelPlex delivery package added.** Local offline 1295/1295. No X6 result claimed. [Checkpoint](./2027-01-01/2027-01-01T04-39-11-799Z-7ade19885eff.md).
 
 **LAMP matched reduced-candidate replay verified (CI 52881383175, zero fits); plan gains experiment register and owner-action queue.** Local offline 1283/1283 on `b367f8b5`; five parent workflows green. L0 ready, L1 HOLD on partner authorization, L2 not started. No promotion. [Checkpoint](./2026-12-31/2026-12-31T14-19-34-821Z-b367f8b5f564.md).
