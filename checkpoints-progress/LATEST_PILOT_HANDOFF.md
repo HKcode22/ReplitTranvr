@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec 31 Pacific — first TravelPlex shadow acceptance protocol and canonical paired loss order added.** Parent X4/X2 research in progress, parent preview/governance/blind green, successor CI pending. L1 external HOLD; no new fit or promotion. [Checkpoint](./2027-01-01/2027-01-01T03-34-37-000Z-15699b8599a5.md).
+
 **Dec 31 Pacific — X4 disagreement coverage research and T6/T2 review correction implemented; successor CI pending.** Parent X2 preflight/pins green, calibration replay running; offline/governance/blind green. Eight frozen X4 weights, fixed thresholds and all-scheduled review, no new base fits or selection; L1 HOLD. [Checkpoint](./2027-01-01/2027-01-01T03-25-00-000Z-4ffb03b2a38c.md).
 
 **Dec 31 Pacific — X3 exact offline 1287/1287 and four workflows green; X2 frozen calibration experiment implemented.** Four saved CatBoost models, 16 intended calibration maps, zero new native fits; earlier-only roles and original replay parity; no selection or customer GO. [Checkpoint](./2027-01-01/2027-01-01T03-18-00-000Z-f510c3de8c0a.md).

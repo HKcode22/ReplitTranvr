@@ -155,6 +155,8 @@ export function auditTwoHourComparison(input){
  if(Object.values(modelSets).some(s=>s.size>1))refuse('mixed model versions within a horizon; evaluate separately');
  // Descriptive paired outcomes ONLY. No fabricated missing outcomes,
  // no denominator inflation from separate models' unequal coverage.
+ // Canonical ordering also stabilizes floating-point accumulation of paired losses.
+ paired.sort((a,b)=>a.identity.localeCompare(b.identity));
  let measured=null;
  if(paired.length>=40&&paired.some(x=>x.label===1)&&paired.some(x=>x.label===0)){
   const y=paired.map(x=>x.label),days=paired.map(x=>x.day),identities=paired.map(x=>x.identity);
