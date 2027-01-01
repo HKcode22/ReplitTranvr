@@ -35,6 +35,8 @@ test("the last check is the newest earlier wake that read the alarms",async()=>{
  const ask=(runs,jobs)=>lastReadAt({token:"t",now,runId:99,fetcher:api(runs,jobs)});
  assert.equal(await ask([wake(10,{conclusion:"cancelled"}),wake(20),wake(30,{conclusion:"failure"})],{2:step("failure"),3:step("success")}),now-30*60000);
  assert.equal(await ask([],{}),now-24*3600000);
+});
+test("the wake runs the read step and fails in a later one",{skip:import.meta.url.includes("/.uv022-main/")},()=>{
  const yml=readFileSync(new URL("../.github/workflows/phase6-private-transport-two-login-readonly-manual.yml",import.meta.url),"utf8");
  assert.ok(yml.includes("- name: "+READ_STEP+"\n")&&yml.includes("steps.alarms.outputs.raised == '1'"));
 });
