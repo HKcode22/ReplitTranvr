@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**X84 (clean of April 2024) passes all four targets at all US airports; the clean tuning repeat is not adopted.** [Checkpoint](./2027-01-01/2027-01-01T12-49-32-919Z-45170121c5c0.md).
+
 **X81 passed and is saved; the demo scores with saved reduced-source models and refuses unseen airports; detailed progress report written. Replay parity still not passed.** [Checkpoint](./2027-01-01/2027-01-01T12-33-20-564Z-155a721187ee.md).
 
 **Replay found the new contradiction check refused whole snapshots; now only the contradictory flight is dropped and counted, and the replay reports why flights are skipped.** [Checkpoint](./2027-01-01/2027-01-01T12-32-11-017Z-22afc9c281c4.md).

@@ -581,7 +581,7 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 **X63 result ([run 53133537994](https://github.com/HKcode22/ReplitTranvr/actions/runs/53133537994)), serious disruption:** reviewing the top 10% per 100 flights, Jul–Aug 4.2 caught, 5.9 false alarms, 9.3 missed (42% of flags real); Sep–Dec 2.7, 7.3, 6.4 (27% real). Top 2%: 57% and 42% real. Stated and observed rates agree closely up to 0.4 and under-state above it (0.49 said, 0.52–0.56 happened). Morning flights are over-stated (about 9% said, 5% happened) and evening flights under-stated (17% said, 21–25% happened) in Jul–Aug.
 **X50 result:** seeds move captures by about 1%; the setting chosen on May–June (depth 8) does not beat the saved model in both periods for serious disruption. It did for cancellation (372→386, 546→558); not adopted without a fresh period.
 **X73 result ([run 53134464982](https://github.com/HKcode22/ReplitTranvr/actions/runs/53134464982)):** previous days' cancellation shares do not meet the rule for either target.
-- [ ] **IN PROGRESS — X84 save the portable all-airport model** ([script](../../scripts/pilot_x84_portable_model.py), [workflow](../../.github/workflows/pilot-x84-portable-model.yml)): schedule and flight status only.
+- [x] **PASS (scoped; run 53137367010; model kept as a CI artifact, too large for Git) — X84 portable all-airport model** ([script](../../scripts/pilot_x84_portable_model.py), [workflow](../../.github/workflows/pilot-x84-portable-model.yml)): schedule and flight status only.
 - [x] **PASS LOCALLY, CI PENDING — X85 service inputs for the portable model** ([module](../../scripts/pilot_portable_features.py)): match the training code on synthetic cases; any airport.
 - [ ] **X86 feed requirement for the portable model:** the origin airport's departure board plus the usual inbound flight's status.
 
@@ -597,7 +597,7 @@ Live status meets the Brier rule for all four targets; the extra year for all bu
 - [x] **INCIDENT RECORDED — protected April 2024 outcomes were read by my X52 run** ([run 53133537969](https://github.com/HKcode22/ReplitTranvr/actions/runs/53133537969)) and fitted in its `SCHEDULE_2024` and `LIVE_2024` variants. The [data standard](../ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md) sections 8 and 14 seal that month. Consequences: the X51 "more history" result and every "with 2024 history" number are **affected**; they cannot support selection or promotion, and they are preserved, not deleted. The X52 variants fitted on January–April 2025 did not use those rows. X84 run 53136599327 was cancelled during its build (it may have downloaded the month; it saved no model).
 - [x] **Guard added:** the all-airport loader never requests 2024-04, with a test.
 - [ ] **Owner decision:** reconcile the April 2024 seal, or keep it excluded permanently.
-- [ ] **X87 clean rerun of X51/X84** without April 2024 (X84 relaunched with the guard).
+- [x] **X87 clean rerun** without April 2024: X84 (run 53137367010) replaces the affected with-2024 numbers; the separate X51 interval was not rerun.
 
 ### 12.19 Audit of commit 760900c (external review relayed by the owner, January 1)
 Serving correctness (P0)
@@ -609,7 +609,7 @@ Serving correctness (P0)
 - [ ] **A3b** one tested model per input combination (schedule; +status; +FAA; +weather; all), chosen by what is actually present. *Routing between the saved sets is built; the per-combination models are not all trained.*
 Science (P1)
 - [ ] **PARTLY DONE LOCALLY (hashes, horizon, status fingerprint, no repeats or conflicts, lock, crash recovery, anchor check); still to do: reuse of the older receipt infrastructure and an externally kept anchor — A4 prediction log:** reuse the frozen prediction and receipt infrastructure; add model and calibrator hashes, operating-flight identity, schedule version, horizon, source provenance, outcome de-duplication, concurrency and truncation protection.
-- [ ] **A5 tuning chronology:** May-June labels were used to compare April tuning settings; list affected experiments and repair.
+- [x] **REPAIRED (X88: the clean choice does not beat the reference in both periods) — A5 tuning chronology:** May-June labels were used to compare April tuning settings; list affected experiments and repair.
 - [ ] **A6 cancellation:** error analysis (November spike, carriers, airports), weather, FAA, inbound and changing-regime features.
 - [ ] **A7 compare new candidates with V3.1** on the same eligible flights. Only July-September 2025 lies outside V3's stated training months; needs V3.1 inputs rebuilt ([system note](../../docs/PILOT_MODEL_SYSTEM.md)).
 - [x] **PROPOSED (routing not built) — A8 one system** ([document](../../docs/PILOT_MODEL_SYSTEM.md)): early warning, 2.5-hour, reduced-source, cancellation, connection risk; each model with a stated purpose.
@@ -622,11 +622,13 @@ Data standard gaps for the new candidates (sections 3-5 and 14)
 - [ ] **S3** airline, airport and route subgroup error audit with minimum support.
 - [ ] **S4** all-scheduled versus complete-case denominators.
 - [ ] **S5** source receipt ledger for any live status, FAA or weather pull.
-- [ ] **IN PROGRESS — X88 April-only tuning choice** ([script](../../scripts/pilot_x88_clean_tuning.py)): repairs A5. The tuned choice was not reused by any later script, so only the X19 candidate is affected.
+- [x] **NOT ADOPTED (run 53137476588) — X88 April-only tuning choice** ([script](../../scripts/pilot_x88_clean_tuning.py)): repairs A5. The tuned choice was not reused by any later script, so only the X19 candidate is affected.
 - [ ] **IN PROGRESS — X89 monthly retraining and error audit** ([script](../../scripts/pilot_x89_rolling_retrain.py)): both targets, airline, airport and month breakdowns, calibration slope and intercept.
 - [x] **DONE LOCALLY, CI PENDING — X90 demo scores with saved reduced-source models;** airports or airlines never seen in training (for example Cancun) are refused.
 
 **X81 result ([run 53136332423](https://github.com/HKcode22/ReplitTranvr/actions/runs/53136332423)):** schedule, earlier-flight statuses and usual inbound only, against schedule only. Captures at 10% daily review, Jul-Aug and Sep-Dec: 60-minute delay or cancellation 1,326->1,982 and 1,713->2,771; cancellation 140->288 and 227->510. Brier interval below zero in both periods for both. The time-of-day correction (X83) was not adopted. X56 with its weather and FAA inputs is still better (2,248 and 2,899).
+
+**X84 result ([run 53137367010](https://github.com/HKcode22/ReplitTranvr/actions/runs/53137367010), April 2024 excluded):** all US airports, 1-in-20 sample, schedule and status only, fit on 2024 plus January-April 2025. Captures at 10% daily review, schedule only -> with status, Jul-Aug and Sep-Dec: 60-minute delay or cancellation 1,697->2,552 and 1,823->3,382; 30-minute 2,472->3,638 and 3,089->5,198; arrival 45+ late 1,998->2,958 and 2,246->3,938; cancellation 118->404 and 194->550. All four meet the Brier rule.
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 
