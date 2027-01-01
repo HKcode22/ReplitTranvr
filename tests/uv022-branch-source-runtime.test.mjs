@@ -13,8 +13,8 @@ import {
 const code="a".repeat(40),digest="b".repeat(64);
 const env=()=>({
  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
- GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
- GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_REF:"refs/heads/phase6b/data-collection",
+ GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/data-collection",
  GITHUB_JOB:"protected-branch-signed-source-one-get",GITHUB_EVENT_NAME:"workflow_dispatch",
  GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"50722907050",GITHUB_SHA:code,
  UV022_SOURCE_SIGNED_CONFIRM:"UV022_ONE_SIGNED_SOURCE_"+digest,

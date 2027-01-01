@@ -79,7 +79,7 @@ test("malformed input or CI cannot become green",()=>{
 
 test("S052/I437/T434: owner-selected clean release never demands main merge or new role-plan ceremony just for read-only checks",()=>{
  const o=summarizeCutoverSnapshot(fixture());
- assert.equal(o.uv022ReleaseSource,"phase6b/uv022-clean-restart");
+ assert.equal(o.uv022ReleaseSource,"phase6b/data-collection");
  assert.equal(o.mainMergeRequired,false);
  assert(o.ownerReviewActions.includes("REVIEW_CLEAN_BRANCH_ONLY_PROTECTED_SOURCE_PRE_POST_ADOPTION_AND_ROLLBACK_NO_MAIN_MERGE"));
  assert(!o.ownerReviewActions.some(x=>x.includes("MAIN_INTEGRATION")||x.includes("OBTAIN_EXISTING_REVIEWED_EXACT_CODE_ROLE_PLAN_FROM_OWNER")));

@@ -9,8 +9,8 @@ const sha="a".repeat(40),h=s=>s.repeat(64);
 const trust={manifestSha256:h("1"),rightsSha256:h("2")};
 const good=()=>({
  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
- GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
- GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_REF:"refs/heads/phase6b/data-collection",
+ GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/data-collection",
  GITHUB_JOB:"protected-branch-detached-post-acquire",GITHUB_EVENT_NAME:"workflow_dispatch",
  GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"50980297845",GITHUB_SHA:sha,
  V39_P5_POST_APPROVED_CODE_SHA:sha,UV022_BRANCH_POST_ACQUIRE_CONFIRM:POST_ACQUIRE_CONFIRM,

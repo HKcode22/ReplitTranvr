@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {checkAutomationWiringContract} from "../scripts/uv022-automation-wiring-audit.mjs";
 const make=()=>({
  schema:"travnr.phase6b.uv022.autonomous-cycle-wiring.v1",
- releaseBranch:"phase6b/uv022-clean-restart",
+ releaseBranch:"phase6b/data-collection",
  authorization:"READ_ONLY_OPERATIONAL_WIRING_NOT_SIGNED_STUDY_OR_PAID_GO",
  architecture:{primaryInstalledAndArmed:false,backupClockWorkflowsMayNotBeDisabled:true,
   directProviderAccessFromControllers:false,workflowTrigger:"workflow_dispatch",

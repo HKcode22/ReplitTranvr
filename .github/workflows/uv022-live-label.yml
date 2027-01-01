@@ -7,7 +7,7 @@ name: UV022 live label (real flights to a matched label, disposable database)
 # run: 3
 on:
   push:
-    branches: [phase6b/uv022-clean-restart]
+    branches: [phase6b/data-collection]
     paths: ['.github/workflows/uv022-live-label.yml']
 permissions:
   contents: read

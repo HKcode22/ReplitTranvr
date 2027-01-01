@@ -114,7 +114,7 @@ test("C009/F003: paid SOURCE host approval is isolated from GitHub branch spoofi
  assert.equal(protectedStoredSourceHostApproved(valid),true);
  for(const injected of [
   {NODE_TLS_REJECT_UNAUTHORIZED:"0"},{GITHUB_RUN_ATTEMPT:"2"},
-  {GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart"},{GITHUB_EVENT_NAME:"pull_request"},
+  {GITHUB_REF:"refs/heads/phase6b/data-collection"},{GITHUB_EVENT_NAME:"pull_request"},
   {GITHUB_SHA:"c".repeat(40)},{V39_P5_SOURCE_OWNER_APPROVED:"0"},
   {ADB_AUTO_COLLECT:"1"},{DATABASE_URL:"postgresql://forbidden"},
   {V39_DATABASE_RUNTIME_URL:"postgresql://forbidden"},
@@ -223,7 +223,7 @@ test("C009/S040: role-bound collector config with unavailable paid role leaves i
  assert.equal(b.releaseReady,false);
 });
 test("C009: staged retention executable refuses clean branch without opening DB or importing live runner",()=>{
- const r=spawnSync(process.execPath,["scripts/uv022-retention-runtime.mjs","--once"],{encoding:"utf8",env:{GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",GITHUB_SHA:code}});
+ const r=spawnSync(process.execPath,["scripts/uv022-retention-runtime.mjs","--once"],{encoding:"utf8",env:{GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/phase6b/data-collection",GITHUB_SHA:code}});
  assert.equal(r.status,2);assert.match(r.stderr,/UV022_PROTECTED_RETENTION_REFUSED_NO_REPLAY/);
  assert.equal(r.stdout,"");
 });
@@ -546,7 +546,7 @@ test("F015/C009/S040: existing retention owner selects only exact main APPLY, ne
  assert.equal(protectedRetentionApplyHostApproved(env),true);
  assert.equal(protectedRetentionApplyHostApproved({...env,GITHUB_EVENT_NAME:"workflow_dispatch"},code),true);
  for(const changes of [{NODE_TLS_REJECT_UNAUTHORIZED:"0"},{P5_PRIMARY_FIDS_EXPIRY_MODE:"VERIFY_ONLY"},{P6_PRIVATE_EPOCH_EXPIRY_MODE:"COMMISSION_VERIFY_ONLY"},
-  {GITHUB_RUN_ATTEMPT:"2"},{GITHUB_EVENT_NAME:"pull_request"},{GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart"},
+  {GITHUB_RUN_ATTEMPT:"2"},{GITHUB_EVENT_NAME:"pull_request"},{GITHUB_REF:"refs/heads/phase6b/data-collection"},
   {GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/other.yml@refs/heads/main"},
   {P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:"b".repeat(40)}]){
   assert.equal(protectedRetentionApplyHostApproved({...env,...changes}),false,JSON.stringify(changes));

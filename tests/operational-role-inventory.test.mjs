@@ -60,7 +60,7 @@ import {fileURLToPath} from "node:url";
 const operatorAuditExecutable=fileURLToPath(new URL("../scripts/uv022-operator-audit.mjs",import.meta.url));
 const authorizedCheckout=()=>{
  const r=spawnSync("git",["branch","--show-current"],{encoding:"utf8"});
- return r.status===0&&r.stdout.trim()==="phase6b/uv022-clean-restart";
+ return r.status===0&&r.stdout.trim()==="phase6b/data-collection";
 };
 const assertDetachedMainFailClosed=result=>{
  // Original main is integrated into disposable CI at a detached HEAD:

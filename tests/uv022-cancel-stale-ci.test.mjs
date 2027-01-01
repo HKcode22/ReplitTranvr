@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {selectStaleUv022Runs} from "../scripts/uv022-cancel-stale-ci.mjs";
-const repo="HKcode22/ReplitTranvr",branch="phase6b/uv022-clean-restart";
+const repo="HKcode22/ReplitTranvr",branch="phase6b/data-collection";
 const current="a".repeat(40),old="b".repeat(40);
 const make=(id,head_sha,status,name="UV022 offline regression",head_branch=branch)=>({
  id,head_sha,status,name,head_branch,repository:{full_name:repo}});

@@ -25,7 +25,7 @@ association policy and an independent signer). Do not work around them.
 ```bash
 command -v gh git node npm python3 || echo "MISSING TOOL: install it, or ask for the install step"
 gh auth status || gh auth login        # interactive browser login as a repo owner
-rm -rf ~/uv022 && git clone --branch phase6b/uv022-clean-restart https://github.com/HKcode22/ReplitTranvr.git ~/uv022
+rm -rf ~/uv022 && git clone --branch phase6b/data-collection https://github.com/HKcode22/ReplitTranvr.git ~/uv022
 cd ~/uv022 && npm ci
 bash scripts/uv022-replit-owner-review.sh --review-only
 ```
@@ -46,16 +46,16 @@ The review is read-only. It writes its report to `~/workspace/UV022_READONLY_REV
 ## 1. Identify the head
 
 ```bash
-HEAD=$(gh api repos/HKcode22/ReplitTranvr/git/ref/heads/phase6b/uv022-clean-restart --jq .object.sha)
+HEAD=$(gh api repos/HKcode22/ReplitTranvr/git/ref/heads/phase6b/data-collection --jq .object.sha)
 echo "$HEAD"
 ```
 
 ## 2. Native CI on that head: four jobs must pass
 
 ```bash
-gh workflow run uv022-offline.yml --repo HKcode22/ReplitTranvr --ref phase6b/uv022-clean-restart
+gh workflow run uv022-offline.yml --repo HKcode22/ReplitTranvr --ref phase6b/data-collection
 sleep 15
-RUN=$(gh run list --repo HKcode22/ReplitTranvr --workflow uv022-offline.yml --branch phase6b/uv022-clean-restart --limit 1 --json databaseId --jq '.[0].databaseId')
+RUN=$(gh run list --repo HKcode22/ReplitTranvr --workflow uv022-offline.yml --branch phase6b/data-collection --limit 1 --json databaseId --jq '.[0].databaseId')
 gh run view "$RUN" --repo HKcode22/ReplitTranvr --json headSha --jq .headSha   # must equal $HEAD
 gh run watch "$RUN" --repo HKcode22/ReplitTranvr --exit-status
 gh api "repos/HKcode22/ReplitTranvr/actions/runs/$RUN/jobs" --jq '.jobs[] | "\(.name) \(.conclusion)"'
@@ -97,7 +97,7 @@ passed on this exact head. It sets `UV022_APPROVED_SOURCE_CODE_SHA` and
 dispatches the census. The census is read-only and makes no paid call.
 
 ```bash
-CENSUS=$(gh run list --repo HKcode22/ReplitTranvr --workflow phase6-private-transport-two-login-readonly-manual.yml --branch phase6b/uv022-clean-restart --limit 1 --json databaseId --jq '.[0].databaseId')
+CENSUS=$(gh run list --repo HKcode22/ReplitTranvr --workflow phase6-private-transport-two-login-readonly-manual.yml --branch phase6b/data-collection --limit 1 --json databaseId --jq '.[0].databaseId')
 gh run watch "$CENSUS" --repo HKcode22/ReplitTranvr --exit-status
 ```
 
@@ -122,7 +122,7 @@ Then run the census again. Its summary must show all seven scopes as
 `READONLY_MATCH_NOT_PAID_GO`. If any scope does not, stop and report the status.
 
 ```bash
-gh workflow run phase6-private-transport-two-login-readonly-manual.yml --repo HKcode22/ReplitTranvr --ref phase6b/uv022-clean-restart -f confirm=UV022_AUDIT_EXISTING_ACTORS_NO_PAID -f approved_main_sha=UV022_BRANCH_ONLY_NO_MAIN_APPROVAL
+gh workflow run phase6-private-transport-two-login-readonly-manual.yml --repo HKcode22/ReplitTranvr --ref phase6b/data-collection -f confirm=UV022_AUDIT_EXISTING_ACTORS_NO_PAID -f approved_main_sha=UV022_BRANCH_ONLY_NO_MAIN_APPROVAL
 ```
 
 ## 6. Independent signer for detached PRE attestation (G14): NOT YET POSSIBLE
@@ -142,7 +142,7 @@ No command in this repository creates an acceptable signer. Do not generate one 
 ## 7. Detached PRE attestation run: only after step 6
 
 ```bash
-gh workflow run phase6-private-transport-two-login-readonly-manual.yml --repo HKcode22/ReplitTranvr --ref phase6b/uv022-clean-restart -f confirm=UV022_RUN_SIGNED_DETACHED_PRE_ATTESTATION_NO_PROVIDER -f approved_main_sha=UV022_BRANCH_ONLY_NO_MAIN_APPROVAL
+gh workflow run phase6-private-transport-two-login-readonly-manual.yml --repo HKcode22/ReplitTranvr --ref phase6b/data-collection -f confirm=UV022_RUN_SIGNED_DETACHED_PRE_ATTESTATION_NO_PROVIDER -f approved_main_sha=UV022_BRANCH_ONLY_NO_MAIN_APPROVAL
 ```
 
 Expected: the issue step prints `PRE_ATTEST_ISSUER_HANDOFF_READY_NOT_PUBLISHED`, and

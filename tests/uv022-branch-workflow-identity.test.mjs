@@ -4,7 +4,7 @@ import {
  UV022_LEGACY_WORKFLOW_REF,UV022_MANUAL_WORKFLOW_REF,
  protectedUv022WorkflowRefApproved,registeredUv022ManualDispatchPath
 } from "../scripts/uv022-branch-workflow-identity.mjs";
-const ref="refs/heads/phase6b/uv022-clean-restart";
+const ref="refs/heads/phase6b/data-collection";
 test("only the registered manual-only and frozen original workflow host refs are accepted",()=>{
  for(const workflow of [UV022_LEGACY_WORKFLOW_REF,UV022_MANUAL_WORKFLOW_REF]){
   assert.equal(protectedUv022WorkflowRefApproved({

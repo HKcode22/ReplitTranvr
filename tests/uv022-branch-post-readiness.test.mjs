@@ -29,8 +29,8 @@ test("G10 read-only POST readiness accepts only an authenticated no-due receipt 
 
 test("readiness-only host allows the exact existing read-only selector scope and rejects malformed mode",()=>{
  const code="c".repeat(40),e={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
-  GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
-  GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart",
+  GITHUB_REF:"refs/heads/phase6b/data-collection",
+  GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/data-collection",
   GITHUB_JOB:"protected-branch-detached-post-acquire",GITHUB_EVENT_NAME:"workflow_dispatch",
   GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"50983296671",GITHUB_SHA:code,
   V39_P5_POST_APPROVED_CODE_SHA:code,UV022_BRANCH_POST_ACQUIRE_CONFIRM:"UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE",

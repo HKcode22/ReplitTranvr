@@ -42,7 +42,7 @@ INNER
  exit 0
 elif [[ "$1" == 'api' ]]; then
  if [[ "$2" == *'/jobs?'* ]]; then echo '{"total_count":5,"jobs":[{"name":"regression","status":"completed","conclusion":"success"},{"name":"pg16-disposable","status":"completed","conclusion":"success"},{"name":"pg16-authentic-sql-contracts","status":"completed","conclusion":"success"},{"name":"complete-main-offline","status":"completed","conclusion":"success"},{"name":"pg16-day-publication","status":"completed","conclusion":"success"}]}'
- else echo '{"workflow_runs":[{"id":900,"head_sha":"${head}","head_branch":"phase6b/uv022-clean-restart","name":"UV022 offline regression","status":"completed","conclusion":"success"}]}'
+ else echo '{"workflow_runs":[{"id":900,"head_sha":"${head}","head_branch":"phase6b/data-collection","name":"UV022 offline regression","status":"completed","conclusion":"success"}]}'
  fi
  exit 0
 elif [[ "$1 $2" == 'run view' ]]; then echo 'COMPLETE_MAIN_OVERLAY_TREE ${tree}'; exit 0
@@ -53,7 +53,7 @@ exit 2
 if [ "$1" = '-C' ]; then shift 2; fi
 case "$*" in
  'rev-parse HEAD') echo '${head}';;
- 'branch --show-current') echo 'phase6b/uv022-clean-restart';;
+ 'branch --show-current') echo 'phase6b/data-collection';;
  'rev-parse FETCH_HEAD') echo '${main}';;
  *'write-tree') echo '${tree}';;
  'fetch --no-tags --depth 1 origin main') exit 0;;

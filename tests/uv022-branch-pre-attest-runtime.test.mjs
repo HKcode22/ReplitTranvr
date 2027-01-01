@@ -10,8 +10,8 @@ import {
 const code="b".repeat(40);
 const base=()=>({
  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
- GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
- GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_REF:"refs/heads/phase6b/data-collection",
+ GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/data-collection",
  GITHUB_JOB:PRE_ATTEST_JOB,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",
  GITHUB_RUN_ID:"51600000001",GITHUB_SHA:code,
  UV022_PRE_ATTEST_CONFIRM:PRE_ATTEST_CONFIRM,ADB_AUTO_COLLECT:"0",
@@ -24,7 +24,7 @@ test("exact host identity is the only approved dispatch", () => {
   ["wrong job",{GITHUB_JOB:"protected-branch-current-later-pre"}],
   ["wrong confirm",{UV022_PRE_ATTEST_CONFIRM:"UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER"}],
   ["wrong ref",{GITHUB_REF:"refs/heads/main"}],
-  ["wrong workflow file",{GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/other.yml@refs/heads/phase6b/uv022-clean-restart"}],
+  ["wrong workflow file",{GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/other.yml@refs/heads/phase6b/data-collection"}],
   ["rerun attempt",{GITHUB_RUN_ATTEMPT:"2"}],
   ["sha mismatch",{GITHUB_SHA:"c".repeat(40)}],
   ["not a dispatch",{GITHUB_EVENT_NAME:"schedule"}],

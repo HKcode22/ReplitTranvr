@@ -4,7 +4,7 @@ name: UV022 later chain (disposable database)
 # call or production database.
 on:
   push:
-    branches: [phase6b/uv022-clean-restart, 'uv022-scratch/**']
+    branches: [phase6b/data-collection, 'uv022-scratch/**']
     paths:
       - 'server/**'
       - 'scripts/**'

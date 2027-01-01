@@ -21,11 +21,11 @@ test("I425/T422: only existing default-registered workflow path may host a clean
  assert.doesNotMatch(s,/^\s*schedule:/m);
  assert.doesNotMatch(s,/^\s*cron:/m);
  assert.doesNotMatch(s,/repository_dispatch|workflow_run|workflow_call/);
- assert.match(s,/github\.ref == 'refs\/heads\/phase6b\/uv022-clean-restart'/);
+ assert.match(s,/github\.ref == 'refs\/heads\/phase6b\/data-collection'/);
  assert.match(s,/github\.event_name == 'workflow_dispatch'/);
  assert.match(s,/inputs\.confirm == 'UV022_NONPAID_BRANCH_PROBE_NO_GO'/);
  assert.match(s,/test "\$GITHUB_SHA" = "\$\(git rev-parse HEAD\)"/);
- assert.match(s,/phase6-autonomous-gh-controller-heartbeat-no-provider\.yml@refs\/heads\/phase6b\/uv022-clean-restart/);
+ assert.match(s,/phase6-autonomous-gh-controller-heartbeat-no-provider\.yml@refs\/heads\/phase6b\/data-collection/);
  assert.doesNotMatch(s,/refs\/heads\/main/);
 });
 test("I425/T422: branch identity probe has no provider, paid, DB, role-grant or deployment action",()=>{
@@ -67,7 +67,7 @@ test("I427/T424: live primary inventory is distinct from catalog and uses only t
  assert.equal(chunks.length,2);
  const job=chunks[1].split("\n  protected-branch-signed-source-one-get:")[0];
  assert.match(job,/inputs\.confirm == 'UV022_PRIMARY_RETENTION_INVENTORY_NO_PAID'/);
- assert.match(job,/github\.ref == 'refs\/heads\/phase6b\/uv022-clean-restart'/);
+ assert.match(job,/github\.ref == 'refs\/heads\/phase6b\/data-collection'/);
  assert.match(job,/test "\$GITHUB_JOB" = 'protected-primary-retention-inventory-readonly'/);
  assert.match(job,/test "\$GITHUB_SHA" = "\$\(git rev-parse HEAD\)"/);
  assert.match(job,/node scripts\/uv022-primary-retention-inventory\.mjs --once-readonly/);
@@ -99,7 +99,7 @@ test("I428/T425: branch-paid SOURCE uses only one previously signed physical ori
  const job=parts[1];
  assert.match(job,/startsWith\(inputs\.confirm, 'UV022_ONE_SIGNED_SOURCE_'\)/);
  assert.match(job,/environment: phase6-protected-runtime/);
- assert.match(job,/github\.ref == 'refs\/heads\/phase6b\/uv022-clean-restart'/);
+ assert.match(job,/github\.ref == 'refs\/heads\/phase6b\/data-collection'/);
  assert.match(job,/test "\$GITHUB_SHA" = "\$\(git rev-parse HEAD\)"/);
  assert.match(job,/test "\$GITHUB_RUN_ATTEMPT" = '1'/);
  assert.match(job,/node scripts\/uv022-branch-source-runtime\.mjs --once-signed-source/);

@@ -20,8 +20,8 @@ const trust={independentStudyTrustPinsApproved:true,
  queryReviewerFingerprintSha256:pin(query),queryReviewerPublicKeyPem:pem(query)};
 const env=()=>({
  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
- GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
- GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_REF:"refs/heads/phase6b/data-collection",
+ GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/data-collection",
  GITHUB_JOB:"protected-branch-current-pre-enrollment",GITHUB_EVENT_NAME:"workflow_dispatch",
  GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"50770002222",GITHUB_SHA:code,
  UV022_BRANCH_PREPARE_CONFIRM:"UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER",
@@ -116,7 +116,7 @@ test("I440/T437: clean-branch uses the existing registered workflow and one nonp
  assert.equal(chunks.length,2);
  const j=chunks[1].split(/\n  [a-z][a-z0-9-]*:\n/)[0];
  assert.match(j,/inputs\.confirm == 'UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER'/);
- assert.match(j,/github\.ref == 'refs\/heads\/phase6b\/uv022-clean-restart'/);
+ assert.match(j,/github\.ref == 'refs\/heads\/phase6b\/data-collection'/);
  assert.match(j,/environment: phase6-protected-runtime/);
  assert.match(j,/node scripts\/uv022-cycle-plan-audit\.mjs/);
  assert.doesNotMatch(j,/\.uv022-original-reviewed-day-plans|sparse-checkout: data-collection\/phase5\/planning/);
@@ -222,7 +222,7 @@ test("G14 protected PREPARE reuses original signed daily T24 public key and exis
  const hash=x=>createHash("sha256").update(x).digest("hex"),k=generateKeyPairSync("ed25519").publicKey;
  const trust={reviewedCodeSha:"a".repeat(40),manifestSha256:hash("manifest"),calendarSha256:hash("calendar"),releaseSha256:hash("release"),rightsSha256:hash("rights"),dayReviewerFingerprintSha256:hash("day"),queryReviewerFingerprintSha256:hash("query")};
  const p={approvedCodeSha:trust.reviewedCodeSha,...Object.fromEntries(["manifestSha256","calendarSha256","releaseSha256","rightsSha256"].map(k=>[k,trust[k]])),nativeLaterReview:{nativeT24ReviewApproved:true,independentT24WitnessProtocolReviewed:true,reviewedWitnessOnlyRole:"phase5_fids_t24_witness_prod_20261107",laterReviewerFingerprintSha256:hash(k.export({type:"spki",format:"der"})),laterReviewerPublicKeyPem:k.export({type:"spki",format:"pem"}).toString()}};
- const check=(policy=p,over={},trusted=trust)=>{const policyBytes=Buffer.from(JSON.stringify(policy)),policySha256=hash(policyBytes);return selectBranchT24Enrollment({GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",P6_PRIVATE_T24_ENROLL_ENABLED:"1",P5_CD_GH_T24_PREPARE_APPROVED:"1",P5_CD_GH_T24_WITNESS_APPROVED:"1",P6_NONPAID_DAILY_POLICY_SHA256:policySha256,...over},{policyBytes,policySha256},trusted)};
+ const check=(policy=p,over={},trusted=trust)=>{const policyBytes=Buffer.from(JSON.stringify(policy)),policySha256=hash(policyBytes);return selectBranchT24Enrollment({GITHUB_REF:"refs/heads/phase6b/data-collection",P6_PRIVATE_T24_ENROLL_ENABLED:"1",P5_CD_GH_T24_PREPARE_APPROVED:"1",P5_CD_GH_T24_WITNESS_APPROVED:"1",P6_NONPAID_DAILY_POLICY_SHA256:policySha256,...over},{policyBytes,policySha256},trusted)};
  assert.equal(check().status,"T24_ENROLLMENT_REVIEW_CONFIGURED");assert.equal(check().t24ReviewerPublicKeyPem,p.nativeLaterReview.laterReviewerPublicKeyPem);
  assert.equal(check(p,{P6_PRIVATE_T24_ENROLL_ENABLED:"0"}).status,"T24_ENROLLMENT_DISABLED");
  assert.equal(check(p,{GITHUB_REF:"refs/heads/main"}).status,"T24_ENROLLMENT_DISABLED");

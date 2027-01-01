@@ -10,8 +10,8 @@ const trust={manifestSha256:h("1"),rightsSha256:h("2"),expectedReaderSessionLogi
  dayReviewerFingerprintSha256:h("3"),queryReviewerFingerprintSha256:h("4")};
 const env=()=>({
  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
- GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
- GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_REF:"refs/heads/phase6b/data-collection",
+ GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/data-collection",
  GITHUB_JOB:"protected-branch-signed-post-settlement",GITHUB_EVENT_NAME:"workflow_dispatch",
  GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"50982258219",GITHUB_SHA:code,
  UV022_BRANCH_POST_SETTLEMENT_CONFIRM:POST_SETTLE_CONFIRM,V39_P5_POST_APPROVED_CODE_SHA:code,

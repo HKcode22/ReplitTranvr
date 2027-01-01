@@ -93,7 +93,7 @@ test("C009/F048: owner native GitHub scope and first attempt are required before
  const symbolLane={pre:{}};symbolLane[Symbol("hidden-paid")]=Object.freeze({source:{}});
  assert.equal(protectedOneWakeHostApproved(good,good.GITHUB_SHA,symbolLane),false);
  assert.equal(protectedOneWakeHostApproved(good,good.GITHUB_SHA,{pre:{}}),true);
- for(const change of [{NODE_TLS_REJECT_UNAUTHORIZED:"0"},{GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart"},{GITHUB_RUN_ATTEMPT:"2"},
+ for(const change of [{NODE_TLS_REJECT_UNAUTHORIZED:"0"},{GITHUB_REF:"refs/heads/phase6b/data-collection"},{GITHUB_RUN_ATTEMPT:"2"},
   {GITHUB_SHA:"b".repeat(40)},{GITHUB_WORKFLOW_REF:"other/repo/.github/workflows/replay.yml@refs/heads/main"},
   {DATABASE_URL:"postgresql://admin:secret@host/neondb"},{GITHUB_EVENT_NAME:"pull_request"}]){
   assert.equal(protectedOneWakeHostApproved({...good,...change},good.GITHUB_SHA),false);
@@ -516,7 +516,7 @@ test("S019/F026/C009: existing scheduled PRE owner allows optional NOAA/ADSB but
   GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-day-source-child-dispatch.yml@refs/heads/main"};
  assert.equal(protectedOneWakeHostApproved(paid,sha,{adsb:{}}),false);
  assert.equal(protectedOneWakeHostApproved(paid,sha,{weather:{}}),false);
- for(const invalid of [{GITHUB_RUN_ATTEMPT:"2"},{GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart"},
+ for(const invalid of [{GITHUB_RUN_ATTEMPT:"2"},{GITHUB_REF:"refs/heads/phase6b/data-collection"},
    {GITHUB_EVENT_NAME:"pull_request"},{DATABASE_URL:"postgres://admin@forbidden/neondb"}])
   assert.equal(protectedOneWakeHostApproved({...base,...invalid},sha,{weather:{}}),false);
 });

@@ -6,8 +6,8 @@ import {existingActorSlots,protectedExistingActorHost,
 const code="a".repeat(40);
 const base={
  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
- GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
- GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_REF:"refs/heads/phase6b/data-collection",
+ GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/data-collection",
  GITHUB_JOB:"protected-branch-existing-actors-readonly",
  GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",
  GITHUB_RUN_ID:"123456789",GITHUB_SHA:code,UV022_EXISTING_ACTORS_CONFIRM:EXISTING_ACTORS_CONFIRM,
@@ -93,7 +93,7 @@ test("S068 same registered protected workflow, read only credentials, no schedul
 
 
 test("S109 manual-only registered workflow admits only original exact restricted actor inventory",()=>{
- const e={...base,GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart"};
+ const e={...base,GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/data-collection"};
  assert.equal(protectedExistingActorHost(e,code),true);
  assert.equal(protectedExistingActorHost({...e,GITHUB_REF:"refs/heads/main"},code),false);
  assert.equal(protectedExistingActorHost({...e,DATABASE_URL:"forbidden"},code),false);

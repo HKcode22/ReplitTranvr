@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {refreshRelayPin,requireInstalledCatalogReadback} from '../scripts/uv022-owner-relay-pin-refresh.mjs';
 const code='a'.repeat(40),prior='b'.repeat(40),relay='c'.repeat(40),main='7c17d960b1188ae5ef48dc0cb3021007d9402016';
-const branch='phase6b/uv022-clean-restart',now=Date.parse('2026-12-25T00:00:00Z');
+const branch='phase6b/data-collection',now=Date.parse('2026-12-25T00:00:00Z');
 const scope=['lane:SOURCE','lane:PREPARE','lane:PRE','pre:T-24h','lane:POST_ACQUIRE','science:POST_REVIEW_ISSUE','science:POST_REVIEW_PUBLISH','science:POST_SETTLE'];
 const log=[...scope.map(s=>'2026-12-25T00:00:00Z UV***22_CATALOG_SCOPE '+s+' READONLY_MATCH_NOT_PAID_GO'),...['SOURCE','PRE'].map(k=>'2026-12-25T00:00:00Z UV***22_ADMISSION_OBSERVATION '+k+'_CODE_PIN_CURRENT MATCH')].join('\n');
 const opts={code,oldPin:prior,offlineRun:'12345',auditRun:'12346'};

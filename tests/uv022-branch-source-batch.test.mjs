@@ -6,7 +6,7 @@ import {protectedBranchSourceBatchHostApproved,chooseBoundedSourceChildren,
  requestSourceChildrenOnce,sourceBatchExitCode} from "../scripts/uv022-branch-source-batch.mjs";
 
 const code="a".repeat(40),digest=i=>"bcdefa0123456789"[i].repeat(64),
- ref="phase6b/uv022-clean-restart";
+ ref="phase6b/data-collection";
 const env=()=>({
  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
  GITHUB_REF:"refs/heads/"+ref,
@@ -226,7 +226,7 @@ test("I442/T439: duplicate child run ID readback cannot masquerade as two indepe
 
 test("S109 registered manual-only workflow preserves signed SOURCE batch actor boundaries",()=>{
  const e=env();
- e.GITHUB_WORKFLOW_REF="HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart";
+ e.GITHUB_WORKFLOW_REF="HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/data-collection";
  assert.equal(protectedBranchSourceBatchHostApproved(e,code),true);
  assert.equal(protectedBranchSourceBatchHostApproved({...e,GITHUB_REF:"refs/heads/main"},code),false);
  assert.equal(protectedBranchSourceBatchHostApproved({...e,V39_P5_SEVEN_REST_BUDGET_SIGNED:"0"},code),false);

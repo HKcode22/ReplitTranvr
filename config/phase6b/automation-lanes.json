@@ -1,6 +1,6 @@
 {
   "schema": "travnr.phase6b.uv022.autonomous-cycle-wiring.v1",
-  "releaseBranch": "phase6b/uv022-clean-restart",
+  "releaseBranch": "phase6b/data-collection",
   "authorization": "READ_ONLY_OPERATIONAL_WIRING_NOT_SIGNED_STUDY_OR_PAID_GO",
   "architecture": {
     "primaryIntentRuntime": "scripts/uv022-primary-cycle-intent-scheduler.mjs",

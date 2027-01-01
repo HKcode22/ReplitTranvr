@@ -4,8 +4,8 @@ import {inventoryHostApproved,projectIndexInventory,projectCycleIndexInventory,r
 
 const head='a'.repeat(40);
 const host={GITHUB_ACTIONS:'true',GITHUB_REPOSITORY:'HKcode22/ReplitTranvr',
- GITHUB_REF:'refs/heads/phase6b/uv022-clean-restart',
- GITHUB_WORKFLOW_REF:'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart',
+ GITHUB_REF:'refs/heads/phase6b/data-collection',
+ GITHUB_WORKFLOW_REF:'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/data-collection',
  GITHUB_JOB:'protected-signed-index-inventory-readonly',GITHUB_EVENT_NAME:'workflow_dispatch',
  GITHUB_RUN_ATTEMPT:'1',GITHUB_SHA:head,
  UV022_SIGNED_INDEX_INVENTORY_CONFIRM:'UV022_SIGNED_INDEX_INVENTORY_NO_PAID',

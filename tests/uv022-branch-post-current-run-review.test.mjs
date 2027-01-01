@@ -15,8 +15,8 @@ const trust={manifestSha256:h("1"),rightsSha256:h("2"),
  dayReviewerFingerprintSha256:h("3"),queryReviewerFingerprintSha256:h("4")};
 const host=()=>({
  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
- GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
- GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_REF:"refs/heads/phase6b/data-collection",
+ GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/data-collection",
  GITHUB_JOB:"protected-branch-detached-post-acquire",GITHUB_EVENT_NAME:"workflow_dispatch",
  GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"50983296671",GITHUB_SHA:sha,
  V39_P5_POST_APPROVED_CODE_SHA:sha,UV022_BRANCH_POST_ACQUIRE_CONFIRM:"UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE",
@@ -329,7 +329,7 @@ test("G10 prospective supply custody is run-independent and preserves exact appr
  assert.throws(()=>later.authenticate(kind,ref,{...signed,routeTrust:{...signed.routeTrust,limits:{...signed.routeTrust.limits,maxRows:101}}},Date.parse(clock)),/APPROVED_BYTES/);
  assert.throws(()=>compileDetachedPostSupply({...cfg,expectedDraftSha256:h("f")}),/DRAFT/);
  assert.throws(()=>later.authenticate(kind,ref,signed,Date.parse("2026-12-22T16:00:00.000Z")));
- const e={...host(),GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart",GITHUB_JOB:"protected-branch-post-supply",UV022_POST_SUPPLY_CONFIRM:"UV022_VERIFY_POST_REVIEWER_NO_PROVIDER",V39_PHASE6_PROCESS_ARMED:"0",P6_PRIVATE_POST_REVIEWER_KEY_BASE64:"test-only"};
+ const e={...host(),GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/data-collection",GITHUB_JOB:"protected-branch-post-supply",UV022_POST_SUPPLY_CONFIRM:"UV022_VERIFY_POST_REVIEWER_NO_PROVIDER",V39_PHASE6_PROCESS_ARMED:"0",P6_PRIVATE_POST_REVIEWER_KEY_BASE64:"test-only"};
  assert.equal(protectedPostSupplyHost(e,sha,"--audit"),true);
  assert.equal(protectedPostSupplyHost({...e,AERODATABOX_API_KEY:"forbidden"},sha,"--audit"),false);
  assert.equal(protectedPostSupplyHost({...e,P6_PRIVATE_PUBLISHER_DATABASE_URL:"forbidden"},sha,"--audit"),false);

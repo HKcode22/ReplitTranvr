@@ -6,8 +6,8 @@ import {attestExistingActorsDetachedReadOnly,readOnlyGitHubIdentityKeys}
 const sha="d".repeat(40);
 const approved=()=>({
  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
- GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
- GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_REF:"refs/heads/phase6b/data-collection",
+ GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/data-collection",
  GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_JOB:"protected-branch-existing-actors-readonly",
  GITHUB_RUN_ID:"50986022338",GITHUB_RUN_ATTEMPT:"1",GITHUB_SHA:sha,
  UV022_EXISTING_ACTORS_CONFIRM:"UV022_AUDIT_EXISTING_ACTORS_NO_PAID",
@@ -23,13 +23,13 @@ test("S082 actual GitHub detached HEAD read-only actor census is eligible for ex
  // Local branch checkout is already handled by normal original operator
  // audit; no detached-head identity substitution in a different branch.
  assert.equal(attestExistingActorsDetachedReadOnly({...good(),localBranch:"pilot"}),false);
- assert.equal(attestExistingActorsDetachedReadOnly({...good(),localBranch:"phase6b/uv022-clean-restart"}),false);
+ assert.equal(attestExistingActorsDetachedReadOnly({...good(),localBranch:"phase6b/data-collection"}),false);
 });
 test("S082 no other job/ref/attempt/code, no paid token, no general auth, no untrusted GitHub environment can claim read-only catalog branch",()=>{
  for(const [name,value] of [
  ["GITHUB_ACTIONS","false"],["GITHUB_REPOSITORY","another/repo"],
  ["GITHUB_REF","refs/heads/main"],
- ["GITHUB_WORKFLOW_REF","HKcode22/ReplitTranvr/.github/workflows/evil.yml@refs/heads/phase6b/uv022-clean-restart"],
+ ["GITHUB_WORKFLOW_REF","HKcode22/ReplitTranvr/.github/workflows/evil.yml@refs/heads/phase6b/data-collection"],
  ["GITHUB_EVENT_NAME","schedule"],
  ["GITHUB_JOB","protected-branch-signed-source-one-get"],
  ["GITHUB_JOB","protected-branch-detached-post-acquire"],

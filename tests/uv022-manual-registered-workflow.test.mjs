@@ -19,7 +19,7 @@ test("S111 registered workflow identity is unambiguous and never silently mixes 
   assert.match(manual,/refs\/heads\/main/);
   assert.match(manual,/^  verify-reader:$/m);
   assert.match(manual,/^  verify-publisher:$/m);
-  assert.doesNotMatch(manual,/refs\/heads\/phase6b\/uv022-clean-restart/);
+  assert.doesNotMatch(manual,/refs\/heads\/phase6b\/data-collection/);
   assert.doesNotMatch(manual,/protected-branch-source-batch-no-provider:/);
   assert.doesNotMatch(manual,/UV022_BRANCH_ONLY_NO_MAIN_APPROVAL/);
   return;
@@ -39,9 +39,9 @@ test("S111 every scoped job is bound to its OWN reviewed ref and dispatch event"
  const entries=jobs.split(/\n  (?=[a-z][\w-]*:\n)/).filter(x=>x.includes("runs-on:"));
  assert(entries.length>= (isOriginalMain?2:10));
  for(const entry of entries){
-  assert.match(entry,isOriginalMain?/refs\/heads\/main/:/refs\/heads\/phase6b\/uv022-clean-restart/);
+  assert.match(entry,isOriginalMain?/refs\/heads\/main/:/refs\/heads\/phase6b\/data-collection/);
   assert.match(entry,/workflow_dispatch/);
-  if(isOriginalMain)assert.doesNotMatch(entry,/refs\/heads\/phase6b\/uv022-clean-restart/);
+  if(isOriginalMain)assert.doesNotMatch(entry,/refs\/heads\/phase6b\/data-collection/);
   else assert.doesNotMatch(entry,/refs\/heads\/main/);
  }
 });

@@ -73,7 +73,7 @@ assert.throws(()=>buildCyclePackage({preCapture:{settings:{...readPreCapture(roo
 
 // 24-hour records: accepted by the current package, refused when switched off.
 {
- const gate=v=>({GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",P6_PRIVATE_T24_ENROLL_ENABLED:"1",
+ const gate=v=>({GITHUB_REF:"refs/heads/phase6b/data-collection",P6_PRIVATE_T24_ENROLL_ENABLED:"1",
   P5_CD_GH_T24_PREPARE_APPROVED:"1",P5_CD_GH_T24_WITNESS_APPROVED:"1",P6_NONPAID_DAILY_POLICY_SHA256:v.P6_NONPAID_DAILY_POLICY_SHA256});
  const check=v=>selectBranchT24Enrollment(gate(v),{policyBytes:Buffer.from(v.P6_NONPAID_DAILY_POLICY_BASE64,"base64"),
   policySha256:v.P6_NONPAID_DAILY_POLICY_SHA256},JSON.parse(Buffer.from(v.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64,"base64"))).status;

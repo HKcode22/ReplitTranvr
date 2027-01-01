@@ -3,7 +3,7 @@ name: UV022 Phase 7B training software (made-up data)
 # database or provider data.
 on:
   push:
-    branches: [phase6b/uv022-clean-restart]
+    branches: [phase6b/data-collection]
     paths:
       - 'scripts/uv022-phase7b-train.py'
       - 'tests/uv022_phase7b_train_test.py'

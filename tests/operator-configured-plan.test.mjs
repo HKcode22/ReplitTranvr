@@ -11,7 +11,7 @@ test("C009: configured role-plan preflight uses existing protected bytes and nev
  const dir=mkdtempSync(join(tmpdir(),"uv022-audit-fixture-"));
  try{
   const code="a".repeat(40);
-  writeFileSync(join(dir,"git"),'#!/bin/sh\ncase "$1" in branch) echo phase6b/uv022-clean-restart;; rev-parse) echo '+code+';; *) exit 2;; esac\n',{mode:0o755});
+  writeFileSync(join(dir,"git"),'#!/bin/sh\ncase "$1" in branch) echo phase6b/data-collection;; rev-parse) echo '+code+';; *) exit 2;; esac\n',{mode:0o755});
   const plan=Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles:{DAY_READER:{actor:"PRIVATE_READER",databaseUrlEnv:"UV022_TEST_DAY_URL",endpointSha256:"b".repeat(64),functions:[],tables:[{relation:"clean.fixture",select:true}]}}}));
   const pin=createHash("sha256").update(plan).digest("hex"),path=join(dir,"role-plan.json");
   writeFileSync(path,plan);
@@ -43,7 +43,7 @@ if [ "$ADB_AUTO_COLLECT" = 0 ]; then
   test "$UV022_TEST_DAY_URL" = fixture-invalid-dsn || exit 9
   touch "${marker}"
 fi
-case "$1" in branch) echo phase6b/uv022-clean-restart;; rev-parse) echo ${code};; *) exit 2;; esac
+case "$1" in branch) echo phase6b/data-collection;; rev-parse) echo ${code};; *) exit 2;; esac
 `,{mode:0o755});
   const plan={schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,
    roles:{DAY_READER:{actor:"PRIVATE_READER",databaseUrlEnv:"UV022_TEST_DAY_URL",
@@ -85,7 +85,7 @@ test("C009: catalog diagnosis reports safe local blockers without connecting or 
  try{
   const code="a".repeat(40),hash=x=>createHash("sha256").update(x).digest("hex");
   writeFileSync(join(dir,"git"),`#!/bin/sh
-case "$1" in branch) echo phase6b/uv022-clean-restart;; rev-parse) echo ${code};; *) exit 2;; esac
+case "$1" in branch) echo phase6b/data-collection;; rev-parse) echo ${code};; *) exit 2;; esac
 `,{mode:0o755});
   const raw="postgres://phase5_p5_source_login_20261108:fixture-password@db.example.org:5432/study?sslmode=verify-full";
   const plan={schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles:{
@@ -122,7 +122,7 @@ if [ "$ADB_AUTO_COLLECT" = 0 ]; then
  test -z "$UV022_TEST_SOURCE_URL$DATABASE_URL$AERODATABOX_API_KEY" || exit 9
  touch "${marker}"
 fi
-case "$1" in branch) echo phase6b/uv022-clean-restart;; rev-parse) echo ${code};; *) exit 2;; esac
+case "$1" in branch) echo phase6b/data-collection;; rev-parse) echo ${code};; *) exit 2;; esac
 `,{mode:0o755});
   const role=(actor,databaseUrlEnv)=>({actor,databaseUrlEnv,endpointSha256:"b".repeat(64),functions:[],tables:[{relation:"clean.fixture",select:true}]});
   const plan=Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,
@@ -146,7 +146,7 @@ test("I412/T409: scoped local role catalog diagnosis isolates independent actors
  const dir=mkdtempSync(join(tmpdir(),"uv022-scope-diagnose-"));
  try{
   const code="a".repeat(40),hash=x=>createHash("sha256").update(x).digest("hex");
-  writeFileSync(join(dir,"git"),'#!/bin/sh\ncase "$1" in branch) echo phase6b/uv022-clean-restart;; rev-parse) echo '+code+';; *) exit 2;; esac\n',{mode:0o755});
+  writeFileSync(join(dir,"git"),'#!/bin/sh\ncase "$1" in branch) echo phase6b/data-collection;; rev-parse) echo '+code+';; *) exit 2;; esac\n',{mode:0o755});
   const endpoint="db.example.org:5432/study",pin=hash(endpoint);
   const sourceUrl="postgres://phase5_p5_source_login_20261108:source-private@"+endpoint+"?sslmode=verify-full";
   const researchUrl="postgres://phase7_expiry_reader_prod20261120:research-private@"+endpoint+"?sslmode=verify-full";

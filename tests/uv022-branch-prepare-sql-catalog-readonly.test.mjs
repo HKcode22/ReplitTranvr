@@ -69,8 +69,8 @@ test("S084 actual protected six-actor census observes PREPARE separately, preser
  const code="a".repeat(40);
  const e={
   GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
-  GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
-  GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart",
+  GITHUB_REF:"refs/heads/phase6b/data-collection",
+  GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/data-collection",
   GITHUB_JOB:"protected-branch-existing-actors-readonly",GITHUB_EVENT_NAME:"workflow_dispatch",
   GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"50995205473",GITHUB_SHA:code,
   UV022_EXISTING_ACTORS_CONFIRM:EXISTING_ACTORS_CONFIRM,

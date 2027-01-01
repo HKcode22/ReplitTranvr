@@ -9,8 +9,8 @@ const code="a".repeat(40),daily=createHash("sha256").update("signed-day").digest
 const r="https://api.github.com/repos/HKcode22/ReplitTranvr";
 const env=()=>({
  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
- GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
- GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_REF:"refs/heads/phase6b/data-collection",
+ GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/data-collection",
  GITHUB_JOB:"protected-branch-one-wake-dispatch",GITHUB_EVENT_NAME:"workflow_dispatch",
  GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"50789542566",GITHUB_SHA:code,
  UV022_BRANCH_WAKE_CONFIRM:BRANCH_WAKE_CONFIRM,
@@ -33,7 +33,7 @@ const mock=(codeNow=code,response=(n)=>n)=>{
   if(args.method==="GET")return Response.json({object:{sha:codeNow}});
   const p=JSON.parse(args.body);
   assert.equal(url,r+"/actions/workflows/phase6-private-transport-two-login-readonly-manual.yml/dispatches");
-  assert.equal(p.ref,"phase6b/uv022-clean-restart");
+  assert.equal(p.ref,"phase6b/data-collection");
   assert.equal(p.return_run_details,true);
   assert.deepEqual(Object.keys(p.inputs).sort(),["approved_main_sha","confirm"]);
   assert.equal(p.inputs.approved_main_sha,"UV022_BRANCH_ONLY_NO_MAIN_APPROVAL");
@@ -251,7 +251,7 @@ test("T457: actual branch root has no environment, secrets, provider or SQL; chi
 
 test("S109 registered manual-only workflow host admits the same pinned branch one-wake, never main",()=>{
  const e=env();
- e.GITHUB_WORKFLOW_REF="HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart";
+ e.GITHUB_WORKFLOW_REF="HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/data-collection";
  assert.equal(protectedBranchWakeHostApproved(e,code),true);
  assert.equal(protectedBranchWakeHostApproved({...e,GITHUB_REF:"refs/heads/main"},code),false);
 });

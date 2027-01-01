@@ -67,7 +67,7 @@ jobs:
     # Separate nonpaid prospective issuance and temporary supply publication.
     # No acquisition, provider credential, new DB role or signed authority.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.approved_main_sha == 'UV022_BRANCH_ONLY_NO_MAIN_APPROVAL' &&
           (inputs.confirm == 'UV022_VERIFY_POST_REVIEWER_NO_PROVIDER' ||
@@ -219,7 +219,7 @@ jobs:
 
   protected-signed-index-inventory-readonly:
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_SIGNED_INDEX_INVENTORY_NO_PAID' }}
     environment: phase6-protected-runtime
@@ -264,7 +264,7 @@ jobs:
 
   clean-branch-readonly-probe:
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_NONPAID_BRANCH_PROBE_NO_GO' }}
     runs-on: ubuntu-latest
@@ -294,10 +294,10 @@ jobs:
           set -Eeuo pipefail
           set +x
           test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/data-collection'
           test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
           test "$GITHUB_RUN_ATTEMPT" = '1'
-          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/data-collection'
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
           test "$ADB_AUTO_COLLECT" = '0'
           test "$V39_PHASE6_PROCESS_ARMED" = '0'
@@ -324,7 +324,7 @@ jobs:
     # restricted reader; not a sweep, GO token, replacement scheduler or
     # approval of paid SOURCE. No writer credentials in any step.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_PRIMARY_RETENTION_INVENTORY_NO_PAID' }}
     runs-on: ubuntu-latest
@@ -355,10 +355,10 @@ jobs:
           set -Eeuo pipefail
           set +x
           test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/data-collection'
           test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
           test "$GITHUB_RUN_ATTEMPT" = '1'
-          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/data-collection'
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
           test "$GITHUB_JOB" = 'protected-primary-retention-inventory-readonly'
           test "$UV022_PRIMARY_RETENTION_INVENTORY_CONFIRM" = 'UV022_PRIMARY_RETENTION_INVENTORY_NO_PAID'
@@ -393,7 +393,7 @@ jobs:
     # scheduler, query generator or retry. SOURCE has independent externally
     # reviewed signed packet, existing atomic DB reservation and STOP/budget.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           (startsWith(inputs.confirm, 'UV022_ONE_SIGNED_SOURCE_') || inputs.confirm == 'UV022_DUE_SIGNED_SOURCE_ONE_AUTO' || inputs.confirm == 'UV022_SOURCE_PREFLIGHT_NO_PROVIDER') }}
     # Reuse the existing explicitly protected Phase6 runtime environment.
@@ -424,11 +424,11 @@ jobs:
           set -Eeuo pipefail
           set +x
           test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/data-collection'
           test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
           test "$GITHUB_RUN_ATTEMPT" = '1'
           test "$GITHUB_JOB" = 'protected-branch-signed-source-one-get'
-          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/data-collection'
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
           [[ "$UV022_SOURCE_SIGNED_CONFIRM" == 'UV022_SOURCE_PREFLIGHT_NO_PROVIDER' || "$UV022_SOURCE_SIGNED_CONFIRM" == 'UV022_DUE_SIGNED_SOURCE_ONE_AUTO' || "$UV022_SOURCE_SIGNED_CONFIRM" =~ ^UV022_ONE_SIGNED_SOURCE_[a-f0-9]{64}(\.[a-f0-9]{64}){0,3}$ ]]
           test "$ADB_AUTO_COLLECT" = '0'
@@ -485,7 +485,7 @@ jobs:
     # Original main commit provides RAW historic day-plan bytes only:
     # every one is checked against the separately reviewed original policy.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER' &&
           vars.P6_PRIVATE_LATER_ENROLL_ENABLED == '1' }}
@@ -550,13 +550,13 @@ jobs:
           set -Eeuo pipefail
           set +x
           test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_REPOSITORY'; exit 2; }
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_REF'; exit 2; }
+          test "$GITHUB_REF" = 'refs/heads/phase6b/data-collection' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_REF'; exit 2; }
           test "$GITHUB_EVENT_NAME" = 'workflow_dispatch' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_EVENT_NAME'; exit 2; }
           test "$GITHUB_RUN_ATTEMPT" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_RUN_ATTEMPT'; exit 2; }
           test "$GITHUB_JOB" = 'protected-branch-current-pre-enrollment' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_JOB'; exit 2; }
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_CHECKOUT_SHA'; exit 2; }
           test "$UV022_BRANCH_PREPARE_CONFIRM" = 'UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_UV022_BRANCH_PREPARE_CONFIRM'; exit 2; }
-          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_WORKFLOW_REF'; exit 2; }
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/data-collection' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_WORKFLOW_REF'; exit 2; }
           test "$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "$GITHUB_SHA" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_APPROVED_CODE_PIN'; exit 2; }
           test "$P5_CD_GH_PRE_STOP:$P5_CD_GH_PRE_ARMED:$P5_CD_GH_PREPARE_ARMED" = '0:1:1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_PRE_ARM_STOP'; exit 2; }
           test "$P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED'; exit 2; }
@@ -598,7 +598,7 @@ jobs:
       group: uv022-later-records-phase6b
       cancel-in-progress: false
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_PRODUCE_SIGNED_LATER_RECORDS_NO_PROVIDER' }}
     environment: phase6-protected-runtime
@@ -686,7 +686,7 @@ jobs:
       group: uv022-weather-phase6b
       cancel-in-progress: false
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_PRODUCE_SIGNED_LATER_RECORDS_NO_PROVIDER' }}
     environment: phase6-protected-runtime
@@ -729,7 +729,7 @@ jobs:
     # Every child independently reviews signed scope, roles, STOP, budget,
     # physical one-use reservation and original custody before any GET.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_DISPATCH_UP_TO_FOUR_SIGNED_SOURCE_NO_PROVIDER' }}
     permissions:
@@ -778,12 +778,12 @@ jobs:
           set -Eeuo pipefail
           set +x
           test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_REPOSITORY'; exit 2; }
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_REF'; exit 2; }
+          test "$GITHUB_REF" = 'refs/heads/phase6b/data-collection' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_REF'; exit 2; }
           test "$GITHUB_EVENT_NAME" = 'workflow_dispatch' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_EVENT_NAME'; exit 2; }
           test "$GITHUB_RUN_ATTEMPT" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_RUN_ATTEMPT'; exit 2; }
           test "$GITHUB_JOB" = 'protected-branch-source-batch-no-provider' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_JOB'; exit 2; }
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)" || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_CHECKOUT_SHA'; exit 2; }
-          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_WORKFLOW_REF'; exit 2; }
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/data-collection' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_WORKFLOW_REF'; exit 2; }
           test "$UV022_SOURCE_BATCH_CONFIRM" = 'UV022_DISPATCH_UP_TO_FOUR_SIGNED_SOURCE_NO_PROVIDER' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_UV022_SOURCE_BATCH_CONFIRM'; exit 2; }
           test "$V39_P5_APPROVED_CODE_SHA" = "$GITHUB_SHA" || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_APPROVED_CODE_PIN'; exit 2; }
           test "$V39_P5_SOURCE_OWNER_APPROVED:$V39_PHASE5_SOURCE_RIGHTS_APPROVED:$V39_P5_SEVEN_REST_BUDGET_SIGNED" = '1:1:1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_SOURCE_RIGHTS_BUDGET'; exit 2; }
@@ -817,7 +817,7 @@ jobs:
     # Independently admitted SOURCE, PREPARE and T-6/T-90 child jobs retain
     # all existing signed rights, STOP, role, cutoff and no-replay checks.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_BRANCH_ONE_WAKE_NO_PROVIDER' }}
     permissions:
@@ -868,14 +868,14 @@ jobs:
           set -Eeuo pipefail
           set +x
           test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/data-collection'
           test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
           test "$GITHUB_RUN_ATTEMPT" = '1'
           test "$GITHUB_JOB" = 'protected-branch-one-wake-dispatch'
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
           test "$UV022_BRANCH_WAKE_CONFIRM" = 'UV022_BRANCH_ONE_WAKE_NO_PROVIDER'
           test "$UV022_BRANCH_WAKE_INTENT_ONLY" = '1'
-          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/data-collection'
           test "$ADB_AUTO_COLLECT" = '0'
           test -z "$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$DATABASE_URL$V39_DATABASE_RUNTIME_URL$V39_P5_SOURCE_DATABASE_URL$P5_V39_PRE_DATABASE_URL$P5_V39_PREPARE_DATABASE_URL$GH_TOKEN$GITHUB_TOKEN"
           test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
@@ -905,7 +905,7 @@ jobs:
     # or hold publisher credentials. No cron, automatic paid child, second
     # physical ledger or inherited recovery locator as a NEW GET right.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           (inputs.confirm == 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE' ||
            inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO' ||
@@ -941,12 +941,12 @@ jobs:
           set -Eeuo pipefail
           set +x
           test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/data-collection'
           test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
           test "$GITHUB_RUN_ATTEMPT" = '1'
           test "$GITHUB_JOB" = 'protected-branch-detached-post-acquire'
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
-          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/data-collection'
           test "$UV022_BRANCH_POST_ACQUIRE_CONFIRM" = 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE'
           test "$ADB_AUTO_COLLECT" = '0'
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
@@ -1133,7 +1133,7 @@ jobs:
     # legal retention and managed Cron backup remain active until separately
     # reviewed cutover; no schedule, paid credentials or new DB actor here.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.approved_main_sha == 'UV022_BRANCH_ONLY_NO_MAIN_APPROVAL' &&
           (inputs.confirm == 'UV022_VERIFY_BRANCH_RETENTION_NO_WRITES' ||
@@ -1199,7 +1199,7 @@ jobs:
     # Three step-specific, separately restricted credential projections.
     # No provider, paid source or cron; never promotes a draft physical label.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           !cancelled() && (inputs.confirm == 'UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER' ||
           inputs.confirm == 'UV022_RUN_SIGNED_POST_LIFECYCLE_AUTO') }}
@@ -1235,12 +1235,12 @@ jobs:
           set -Eeuo pipefail
           set +x
           test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/data-collection'
           test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
           test "$GITHUB_RUN_ATTEMPT" = '1'
           test "$GITHUB_JOB" = 'protected-branch-signed-post-settlement'
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
-          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/data-collection'
           test "$UV022_BRANCH_POST_SETTLEMENT_CONFIRM" = 'UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER'
           test "$ADB_AUTO_COLLECT" = '0'
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
@@ -1433,7 +1433,7 @@ jobs:
   protected-branch-detached-post-recovery:
     # Existing signed prior POST readback ONLY, zero provider or billing.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_RECOVER_SIGNED_DETACHED_POST_NO_PROVIDER' }}
     environment: phase6-protected-runtime
@@ -1488,12 +1488,12 @@ jobs:
           set -Eeuo pipefail
           set +x
           test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/data-collection'
           test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
           test "$GITHUB_RUN_ATTEMPT" = '1'
           test "$GITHUB_JOB" = 'protected-branch-detached-post-recovery'
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
-          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/data-collection'
           test "$UV022_BRANCH_POST_RECOVERY_CONFIRM" = 'UV022_RECOVER_SIGNED_DETACHED_POST_NO_PROVIDER'
           test "$ADB_AUTO_COLLECT" = '0'
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$P5_V39_OTHER_REST_RESERVE_DATABASE_URL$P5_V39_OTHER_REST_REVIEW_DATABASE_URL$GH_TOKEN$GITHUB_TOKEN"
@@ -1556,7 +1556,7 @@ jobs:
     # PRE/source/fragment roles. No T24 witness, optional NOAA/ADS-B,
     # paid SOURCE completion or new clock/scheduler is a launch gate.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER' }}
     environment: phase6-protected-runtime
@@ -1631,12 +1631,12 @@ jobs:
           set -Eeuo pipefail
           set +x
           test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_REPOSITORY'; exit 2; }
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_REF'; exit 2; }
+          test "$GITHUB_REF" = 'refs/heads/phase6b/data-collection' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_REF'; exit 2; }
           test "$GITHUB_EVENT_NAME" = 'workflow_dispatch' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_EVENT_NAME'; exit 2; }
           test "$GITHUB_RUN_ATTEMPT" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_RUN_ATTEMPT'; exit 2; }
           test "$GITHUB_JOB" = 'protected-branch-current-later-pre' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_JOB'; exit 2; }
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_CHECKOUT_SHA'; exit 2; }
-          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_WORKFLOW_REF'; exit 2; }
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/data-collection' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_WORKFLOW_REF'; exit 2; }
           test "$UV022_BRANCH_PRE_CONFIRM" = 'UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_UV022_BRANCH_PRE_CONFIRM'; exit 2; }
           test "$P5_CD_GH_PRE_MODE" = 'PHASE6_APPROVED' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_P5_CD_GH_PRE_MODE'; exit 2; }
           test "$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "$GITHUB_SHA" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_APPROVED_CODE_PIN'; exit 2; }
@@ -1692,7 +1692,7 @@ jobs:
     # S191 real native detached attestation; no paid route prerequisite.
     # Independent reviewer and publisher in separate restricted steps.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_RUN_SIGNED_DETACHED_PRE_ATTESTATION_NO_PROVIDER' }}
     environment: phase6-protected-runtime
@@ -1785,7 +1785,7 @@ jobs:
     # release/role grant or new requirement to create any role-plan secret.
     # No provider key, no generic DATABASE_URL, no paid process arm.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_AUDIT_EXISTING_ACTORS_NO_PAID' }}
     environment: phase6-protected-runtime
@@ -1816,7 +1816,7 @@ jobs:
           set -Eeuo pipefail
           set +x
           test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/data-collection'
           test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
           test "$GITHUB_RUN_ATTEMPT" = '1'
           test "$GITHUB_JOB" = 'protected-branch-existing-actors-readonly'
@@ -1941,7 +1941,7 @@ jobs:
           set -Eeuo pipefail
           set +x
           test "$GITHUB_JOB" = protected-branch-existing-actors-readonly
-          test "$GITHUB_REF" = refs/heads/phase6b/uv022-clean-restart
+          test "$GITHUB_REF" = refs/heads/phase6b/data-collection
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
           test "$UV022_EXISTING_ACTORS_CONFIRM" = UV022_AUDIT_EXISTING_ACTORS_NO_PAID
           test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED" = 0:0
@@ -2011,7 +2011,7 @@ jobs:
     # credential. Dispatched by the existing relay wake; exits cleanly when no
     # cycle is enabled or no day is due.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_DRAW_DUE_DAY_AIRPORTS_NO_PROVIDER' }}
     environment: phase6-protected-runtime
@@ -2045,7 +2045,7 @@ jobs:
     # of its first request. No provider credential, no paid request. Dispatched
     # by the existing relay wake; exits cleanly when no day is due.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_PUBLISH_DUE_DAY_SOURCE_NO_PROVIDER' }}
     environment: phase6-protected-runtime
@@ -2093,7 +2093,7 @@ jobs:
     # reported when it happens. A failed run is GitHub's email to the owner.
     needs: [protected-branch-signed-source-one-get, protected-branch-detached-post-acquire]
     if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ !cancelled() && github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           (inputs.confirm == 'UV022_AUDIT_PROVIDER_QUOTA_FREE' ||
            startsWith(inputs.confirm, 'UV022_ONE_SIGNED_SOURCE_') ||
@@ -2130,7 +2130,7 @@ jobs:
     # reported when it happens. A failed run is GitHub's email to the owner.
     needs: [protected-branch-signed-source-one-get, protected-branch-detached-post-acquire]
     if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ !cancelled() && github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           (inputs.confirm == 'UV022_AUDIT_PROVIDER_QUOTA_FREE' ||
            startsWith(inputs.confirm, 'UV022_ONE_SIGNED_SOURCE_') ||
@@ -2215,7 +2215,7 @@ jobs:
     # Its own job: GitHub hides a secret's text in the whole job's log, and
     # these are "0" and "1", which would blank the counts in the report above.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_AUDIT_PROVIDER_QUOTA_FREE' }}
     environment: phase6-protected-runtime
@@ -2261,7 +2261,7 @@ jobs:
     # stopped worker is reported within about an hour, not at the next
     # six-hourly report. A failed run is GitHub's email to the owner.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_HOURLY_WATCH_NO_PROVIDER' }}
     environment: phase6-protected-runtime
@@ -2305,7 +2305,7 @@ jobs:
     # artifact (digests, public keys, role names, airport timezones). Reads the
     # database; stores nothing.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_BUILD_CYCLE_PACKAGE_NO_PROVIDER' }}
     environment: phase6-protected-runtime
@@ -2354,7 +2354,7 @@ jobs:
     # unless the signed standing approval admits a released successor cycle.
     # No provider credential.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_CYCLE_ROLLOVER_NO_PROVIDER' }}
     concurrency:
@@ -2397,7 +2397,7 @@ jobs:
     # commit runs only on the released code and only for the exact digest typed
     # into this dispatch. No provider credential, schedule or relay dispatch.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_CYCLE_STAGE_NO_PROVIDER' }}
     environment: phase6-protected-runtime
@@ -2442,7 +2442,7 @@ jobs:
     # Third of the three deletions: due research data. Same confirm, pin and
     # apply switch as the provider and private deletion job.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.approved_main_sha == 'UV022_BRANCH_ONLY_NO_MAIN_APPROVAL' &&
           (inputs.confirm == 'UV022_VERIFY_BRANCH_RETENTION_NO_WRITES' ||
@@ -2478,7 +2478,7 @@ jobs:
     # Runs in the wake the owner's relay starts, so GitHub emails the owner when it
     # fails. Worker runs belong to the bot and email nobody.
     if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+      ${{ github.ref == 'refs/heads/phase6b/data-collection' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_BRANCH_ONE_WAKE_NO_PROVIDER' }}
     permissions:

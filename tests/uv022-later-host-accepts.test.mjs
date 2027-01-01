@@ -11,7 +11,7 @@ const {branchLaterHostApproved,BRANCH_LATER_JOB,BRANCH_LATER_CONFIRM}=await impo
 // The records job once could never pass its own start-up check: it was only
 // ever tested for refusing. A correct run must be accepted.
 const code="a".repeat(40);
-const good={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
+const good={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/phase6b/data-collection",
  GITHUB_WORKFLOW_REF:UV022_MANUAL_WORKFLOW_REF,GITHUB_JOB:BRANCH_LATER_JOB,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",
  GITHUB_SHA:code,UV022_BRANCH_LATER_CONFIRM:BRANCH_LATER_CONFIRM,P5_CD_GH_PRE_APPROVED_CODE_SHA:code,P5_CD_GH_PRE_STOP:"0",
  V39_PHASE5_FREEZE_SIGNED:"1",V39_PHASE5_SOURCE_RIGHTS_APPROVED:"1",P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",ADB_AUTO_COLLECT:"0"};

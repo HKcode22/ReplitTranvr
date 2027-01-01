@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {summarizeUv022CiRuns,summarizeUv022CiJobs,fetchUv022CiRunsOnce,fetchUv022CiJobsOnce} from "../scripts/uv022-ci-audit.mjs";
-const a="a".repeat(40),b="b".repeat(40),branch="phase6b/uv022-clean-restart";
+const a="a".repeat(40),b="b".repeat(40),branch="phase6b/data-collection";
 const run=(id,sha,status,conclusion,name="UV022 offline regression")=>({
  id,head_sha:sha,head_branch:branch,name,status,conclusion});
 test("S011: old queued, cancelled and failed runs are not latest-head code failures",()=>{

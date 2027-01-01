@@ -5,7 +5,7 @@ name: UV022 live rehearsal (real flights, disposable database)
 # is printed. Ask for a run by raising "run" in config/phase6b/live-rehearsal.json.
 on:
   push:
-    branches: [phase6b/uv022-clean-restart]
+    branches: [phase6b/data-collection]
     paths: ['config/phase6b/live-rehearsal.json']
 permissions:
   contents: read

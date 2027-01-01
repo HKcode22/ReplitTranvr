@@ -8,8 +8,8 @@ import {
 const sha="a".repeat(40),now=Date.parse("2026-12-21T02:20:00Z");
 const base=()=>({
  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
- GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
- GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_REF:"refs/heads/phase6b/data-collection",
+ GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/data-collection",
  GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"50722907050",
  GITHUB_SHA:sha,GITHUB_JOB:"protected-primary-retention-inventory-readonly",
  UV022_PRIMARY_RETENTION_INVENTORY_CONFIRM:"UV022_PRIMARY_RETENTION_INVENTORY_NO_PAID",

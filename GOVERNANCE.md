@@ -26,7 +26,7 @@ production adoption separately.
 | C+D least-privilege actors and automatic due-only retention | server/collection/roles.mjs, protected-runtime.mjs, one-wake.mjs, worker.mjs, receipt.mjs, research-expiry.mjs; scripts/uv022-retention-runtime.mjs, uv022-operator-audit.mjs | Genuine installed PostgreSQL roles, independent status/readback, primary-before-private ordering and due-only deletion. Structural 16-slot/source-family parity is checked offline, not claimed as actual field availability. No new broad grants; real production actor parity and exact cutoff remain separate. |
 | Offline CI and complete-main compatibility | .github/workflows/uv022-offline.yml (one automatic push suite with three independently schedulable jobs), .github/workflows/uv022-focused.yml (manual six-job diagnostic matrix), tests/pg16.sh, tests/production-contract-pg16.sh and tests/*.test.mjs | These are offline/disposable checks only. No duplicate paid scheduler, production SQL migration, automatic main merge or approved launch is created. |
 
-The clean development branch is phase6b/uv022-clean-restart. Historical v3.9
+The clean development branch is phase6b/data-collection. Historical v3.9
 f.8/Amendments C/D/E and Packet A/B are interpreted using
 [CURRENT_GOVERNANCE/CONFLICTS_AND_PRECEDENCE.md](CURRENT_GOVERNANCE/CONFLICTS_AND_PRECEDENCE.md),
 not by a later filename alone. Status axes remain ENG_OPEN vs CI verified vs
