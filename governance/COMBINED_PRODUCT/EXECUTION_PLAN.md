@@ -491,13 +491,13 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 
 **Inputs**
 - [x] **PASS (scoped upper bound only, not deployable; run 53119776146) — X23 inbound aircraft, upper bound** ([script](../../scripts/pilot_x23_inbound_aircraft.py), [workflow](../../.github/workflows/pilot-x23-inbound.yml)): operated flights only, actual (hindsight) tail; only what is observable 150 minutes ahead. Fixed rule in the script.
-- [ ] **IN PROGRESS — X36 where same-day status helps** ([script](../../scripts/pilot_x36_alert_table.py), [workflow](../../.github/workflows/pilot-x36-alert-table.yml)): X28 gain by hour, hub, carrier and month.
+- [x] **PASS (scoped descriptive; run 53119943851) — X36 where same-day status helps** ([script](../../scripts/pilot_x36_alert_table.py), [workflow](../../.github/workflows/pilot-x36-alert-table.yml)): X28 gain by hour, hub, carrier and month.
 - [ ] **X37 forecast plus same-day together**, after X30 is read.
 
 **Models and decisions**
 - [ ] **IN PROGRESS — X31 warning ladder** ([script](../../scripts/pilot_x31_warning_ladder.py), [workflow](../../.github/workflows/pilot-x31-warning-ladder.yml)): under one daily review budget across 24 h, 6 h and 150 min looks, how many serious disruptions are flagged before the 2-hour window?
-- [ ] **IN PROGRESS — X38 cancellation-only weak spot** ([script](../../scripts/pilot_x38_rolling_recalibration.py), [workflow](../../.github/workflows/pilot-x38-recalibration.yml); rolling 7/14/30-day shift, needs recent outcomes): November spike and low-visibility under-prediction; recalibrate on earlier folds only.
-- [ ] **IN PROGRESS — X39 alert threshold table** (same run): false alarms and misses per 100 flights at several review budgets, in advisor language.
+- [x] **PASS (scoped; run 53120156709; fixed rule not met, not adopted) — X38 cancellation-only weak spot** ([script](../../scripts/pilot_x38_rolling_recalibration.py), [workflow](../../.github/workflows/pilot-x38-recalibration.yml); rolling 7/14/30-day shift, needs recent outcomes): November spike and low-visibility under-prediction; recalibrate on earlier folds only.
+- [x] **PASS (scoped; run 53119943851) — X39 alert threshold table** (same run): false alarms and misses per 100 flights at several review budgets, in advisor language.
 
 **Product**
 - [x] **PASS (synthetic software only; 7/7 local) — X40 rules scenarios from the call** ([tests](../../tests/travelplex-call-scenarios.test.mjs)): waiver present/absent, other airline, fare difference, client policy, time of day, traveler type.
@@ -513,7 +513,23 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 
 **X23 result ([run 53119776146](https://github.com/HKcode22/ReplitTranvr/actions/runs/53119776146), operated flights, 60+ minute departure delay):** inbound inputs: Brier 0.09706→0.07974 and 0.06797→0.05644; AUC 0.707→0.824 and 0.702→0.831; captures at 10% 1683→2668 and 1910→3676. Uses the aircraft that actually flew, so this is a ceiling, not an accuracy.
 **X33–X35 result ([run 53119943813](https://github.com/HKcode22/ReplitTranvr/actions/runs/53119943813)):** 313,932 of 314,050 cohort flights joined to raw BTS with 0 label mismatches; 857 diverted; cohort rates close to the full six-hub files (overall 60-minute rate 10.42% vs 10.50%; largest of 42 checks: United 60-minute rate, z −3.3). The six hubs originate 22% of US domestic departures and 12% of Hawaii flights; Mexico is not in this data at all.
-- [ ] **IN PROGRESS — X46 usual inbound flight, no hindsight** ([script](../../scripts/pilot_x46_usual_inbound.py), [tests](../../scripts/test_pilot_x46_usual_inbound.py), [workflow](../../.github/workflows/pilot-x46-usual-inbound.yml)): the inbound flight that most often fed the departure in the previous 14 days; today's tail unused; cancellations kept. Fixed rule: Brier interval below zero in both periods.
+- [x] **PASS (scoped; run 53121697609; rule met for Material60, not for cancellation) — X46 usual inbound flight, no hindsight** ([script](../../scripts/pilot_x46_usual_inbound.py), [tests](../../scripts/test_pilot_x46_usual_inbound.py), [workflow](../../.github/workflows/pilot-x46-usual-inbound.yml)): the inbound flight that most often fed the departure in the previous 14 days; today's tail unused; cancellations kept. Fixed rule: Brier interval below zero in both periods.
+
+**X46 result ([run 53121697609](https://github.com/HKcode22/ReplitTranvr/actions/runs/53121697609)):** usual-inbound inputs, no use of today's aircraft: Material60 Brier 0.10616→0.10114 and 0.07527→0.07171; captures at 10% 1879→2222 and 2208→2682. Cancellation: captures 423→495 (Sep–Dec); Brier rule not met Jul–Aug. A usual inbound was found for 57% of departures. Needs live status of the inbound flight.
+**X38 result ([run 53120156709](https://github.com/HKcode22/ReplitTranvr/actions/runs/53120156709)):** rolling shift moves the Sep–Dec cancellation average from 0.78% to 1.37% predicted (1.37% observed) with a 14-day window, but no window meets the Brier rule.
+**X39 result ([run 53119943851](https://github.com/HKcode22/ReplitTranvr/actions/runs/53119943851), same-day candidate, Material60, flag 10% of flights):** per 100 flights, Jul–Aug 3.6 caught, 6.5 false alarms, 9.9 missed; Sep–Dec 2.2 caught, 7.9 false alarms, 7.0 missed.
+**Owner direction (January 1):** partner permission, itinerary, GDS-statement and status-source tasks are set aside and do not gate model or software work.
+
+### 12.16 Toward a production-grade candidate
+- [ ] **IN PROGRESS — X47 combined candidate** ([script](../../scripts/pilot_x47_candidate_model.py), [scorer](../../scripts/pilot_candidate_scorer.py), [tests](../../scripts/test_pilot_x47_candidate_model.py), [workflow](../../.github/workflows/pilot-x47-candidate-model.yml)): same-day plus usual inbound, CatBoost+LightGBM mean, saved and reloadable. Fixed rule: Brier interval below zero in both periods.
+- [ ] **IN PROGRESS — X48 feed failure and staleness** (same run): each input alone, no live status, status 2 hours older.
+- [ ] **IN PROGRESS — X49 serving checks** (same run): reload parity, fallback to reference, changed-file refusal, speed.
+- [ ] **X50 tuning and seed stability** of the candidate.
+- [ ] **X51 more history:** fit on 2024 plus early 2025 and test the same periods.
+- [ ] **X52 all major airports, not six:** does the candidate hold outside the six hubs?
+- [ ] **X53 serving service:** private scoring endpoint around the saved candidate with input validation and a no-score path.
+- [ ] **X54 live feature builder:** compute same-day and usual-inbound inputs from a status snapshot file; parity against the research features.
+- [ ] **X55 monitoring:** drift and rolling calibration report from scored flights and outcomes.
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 

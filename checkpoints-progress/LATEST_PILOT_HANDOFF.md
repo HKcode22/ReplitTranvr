@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**X46: usual-inbound inputs (no hindsight) catch 18-21% more serious delays at 10% review. X47 saved candidate model launched; owner tasks set aside.** [Checkpoint](./2027-01-01/2027-01-01T10-13-10-236Z-650c49216bf7.md).
+
 **Data checks pass (0 label mismatches); X23 inbound-aircraft ceiling is large but uses hindsight; X46 no-hindsight inbound test launched.** [Checkpoint](./2027-01-01/2027-01-01T09-50-27-241Z-f6a61c862825.md).
 
 **Readiness report published; X38 rolling recalibration launched.** [Checkpoint](./2027-01-01/2027-01-01T09-35-38-856Z-f72ce7603c48.md).
