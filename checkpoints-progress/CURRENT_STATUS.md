@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**X61 status-age limit study launched on the saved X56 model.** [Checkpoint](./2027-01-01/2027-01-01T11-07-57-007Z-4dbd091f7fc4.md).
+
 **X56 full-count model passes (+20% and +31% serious disruptions caught); scoring service now rejects stale status; X59 still running.** [Checkpoint](./2027-01-01/2027-01-01T11-07-30-448Z-a0ca8bc48767.md).
 
 **X47 saved combined model passes for serious disruption (captures +17% and +27% historical); X56 full-count and X59 early-warning runs launched.** [Checkpoint](./2027-01-01/2027-01-01T10-39-33-769Z-dcde3a859866.md).
