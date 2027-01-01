@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**The scoring service can now route between model sets and reports which one answered.** [Checkpoint](./2027-01-01/2027-01-01T12-31-25-878Z-7a70e611bb69.md).
+
 **Saved the connection-delay table, added an artifact verification check, and wrote the one-system model design with the V3.1 comparison limits.** [Checkpoint](./2027-01-01/2027-01-01T12-20-57-040Z-35f56d4cf1d9.md).
 
 **Prediction log now binds model fingerprints and status provenance, refuses replaced forecasts and conflicting outcomes, survives crashes and detects truncation against an anchor.** [Checkpoint](./2027-01-01/2027-01-01T12-20-12-123Z-d92e15dbeec5.md).

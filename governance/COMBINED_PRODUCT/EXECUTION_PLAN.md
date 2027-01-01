@@ -606,7 +606,7 @@ Serving correctness (P0)
 - [x] **FAILED, RECORDED — A2a first replay** ([run 53134681315](https://github.com/HKcode22/ReplitTranvr/actions/runs/53134681315)): only 56-86% of material-60 scores within 0.01 of research. Likely cause: the replay gave the service no previous-evening flights, which morning flights look back on.
 - [ ] **IN PROGRESS — A2b replay rerun** with previous-evening flights, coverage and identity rules, per-input mismatch counts, and a job that fails when parity fails.
 - [ ] **IN PROGRESS — A3 reduced-source models:** X81 and X84 running.
-- [ ] **A3b** one tested model per input combination (schedule; +status; +FAA; +weather; all), chosen by what is actually present.
+- [ ] **A3b** one tested model per input combination (schedule; +status; +FAA; +weather; all), chosen by what is actually present. *Routing between the saved sets is built; the per-combination models are not all trained.*
 Science (P1)
 - [ ] **PARTLY DONE LOCALLY (hashes, horizon, status fingerprint, no repeats or conflicts, lock, crash recovery, anchor check); still to do: reuse of the older receipt infrastructure and an externally kept anchor — A4 prediction log:** reuse the frozen prediction and receipt infrastructure; add model and calibrator hashes, operating-flight identity, schedule version, horizon, source provenance, outcome de-duplication, concurrency and truncation protection.
 - [ ] **A5 tuning chronology:** May-June labels were used to compare April tuning settings; list affected experiments and repair.

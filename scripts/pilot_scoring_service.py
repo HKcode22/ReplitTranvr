@@ -88,6 +88,15 @@ def score(candidates,request):
         return out
     except (KeyError,TypeError,ValueError,AttributeError) as error:
         return no_score("invalid request: "+type(error).__name__)
+def score_routed(sets,request):
+    """A3b: several model sets, richest first. A set that used live status wins; otherwise the first that can score.
+    Which set answered, and why the others did not, is always reported. This order is a design choice, not a measurement."""
+    results=[(name,score(candidates,request)) for name,candidates in sets]
+    scored=[(n,r) for n,r in results if r["status"]=="SCORED"]
+    refused={n:r["reason"] for n,r in results if r["status"]!="SCORED"}
+    if not scored:return {**no_score("no model set can score this flight"),"refusedBy":refused}
+    name,out=next(((n,r) for n,r in scored if r["liveStatusUsed"]),scored[0])
+    return {**out,"modelSet":name,"refusedBy":refused}
 def handler(candidates):
     class Handler(BaseHTTPRequestHandler):
         timeout=10   # a slow or silent client cannot hold a thread open
@@ -103,13 +112,19 @@ def handler(candidates):
                 if not 0<length<=MAX_BODY:return self.reply(413,no_score("request size"))
                 request=json.loads(self.rfile.read(length))
             except ValueError:return self.reply(400,no_score("invalid JSON"))
-            self.reply(200,score(candidates,request))
+            self.reply(200,score_routed(candidates,request) if isinstance(candidates,list) else score(candidates,request))
         def log_message(self,*args):pass   # request content is never logged
     return Handler
-def serve(folders,port=0):
+def load_sets(folders):
+    """Group model folders by their input set; six-hub sets come before the portable set."""
     from pilot_candidate_scorer import Candidate
-    candidates={json.loads((Path(f)/"model.json").read_text())["target"]:Candidate(f) for f in folders}
-    return ThreadingHTTPServer(("127.0.0.1",port),handler(candidates))
+    sets={}
+    for f in folders:
+        model=Candidate(f);sets.setdefault(model.m.get("featureSet","SIX_HUB"),{})[model.m["target"]]=model
+    return sorted(sets.items(),key=lambda kv:(kv[0]=="PORTABLE",kv[0]))
+def serve(folders,port=0):
+    sets=load_sets(folders)
+    return ThreadingHTTPServer(("127.0.0.1",port),handler(sets if len(sets)>1 else sets[0][1]))
 if __name__=="__main__":
     a=argparse.ArgumentParser();a.add_argument("folders",nargs="+",type=Path);a.add_argument("--port",type=int,default=8765);x=a.parse_args()
     serve(x.folders,x.port).serve_forever()

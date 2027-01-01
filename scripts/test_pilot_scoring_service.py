@@ -54,6 +54,12 @@ class ServiceTests(unittest.TestCase):
         class Model:m={"referenceColumns":["origin","wx_sknt","retained_origin_gs24"]}
         self.assertEqual(svc.missing_groups(Model,row),["weather","FAA notice"])
         self.assertEqual(svc.missing_groups(Model,row.assign(wx_sknt=1.,retained_origin_gs24=0.)),[])
+    def test_router_prefers_a_set_that_used_live_status_and_reports_the_rest(self):
+        answers={"a":{"status":"NO_SCORE","reason":"no weather"},"b":{"status":"SCORED","liveStatusUsed":False},"c":{"status":"SCORED","liveStatusUsed":True}}
+        with mock.patch.object(svc,"score",lambda name,request:dict(answers[name])):
+            out=svc.score_routed([(n,n) for n in "abc"],{});self.assertEqual((out["modelSet"],out["refusedBy"]),("c",{"a":"no weather"}))
+            self.assertEqual(svc.score_routed([(n,n) for n in "ab"],{})["modelSet"],"b")
+            self.assertEqual(svc.score_routed([("a","a")],{})["status"],"NO_SCORE")
     def test_refuses_instead_of_guessing(self):
         late=self.post(self.request("2025-09-02T15:00:00Z"))[1];self.assertEqual(late["status"],"NO_SCORE")
         outside=self.request();outside["flight"]["origin"]="JFK";outside["base"].update(origin="JFK",route="JFK-ATL")

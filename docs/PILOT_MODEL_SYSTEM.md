@@ -18,7 +18,8 @@ Nothing here is connected to a live feed or approved for a customer. V3.1 stays 
    trained without that group.
 3. Report which model answered, its fingerprint, what status it saw and when it was pulled.
 
-Only rule 2 and the reporting in rule 3 are implemented. Automatic routing between model sets is open (plan item A3b).
+The service routes between model sets: a set that used live status wins, otherwise the first that can score, and it
+reports which answered and why others refused. Models for every input combination are still open (plan item A3b).
 
 ## Comparing with V3.1 (plan item A7)
 The saved V3 manifest says it was trained on BTS October 2025 to August 2026 and mapped on September 2026. Our test
