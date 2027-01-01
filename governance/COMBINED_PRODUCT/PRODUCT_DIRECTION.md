@@ -309,3 +309,7 @@ Independent [matrix CI 53087181017](https://github.com/HKcode22/ReplitTranvr/act
 ### X6 advisor-priority learning-to-rank prototypes (Dec 31 PST)
 
 Compare native classification with daily ranking training for cancellation and Material60 under matching simulated FAA availability. Separate rank score from probability; use earlier-only monotone maps and report fixed all-scheduled workload, calibrated probabilities and missed events. Prototype research only; official V3.1 and customer HOLD unchanged. [Execution plan](EXECUTION_PLAN.md#126-x6-direct-advisor-ranking-prototypes-dec-31-pst).
+
+### X7 balanced source-mask robustness prototypes (Dec 31 PST)
+
+New experimental native models learn each original fit flight under four simulated FAA-source regimes, with total unit weight per original identity. Existing early model weights are replayed as frozen controls, not retrained; compare matched probability accuracy and all-scheduled reviewer capture. Source proxy only, not actual outage or serving approval. [Protocol](EXECUTION_PLAN.md#127-x7-balanced-mask-native-robustness-prototypes-dec-31-pst).

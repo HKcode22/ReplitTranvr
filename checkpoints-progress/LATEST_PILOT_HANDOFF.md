@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec 31 Pacific — X7 balanced source-mask native prototypes implemented alongside X6 training.** Four intended new native fits, four frozen early baselines and 32 maps; two new parallel target jobs, X6 active. No new verified fits or customer promotion. [Checkpoint](./2027-01-01/2027-01-01T04-21-50-000Z-42021767b9a3.md).
+
 **Dec 31 Pacific — X6 parallel direct advisor ranking prototype training implemented.** Two targets × four native models, 32 intended maps; parent closure green; new CI pending. No selected customer model, no new verified fit count yet. [Checkpoint](./2027-01-01/2027-01-01T04-18-30-000Z-203e015a18f0.md).
 
 **Dec 31 Pacific — X2 and X4 independent readback SUCCESS; scoped research closures recorded.** Beta lower Brier 5/8, capture unchanged 8/8; isotonic 6/8 but capture lower 4/8. Strict disagreement abstention misses many genuine events; no policy promotion. Booking scoped exact CI PASS. [Checkpoint](./2027-01-01/2027-01-01T04-16-10-000Z-24630a8be239.md).
