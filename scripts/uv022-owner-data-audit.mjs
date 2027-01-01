@@ -48,12 +48,17 @@ export function recompute(row,registry){
  const has=v=>typeof v==="string"&&v.trim()?1:0,hour=/[T ](\d\d):/.exec(self.departure?.scheduledTime?.local??"");
  const independent={departure_runway_assigned:has(self.departure?.runway),gate_assigned:has(self.departure?.gate),
   terminal_assigned:has(self.departure?.terminal),departure_hour_local:hour?Number(hour[1]):null};
- return {status:"REBUILT",again,independent};
+ // Which raw fields AeroDataBox sent for this flight, to explain empty inputs.
+ const d=self.departure??{},a=self.arrival??{};
+ const sent={lastUpdatedUtc:self.lastUpdatedUtc,departure_predictedTime:d.predictedTime,arrival_predictedTime:a.predictedTime,
+  departure_revisedTime:d.revisedTime,departure_revised_differs_from_schedule:d.revisedTime&&time(d.revisedTime.utc)!==time(d.scheduledTime?.utc),
+  departure_gate:d.gate,departure_runway:d.runway,aircraft_registration_or_modeS:self.aircraft?.reg||self.aircraft?.modeS,aircraft_model:self.aircraft?.model};
+ return {status:"REBUILT",again,independent,sent};
 }
 
 export function compare(rows,registry){
  const chain={records:0,linked_to_source_flight:0,task_verified_on_time:0,response_stored:0,paid_request_recorded:0,bytes_match_receipt:0,flight_found_in_response:0,extra_inputs_stored:0};
- const rebuild={values_compared:0,equal:0,different:0,independent_compared:0,independent_equal:0},different=new Map(),problems=new Map();
+ const rebuild={values_compared:0,equal:0,different:0,independent_compared:0,independent_equal:0},different=new Map(),problems=new Map(),sent={};
  for(const row of rows){
   chain.records++;
   if(row.linked)chain.linked_to_source_flight++;
@@ -65,6 +70,7 @@ export function compare(rows,registry){
   const out=recompute(row,registry);
   if(out.status!=="REBUILT"){problems.set(out.status,(problems.get(out.status)??0)+1);if(out.status==="FLIGHT_NOT_FOUND_IN_RESPONSE")chain.bytes_match_receipt++;continue}
   chain.bytes_match_receipt++;chain.flight_found_in_response++;
+  for(const [name,v] of Object.entries(out.sent))sent[name]=(sent[name]??0)+(v?1:0);
   if(!row.features)continue;
   for(const [name,value] of Object.entries(out.again)){
    // Only inputs this response can give; weather and history come from elsewhere.
@@ -77,7 +83,7 @@ export function compare(rows,registry){
    if((row.features[name]??null)===value)rebuild.independent_equal++;else different.set(name,(different.get(name)??0)+1);
   }
  }
- return {chain,rebuild,different:Object.fromEntries(different),problems:Object.fromEntries(problems)};
+ return {sent,chain,rebuild,different:Object.fromEntries(different),problems:Object.fromEntries(problems)};
 }
 
 /** How full each input is. A zero is a value; empty means not known. */
@@ -118,6 +124,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   console.log("2. Extra inputs rebuilt from the stored AeroDataBox bytes");console.table(out.thisCycle.rebuild);
   if(Object.keys(out.thisCycle.different).length)console.log("Inputs that differ (count of records):",out.thisCycle.different);
   if(Object.keys(out.thisCycle.problems).length)console.log("Records that could not be rebuilt:",out.thisCycle.problems);
+  console.log("Records whose AeroDataBox flight carried each raw field");console.table(out.thisCycle.sent);
   console.log("3. Saved records from before this cycle");console.table(out.older);
   console.log("4. Every extra input in this cycle");
   for(const c of out.census)console.log([c.input,c.source,c.filled+"/"+c.of,"distinct "+c.distinct,c.filled?c.min+" to "+c.max:"empty"].join("  |  "));

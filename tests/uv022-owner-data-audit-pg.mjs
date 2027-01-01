@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import pg from "pg";
 import {audit} from "../scripts/uv022-owner-data-audit.mjs";
+import {markUnverified} from "../scripts/uv022-owner-mark-unverified.mjs";
 import {boardFeatures,airportFeatures,updateAgeFeatures,readingAgeFeatures,boundedFeatures,loadExtendedParts,joinRegistries} from "../server/collection/extended-features.mjs";
 
 const url=process.env.UV022_TEST_DATABASE_URL;
@@ -54,5 +55,13 @@ try{
  assert.equal(out.thisCycle.different.gate_assigned,2,"both checks must catch the altered value");
  assert.deepEqual(out.older,{"T-6h link removed, source cannot be re-read":1});
  assert.equal(out.census.find(x=>x.input==="gate_assigned").filled,3);
+ assert.deepEqual([out.thisCycle.sent.departure_gate,out.thisCycle.sent.lastUpdatedUtc],[2,0]);
+ // The lasting note: only a task past its cutoff and not verified gets one.
+ await c.query("ALTER TABLE phase7_private.pre_fragment_v39 ADD group_id text,ADD research_expiry_utc timestamptz");
+ await c.query("UPDATE phase7_private.pre_fragment_v39 SET group_id='g'||row_id,research_expiry_utc='2027-06-30'");
+ await c.query("CREATE TABLE uv022_research.label_status(group_id text,status text,research_expiry_utc timestamptz,UNIQUE(group_id,status))");
+ await c.query("UPDATE clean.phase5_cd_pre_task_v39 SET state='WRITE_STARTED_UNKNOWN',prediction_cutoff_utc='2026-01-01' WHERE flight_instance_id='f2'");
+ assert.deepEqual(await markUnverified(c),{found:1,added:1});
+ assert.deepEqual(await markUnverified(c),{found:1,added:0});
  console.log(JSON.stringify({status:"UV022_OWNER_DATA_AUDIT_PG_PASS",compared:out.thisCycle.rebuild.values_compared}));
 }finally{await c.end().catch(()=>{});await admin.query("DROP DATABASE "+NAME);await admin.end()}

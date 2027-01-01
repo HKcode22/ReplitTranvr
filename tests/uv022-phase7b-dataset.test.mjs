@@ -42,3 +42,12 @@ test("an extra input that never arrived is counted as missing",()=>{
  assert.deepEqual(summary.byHorizon["T-6h"].extraInputs,{never:{present:0,missing:1},seen:{present:1,missing:0}});
  assert.equal(summary.extendedPresent.never,0);
 });
+test("a record never verified before its cutoff is named and left out of every count",()=>{
+ const a=row("a","train"),b=row("b","train");
+ const input={fragments:[fragment(a),fragment(b)],bundles:[],groups:[{row_id:"a",group_id:"ga"},{row_id:"b",group_id:"gb"}]};
+ for(const extra of [{unverified:[{group_id:"gb"}]},{labelStatus:[{group_id:"gb",status:"CUTOFF_NOT_VERIFIED"}]}]){
+  const {rows,summary}=buildDataset({...input,...extra});
+  assert.deepEqual(rows.map(r=>r.excluded??null),[null,"CUTOFF_NOT_VERIFIED"]);
+  assert.deepEqual([summary.records,summary.excludedUnverified,summary.byHorizon["T-6h"].records],[2,1,1]);
+ }
+});

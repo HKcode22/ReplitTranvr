@@ -1,6 +1,6 @@
 # UV022: production operation and remaining work
 
-Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **194 items: 117 done, 77 open.** Before launch: 0. After launch: 40. Before Cycle 3: 8. Later: 29. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **197 items: 118 done, 79 open.** Before launch: 0. After launch: 42. Before Cycle 3: 8. Later: 29. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -219,6 +219,8 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
 - [ ] 100. One real flight traced from the paid response to the dataset row: receipt, record, cutoff,
       signature, outcome, label, extra inputs, source deletion. Tick on the first one.
       Dec 29: the check is built (`scripts/uv022-record-trace.mjs`, run in Replit like the export).
+      Jan 1, 4:12 AM PT: 30 of 30 records traced from paid request to stored bytes to record; 1,775 of 1,775
+      rebuilt values equal. Left: outcome, label, source deletion.
 - [x] 101. The daily report raises the alarm when records lack their extra inputs, so a stopped writer
       fails a run instead of staying quiet. Built Dec 29 (`config/phase6b/yield-alarm.json`,
       `extraInputs`). Tick when a production report has counted them. *written*
@@ -230,7 +232,7 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       none** while records were being kept: the labels would be lost silently. Three error names, set
       in `config/phase6b/yield-alarm.json` (`labels`). Tick when a production report has counted
       them. *written*
-- [ ] 92. Extra inputs shown in real records: for each of the 170 (112 when this was written), how many records hold it, lack it, or
+- [x] 92. Extra inputs shown in real records: for each of the 170 (112 when this was written), how many records hold it, lack it, or
       could not have it, by horizon. The export now counts every registered input, including ones that
       never arrived (Dec 29). Splits by airport and carrier are not possible from the records (item 96).
       Tick after the first production day. *written*
@@ -239,6 +241,9 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       windows in a one-off run), six FAA flags (no events), two predicted times, four same-gate or
       previous-flight, four TAF and four weather or runway-wind values not reported, and one share of
       predicted lateness.
+      Jan 1, 4:12 AM PT: done for the first production day, T-24h: the owner ran the data audit (29 records; every
+      registered input listed with filled count and range). Board inputs 52 to 68 of 170 filled per record;
+      weather, FAA, history and change inputs empty (checkpoint 353).
 - [x] 112. **The backup clock keeps its schedules on.** GitHub switches off scheduled jobs in a public
       repository after 60 days without activity, which would have stopped lease renewal between
       cycles. The relay now re-enables its three scheduled jobs daily (relay PR 55, merged Dec 29).
@@ -307,6 +312,7 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       requests of the day, the 4 stored and not enrolled, and why overdue ones are not marked missed.
       Jan 1, 2:29 AM PT (run 53125744175), 24-hour: 51 enrolled = 29 verified + 21 never claimed (still READY, no
       write) + 1 write unknown; 0 missed or quarantined by state. Left: the 4 stored and not enrolled.
+      Jan 1, 4:12 AM PT: the owner audit shows 30 saved records, 29 verified: the 30th is the unconfirmed write.
 - [ ] 165. **First 6-hour and 90-minute records read in production.** *Added Dec 31, 7:10 PM PT.* Due Jan 1
       10:00 AM PT and from 2:15 PM PT, with weather present and the margin before each cutoff.
       Jan 1: record sessions are 30 minutes from release e70f04b6, so a slow wake leaves no gap.
@@ -412,6 +418,15 @@ These independently testable sub-items extend the linked existing work; parent i
       Dec 31 10:47–10:49 PM PT: attestation run 53101765534, job 164438691396, five consecutive UV022_PRE_ATTEST_UNMET V39_P5_POST_APPROVED_CODE_SHA refusals, then session stopped. Exact approval refusal is correct; coordinate draining/settling old signed sessions, all PRE/POST and relay pins, no-provider verified handoff and next-wake readback. No loosened SHA checks or replay. Verify exact current head and protected run, and reconcile any affected due attestations. Root cause of pin mismatch beyond overlap is not yet verified.
       Jan 1, 3:55 AM PT: cause found: releases moved the POST approval before 20 minutes of checks. It now
       moves with the relay pin, and queued old-version runs are cancelled. Tick after a release with no refusal.
+- [ ] 195. **[P0] Keep the unverified record out of training.** Found Jan 1: the export included it. Built: excluded
+      by name, and `uv022-owner-mark-unverified.mjs` writes a lasting note while the source link exists.
+      *written, tested.* **Your step:** run it (writes a note row only). Tick when the note is read back.
+- [ ] 196. **[P1] Say why each input is empty.** The audit now counts which raw fields AeroDataBox sent (update time,
+      predicted time, revised time, gate, runway, aircraft). Tick when read from production and each empty input
+      is marked as not sent, not yet possible, or broken.
+- [ ] 197. **[P1] A zero delay input at 24 hours means "no revision yet", not "on time".** Every late-share and
+      delay-step input of Day 1 is 0 while status is Expected. Record this in the feature dictionary and check
+      the same inputs at T-6h and T-90m before any model uses them.
 
 - [ ] 192. **[P1] Exact original response attribution for study-day counts.** Related items: 164, 167, 176.
       Existing cohort query joined tasks only by population query ID, potentially duplicating or misattributing tasks when different original responses map to different cohorts. Candidate joins exact immutable source_response_sha256 to response_hash and collapses only unambiguous source mappings. Ambiguous or missing matches remain in unknown cohort. Verify real PG two-response and ambiguous-source fixtures plus total task reconciliation; no inference of actual production duplicates.

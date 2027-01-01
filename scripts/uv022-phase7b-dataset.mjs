@@ -14,6 +14,7 @@ import {ownerDatabaseUrl} from "./uv022-owner-report-reader.mjs";
 import {loadExtendedParts} from "../server/collection/extended-features.mjs";
 import {readiness} from "./uv022-phase7b-inputs.mjs";
 import {missingLabelReport} from "./uv022-phase7b-missing-labels.mjs";
+import {UNVERIFIED,UNVERIFIED_SQL} from "./uv022-owner-mark-unverified.mjs";
 
 const need=(v,c)=>{if(!v)throw Error("UV022_DATASET_"+c)};
 export const DATASET_SQL=Object.freeze({
@@ -27,7 +28,7 @@ export const DATASET_SQL=Object.freeze({
 /** One row per kept record. A bundle adds the label, and the record itself if its fragment is gone. */
 // `registered` names every extra input the registry files define, so one that
 // never arrived is counted as missing rather than left out of the report.
-export function buildDataset({fragments,bundles,groups=[],extended=[],labelStatus=[],registered=[]}){
+export function buildDataset({fragments,bundles,groups=[],extended=[],labelStatus=[],registered=[],unverified=[]}){
  const rows=new Map(),names=new Set();
  const add=r=>{
   need(typeof r?.releaseRowId==="string"&&["train","validation","test"].includes(r.split)&&r.featureBuckets,"RECORD_SHAPE");
@@ -63,11 +64,16 @@ export function buildDataset({fragments,bundles,groups=[],extended=[],labelStatu
   r.extended=more.get(r.releaseRowId)??null;
   r.labelStatus=r.labelSealed?null:why.get(group.get(r.releaseRowId))??null;
  }
- const summary={records:out.length,extendedInputs:extendedNames.length,
+ // A record never verified before its cutoff stays in the file, named, and out
+ // of every count a model is built from.
+ const bad=new Set([...unverified.map(x=>x.group_id),...labelStatus.filter(x=>x.status===UNVERIFIED).map(x=>x.group_id)]);
+ for(const r of out)if(bad.has(group.get(r.releaseRowId))){r.excluded=UNVERIFIED;r.label=null}
+ const usable=out.filter(r=>!r.excluded);
+ const summary={excludedUnverified:out.length-usable.length,records:out.length,extendedInputs:extendedNames.length,
   recordsWithExtended:out.filter(r=>r.extended).length,
   extendedPresent:Object.fromEntries(extendedNames.map(n=>[n,out.filter(r=>!r.labelSealed&&r.extended?.[n]!==null&&r.extended?.[n]!==undefined).length])),
   byHorizon:{}};
- for(const r of out){
+ for(const r of usable){
   const h=summary.byHorizon[r.horizon]??={records:0,testRecords:0,developmentRecords:0,labelled:0,labelOnes:0,
    inputs:Object.fromEntries([...names].sort().map(n=>[n,{present:0,missing:0}])),
    extraInputs:Object.fromEntries(extendedNames.map(n=>[n,{present:0,missing:0}]))};
@@ -78,8 +84,8 @@ export function buildDataset({fragments,bundles,groups=[],extended=[],labelStatu
   for(const n of names)h.inputs[n][r.features[n]===null||r.features[n]===undefined?"missing":"present"]++;
   for(const n of extendedNames)h.extraInputs[n][r.extended?.[n]===null||r.extended?.[n]===undefined?"missing":"present"]++;
  }
- summary.model=readiness(out,registered);
- const missing=missingLabelReport(out);
+ summary.model=readiness(usable,registered);
+ const missing=missingLabelReport(usable);
  summary.missingLabels=missing.report;
  for(const r of out)r.labelWeight=missing.weights.get(r.releaseRowId)??null;
  return {rows:out,summary};
@@ -101,7 +107,8 @@ export async function readDataset(client){
  const parse=async sql=>(await client.query(sql)).rows.map(r=>JSON.parse(r.body));
  const rows=async sql=>(await client.query(sql)).rows;
  const has=async table=>(await client.query("SELECT to_regclass($1) IS NOT NULL AS x",[table])).rows[0].x===true;
- return buildDataset({fragments:await parse(DATASET_SQL.fragments),bundles:await parse(DATASET_SQL.bundles),
+ const linked=await has("phase7_private.pre_source_link_v39")&&await has("clean.phase5_cd_pre_task_v39");
+ return buildDataset({unverified:linked?await rows(UNVERIFIED_SQL):[],fragments:await parse(DATASET_SQL.fragments),bundles:await parse(DATASET_SQL.bundles),
   groups:await rows(DATASET_SQL.groups),
   extended:await has("uv022_research.extended_feature")?await rows(DATASET_SQL.extended):[],
   labelStatus:await has("uv022_research.label_status")?await rows(DATASET_SQL.labelStatus):[],
