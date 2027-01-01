@@ -2834,3 +2834,7 @@ Observed in production on the first day of collection. Times are Pacific. A fix 
 
 ### Dec 31, approximately 10:30 PM PT — F071 heartbeat follow-up; F063 session coverage
 A named pending/cancelled watch and an empty history could be mistaken for a healthy monitor. Candidate requires completed success/failure with a recent valid run clock; 12 isolated tests passed. No current production incident attributed to this defect. Existing 168, 170, 171 stay open. Later producer 53099659818 cancelled; next wave 53100694868 started, and three other modes were pending. Investigate queue coverage and five-failure early exit before changing custody behavior. [Checkpoint](../../checkpoints-progress/2026-12-31/UV022_CHECKPOINT_20261231_2230_MONITOR_HEARTBEAT_AND_SESSION_GAPS.md).
+
+
+### Dec 31 Pacific — F066 bounded roster receipt evidence (existing 159/162/164/171)
+Confirmed deterministic mismatch: merged code string may exceed its validator's 384 character ceiling, losing all reason codes. Candidate retains fixed labels, bounded sorted shard detail and explicit truncation. Seven local isolated tests passed; integrated CI and live acceptance pending. No change to custody, cutoff, selection, no-replay or claim that overdue records recovered. [Checkpoint](../../checkpoints-progress/2026-12-31/UV022_CHECKPOINT_20261231_ROSTER_REASON_RECEIPT_BOUND.md).

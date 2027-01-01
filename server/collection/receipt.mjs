@@ -9,7 +9,7 @@ const rosterReadCodes=Object.freeze({
  LATER_DAY_READ_UNAVAILABLE:"ROSTER_READ_UNAVAILABLE"
 });
 const rosterCounterCodes=Object.freeze({rejected:"REJECTED_MEMBERS",heldShards:"HELD_SHARDS",conflictingMembers:"CONFLICTING_MEMBERS",unavailableDays:"UNAVAILABLE_DAY"});
-const rosterCodeSet=new Set([...Object.values(rosterReadCodes),...Object.values(rosterCounterCodes),"HELD_DOMAIN"]);
+const rosterCodeSet=new Set([...Object.values(rosterReadCodes),...Object.values(rosterCounterCodes),"HELD_DOMAIN","SHARD_CODES_TRUNCATED"]);
 // SHARD_<code> says why a signed shard was held; the codes are fixed strings
 // from the signed reader, never error text or record values.
 const shardCode=/^SHARD_[A-Z0-9_]{1,40}$/;
@@ -26,7 +26,17 @@ export function mergeRosterReconciliationCodes(prior,selection){
  for(const [k,c] of Object.entries(rosterCounterCodes))if(Number.isSafeInteger(selection?.[k])&&selection[k]>0)codes.add(c);
  if(Array.isArray(selection?.heldDomains)&&selection.heldDomains.length)codes.add("HELD_DOMAIN");
  if(Array.isArray(selection?.heldShardCodes))for(const c of selection.heldShardCodes.slice(0,8))if(shardCode.test("SHARD_"+c))codes.add("SHARD_"+c);
- return [...codes].sort().join("|");
+ return boundRosterCodes(codes);
+}
+// The public receipt accepts at most 384 characters. Retain all fixed status
+// and counter labels first; include an explicit marker if shard detail is lost.
+function boundRosterCodes(codes){
+ const sorted=[...codes].sort();
+ if(sorted.join("|").length<=384)return sorted.join("|");
+ const kept=sorted.filter(c=>rosterCodeSet.has(c));
+ if(!kept.includes("SHARD_CODES_TRUNCATED"))kept.push("SHARD_CODES_TRUNCATED");
+ for(const c of sorted.filter(c=>!rosterCodeSet.has(c)))if([...kept,c].join("|").length<=384)kept.push(c);
+ return kept.sort().join("|");
 }
 
 // Copy the actual typed-array bytes without invoking a caller-owned
