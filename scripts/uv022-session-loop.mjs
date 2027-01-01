@@ -9,17 +9,21 @@ import {loadDispatchTiming,plannedRequestTimes,collectionActive} from "./uv022-d
 
 // Ticks apart after repeated failure: 4 x 30 s stays inside the writing window.
 export const SLOWED=4;
+// An unbroken run of failures may also be this session itself: one started
+// during a release holds outdated approvals and can never succeed. It hands
+// over after one wake interval, when a fresh run is already queued behind it.
+export const HANDOVER_MS=11*60000;
 export async function runSession({tick,timing,active,now=Date.now,wait=sleep}){
  const end=now()+(active?timing.sessionSeconds*1000:0);
- let ticks=0,failed=0,streak=0,last=0;
+ let ticks=0,failed=0,streak=0,since=0,last=0;
  for(;;){
   const code=await tick();ticks++;
-  if(code===0)streak=0;else{failed++;streak++;last=code;}
+  if(code===0)streak=0;else{if(!streak)since=now();failed++;streak++;last=code;}
   // One stuck item fails every tick while others still fall due, and records
   // have three minutes. So repeated failure slows the session, never ends it:
   // these workers buy nothing, and an uncertain write is never redone.
   const pause=timing.tickSeconds*1000*(streak>=timing.maxConsecutiveFailures?SLOWED:1);
-  if(now()+pause>=end)break;
+  if(now()+pause>=end||streak>=timing.maxConsecutiveFailures&&now()-since>=HANDOVER_MS)break;
   await wait(pause);
  }
  return Object.freeze({ticks,failed,exitCode:last});

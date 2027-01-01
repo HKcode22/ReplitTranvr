@@ -63,6 +63,10 @@ test("a session keeps watching while collecting, ticks once otherwise, and slows
  await runSession({tick:()=>(seen.push(at.now()),2),timing,active:true,...at});
  const gaps=seen.slice(1).map((x,i)=>x-seen[i]);
  assert(Math.max(...gaps)<180000,"a gap as long as the writing window loses records");
+ // A session that only fails hands over soon after one wake interval.
+ const long=clock();
+ const only=await runSession({tick:()=>2,timing:{...timing,sessionSeconds:1800},active:true,...long});
+ assert(only.ticks>5&&long.now()>=11*60000&&long.now()<=14*60000,String(long.now()));
  // Work that succeeds again goes back to the normal pace.
  let k=0;const back=await runSession({tick:()=>(++k<=5?2:0),timing,active:true,...clock()});
  assert.deepEqual([back.failed,back.ticks],[5,21]);

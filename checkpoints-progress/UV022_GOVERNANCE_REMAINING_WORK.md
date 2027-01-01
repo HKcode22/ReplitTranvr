@@ -1,6 +1,6 @@
 # UV022: production operation and remaining work
 
-Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **194 items: 115 done, 79 open.** Before launch: 0. After launch: 42. Before Cycle 3: 8. Later: 29. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **194 items: 117 done, 77 open.** Before launch: 0. After launch: 40. Before Cycle 3: 8. Later: 29. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -311,6 +311,7 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       10:00 AM PT and from 2:15 PM PT, with weather present and the margin before each cutoff.
       Jan 1: record sessions are 30 minutes from release e70f04b6, so a slow wake leaves no gap.
       Jan 1: also read origin and destination weather and FAA counts (checkpoint 348, FAA timing fixed).
+      Jan 1, 2:50 AM PT: read before 10 AM: weather publishes, switches OK, units cover the schedule.
 - [x] 166. **Private packets reach their deadline before the sweep deletes them.** *Added Dec 31, 7:10 PM PT.*
       Cause found at 7:30 PM (F069): the database did not recognise a lane readback that names a derived input,
       and counted each one as a missed deadline. No provider original was past due. Fixed in code as V0133
@@ -320,7 +321,8 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       coverage counts to the active cycle, print the time and cutoff range, and separate not yet due, overdue,
       verified and unknown. Fixed in release 137: an unreadable feature count is reported, and the kept and
       attested alarm floor is 0.8 instead of 0.5.
-- [ ] 168. **Test the monitoring itself.** *Added Dec 31, 7:10 PM PT.* In a disposable database, plant missing,
+      Jan 1: the hourly watch also prints records due and kept since the cycle began.
+- [x] 168. **Test the monitoring itself.** *Added Dec 31, 7:10 PM PT.* In a disposable database, plant missing,
       late, duplicated and uncertain records and require the right alarm; alert if the hourly watch itself
       stops running.
       Include one test that an alarm email really arrives.
@@ -330,6 +332,7 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       Dec 31, 9:38 PM PT: released; the wake failed and named both failed watches (53095604208). Gmail showed
       no such email by 10 PM. Left: confirm one arrives, or send alarms another way.
       Confirmed: the email did arrive at 9:39 PM PT (my first search was too narrow). Left: the duplicated-record test.
+      Jan 1, 2:39 AM PT: done. A real alarm email arrived (wake 53126752426).
 - [ ] 169. **Counts hidden in public logs.** *Added Dec 31, 7:10 PM PT.* Some on/off flags are stored as GitHub
       secrets holding 0 or 1, so GitHub masks those digits in every count. Store the flags as variables.
 
@@ -350,6 +353,8 @@ These independently testable sub-items extend the linked existing work; parent i
       Jan 1, 5:30-9:30 UTC: relay wakes every 10 minutes with no late one; record workers uncovered at most
       14 minutes, all inside releases. Left: the failure and overlap tests.
       Jan 1: a session no longer ends on repeated failure; it slows to one tick every 2 minutes (test pins it).
+      Jan 1, 2:50 AM PT: a session that only fails (outdated approvals after a release) now hands over after
+      11 minutes (checkpoint 350).
 
 - [x] 178. **[P0] Narrow report-reader receipt access and 204 readback.** Related items: 175.
       Production watch shows boardsEmpty UNREADABLE; report had SQLSTATE 42501 on clean.phase5_http_non200_receipt_v39. Reviewed candidate grants only source_reservation_sha256 and http_status. Verify restricted reader has both columns and no unnecessary rights, test 204 vs non-204 and no receipt, confirm live report. Coordinate with items 173/174; do not run broad grants.
@@ -357,12 +362,14 @@ These independently testable sub-items extend the linked existing work; parent i
       Jan 1: database test added (tests/uv022-empty-answers-pg.mjs, in CI). Tick when CI runs it green.
       Jan 1, 2:14 AM PT: done. CI 53123638794 ran the database test green.
 
-- [ ] 179. **[P1] Bounded alarm census pagination.** Related items: 168.
+- [x] 179. **[P1] Bounded alarm census pagination.** Related items: 168.
       Prepared 45d853e6: first-page-only alarm lookup and incomplete heartbeat scan can hide failures. Test second and terminal pages, saturation, malformed/duplicate IDs, changing totals and job pagination; exact integrated CI and owner alarm readback required.
       Jan 1: released with page, duplicate and job tests. Left: one due live alarm check after 1:00 AM.
+      Jan 1, 2:38 AM PT: done. A due live check read the census and raised the right run.
 
 - [ ] 180. **[P1] Completed monitoring heartbeat.** Related items: 168.
       Prepared 7e700f79: queued, cancelled, stale, malformed, future and empty history cannot establish a healthy monitor. Verify completed job timestamp provenance, actual delivery and explicit trusted activation grace; a failed monitor is a heartbeat only, not a health success.
+      Jan 1, 2:38 AM PT: the due check ran. Left: a watch-stopped alarm seen or planted outside tests.
 
 - [ ] 181. **[P1] Alarm catch-up across missed wake windows.** Related items: 168, 161.
       Current alarmCheckDue accepts minute 30–39 only. Reproduce missed slot under delayed/absent wake; implement bounded catch-up with stable per-alarm identity and no unbounded notification spam; disposable time-grid tests plus real owner delivery.

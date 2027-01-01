@@ -23,6 +23,10 @@ const RECORDS="SELECT count(*)::int due,count(*) FILTER (WHERE state='VERIFIED_O
  "count(*) FILTER (WHERE state='VERIFIED_ON_TIME' AND horizon='T-6h')::int six,"+
  "count(*) FILTER (WHERE state='QUARANTINED')::int uncertain "+
  "FROM clean.phase5_cd_pre_task_v39 WHERE manifest_sha256=$1 AND prediction_cutoff_utc>=$2 AND prediction_cutoff_utc<$3";
+// Every record of the cycle whose cutoff has passed. Shown beside the last two
+// hours, so a quiet stretch cannot read as if nothing was ever lost.
+const SINCE_START="SELECT count(*)::int due,count(*) FILTER (WHERE state='VERIFIED_ON_TIME')::int kept "+
+ "FROM clean.phase5_cd_pre_task_v39 WHERE manifest_sha256=$1 AND prediction_cutoff_utc<$2";
 // The same two counts per horizon. One horizon that records nothing must not be
 // hidden by another that does.
 const BOARDS_BY_HORIZON="SELECT q.horizon,count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b "+
@@ -63,6 +67,7 @@ export async function hourlyWatch({client,root,now,attestationOn=false,outcomesO
  }
 
  const recent=[m,iso(now-RECENT_MS),iso(now-5*MINUTE)],records=await row(RECORDS,recent);
+ const all=await row(SINCE_START,[m,iso(now-5*MINUTE)]);
  if(records.due>=MINIMUM_RECORDS&&records.kept<records.due*minimumShare.preserved)add("RECORDS_MISSED",records.due-records.kept,records.due);
  // A write whose result is unknown is our own fault, not a flight without data:
  // it is never retried, and one is enough to report.
@@ -87,7 +92,8 @@ export async function hourlyWatch({client,root,now,attestationOn=false,outcomesO
  }
  return {status:problems.length?"UV022_LOSING_DATA_NOW":"UV022_WATCH_CLEAR",alarm:problems.length>0,problems,
   asOfUtc:iso(now),recordCutoffRangeUtc:[iso(now-RECENT_MS),iso(now-5*MINUTE)],
-  lastTwoHours:{boardsAsked:boards.asked,boardsStored:boards.stored,boardsEmpty:boards.empty===null?"UNREADABLE":empty,recordsDue:records.due,recordsKept:records.kept,attested,matched}};
+  lastTwoHours:{boardsAsked:boards.asked,boardsStored:boards.stored,boardsEmpty:boards.empty===null?"UNREADABLE":empty,recordsDue:records.due,recordsKept:records.kept,attested,matched},
+  sinceCycleStart:{recordsDue:all?.due??null,recordsKept:all?.kept??null}};
 }
 const DAY_AHEAD=24*HOUR,MINIMUM_RECORDS=4;
 

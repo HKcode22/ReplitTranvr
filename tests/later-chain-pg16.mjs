@@ -702,8 +702,10 @@ try{
  // On real flights, the Phase 7B export reads what was kept (counts only).
  if(LIVE){const {readDataset}=await import("../scripts/uv022-phase7b-dataset.mjs");report("DATASET",(await readDataset({query:q})).summary);}
  // Departure shift is rightly empty when the board gives no revised time.
- for(const name of ["arrival_delta","state_band","congestion_band",...(LIVE?[]:["wind_band","visibility_band"])])
+ // A real flight may have no scheduled arrival, so only some hold arrival_delta.
+ for(const name of ["state_band","congestion_band",...(LIVE?[]:["arrival_delta","wind_band","visibility_band"])])
   assert.equal(held[name],rowsKept.length,name+" is missing from a kept record");
+ if(LIVE)assert.ok(held.arrival_delta>0,"arrival_delta is missing from every kept record");
  step("PASS_NO_SOURCE_VALUE_IN_THE_KEPT_RECORDS");
  // The extra inputs: installed with their own narrow login, published from the
  // notes, read back by the export, and removed when they expire.
