@@ -289,3 +289,7 @@ The serving package must use exactly the admitted training feature order and uni
 ### Advisor notice lead-time measurement (Dec 31 PST; X3)
 
 The [paired notice research auditor](../../server/ml/paired-advisor-notice.mjs) implements a deliberately conservative common 24-hour observation window and aggregate-only comparison of first useful notices against an incumbent workflow. This is an instrument for the existing E12 acceptance question, not proof of earlier warning. Unknown coverage is distinct from confirmed no notice; material, nonmaterial and unknown outcomes are separated. A real partner trial must independently validate notice usefulness, receipt clocks, advisor effort and policy accuracy and agree the observation protocol before collection. No alerts, booking actions, customer data or model promotion are authorized by this change. [Execution register](EXECUTION_PLAN.md#122-x3-implementation-and-paired-notice-measurement-dec-31-pst).
+
+### X2 calibration research continuation (Dec 31 PST)
+
+Frozen early CatBoost specialists will be compared against their existing Platt maps using beta/isotonic calibrated on May–June 2025 only. No new native model fitting or promotion; July–August exposed evaluation reports proper losses and advisor capacity including isotonic ties. [Protocol](EXECUTION_PLAN.md#123-x2-frozen-native-betaisotonic-calibration-experiment-dec-31-pst). Actual results pending.

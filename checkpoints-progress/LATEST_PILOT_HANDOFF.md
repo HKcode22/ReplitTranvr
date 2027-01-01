@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec 31 Pacific — X3 exact offline 1287/1287 and four workflows green; X2 frozen calibration experiment implemented.** Four saved CatBoost models, 16 intended calibration maps, zero new native fits; earlier-only roles and original replay parity; no selection or customer GO. [Checkpoint](./2027-01-01/2027-01-01T03-18-00-000Z-f510c3de8c0a.md).
+
 **Dec 31 Pacific — X3 paired advisor notice timing instrument implemented; exact CI pending.** Common 24h observation window, complete/unknown notice states, outcome denominators and aggregate-only private audit. Parent three workflows green; no real source comparison, new fits or promotion. L1 HOLD. [Checkpoint](./2027-01-01/2027-01-01T03-13-00-000Z-b3d55cb12e8e.md).
 
 **Dec 31 Pacific — owner report deadline repair and E04 census reconciliation.** The progress command now shows Jan 4 science freeze and Jan 5 code freeze/delivery (Pacific); focused regression 3/3. The original 15-month BTS six-origin identity census is verified at 1,892,037, while authentic source clocks, cross-provider population and prospective rights stay HOLD. Full suite and new exact-head CI pending. No fits, release or paid calls. [Checkpoint](./2027-01-01/2027-01-01T03-08-50-473Z-1c46af55dcdc.md).
