@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """X67/X68/X72: freeze predictions before departure, attach outcomes later, rank a shortlist, report drift.
 
-One JSON line per event, each carrying the hash of the previous line, so later edits are detectable. Stores flight
-identity and scores only: no traveler names, record locators or itineraries."""
-import hashlib,json,math
+One JSON line per event, each carrying the hash of the previous line, so later edits are detectable. Writers take a
+file lock; a half-written last line from a crash is set aside. Cutting off or rewriting the whole file can only be
+detected against an anchor (line count and last hash) kept somewhere else. Stores flight identity and scores only: no
+traveler names, record locators or itineraries."""
+import fcntl,hashlib,json,math,os
 from datetime import datetime,timezone
 from pathlib import Path
 FLIGHT_KEYS=("carrier","flight","origin","dest","schedDep")
@@ -22,20 +24,55 @@ def read(path):
             if row["previous"]!=previous or digest(row)!=claimed:raise ValueError("SHADOW_REFUSED: the log was changed")
             previous=claimed;rows.append({**row,"hash":claimed})
     return rows
-def append(path,body):
-    rows=read(path);body={**body,"previous":rows[-1]["hash"] if rows else ""}
-    with open(path,"a") as out:out.write(json.dumps({**body,"hash":digest(body)},sort_keys=True)+"\n")
+def recover(path):
+    """Set aside a last line that was never finished. Call only while holding the lock."""
+    path=Path(path)
+    if not path.exists():return
+    data=path.read_bytes()
+    if data and not data.endswith(b"\n"):
+        keep=data.rfind(b"\n")+1
+        with open(str(path)+".partial","ab") as out:out.write(data[keep:]+b"\n")
+        os.truncate(path,keep)
+def append(path,body,check=None):
+    """check(rows) may refuse (raise) or return False to skip a repeat."""
+    with open(str(path)+".lock","a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX);recover(path);rows=read(path)
+        if check is not None and check(rows) is False:return False
+        body={**body,"previous":rows[-1]["hash"] if rows else ""}
+        with open(path,"a") as out:
+            out.write(json.dumps({**body,"hash":digest(body)},sort_keys=True)+"\n");out.flush();os.fsync(out.fileno())
+    return True
+def anchor(path):
+    rows=read(path);return {"lines":len(rows),"hash":rows[-1]["hash"] if rows else ""}
+def verify(path,saved):
+    """The anchored history must still be there; appending after it is fine."""
+    rows=read(path);n=saved["lines"]
+    if n and (len(rows)<n or rows[n-1]["hash"]!=saved["hash"]):raise ValueError("SHADOW_REFUSED: history before the anchor was cut or rewritten")
+    return True
 def record_prediction(path,flight,scored,made_at):
     if scored.get("status")!="SCORED":raise ValueError("only scored results are recorded")
     if moment(made_at)>=moment(flight["schedDep"]):raise ValueError("SHADOW_REFUSED: prediction made at or after departure")
-    append(path,{"kind":"prediction","id":flight_id(flight),"madeAt":made_at,"schedDep":flight["schedDep"],"liveStatusUsed":bool(scored["liveStatusUsed"]),
+    body={"kind":"prediction","id":flight_id(flight),"madeAt":made_at,"schedDep":flight["schedDep"],"schedArr":flight.get("schedArr"),
+        "scheduleVersion":flight.get("scheduleVersion"),"liveStatusUsed":bool(scored["liveStatusUsed"]),"models":scored.get("models",{}),"provenance":scored.get("provenance",{}),
         "probabilities":{t:float(v["probability"]) for t,v in scored["targets"].items()},
-        "reasons":{t:v["reasons"] for t,v in scored["targets"].items() if v.get("reasons")}})
+        "reasons":{t:v["reasons"] for t,v in scored["targets"].items() if v.get("reasons")}}
+    def once(rows):
+        for r in rows:
+            if r["kind"]=="prediction" and (r["id"],r["madeAt"],r.get("models",{}))==(body["id"],made_at,body["models"]):
+                if r["probabilities"]!=body["probabilities"]:raise ValueError("SHADOW_REFUSED: a frozen forecast cannot be replaced")
+                return False
+    return append(path,body,once)
 def record_outcome(path,flight,known_at,cancelled,departure_delay_minutes=None):
     if moment(known_at)<moment(flight["schedDep"]) and not cancelled:raise ValueError("SHADOW_REFUSED: outcome before departure")
     if not cancelled and departure_delay_minutes is None:raise ValueError("a flown flight needs its departure delay")
-    append(path,{"kind":"outcome","id":flight_id(flight),"knownAt":known_at,"cancellation":int(bool(cancelled)),
-        "material_60":int(bool(cancelled) or departure_delay_minutes>=60)})
+    body={"kind":"outcome","id":flight_id(flight),"knownAt":known_at,"cancellation":int(bool(cancelled)),
+        "material_60":int(bool(cancelled) or departure_delay_minutes>=60)}
+    def once(rows):
+        for r in rows:
+            if r["kind"]=="outcome" and r["id"]==body["id"]:
+                if any(r[t]!=body[t] for t in TARGETS):raise ValueError("SHADOW_REFUSED: conflicting outcome for one flight")
+                return False
+    return append(path,body,once)
 def shortlist(rows,target,day,size):
     """The latest frozen prediction per flight departing on `day` (UTC), highest risk first."""
     latest={}

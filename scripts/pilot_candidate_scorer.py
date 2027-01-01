@@ -23,6 +23,7 @@ def frame(rows,columns,fields,categories=None):
 class Candidate:
     def __init__(self,folder):
         folder=Path(folder);self.m=json.loads((folder/"model.json").read_text())
+        self.fingerprint=sha(folder/"model.json")   # covers the calibration maps and, through "files", the model bytes
         for name,digest in self.m["files"].items():require(sha(folder/name)==digest,"saved model bytes changed: "+name)
         def cat(name):
             model=CatBoostClassifier();model.load_model(str(folder/name));return model

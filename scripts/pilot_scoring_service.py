@@ -9,7 +9,7 @@ POST /score  {"asOf": ISO time, "flight": {carrier, flight, origin, dest, schedD
 It refuses to score (status NO_SCORE with a reason) rather than guess. Live status inputs are used only when the
 snapshot was pulled no earlier than 150 minutes before departure (the point the model was built for) and is at most
 MAX_SNAPSHOT_AGE minutes old at asOf; otherwise the reference model answers and says why. Nothing is sent to a traveler and nothing is stored."""
-import argparse,json
+import argparse,hashlib,json
 from datetime import timedelta
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
@@ -72,7 +72,11 @@ def score(candidates,request):
             absent=missing_groups(model,row)
             if absent:return no_score("no "+" and no ".join(absent)+" inputs; this model has not been tested without them")
         out={"status":"SCORED","asOf":request["asOf"],"liveStatusUsed":False,"liveStatusSkipped":why,"usualInboundSkipped":stale_table,"unknownCategories":[],"targets":{},
-            "researchOnly":True,"customerAlert":False}
+            "researchOnly":True,"customerAlert":False,
+            "provenance":{"horizonMinutes":round((departure-as_of).total_seconds()/60,1),"snapshotAt":request.get("snapshotAt") if why is None else None,
+                "snapshotSha256":hashlib.sha256(json.dumps(snapshot,sort_keys=True,default=str).encode()).hexdigest() if why is None else None,
+                "statusCoverage":sorted(str(a) for a in (request.get("statusCoverage") or [])),"usualInboundThrough":(request.get("usualInbound") or {}).get("historyThrough")},
+            "models":{t:getattr(m,"fingerprint",None) for t,m in candidates.items()}}
         for target,model in candidates.items():
             r=model.score(row).iloc[0];used=r.model=="CANDIDATE";out["liveStatusUsed"]|=bool(used)
             columns=model.m["candidateColumns" if used else "referenceColumns"]

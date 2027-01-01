@@ -608,7 +608,7 @@ Serving correctness (P0)
 - [ ] **IN PROGRESS — A3 reduced-source models:** X81 and X84 running.
 - [ ] **A3b** one tested model per input combination (schedule; +status; +FAA; +weather; all), chosen by what is actually present.
 Science (P1)
-- [ ] **A4 prediction log:** reuse the frozen prediction and receipt infrastructure; add model and calibrator hashes, operating-flight identity, schedule version, horizon, source provenance, outcome de-duplication, concurrency and truncation protection.
+- [ ] **PARTLY DONE LOCALLY (hashes, horizon, status fingerprint, no repeats or conflicts, lock, crash recovery, anchor check); still to do: reuse of the older receipt infrastructure and an externally kept anchor — A4 prediction log:** reuse the frozen prediction and receipt infrastructure; add model and calibrator hashes, operating-flight identity, schedule version, horizon, source provenance, outcome de-duplication, concurrency and truncation protection.
 - [ ] **A5 tuning chronology:** May-June labels were used to compare April tuning settings; list affected experiments and repair.
 - [ ] **A6 cancellation:** error analysis (November spike, carriers, airports), weather, FAA, inbound and changing-regime features.
 - [ ] **A7 compare new candidates with V3.1** on the same eligible flights.

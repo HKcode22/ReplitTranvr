@@ -19,4 +19,16 @@ class ShadowTests(unittest.TestCase):
             self.assertEqual((report["predictions"],report["withOutcome"],report["said"],report["happened"]),(2,1,.1,1))
             path.write_text(path.read_text().replace("0.6","0.2"))
             with self.assertRaises(ValueError):log.read(path)
+    def test_repeats_conflicts_crashes_and_truncation(self):
+        with tempfile.TemporaryDirectory() as t:
+            path=Path(t)/"log.jsonl";when="2027-01-03T10:00:00Z"
+            self.assertTrue(log.record_prediction(path,flight(1),scored(.1),when));self.assertFalse(log.record_prediction(path,flight(1),scored(.1),when))
+            with self.assertRaises(ValueError):log.record_prediction(path,flight(1),scored(.2),when)
+            log.record_outcome(path,flight(1),"2027-01-03T20:00:00Z",False,0);self.assertFalse(log.record_outcome(path,flight(1),"2027-01-04T20:00:00Z",False,5))
+            with self.assertRaises(ValueError):log.record_outcome(path,flight(1),"2027-01-04T20:00:00Z",False,90)
+            saved=log.anchor(path)
+            with open(path,"a") as out:out.write('{"kind":"predic')
+            log.record_prediction(path,flight(2),scored(.3),when);self.assertEqual(len(log.read(path)),3);self.assertTrue(log.verify(path,saved))
+            path.write_text(path.read_text().splitlines(True)[0])
+            with self.assertRaises(ValueError):log.verify(path,saved)
 if __name__=="__main__":unittest.main()
