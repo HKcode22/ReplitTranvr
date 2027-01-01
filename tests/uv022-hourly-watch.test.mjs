@@ -7,7 +7,7 @@ import {plannedTimes} from "../scripts/uv022-collection-yield.mjs";
 const root=process.cwd();
 // An hour before the current cycle's first request, whatever its dates are.
 const now=Math.min(...plannedTimes(root,2))-3600000;
-const healthy={overdue:0,enrolledHorizons:["T-24h","T-6h"],published:30,asked:4,stored:4,due:20,kept:18,six:12,uncertain:0,attested:11,matched:9,waiting:12};
+const healthy={overdue:0,enrolledHorizons:["T-24h","T-6h"],published:30,asked:4,stored:4,empty:0,due:20,kept:18,six:12,uncertain:0,attested:11,matched:9,waiting:12};
 // Answers by query, so each fault can be set on its own.
 const boardsByHorizon=x=>["T-24h","T-6h"].map(horizon=>({horizon,stored:x.stored,first:new Date(now-9000000)}));
 const client=(x,on=true)=>({query:async(sql,args)=>({rows:[
@@ -17,7 +17,7 @@ const client=(x,on=true)=>({query:async(sql,args)=>({rows:[
  sql.includes("int overdue")?{overdue:x.overdue}:
  sql.includes("GROUP BY q.airport_icao")?{airport:"WSSS",published:x.published,requested:0,stored:0}:
  sql.includes("GROUP BY horizon")?{horizon:"T-6h",enrolled:0,preserved:0}:
- sql.includes("int asked")?{asked:x.asked,stored:x.stored,first:new Date(now-9000000)}:
+ sql.includes("int asked")?{asked:x.asked,stored:x.stored,empty:x.empty,first:new Date(now-9000000)}:
  sql.includes("service_window_end_utc) last")?{first:new Date(now-5*3600000),last:new Date(now-3*3600000)}:
  sql.includes("int due")?{due:x.due,kept:x.kept,uncertain:x.uncertain,six:Date.parse(args[2])<now-6*3600000?x.waiting:x.six}:
  sql.includes("int attested")?{attested:x.attested}:
@@ -44,6 +44,10 @@ test("each kind of loss is named within the hour",async()=>{
  assert.deepEqual(await names({due:1,kept:0,six:0,waiting:0,uncertain:1}),["RECORD_WRITE_UNCERTAIN"]);
  assert.deepEqual(await names({attested:0}),["RECORDS_NOT_ATTESTED"]);
  assert.deepEqual(await names({matched:0}),["NO_OUTCOME_MATCHED"]);
+});
+test("an empty answer from the provider is not a lost board, a missing one still is",async()=>{
+ assert.deepEqual(await names({stored:3,empty:1}),[]);
+ assert.deepEqual((await run({stored:2,empty:1})).problems,[{problem:"ANSWERS_NOT_STORED",count:1,of:3}]);
 });
 test("a few records, or a step that is switched off, raise nothing",async()=>{
  assert.deepEqual(await names({due:3,kept:0,six:0,waiting:0}),[]);

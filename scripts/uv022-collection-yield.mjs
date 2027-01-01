@@ -41,6 +41,11 @@ export async function readOverdue(client,manifestSha256,now,paused=loadPausedHor
   [manifestSha256,new Date(now-lookbackMs).toISOString(),new Date(now-OVERDUE_MS).toISOString(),[...paused]])).rows[0].overdue;
 }
 
+// The provider answered "no content": a real, empty answer. There is nothing to
+// store, so it is not a lost board. Counted per request of clean.phase5_fids_allowed_query_v39 q.
+export const EMPTY_ANSWER_SQL=
+ "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 a JOIN clean.phase5_http_non200_receipt_v39 n "+
+ "ON n.source_reservation_sha256=a.reservation_sha256 WHERE a.query_digest=q.query_digest AND n.http_status=204))::int AS empty";
 // One row per airport, all counted over the same requests: those planned for that
 // UTC day of this cycle. "stored" follows each request to its own response, so
 // another cycle's responses are never counted.
@@ -48,8 +53,9 @@ const REQUESTS_BY_AIRPORT=
  "SELECT q.airport_icao airport,count(*)::int published,"+
  "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 a WHERE a.query_digest=q.query_digest))::int requested,"+
  "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b JOIN clean.fids_query_response r "+
- "ON r.population_query_id=b.population_query_id AND r.response_hash=b.response_hash WHERE b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256))::int stored "+
- "FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 AND q.planned_dispatch_utc>=$2 AND q.planned_dispatch_utc<$3 AND NOT (q.horizon=ANY($4::text[])) GROUP BY q.airport_icao ORDER BY 1";
+ "ON r.population_query_id=b.population_query_id AND r.response_hash=b.response_hash WHERE b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256))::int stored,"+
+ EMPTY_ANSWER_SQL+
+ " FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 AND q.planned_dispatch_utc>=$2 AND q.planned_dispatch_utc<$3 AND NOT (q.horizon=ANY($4::text[])) GROUP BY q.airport_icao ORDER BY 1";
 // Records are counted by the UTC day of their cutoff.
 const RECORDS_BY_HORIZON=
  "SELECT horizon,count(*)::int enrolled,count(*) FILTER (WHERE state='VERIFIED_ON_TIME')::int preserved,"+
@@ -87,7 +93,7 @@ export async function readDayCounts(client,manifestSha256,day){
  let matched=null,outcomeUnits=null;
  try{matched=(await client.query(MATCHED_SQL,[manifestSha256,from,date(Date.parse(from)+2*DAY)+"T00:00:00.000Z",SETTLEMENT_PREFIX+"%"])).rows[0]?.matched??null}catch{matched=null}
  try{outcomeUnits=(await client.query(OUTCOME_UNITS,[manifestSha256,day])).rows[0]?.units??null}catch{outcomeUnits=null}
- return {...Object.fromEntries(["published","requested","stored"].map(k=>[k,sum(byAirport,k)])),
+ return {...Object.fromEntries(["published","requested","stored","empty"].map(k=>[k,sum(byAirport,k)])),
   ...Object.fromEntries(["enrolled","preserved","missed","quarantined"].map(k=>[k,sum(byHorizon,k)])),
   attested,matched,outcomeUnits,byAirport,byHorizon};
 }
@@ -210,7 +216,7 @@ export function yieldAlarmSettings(root){
 // Severe partial loss: each step against the one before it, same cohort.
 export function assessPartialLoss(days,minimumShare,{attestationOn=false}={}){
  const sixHour=d=>d.byHorizon?.find(h=>h.horizon==="T-6h")?.preserved??0;
- const pairs=[["requested",d=>d.published],["stored",d=>d.requested],["preserved",d=>d.enrolled],
+ const pairs=[["requested",d=>d.published],["stored",d=>d.requested-(d.empty??0)],["preserved",d=>d.enrolled],
   ...(attestationOn?[["attested",sixHour]]:[])];
  return days.filter(d=>d.planned>0).flatMap(d=>pairs.flatMap(([step,of])=>{
   const whole=of(d),part=d[step];
