@@ -1,6 +1,6 @@
 # UV022: production operation and remaining work
 
-Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **194 items: 109 done, 85 open.** Before launch: 0. After launch: 46. Before Cycle 3: 8. Later: 31. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **194 items: 111 done, 83 open.** Before launch: 0. After launch: 46. Before Cycle 3: 8. Later: 29. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -275,6 +275,7 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       records have no wind, visibility, METAR or TAF. Look-ahead is now 27 hours (release 136, *written*, test pins
       it). *Tick after a 24-hour production record written after the release holds wind and visibility.*
       Dec 31, 10:58 PM PT: weather collected and published for 4 airports (runs 53101765531, 53098220351).
+      Jan 1, 1:30 AM PT: the 30 records of run 53119199900 hold no weather; all were cut before saving began.
 - [ ] 159. **Unverified PRE readback.** One readback at 4:40 PM Dec 31 was unverified (no replay, the write was
       acknowledged). Release 136 adds a fixed reason code to the tick so the cause shows next time. The record's
       final state needs the owner queries 02 and 03 (checkpoint 340). *Tick when the verified-task count equals the kept-record
@@ -305,6 +306,7 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
 - [ ] 165. **First 6-hour and 90-minute records read in production.** *Added Dec 31, 7:10 PM PT.* Due Jan 1
       10:00 AM PT and from 2:15 PM PT, with weather present and the margin before each cutoff.
       Jan 1: record sessions are 30 minutes from release e70f04b6, so a slow wake leaves no gap.
+      Jan 1: also read origin and destination weather and FAA counts (checkpoint 348, FAA timing fixed).
 - [ ] 166. **Private packets reach their deadline before the sweep deletes them.** *Added Dec 31, 7:10 PM PT.*
       Cause found at 7:30 PM (F069): the database did not recognise a lane readback that names a derived input,
       and counted each one as a missed deadline. No provider original was past due. Fixed in code as V0133
@@ -336,9 +338,12 @@ These independently testable sub-items extend the linked existing work; parent i
 
 - [ ] 177. **[P0] Actual worker-session and queue coverage.** Related items: 170, 161, 26.
       Producer 53099659818 cancelled; later PREPARE/PRE/attestation pending. Mode concurrency may replace a pending run even when cancel-in-progress is false. Candidate sessions last up to 30 minutes but exit after five failures. Measure actual first/last tick, uncovered seconds and queue delays, verify each due cutoff with disposable failure/overlap tests and live receipt evidence; no overlapping unsafe writes.
+      Jan 1, 5:30-9:30 UTC: relay wakes every 10 minutes with no late one; record workers uncovered at most
+      14 minutes, all inside releases. Left: the failure and overlap tests.
 
 - [ ] 178. **[P0] Narrow report-reader receipt access and 204 readback.** Related items: 175.
       Production watch shows boardsEmpty UNREADABLE; report had SQLSTATE 42501 on clean.phase5_http_non200_receipt_v39. Reviewed candidate grants only source_reservation_sha256 and http_status. Verify restricted reader has both columns and no unnecessary rights, test 204 vs non-204 and no receipt, confirm live report. Coordinate with items 173/174; do not run broad grants.
+      Jan 1: granted and read live (run 53118986801). Left: the 204, non-204 and no-receipt test.
 
 - [ ] 179. **[P1] Bounded alarm census pagination.** Related items: 168.
       Prepared 45d853e6: first-page-only alarm lookup and incomplete heartbeat scan can hide failures. Test second and terminal pages, saturation, malformed/duplicate IDs, changing totals and job pagination; exact integrated CI and owner alarm readback required.
@@ -718,11 +723,12 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       Dec 31, 7:25 PM PT: you agreed the numbering rule and asked for the rename. Release 138 makes the name
       one setting (checkpoint 342). Left: relay pull 59, the new branch, your yes for the environment rule.
 
-- [ ] 175. **Empty provider answers counted as losses.** *Added Dec 31, 8:20 PM PT.* The watch and daily report now
+- [x] 175. **Empty provider answers counted as losses.** *Added Dec 31, 8:20 PM PT.* The watch and daily report now
       leave HTTP 204 answers out of what is owed (F072). *Tick when released and a watch shows `boardsEmpty`.*
       Dec 31, 9:15 PM PT: the first release crashed the watch and daily report (permission 42501, fixed). The
       report user cannot read the receipts, so this needs one grant by you, with item 173.
-- [ ] 173. **Run V0133 in production.** *Added Dec 31, 7:45 PM PT.* Only after item 174 is finished: main's
+      Jan 1, 1:25 AM PT: done. The grant is in; run 53118986801 shows `boardsEmpty` as a number.
+- [x] 173. **Run V0133 in production.** *Added Dec 31, 7:45 PM PT.* Only after item 174 is finished: main's
       deletion checks the function body too, and would stop deleting. Then the variable
       `P6_PRIVATE_EPOCH_DEADLINE_PROFILE` becomes `V0133_DERIVED_PROOF_METADATA` (under that profile the branch
       accepts the old or the new function, so there is no gap), and you run
@@ -730,6 +736,7 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       status function and refuses to run twice.
       Jan 1, 1:05 AM PT: item 174 is finished, the variable is set, and a branch deletion passed under it
       (run 53116313093). **Your step now:** V0133 and the report grant (checkpoint 347).
+      Jan 1, 1:20 AM PT: done. V0133 committed (owner), and the deletion run after it passed.
 - [x] 174. **Stop main.** *Added Dec 31, 7:45 PM PT.* In order: (a) release 139, setting
       `UV022_BRANCH_RETENTION_APPROVED_CODE_SHA` at this and every release and
       `UV022_BRANCH_RETENTION_APPLY_ENABLED=1`; (b) read branch runs of both deletion jobs that removed what
