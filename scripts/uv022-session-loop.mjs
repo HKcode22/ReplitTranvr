@@ -7,14 +7,20 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {pathToFileURL} from "node:url";
 import {loadDispatchTiming,plannedRequestTimes,collectionActive} from "./uv022-dispatch-timing.mjs";
 
+// Ticks apart after repeated failure: 4 x 30 s stays inside the writing window.
+export const SLOWED=4;
 export async function runSession({tick,timing,active,now=Date.now,wait=sleep}){
  const end=now()+(active?timing.sessionSeconds*1000:0);
  let ticks=0,failed=0,streak=0,last=0;
  for(;;){
   const code=await tick();ticks++;
   if(code===0)streak=0;else{failed++;streak++;last=code;}
-  if(streak>=timing.maxConsecutiveFailures||now()+timing.tickSeconds*1000>=end)break;
-  await wait(timing.tickSeconds*1000);
+  // One stuck item fails every tick while others still fall due, and records
+  // have three minutes. So repeated failure slows the session, never ends it:
+  // these workers buy nothing, and an uncertain write is never redone.
+  const pause=timing.tickSeconds*1000*(streak>=timing.maxConsecutiveFailures?SLOWED:1);
+  if(now()+pause>=end)break;
+  await wait(pause);
  }
  return Object.freeze({ticks,failed,exitCode:last});
 }

@@ -52,12 +52,20 @@ test("a group is complete only when every member was verified",()=>{
  assert.deepEqual(why.memberReasons,["SQL_53300"]);assert.doesNotMatch(JSON.stringify(why),/secret/);
 });
 const clock=()=>{let t=0;return {now:()=>t,wait:async ms=>{t+=ms}}};
-test("a session keeps watching while collecting, ticks once otherwise, and stops on repeated failure",async()=>{
+test("a session keeps watching while collecting, ticks once otherwise, and slows on repeated failure",async()=>{
  const timing={sessionSeconds:720,tickSeconds:30,maxConsecutiveFailures:5};
  assert.equal((await runSession({tick:()=>0,timing,active:true,...clock()})).ticks,24);
  assert.equal((await runSession({tick:()=>0,timing,active:false,...clock()})).ticks,1);
  const bad=await runSession({tick:()=>2,timing,active:true,...clock()});
- assert.deepEqual([bad.ticks,bad.exitCode],[5,2]);
+ // 5 quick ticks, then one every two minutes to the end of the session.
+ assert.deepEqual([bad.ticks,bad.failed,bad.exitCode],[9,9,2]);
+ const at=clock(),seen=[];
+ await runSession({tick:()=>(seen.push(at.now()),2),timing,active:true,...at});
+ const gaps=seen.slice(1).map((x,i)=>x-seen[i]);
+ assert(Math.max(...gaps)<180000,"a gap as long as the writing window loses records");
+ // Work that succeeds again goes back to the normal pace.
+ let k=0;const back=await runSession({tick:()=>(++k<=5?2:0),timing,active:true,...clock()});
+ assert.deepEqual([back.failed,back.ticks],[5,21]);
  let n=0;const one=await runSession({tick:()=>(++n===3?2:0),timing,active:true,...clock()});
  assert.deepEqual([one.ticks,one.failed,one.exitCode],[24,1,2]);
 });
