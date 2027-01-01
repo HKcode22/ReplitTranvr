@@ -38,7 +38,9 @@ def usual_inbound(flight,snapshot,usual_name,usual_share):
     out={"usual_found":0.,"usual_share":math.nan,"usual_turn_min":math.nan,"usual_known_delay":math.nan,"usual_slack_min":math.nan,"usual_state":math.nan}
     departure=utc(flight["schedDep"]);cutoff=departure-timedelta(minutes=CUTOFF)
     options=[r for r in snapshot if usual_name and r["carrier"]+str(r["flight"])==usual_name and r["dest"]==flight["origin"]
-             and timedelta(minutes=20)<=departure-utc(r["schedArr"])<=timedelta(hours=18)]
+             and timedelta(minutes=20)<=departure-utc(r["schedArr"])<=timedelta(hours=18)
+             # The research rule looks only at arrivals of the same local service date, when both records say it.
+             and (not r.get("date") or not flight.get("date") or r["date"]==flight["date"])]
     if not options:return out
     p=max(options,key=lambda r:utc(r["schedArr"]));arrive=utc(p["schedArr"]);sched=utc(p["schedDep"])
     landed=utc(p.get("actualArr"));left=utc(p.get("actualDep"));turn=(departure-arrive).total_seconds()/60

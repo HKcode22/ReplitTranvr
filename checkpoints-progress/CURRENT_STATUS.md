@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**X75 replay of real days through the scoring service launched; X56 model card written; live path now matches the research same-date inbound rule.** [Checkpoint](./2027-01-01/2027-01-01T11-53-11-843Z-78e919451287.md).
+
 **Added connection risk, shadow log, drift report, shortlist, waiver check and service reasons; X65 and X73 launched; all 34 stored waivers are expired.** [Checkpoint](./2027-01-01/2027-01-01T11-51-06-479Z-ed996558d248.md).
 
 **X58 usual-inbound table with age check and X70 plain-word reasons pass locally (CI pending).** [Checkpoint](./2027-01-01/2027-01-01T11-44-50-936Z-de4682f8a6a4.md).
