@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec 31 Pacific — X4 test discovery failure repaired; T6/T2 exact one failure confirmed.** X4 zero tests due to wrong filename, now explicit test module. Prior offline 1288/1289, roundoff permutation repaired in preceding commit; new CI pending. X2 independent replay continues; no new fits or promotion. [Checkpoint](./2027-01-01/2027-01-01T03-35-56-000Z-11d0d3dcccd5.md).
+
 **Dec 31 Pacific — first TravelPlex shadow acceptance protocol and canonical paired loss order added.** Parent X4/X2 research in progress, parent preview/governance/blind green, successor CI pending. L1 external HOLD; no new fit or promotion. [Checkpoint](./2027-01-01/2027-01-01T03-34-37-000Z-15699b8599a5.md).
 
 **Dec 31 Pacific — X4 disagreement coverage research and T6/T2 review correction implemented; successor CI pending.** Parent X2 preflight/pins green, calibration replay running; offline/governance/blind green. Eight frozen X4 weights, fixed thresholds and all-scheduled review, no new base fits or selection; L1 HOLD. [Checkpoint](./2027-01-01/2027-01-01T03-25-00-000Z-4ffb03b2a38c.md).
