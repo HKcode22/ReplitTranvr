@@ -5,7 +5,7 @@ Nothing here is connected to a live feed or approved for a customer. V3.1 stays 
 | Layer | Purpose | Model | Needs at prediction time | State |
 |---|---|---|---|---|
 | Incumbent | reference | V3.1 | its own inputs | unchanged |
-| Early warning | about 6.5 hours before | X59 / X71 candidates | schedule, earlier-flight statuses, forecasts | historical results; X71 running |
+| Early warning | about 6.5 hours before | X59 / X71 candidates | schedule, earlier-flight statuses, forecasts | historical results; X71 replay not yet passed |
 | Short term | 2.5 hours before | X56 (saved) | schedule, FAA notices, weather, statuses, usual inbound | saved; refuses without weather and FAA |
 | Reduced source | any US airport, status only | X52 inputs, X84 saved model | origin departure board, usual inbound status | X84 building |
 | Reduced source | six hubs without FAA/weather | X81 | schedule, statuses | running |
@@ -20,7 +20,7 @@ Nothing here is connected to a live feed or approved for a customer. V3.1 stays 
 
 The service routes between model sets for each target: sets that used live status come first, then richest inputs
 first (forecasts, then weather and FAA, then status only). It reports which set answered each target and why others
-refused. This order is a design choice; X71 and X56 have not been compared head to head. Models for every input combination are still open (plan item A3b).
+refused. This order is a design choice; X94 later compared them on identical flights: X71 was better on material-60 in both periods. Models for every input combination are still open (plan item A3b).
 
 ## Comparing with V3.1 (plan item A7)
 The saved V3 manifest says it was trained on BTS October 2025 to August 2026 and mapped on September 2026. Our test

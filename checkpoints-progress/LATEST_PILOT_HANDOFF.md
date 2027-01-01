@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**X71 beats X56 head to head; its first replay failed and is rerunning with a harness fix; X95 scorecards started.** [Checkpoint](./2027-01-01/2027-01-01T15-03-27-939Z-36ad9bd74e63.md).
+
 **X94 launched: forecast model compared with X56 on identical flights and replayed through the service.** [Checkpoint](./2027-01-01/2027-01-01T13-46-15-484Z-2857295d07bb.md).
 
 **Reduced-source models pass the replay; the service can now build weather forecast inputs and the X71 model is saved (not yet replayed).** [Checkpoint](./2027-01-01/2027-01-01T13-43-01-471Z-3494dcb15ac1.md).

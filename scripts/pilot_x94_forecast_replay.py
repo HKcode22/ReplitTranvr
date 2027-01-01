@@ -8,6 +8,7 @@ import argparse,tempfile
 from pathlib import Path
 import numpy as np,pandas as pd
 import pilot_bank_experiments as be
+import pilot_x95_candidate_audit as x95
 import pilot_candidate_scorer as scorer
 import pilot_live_features as live
 import pilot_x14_weather_ablation_audit as x14
@@ -22,9 +23,10 @@ from pilot_bts_scale_learning_curve import write
 from download_bts import fetch
 MODELS=Path(__file__).resolve().parent.parent/"models/candidates"
 def recent_rows(text,day):
-    """The header plus forecast rows issued in the three days ending on `day`, as a live feed would send."""
+    """The header plus forecast rows issued from two days before `day` to one day after it (evening departures have
+    their UTC cutoff on the next date). The service itself ignores anything issued after its cutoff."""
     lines=text.splitlines();at=lines[0].split(",").index("valid")
-    wanted={(pd.Timestamp(day)-pd.Timedelta(days=k)).strftime("%Y-%m-%d") for k in range(0,3)}
+    wanted={(pd.Timestamp(day)-pd.Timedelta(days=k)).strftime("%Y-%m-%d") for k in range(-1,3)}
     import csv
     return "\n".join([lines[0],*[l for l in lines[1:] if next(csv.reader([l]))[at][:10] in wanted]])+"\n"
 def run(out):
@@ -63,7 +65,8 @@ def run(out):
         results[day]={"flights":len(rows),"skipped":skipped,"inputMismatches":wrong,"parity":{t:{"scored":len(v),"within001":float(np.mean(np.asarray(v)<=.01)),"max":float(max(v))} for t,v in diffs.items() if v}}
         print("X94_DAY",day,results[day]["parity"],skipped,wrong,flush=True)
     holds=bool(results) and all(x75.accept(r,["material_60"]) for r in results.values())
-    write(out/"report.json",{"schema":"travnr-x94-v1","x71VersusX56":versus,"x71BetterThanX56":better,"replay":results,"parityHolds":holds,"liveFeed":False,"customerReady":False})
+    cards={"X71":x95.card(c,new,a),"X56":x95.card(c,old,b)}
+    write(out/"report.json",{"schema":"travnr-x94-v1","cards":cards,"x71VersusX56":versus,"x71BetterThanX56":better,"replay":results,"parityHolds":holds,"liveFeed":False,"customerReady":False})
     print("X94_RESULT better",better,"parity",holds,flush=True)
     if not holds:raise SystemExit("X94_FAILED: serving parity or coverage did not meet the fixed rule")
 if __name__=="__main__":

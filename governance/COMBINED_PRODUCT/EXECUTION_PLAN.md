@@ -631,6 +631,10 @@ Data standard gaps for the new candidates (sections 3-5 and 14)
 **X84 result ([run 53137367010](https://github.com/HKcode22/ReplitTranvr/actions/runs/53137367010), April 2024 excluded):** all US airports, 1-in-20 sample, schedule and status only, fit on 2024 plus January-April 2025. Captures at 10% daily review, schedule only -> with status, Jul-Aug and Sep-Dec: 60-minute delay or cancellation 1,697->2,552 and 1,823->3,382; 30-minute 2,472->3,638 and 3,089->5,198; arrival 45+ late 1,998->2,958 and 2,246->3,938; cancellation 118->404 and 194->550. All four meet the Brier rule.
 - [x] **DONE LOCALLY, CI PENDING — X91 forecast inputs in the service** ([module](../../scripts/pilot_forecast_features.py)): built by the training code from raw forecast rows; X71 material-60 saved.
 - [ ] **IN PROGRESS — X94 replay X71 through the service** ([script](../../scripts/pilot_x94_forecast_replay.py)) with real weather, FAA and forecast inputs; compare X71 and X56 head to head.
+  - [x] Head to head on identical flights (run 53147094560): X71 beats X56 on material-60 in both periods (Brier difference intervals below zero; captured 2,325 vs 2,248 and 2,943 vs 2,899).
+  - [x] First replay recorded as FAILED under the fixed rule: 97.2% of scores within 0.01 on 2025-11-30 (needs 99%); the other four days passed.
+  - [ ] Rerun after the harness fix (forecasts issued on the next UTC date were not being sent). The cause is a hypothesis until the rerun passes; forecast input mismatches are now reported.
+- [ ] **IN PROGRESS — X95 scorecards for the saved models** ([script](../../scripts/pilot_x95_candidate_audit.py)): S1-S5 ranking, calibration, subgroup gaps, denominators, model/data/code record. X94 writes the same card for X71.
 - [x] **PASS (run 53142692273, historical BTS) — X92 replay the saved X81 models** through the service (same fixed rule as X75).
 - [ ] **X93 cancellation after a policy shock:** November 2025 cancellations were far above what any model said, then December was over-predicted by the monthly retrain.
 

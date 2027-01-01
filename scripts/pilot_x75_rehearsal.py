@@ -10,6 +10,7 @@ from datetime import timedelta
 from pathlib import Path
 import numpy as np,pandas as pd
 import pilot_candidate_scorer as scorer
+import pilot_forecast_features as forecast
 import pilot_live_features as live
 import pilot_scoring_service as svc
 import pilot_shadow_log as shadow
@@ -77,6 +78,7 @@ def replay_day(day,rows,legs,table,candidates,research,log,research_inputs=None,
             shadow.record_outcome(log,flight,(live.utc(leg["schedDep"])+timedelta(days=2)).isoformat(),leg["cancelled"],leg["depDelay"])
         if mismatches is not None:
             seen=as_of_view(nearby,decision);got={**live.same_day(flight,seen,live.HUBS),**live.usual_inbound(flight,seen,usual.get("name"),usual.get("share",float("nan")),live.HUBS)}
+            if taf:got.update(forecast.features(flight,taf,decision))
             for k,v in got.items():
                 w=float(research_inputs.loc[i,k]);same=(pd.isna(v) and pd.isna(w)) or abs(v-w)<1e-6
                 mismatches[k]=mismatches.get(k,0)+int(not same)

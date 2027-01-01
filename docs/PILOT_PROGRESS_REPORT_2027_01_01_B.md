@@ -40,10 +40,12 @@ Different rows of flights are used by X52, so its counts cannot be compared with
 
 ## Newest results
 - Monthly retraining helps serious delays: captured 2,238 to 2,368 (Jul-Aug), 2,853 to 2,945 (Sep-Dec).
-- Forecasts added to statuses (X71) capture 2,325 and 2,943, a little above X56. The service can now build the forecast inputs and X71 material-60 is saved; it has not been replayed (X94).
+- Forecasts added to statuses (X71) capture 2,325 and 2,943, a little above X56. The service can now build the forecast inputs and X71 material-60 is saved.
+- X94 compared the two on identical flights: X71 is better than X56 on serious delays in both periods.
+- X94's first replay of X71 failed: on 2025-11-30 only 97.2% of scores matched within 0.01 (needs 99%). The test sent no forecasts issued on the next UTC date, which evening flights need. That is fixed and rerunning; until it passes, X71 is not replay-verified.
 
 ## Still open
-X94 replay of the forecast model; a live status source; authenticated weather and FAA timestamps; tested
+X94 rerun of the forecast model replay; X95 scorecards; a live status source; authenticated weather and FAA timestamps; tested
 models for each input combination; cancellation accuracy; the V3.1 comparison; the per-candidate run record and
 subgroup audit the data standard asks for; booking, policy and waiver integration of the predictions.
 

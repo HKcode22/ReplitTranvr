@@ -4,6 +4,8 @@ on:
     branches: [pilot]
     paths:
       - 'scripts/pilot_x94_forecast_replay.py'
+      - 'scripts/pilot_x75_rehearsal.py'
+      - 'scripts/pilot_x95_candidate_audit.py'
       - 'scripts/test_pilot_x94_forecast_replay.py'
       - '.github/workflows/pilot-x94-forecast-replay.yml'
   workflow_dispatch:
