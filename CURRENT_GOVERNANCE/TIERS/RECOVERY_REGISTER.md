@@ -2826,3 +2826,7 @@ Observed in production on the first day of collection. Times are Pacific. A fix 
 | F071 | Dec 31, 8:12 PM | Loss alarms and daily-report failures on the branch emailed nobody | Worker runs belong to the bot that started them | Built (alarm job in the wake, watch heartbeat); not released; email arrival not yet read | 168 |
 | F072 | Dec 31, 8:14 PM | The watch counted an empty provider answer (204) as a list not stored | The stored count never looked at the recorded HTTP status | First release (8:51 PM) crashed both reports: the report user may not read the receipts (42501). Fixed to report without them; needs one grant | 175 |
 | F066 update | Dec 31, 10 PM | Held lists were finished 24-hour lists (T24_REGISTRY_CLOCK after validity ended) | The reader did not separate finished from held | Fixed, not yet read back | 162 |
+
+
+### Dec 31, 10:24 PM PT — F071 follow-up and F065/F066/F072 evidence
+[#1174](https://github.com/HKcode22/ReplitTranvr/issues/1174): candidate bounded alarm run/job census rejects incomplete results; nine isolated tests passed, integrated CI pending. PREPARE 53098610535 success; 22 overdue records remain unresolved; watch 53099659782 empty count UNREADABLE. [Checkpoint](../../checkpoints-progress/2026-12-31/UV022_CHECKPOINT_20261231_2224_INDEPENDENT_ALARM_CENSUS.md). No binary closure.

@@ -666,6 +666,16 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       of ours on main and deletions still succeeding. The managed Cron backup stays on. The two "Pilot"
       workflows belong to teammates and are not touched.
 
+
+### December 31, 10:24 PM PT — independent production repair acceptance updates (items 162, 164, 168, 175)
+
+- Item 162: live ec1eb13b; PREPARE 53098610535 succeeded after finished T24 registries classified as elapsed rather than held. Exact affected roster dispositions remain open.
+- Item 164: run 53099659958 read 51 enrolled, 29 preserved, 22 overdue; watch 53099659782 kept 6/16 due. Reconcile every overdue task with original cutoff, receipt and acknowledgment; no replay or backdating.
+- Item 168 / F071 / #1174: candidate bounded run/job census refuses truncation, duplicate and malformed IDs, inconsistent totals. Nine isolated Node tests passed; integrated CI/live pending. Still open: missed alarm scheduling window, empty history vs trusted activation grace, completed heartbeat, delayed failures and duplicate-record fixtures.
+- Item 175: boardsEmpty still UNREADABLE in 53099659782; narrow grant and actual 204 readback pending. Unknown must not be treated as verified empty.
+
+See [independent checkpoint](2026-12-31/UV022_CHECKPOINT_20261231_2224_INDEPENDENT_ALARM_CENSUS.md). No checkbox changed; preserve existing numbered work and counts.
+
 # Finished items and notes, by subject
 
 - [x] 151. **History of earlier days as an input: built. This item was wrong when added.** Records get the
