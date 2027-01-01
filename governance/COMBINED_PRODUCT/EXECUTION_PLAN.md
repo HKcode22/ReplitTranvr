@@ -434,7 +434,7 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [x] **PASS (scoped; run 53108764237) — D1 pre-training data audit** on the 2025 six-hub cohort: duplicate identities, per-month rows/unknown labels/events, FAA and weather coverage, missing share per column, constant columns, unseen categories, fit-to-later drift (PSI > 0.25), physical-range checks.
 - [x] **PASS (scoped; run 53108764237) — D2 leakage sanity checks:** shuffled-label model must score near chance (AUC 0.42–0.58); no single feature with AUC > 0.95; fit/calibration/test strictly ordered in time.
 - [x] **PASS (scoped research; preregistered rule met for Material60 only) — X14 feature ablation and baselines** ([script](../../scripts/pilot_x14_weather_ablation_audit.py), [tests](../../scripts/test_pilot_x14_weather_ablation_audit.py), [workflow](../../.github/workflows/pilot-x14-weather-ablation.yml)): STATIC / FAA / WEATHER / JOINT with CatBoost and LightGBM (16 fits), prevalence, route-hour rate and logistic baselines, FAA/weather/both outage masks. Fit Jan–Apr, calibrate May–Jun, test Jul–Aug and Sep–Dec. Fixed rule: weather adds value only if CatBoost Brier(JOINT) − Brier(FAA) 95% day-block interval is below zero in both test periods for both targets. Proxy cutoff T−150 minutes; receiver times unverified.
-- [ ] **IN PROGRESS — X15 calibration and error slices** (runs inside bank group X21).
+- [x] **PASS (scoped; run 53109366927) — X15 calibration and error slices** (inside bank group X21).
 - [x] **PASS (scoped, descriptive; run 53108853849) — X16 training size and recency** (150-minute cutoff, CatBoost): Jan–Apr vs Mar–Apr only vs nested 50%/25% samples, paired intervals, descriptive only.
 - [x] **PASS (scoped research; run 53108853849) — X17 earlier-notice horizons** ([script](../../scripts/pilot_x17_notice_horizon.py), [tests](../../scripts/test_pilot_x17_notice_horizon.py), [workflow](../../.github/workflows/pilot-x17-notice-horizon.yml)): information cutoff 150 / 390 / 1470 minutes before departure, observed FAA+METAR only, CatBoost JOINT per horizon vs schedule-only STATIC, both test periods, paired Brier and 10% capture intervals. Measures what earlier warning costs compared with the roughly 2-hour window TravelPlex has today; descriptive, no threshold claims.
 - [ ] **IN PROGRESS — X22 forecast weather (TAF)** ([script](../../scripts/pilot_x22_forecast_weather.py), [tests](../../scripts/test_pilot_x22_forecast_weather.py), [workflow](../../.github/workflows/pilot-x22-forecast-weather.yml)): three TAF-supported hubs (ORD, ATL, STL), cutoffs 150/390/1470 minutes, observed inputs vs observed+forecast vs schedule-only. Fixed rule (Material60): forecasts add value at a horizon only if the Brier interval (with − without forecast) is below zero in both test periods; 390 and 1470 are primary.
@@ -447,15 +447,25 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 ### 12.13 Experiment bank on one shared audited matrix (preregistered before first run)
 
 [matrix builder](../../scripts/pilot_bank_matrix.py), [experiments](../../scripts/pilot_bank_experiments.py), [tests](../../scripts/test_pilot_bank.py), [workflow](../../.github/workflows/pilot-experiment-bank.yml). Reference: CatBoost on schedule+FAA+METAR. Fit Jan–Apr, calibrate May–Jun, test Jul–Aug and Sep–Dec. A candidate beats the reference only if the paired Brier interval is below zero in both periods for both targets; all else is exploratory (many comparisons).
-- [ ] **IN PROGRESS — X18 model families:** LightGBM, HistGradientBoosting, ExtraTrees, logistic regression, small neural net, CatBoost+LightGBM mean.
-- [ ] **IN PROGRESS — X19 tuning and class imbalance:** 7 CatBoost and 6 LightGBM settings plus class weights 3 and 10, chosen on April after a Jan–Mar fit.
-- [ ] **IN PROGRESS — X20 new inputs:** scheduled airport/route traffic counts, and past-only disruption rates with 7-day (own status feed) or 75-day (published BTS only) availability lag.
-- [ ] **IN PROGRESS — X21 calibration and error analysis:** Platt vs isotonic vs beta vs raw; reference errors by hub, carrier, month, hour, visibility, wind and FAA notice presence.
+- [x] **PASS (scoped; run 53109366927; no candidate met the fixed rule) — X18 model families:** LightGBM, HistGradientBoosting, ExtraTrees, logistic regression, small neural net, CatBoost+LightGBM mean.
+- [x] **PASS (scoped; run 53109366927; no candidate met the fixed rule) — X19 tuning and class imbalance:** 7 CatBoost and 6 LightGBM settings plus class weights 3 and 10, chosen on April after a Jan–Mar fit.
+- [x] **PASS (scoped; run 53109366927; no candidate met the fixed rule) — X20 new inputs:** scheduled airport/route traffic counts, and past-only disruption rates with 7-day (own status feed) or 75-day (published BTS only) availability lag.
+- [x] **PASS (scoped; run 53109366927; no candidate met the fixed rule) — X21 calibration and error analysis:** Platt vs isotonic vs beta vs raw; reference errors by hub, carrier, month, hour, visibility, wind and FAA notice presence.
 - [ ] **PROPOSED — X23 inbound aircraft (previous leg) delay:** needs prediction-time tail assignment; final BTS tail numbers are not available in advance, so any BTS-only version is an upper bound and must be labelled so.
 - [ ] **PROPOSED — X24 longer history:** qualified older years for weather-only and schedule-only fits.
 - [ ] **PROPOSED — X25 live-shadow scoring rehearsal:** score a frozen model on freshly fetched free METAR/FAA data with stored receive times, so that receipt timing stops being a proxy.
 
 **Timeline recommendation (owner decision, not changed here):** keep Jan 5 for the honest L0 demo and evidence package. Do not attach model-accuracy claims to that date: live validation needs real forward time and cannot be compressed. If the owner wants a validated (L2) claim, agree a later date with TravelPlex after a shadow period.
+
+**Bank result ([run 53109366927](https://github.com/HKcode22/ReplitTranvr/actions/runs/53109366927)):** no candidate beat the CatBoost reference in both periods for both targets.
+- X18: LightGBM, HistGB, ExtraTrees, logistic and neural net are equal or worse (neural net clearly worse). CatBoost+LightGBM average is the closest: lower Brier point estimate in all four cells, interval excludes zero only for cancellation Sep–Dec. Not adopted; candidate for a later confirmation.
+- X19: April chose class weight 10 (cancellation) and 3 (Material60); each improves Brier in one period only.
+- X20: traffic counts and past disruption rates give no reliable gain; several LightGBM history variants are worse (history is sparse in the fit months).
+- X21: the existing Platt-style map is as good as isotonic or beta; raw Material60 probabilities are clearly worse (ECE 0.042 vs 0.010).
+- X15 weaknesses (descriptive): Material60 is under-predicted from 6 to 8 pm (actual 0.22–0.25, predicted 0.15–0.18, Jul–Aug); cancellations are under-predicted with low visibility, with strong wind, and in the November spike (3.1% actual, 1.0% predicted).
+
+### 12.14 X26 disruptions so far today (preregistered before first run)
+- [ ] **IN PROGRESS — X26** ([script](../../scripts/pilot_x26_sameday_conditions.py), [tests](../../scripts/test_pilot_x26_sameday_conditions.py), [workflow](../../.github/workflows/pilot-x26-sameday.yml)): shares of earlier flights (same origin, carrier at origin, carrier, destination departures) that were cancelled or ≥60 minutes late, using only flights at least 60 minutes past schedule at the 150-minute cutoff. Requires an own live status feed. Same fixed rule as the bank.
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 
