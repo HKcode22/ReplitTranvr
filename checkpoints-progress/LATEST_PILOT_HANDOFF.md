@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**X6 and X7 closed (independent CI readback 53091015896 green); neither adopted.** Next: earlier-fold test of an origin-unavailable routed ranker. [Checkpoint](./2027-01-01/2027-01-01T04-55-19-940Z-b2b832dbec6d.md).
+
 **X6 ranking prototypes SUCCESS after repair; origin-unavailable CatBoost rank gain, other regimes regress; no adoption.** Independent readback workflow now push-triggered. [Checkpoint](./2027-01-01/2027-01-01T04-53-04-298Z-34ae0607e3c3.md).
 
 **Private advisor/booking servers: route-sweep authentication test added and mutation-checked (local; CI pending).** Not a penetration test. [Checkpoint](./2027-01-01/2027-01-01T04-42-30-444Z-b0a092cc069d.md).
