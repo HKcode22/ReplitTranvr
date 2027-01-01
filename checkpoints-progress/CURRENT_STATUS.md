@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**X6 ranking prototypes SUCCESS after repair; origin-unavailable CatBoost rank gain, other regimes regress; no adoption.** Independent readback workflow now push-triggered. [Checkpoint](./2027-01-01/2027-01-01T04-53-04-298Z-34ae0607e3c3.md).
+
 **Private advisor/booking servers: route-sweep authentication test added and mutation-checked (local; CI pending).** Not a penetration test. [Checkpoint](./2027-01-01/2027-01-01T04-42-30-444Z-b0a092cc069d.md).
 
 **X7 balanced-mask training SUCCESS; augmentation not adopted.** LightGBM small unresolved Brier gains, CatBoost adverse on Material60; independent audit passed locally; X6 rerun in progress. [Checkpoint](./2027-01-01/2027-01-01T04-41-17-481Z-d1f7489c0efe.md).

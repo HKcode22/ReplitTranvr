@@ -1,13 +1,12 @@
 name: Pilot X6 X7 — independent ranking and balanced-mask artifact readback
 on:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-x6-x7-independent-readback.yml'
+      - 'scripts/audit_pilot_x6_x7.py'
+      - 'scripts/test_audit_pilot_x6_x7.py'
   workflow_dispatch:
-    inputs:
-      x6_run:
-        description: Completed X6 source run id
-        required: true
-      x7_run:
-        description: Completed X7 source run id
-        required: true
 permissions:
   contents: read
   actions: read
@@ -22,7 +21,7 @@ jobs:
         experiment: [X6, X7]
     env:
       GH_TOKEN: ${{ github.token }}
-      RUN: ${{ matrix.experiment == 'X6' && inputs.x6_run || inputs.x7_run }}
+      RUN: ${{ matrix.experiment == 'X6' && '53089652863' || '53087966365' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
