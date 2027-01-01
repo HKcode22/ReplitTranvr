@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**X13 Nov-Dec test: only the Material60 origin-unavailable blend survived; binary ordering stays everywhere. Queue-ordering research closed; evidence summary drafted.** [Checkpoint](./2027-01-01/2027-01-01T07-35-04-705Z-9a37d0c3072f.md).
+
 **X11/X12 done: origin-unavailable routed ranker supported for Material60 only (+386 captures at 10%), not cancellation; blend is an exploratory Material60 gain. X13 Nov-Dec later-period test preregistered and launched.** [Checkpoint](./2027-01-01/2027-01-01T07-14-41-695Z-da5d312c1004.md).
 
 **X11/X12 preregistered and launched: paired block-bootstrap capture intervals for the routed ranker, seed-averaged ranker and rank blend.** [Checkpoint](./2027-01-01/2027-01-01T06-56-16-210Z-523fc42a0f74.md).

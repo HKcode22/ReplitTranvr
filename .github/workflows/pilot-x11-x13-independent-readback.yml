@@ -1,0 +1,46 @@
+name: Pilot X11 X13 — independent capture-interval recompute
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-x11-x13-independent-readback.yml'
+      - 'scripts/audit_pilot_x11_x13.py'
+      - 'scripts/test_audit_pilot_x11_x13.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readback:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Negative tests
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest -v test_audit_pilot_x11_x13
+      - name: Pin source runs and download aggregate reports
+        run: |
+          for run in 53103607382 53105524541; do
+            test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/$run --jq .conclusion)" = success
+            test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/$run --jq .head_branch)" = pilot
+          done
+          for t in cancellation material_60; do
+            gh run download 53103607382 -n pilot-x11-capture-uncertainty-$t -D art/x11-$t
+            gh run download 53105524541 -n pilot-x13-later-period-$t -D art/x13-$t
+          done
+      - name: Recompute intervals and verdicts
+        run: PYTHONPATH=scripts python scripts/audit_pilot_x11_x13.py art/x11-*/report.json art/x13-*/report.json --out audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-x11-x13-interval-readback
+          path: audit.json
+          retention-days: 30
+          if-no-files-found: error

@@ -418,7 +418,13 @@ Owner-side TravelPlex authorization, real-itinerary, `LIVE_FAA_UNSIGNED_FEA` and
 
 ### 12.11 X13 later-period test of Material60 queue ordering (preregistered before first run)
 
-- [ ] **IN PROGRESS — preregistered, CI launched — X13:** [script](../../scripts/pilot_x13_later_period_confirmation.py), [tests](../../scripts/test_pilot_x13_later_period_confirmation.py), [workflow](../../.github/workflows/pilot-x13-later-period.yml). Unchanged Jan–Mar fits scored on the 52,472-row Nov–Dec 2025 roster already used by E05/X4 but by none of the X9–X12 choices. Fixed hypotheses (Material60, 10% capture, block-bootstrap lower bound > 0): H1a nominal blend > binary; H1b origin-unavailable blend > binary; H2 origin-unavailable seed-averaged ranker > binary. All other cells descriptive. Ordering only; no probability, promotion or customer claim. Failure of a hypothesis closes it.
+- [x] **PASS (scoped later-period test; 1 of 3 hypotheses supported) — X13, CI SUCCESS run 53105524541:** [script](../../scripts/pilot_x13_later_period_confirmation.py), [tests](../../scripts/test_pilot_x13_later_period_confirmation.py), [workflow](../../.github/workflows/pilot-x13-later-period.yml). Unchanged Jan–Mar fits scored on the 52,472-row Nov–Dec 2025 roster already used by E05/X4 but by none of the X9–X12 choices. Fixed hypotheses (Material60, 10% capture, block-bootstrap lower bound > 0): H1a nominal blend > binary; H1b origin-unavailable blend > binary; H2 origin-unavailable seed-averaged ranker > binary. All other cells descriptive. Ordering only; no probability, promotion or customer claim. Failure of a hypothesis closes it.
+
+**X13 result (Dec 31 PST), [run 53105524541](https://github.com/HKcode22/ReplitTranvr/actions/runs/53105524541), Nov–Dec 2025, 10% capture, 95% block intervals:**
+- Material60: **H1b supported** (origin-unavailable blend − binary +169 [7, 357], 868→1037). **H2 not supported** (+249 [−0.02, 547]; lower bound not above zero). **H1a not supported** (nominal blend +36 [−52, 131]); the Jul–Aug nominal blend gain did not replicate.
+- Material60 blend and ranker are significantly worse than binary in PEER_UNAVAILABLE and ALL_FAA_UNAVAILABLE at 10%.
+- Cancellation: ranker and blend are significantly worse than binary in NOMINAL and PEER_UNAVAILABLE; no supported gain anywhere.
+- **Decision:** keep binary-probability ordering for every regime and target. The single surviving candidate is a Material60 blend when the origin FAA feed is unavailable: narrow interval floor, one later period, hypothetical outage mask. It is a shadow-trial candidate only; no product change or promotion. Queue-ordering research (X6, X9–X13) is closed unless real outage data or shadow cases reopen it.
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 
