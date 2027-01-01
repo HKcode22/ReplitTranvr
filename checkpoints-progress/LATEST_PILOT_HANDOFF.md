@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Correction: X26 cancellation-share inputs leaked future status; X26/X27 numbers quarantined until observable-only X28 is read.** [Checkpoint](./2027-01-01/2027-01-01T08-45-06-896Z-0378b29c46af.md).
+
 **X26: today's earlier disruptions improve Material60 in both periods (first win over reference). X27 feed-delay stress test launched.** [Checkpoint](./2027-01-01/2027-01-01T08-44-22-171Z-a0fe02d10b97.md).
 
 **Bank X18-X21: nothing beat the reference by the fixed rule; evening under-prediction found. X26 same-day conditions launched.** [Checkpoint](./2027-01-01/2027-01-01T08-41-01-784Z-ec818a59ff44.md).
