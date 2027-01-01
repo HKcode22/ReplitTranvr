@@ -838,6 +838,7 @@ jobs:
       UV022_ROLLOVER_INTENT_ENABLED: ${{ vars.UV022_ROLLOVER_INTENT_ENABLED }}
       UV022_SOURCE_DAY_INTENT_DISABLED: ${{ vars.UV022_SOURCE_DAY_INTENT_DISABLED }}
       UV022_LATER_RECORDS_INTENT_DISABLED: ${{ vars.UV022_LATER_RECORDS_INTENT_DISABLED }}
+      UV022_BRANCH_RETENTION_APPLY_ENABLED: ${{ vars.UV022_BRANCH_RETENTION_APPLY_ENABLED }}
       UV022_BUDGET_AUDIT_DISABLED: ${{ vars.UV022_BUDGET_AUDIT_DISABLED }}
       UV022_WAKE_WINDOW_GATE_DISABLED: ${{ vars.UV022_WAKE_WINDOW_GATE_DISABLED }}
       ADB_AUTO_COLLECT: '0'
@@ -2434,3 +2435,39 @@ jobs:
           set -Eeuo pipefail
           set +x
           node --import tsx scripts/uv022-cycle-stage.mjs "$UV022_STAGE_SETTINGS"
+
+  protected-branch-research-expiry:
+    # Third of the three deletions: due research data. Same confirm, pin and
+    # apply switch as the provider and private deletion job.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.approved_main_sha == 'UV022_BRANCH_ONLY_NO_MAIN_APPROVAL' &&
+          (inputs.confirm == 'UV022_VERIFY_BRANCH_RETENTION_NO_WRITES' ||
+           inputs.confirm == 'UV022_APPLY_BRANCH_RETENTION_DUE_ONLY_NO_PROVIDER') &&
+          vars.UV022_BRANCH_RETENTION_APPROVED_CODE_SHA == github.sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency:
+      group: uv022-independent-research-expiry
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Delete due research data once
+        env:
+          UV022_BRANCH_RETENTION_CONFIRM: ${{ inputs.confirm }}
+          UV022_BRANCH_RETENTION_APPROVED_CODE_SHA: ${{ vars.UV022_BRANCH_RETENTION_APPROVED_CODE_SHA }}
+          UV022_BRANCH_RETENTION_APPLY_ENABLED: ${{ vars.UV022_BRANCH_RETENTION_APPLY_ENABLED }}
+          P7_EXPIRY_ENABLED: ${{ vars.P7_EXPIRY_ENABLED }}
+          P7_EXPIRY_APPROVAL: ${{ vars.P7_EXPIRY_APPROVAL }}
+          P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256: ${{ vars.P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256 }}
+          P7_EXPIRY_READER_DATABASE_URL: ${{ secrets.P7_EXPIRY_READER_DATABASE_URL }}
+          P7_EXPIRY_WRITER_DATABASE_URL: ${{ secrets.P7_EXPIRY_WRITER_DATABASE_URL }}
+        run: node scripts/uv022-branch-research-expiry.mjs

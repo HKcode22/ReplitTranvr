@@ -365,3 +365,11 @@ test("F036: no UV022 workflow cancels a run that is already working",async()=>{
   assert.doesNotMatch(readFileSync(new URL(name,dir),"utf8"),/cancel-in-progress:\s*true/,name);
  }
 });
+
+test("each wake asks for deletion only once it is switched on",()=>{
+ const intent={...env(),UV022_BRANCH_WAKE_INTENT_ONLY:"1"};
+ for(const k of Object.keys(intent))if(/^(V39_|P5_|P6_)/.test(k))delete intent[k];
+ assert.equal(selectIndependentBranchWakeModes(intent,code).some(x=>x.lane==="RETENTION"),false);
+ assert.deepEqual(selectIndependentBranchWakeModes({...intent,UV022_BRANCH_RETENTION_APPLY_ENABLED:"1"},code)
+  .filter(x=>x.lane==="RETENTION").map(x=>x.confirm),["UV022_APPLY_BRANCH_RETENTION_DUE_ONLY_NO_PROVIDER"]);
+});

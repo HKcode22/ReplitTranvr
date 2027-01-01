@@ -39,9 +39,14 @@ const defs=Object.freeze([
 const PRIVATE_F="phase6_private_epoch_expiry_";
 export const P6_PRIVATE_EXPIRY_SQL="migrations/staged/V0105__phase6_bounded_private_epoch_expiry_inert_v39.sql";
 export const P6_PRIVATE_METADATA_SQL="migrations/staged/V0108__phase6_private_operational_metadata_expiry_class_v39.sql";
-function privateExpiryStatusSql(profile){
+// V0133 replaces only the status function, to count a lane readback that names a
+// derived input as digest-only metadata. Its sweep is still V0108's.
+export const P6_PRIVATE_DERIVED_PROFILE="V0133_DERIVED_PROOF_METADATA";
+export const P6_PRIVATE_DERIVED_SQL="migrations/staged/V0133__phase6_private_derived_proof_metadata_class_v39.sql";
+export function privateExpiryStatusSql(profile){
  if(profile==="V0105")return P6_PRIVATE_EXPIRY_SQL;
  if(profile===P6_PRIVATE_METADATA_PROFILE)return P6_PRIVATE_METADATA_SQL;
+ if(profile===P6_PRIVATE_DERIVED_PROFILE)return P6_PRIVATE_DERIVED_SQL;
  HOLD("UNKNOWN_PRIVATE_DEADLINE_PROFILE");
 }
 export const P6_PRIVATE_EXPIRY_APPLY="APPLY_REVIEWED_PRIVATE_EPOCH_EXPIRY_ONLY_NO_PROVIDER";
@@ -208,7 +213,7 @@ export async function verifyP5PrimaryExpiryActor(c,actor,{test=false,role,owner=
   const callable=d=>!d.privateExpiry||privateState==="GRANTED";
   for(const d of checkedDefs){
    const q=rows.find(q=>q.name===fn(d));
-   const m=(d.privateExpiry?(["status","sweep"].includes(d.name)?privateStatusSrc:extensionSrc):readFileSync(primaryDeadlineSqlForFunction(d.name,primaryDeadlineProfile),"utf8")).match(new RegExp("AS \\$"+d.name+"\\$([\\s\\S]*?)\\$"+d.name+"\\$;"));
+   const m=(d.privateExpiry?(d.name==="sweep"&&privateDeadlineProfile===P6_PRIVATE_DERIVED_PROFILE?readFileSync(P6_PRIVATE_METADATA_SQL,"utf8"):["status","sweep"].includes(d.name)?privateStatusSrc:extensionSrc):readFileSync(primaryDeadlineSqlForFunction(d.name,primaryDeadlineProfile),"utf8")).match(new RegExp("AS \\$"+d.name+"\\$([\\s\\S]*?)\\$"+d.name+"\\$;"));
    const config=["search_path=pg_catalog, pg_temp",...(d.lock?["lock_timeout=3s"]:[])].sort();
    if(!m||!q||q.args!==d.args||q.result!==d.result||q.vol!==d.vol||q.definer!==true||
      q.owner!==owner||q.body!==m[1]||!Array.isArray(q.config)||
