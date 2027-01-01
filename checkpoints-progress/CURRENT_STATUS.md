@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**X22 forecast test inconclusive (reader dropped final blocks); X30 full-reader six-hub forecast test launched.** [Checkpoint](./2027-01-01/2027-01-01T09-29-58-865Z-3c08f6ebf734.md).
+
 **X28 (clean): same-day disruptions improve Material60 at all three feed delays; cancellation rule not met. Evidence summary updated; X22 forecasts still running.** [Checkpoint](./2027-01-01/2027-01-01T08-59-59-391Z-e0179c03c62c.md).
 
 **Correction: X26 cancellation-share inputs leaked future status; X26/X27 numbers quarantined until observable-only X28 is read.** [Checkpoint](./2027-01-01/2027-01-01T08-45-06-896Z-0378b29c46af.md).

@@ -1,0 +1,44 @@
+name: Pilot X30 — full forecast reader, six hubs
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/pilot_x30_full_forecast.py'
+      - 'scripts/test_pilot_x30_full_forecast.py'
+      - '.github/workflows/pilot-x30-full-forecast.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pilot-x30-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  forecast:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Forecast selection and no-future tests
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest -v test_pilot_x30_full_forecast
+      - name: Build six-hub forecast cohort and fit
+        run: PYTHONPATH=scripts python scripts/pilot_x30_full_forecast.py x30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-x30-full-forecast
+          path: x30/
+          retention-days: 30
+          if-no-files-found: warn
