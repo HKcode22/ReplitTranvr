@@ -1,6 +1,6 @@
 # UV022: production operation and remaining work
 
-Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **194 items: 108 done, 86 open.** Before launch: 0. After launch: 46. Before Cycle 3: 8. Later: 32. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **194 items: 109 done, 85 open.** Before launch: 0. After launch: 46. Before Cycle 3: 8. Later: 31. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -728,7 +728,7 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       accepts the old or the new function, so there is no gap), and you run
       `migrations/staged/V0133__phase6_private_derived_proof_metadata_class_v39.sql` in Replit. It replaces one
       status function and refuses to run twice.
-- [ ] 174. **Stop main.** *Added Dec 31, 7:45 PM PT.* In order: (a) release 139, setting
+- [x] 174. **Stop main.** *Added Dec 31, 7:45 PM PT.* In order: (a) release 139, setting
       `UV022_BRANCH_RETENTION_APPROVED_CODE_SHA` at this and every release and
       `UV022_BRANCH_RETENTION_APPLY_ENABLED=1`; (b) read branch runs of both deletion jobs that removed what
       was due (until item 173 the private one still reports the known false deadline); (c) merge relay pull 59,
@@ -736,6 +736,8 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       `phase5-primary-fids-expiry-no-provider.yml` and research expiry workflows; (e) read one hour with no run
       of ours on main and deletions still succeeding. The managed Cron backup stays on. The two "Pilot"
       workflows belong to teammates and are not touched.
+      Jan 1, 12:32 AM PT: done. No run of ours on main from 11:18 PM to 12:32 AM; branch deletion succeeded every
+      10 minutes. The backup clock lane also started main's deletion; relay pull 60 stops that (pin 32b0b2eb).
 
 
 ### December 31, 10:24 PM PT — independent production repair acceptance updates (items 162, 164, 168, 175)
