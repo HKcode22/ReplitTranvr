@@ -61,5 +61,8 @@ Groups need at least 30 events.
 ## Refitting the percentages on recent months (X96)
 [Run 53158185234](https://github.com/HKcode22/ReplitTranvr/actions/runs/53158185234). Not adopted: no model improved in both periods. For serious delays it helped in Sep-Dec and brought the percentages closer to what happened, but made no clear difference in Jul-Aug. It did not help cancellation.
 
+## Recent cancellation rates as inputs (X97)
+[Run 53167511560](https://github.com/HKcode22/ReplitTranvr/actions/runs/53167511560). Not adopted. Adding the previous day's and three days' cancellation rates did not improve cancellation prediction in either period. It helped serious delays slightly in Jul-Aug only.
+
 ## Limits
 No route-level breakdown, no missing-input share per input group, no share of refused requests, and no live data source. Every flight here had a known outcome in BTS.

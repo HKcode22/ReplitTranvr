@@ -638,7 +638,7 @@ Data standard gaps for the new candidates (sections 3-5 and 14)
   - [ ] Remaining from S1-S5: route-level breakdown, missing share per input group, library versions and fit times, refused-request share, receipt ledger for live pulls.
   - [x] **X96 recalibration** (run 53158185234): not adopted. No saved model passes the two-period rule. It helps both material-60 models in Sep-Dec only (Brier interval below zero there, not in Jul-Aug) and brings their percentages closer to reality; it does not help cancellation.
   - [ ] Next for cancellation: new inputs (airline schedule cuts and ground stops known in advance), not a new percentage map.
-  - [ ] **IN PROGRESS — X97** ([script](../../scripts/pilot_x97_recent_cancellations.py)): previous-day and previous-three-day cancellation rates by airline, airport, route and all hubs; earlier dates only; two-period rule.
+  - [x] **X97 recent cancellation rates** (run 53167511560): not adopted. Cancellation: no improvement in either period (captured 372 to 330 in Jul-Aug, 546 to 557 in Sep-Dec). Serious delay: better in Jul-Aug only (2,238 to 2,257), not Sep-Dec.
   - [x] Mark cancellation output from the service as ranking only (`use: RANKING_ONLY`; the advisor page shows serious delay only).
 - [x] **PASS (run 53142692273, historical BTS) — X92 replay the saved X81 models** through the service (same fixed rule as X75).
 - [ ] **X93 cancellation after a policy shock:** November 2025 cancellations were far above what any model said, then December was over-predicted by the monthly retrain.
