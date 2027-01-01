@@ -29,7 +29,8 @@ def record_prediction(path,flight,scored,made_at):
     if scored.get("status")!="SCORED":raise ValueError("only scored results are recorded")
     if moment(made_at)>=moment(flight["schedDep"]):raise ValueError("SHADOW_REFUSED: prediction made at or after departure")
     append(path,{"kind":"prediction","id":flight_id(flight),"madeAt":made_at,"schedDep":flight["schedDep"],"liveStatusUsed":bool(scored["liveStatusUsed"]),
-        "probabilities":{t:float(v["probability"]) for t,v in scored["targets"].items()}})
+        "probabilities":{t:float(v["probability"]) for t,v in scored["targets"].items()},
+        "reasons":{t:v["reasons"] for t,v in scored["targets"].items() if v.get("reasons")}})
 def record_outcome(path,flight,known_at,cancelled,departure_delay_minutes=None):
     if moment(known_at)<moment(flight["schedDep"]) and not cancelled:raise ValueError("SHADOW_REFUSED: outcome before departure")
     if not cancelled and departure_delay_minutes is None:raise ValueError("a flown flight needs its departure delay")
@@ -42,7 +43,7 @@ def shortlist(rows,target,day,size):
         if r["kind"]=="prediction" and target in r["probabilities"] and moment(r["schedDep"]).date().isoformat()==day:
             if r["id"] not in latest or moment(r["madeAt"])>=moment(latest[r["id"]]["madeAt"]):latest[r["id"]]=r
     ranked=sorted(latest.values(),key=lambda r:(-r["probabilities"][target],r["id"]))
-    return [{"flight":r["id"],"probability":r["probabilities"][target],"liveStatusUsed":r["liveStatusUsed"]} for r in ranked[:size]]
+    return [{"flight":r["id"],"probability":r["probabilities"][target],"liveStatusUsed":r["liveStatusUsed"],"madeAt":r["madeAt"],"reasons":r.get("reasons",{}).get(target,[])} for r in ranked[:size]]
 def drift(rows,target):
     """Per departure month, using the FIRST frozen prediction of each flight that has an outcome."""
     first={};outcome={}

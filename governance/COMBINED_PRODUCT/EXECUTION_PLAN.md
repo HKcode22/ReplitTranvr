@@ -567,7 +567,7 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [ ] **IN PROGRESS — X73 previous days' cancellations** ([script](../../scripts/pilot_x73_recent_cancellations.py), [workflow](../../.github/workflows/pilot-x73-recent-cancellations.yml)): the next attempt on cancellation.
 - [ ] **X74 status snapshot adapter** for the chosen provider's response format, after X66.
 - [ ] **IN PROGRESS — X75 end-to-end rehearsal** ([script](../../scripts/pilot_x75_rehearsal.py), [workflow](../../.github/workflows/pilot-x75-rehearsal.yml)): replay one historical day through status snapshot, service, shadow log, shortlist and drift report.
-- [ ] **X76 advisor screen** showing shortlist, reasons, data age and the reference-model notice.
+- [x] **PASS LOCALLY, CI PENDING (static prototype) — X76 advisor screen** ([tool](../../scripts/pilot_shortlist_page.py)): shortlist, reasons, scoring time and the simpler-model notice.
 - [ ] **X77 package the saved model** with versions, hashes and a model card. [Model card](../../docs/PILOT_MODEL_CARD_X56.md) written; packaging still open.
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
