@@ -2,12 +2,13 @@
 // runtime. Existing isolated external Cron is the independent backup.
 // DISARMED by default. No provider, DB, role grants, signer, rights or paid GO.
 // Only protected GitHub children can admit original signed physical work.
+import {RELEASE_BRANCH} from "./uv022-release-branch.mjs";
 import {readFileSync,openSync,writeSync,fsyncSync,closeSync,lstatSync,realpathSync} from "node:fs";
 import {createHash} from "node:crypto";
 import {resolve,join,isAbsolute} from "node:path";
 import {pathToFileURL} from "node:url";
 import {auditCycleOneFromRepo} from "./uv022-cycle-plan-audit.mjs";
-const BRANCH="phase6b/uv022-clean-restart";
+const BRANCH=RELEASE_BRANCH;
 import {registeredUv022ManualDispatchPath,UV022_INERT_MAIN_APPROVAL_INPUT} from "./uv022-branch-workflow-identity.mjs";
 const WORKFLOW=registeredUv022ManualDispatchPath();
 const REFROOT="https://api.github.com/repos/HKcode22/ReplitTranvr";

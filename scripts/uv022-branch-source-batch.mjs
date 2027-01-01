@@ -3,6 +3,7 @@
 // branch workflow. This is NOT a new scheduler, paid GET, signer, database,
 // reservation actor, or owner approval. At most four separately admitted
 // existing one-original child jobs are requested, never an inline GET.
+import {RELEASE_BRANCH} from "./uv022-release-branch.mjs";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {pathToFileURL} from "node:url";
@@ -12,7 +13,7 @@ import {readProductionDueSourceCandidates} from "../server/collection/production
 import {readBranchPinnedSignedSourceTrust,selectEarliestDueSignedQuery} from "./uv022-branch-source-runtime.mjs";
 
 import {loadDispatchTiming} from "./uv022-dispatch-timing.mjs";
-const TARGET="HKcode22/ReplitTranvr",REF="phase6b/uv022-clean-restart";
+const TARGET="HKcode22/ReplitTranvr",REF=RELEASE_BRANCH;
 const WORKFLOW="phase6-autonomous-gh-controller-heartbeat-no-provider.yml";
 const GATE="UV022_DISPATCH_UP_TO_FOUR_SIGNED_SOURCE_NO_PROVIDER";
 const sha40=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);

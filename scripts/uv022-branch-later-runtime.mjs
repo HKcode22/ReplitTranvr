@@ -5,6 +5,7 @@
 // --once starts the two stages as separate processes and strips each one's
 // environment of the other's signing key. Nothing here calls the provider,
 // writes PRE or spends anything, and only counts and codes are printed.
+import {RELEASE_REF} from "./uv022-release-branch.mjs";
 import {unmetSettings,releaseSettings} from "../server/collection/unmet-settings.mjs";
 import {execFileSync,spawnSync} from "node:child_process";
 import {readFileSync} from "node:fs";
@@ -37,7 +38,7 @@ const fingerprint=key=>hash((key.type==="public"?key:createPublicKey(key)).expor
 
 export function branchLaterHostApproved(e,code){
  return !!e&&/^[a-f0-9]{40}$/.test(code??"")&&e.GITHUB_ACTIONS==="true"&&e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
-  e.GITHUB_REF==="refs/heads/phase6b/uv022-clean-restart"&&
+  e.GITHUB_REF===RELEASE_REF&&
   protectedUv022WorkflowRefApproved(e,UV022_LEGACY_WORKFLOW_REF)&&
   e.GITHUB_JOB===BRANCH_LATER_JOB&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1"&&e.GITHUB_SHA===code&&
   e.UV022_BRANCH_LATER_CONFIRM===BRANCH_LATER_CONFIRM&&e.P5_CD_GH_PRE_APPROVED_CODE_SHA===code&&e.P5_CD_GH_PRE_STOP==="0"&&

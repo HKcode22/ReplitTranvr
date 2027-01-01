@@ -1,6 +1,7 @@
 // S106 exact, offline Phase 6B two-cycle/retention/backup wiring inventory.
 // This is structural evidence only; never claims installed scheduler, paid
 // authorization, independent Cron health, SQL roles, signed Cycle2 or results.
+import {RELEASE_BRANCH} from "./uv022-release-branch.mjs";
 import {readFileSync,existsSync} from "node:fs";
 import {resolve,dirname} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
@@ -18,7 +19,7 @@ const CRON=Object.freeze({PRIMARY_BACKSTOP:{id:8890475,minutes:[4,19,34,49]},
 function same(a,b){return JSON.stringify(a)===JSON.stringify(b)}
 export function checkAutomationWiringContract(doc,{fileExists=()=>true,workflowText="workflow_dispatch:"}={}){
  if(doc?.schema!=="travnr.phase6b.uv022.autonomous-cycle-wiring.v1"||
-    doc.releaseBranch!=="phase6b/uv022-clean-restart"||doc.authorization!==FROZEN||
+    doc.releaseBranch!==RELEASE_BRANCH||doc.authorization!==FROZEN||
     doc.architecture?.primaryInstalledAndArmed!==false||
     doc.architecture?.backupClockWorkflowsMayNotBeDisabled!==true||
     doc.architecture?.directProviderAccessFromControllers!==false||

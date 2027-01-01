@@ -3,6 +3,7 @@
 // install. This is a callable issuer, not an approval or a production feed.
 // The protected caller must obtain the expected digest from independent
 // review custody, not derive it from the untrusted draft at admission.
+import {RELEASE_REF} from "./uv022-release-branch.mjs";
 import {createHash,createPublicKey,sign} from "node:crypto";
 import {detachedPostReviewPreimage,inspectDetachedPostReviewForCustody} from "../server/collection/production.mjs";
 import {currentRunRoutePackageKeys,inspectReviewedPostRouteInventory} from "./uv022-branch-post-current-run-review.mjs";
@@ -45,7 +46,7 @@ export function issueApprovedDetachedPostInventory({draftBytes,expectedDraftSha2
  const pin=hash(raw);
  // Existing consumer, not a parallel approval implementation. The real
  // runner ID is only verifier context and is never persisted in this wire.
- const e={GITHUB_SHA:reviewedCodeSha,GITHUB_RUN_ID:githubRunId,GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",UV022_POST_REVIEWED_ROUTE_BASE64:raw.toString("base64"),UV022_POST_REVIEWED_ROUTE_SHA256:pin};
+ const e={GITHUB_SHA:reviewedCodeSha,GITHUB_RUN_ID:githubRunId,GITHUB_REF:RELEASE_REF,GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",UV022_POST_REVIEWED_ROUTE_BASE64:raw.toString("base64"),UV022_POST_REVIEWED_ROUTE_SHA256:pin};
  if(entries.length){const verified=inspectReviewedPostRouteInventory(e,reviewedCodeSha,sourceTrust,observedAtUtc);
   need(verified.selected===entries.length&&verified.future===entries.length&&verified.unverified===0,"CONSUMER_PARITY");}
  need(entries.length+elapsed===draft.entries.length,"SCHEDULE_ACCOUNTING");

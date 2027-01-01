@@ -1,3 +1,4 @@
+import {RELEASE_REF} from "./uv022-release-branch.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // UV022 F015/W067/H067 — current, *real* existing PostgreSQL primary
 // retention inventory readback with only the approved restricted READER.
@@ -8,7 +9,7 @@ import {pathToFileURL} from "node:url";
 import {createRestrictedRolePool} from "../server/collection/roles.mjs";
 import {readProductionRetentionStatus} from "../server/collection/production.mjs";
 
-const branch="refs/heads/phase6b/uv022-clean-restart";
+const branch=RELEASE_REF;
 const wf="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+branch;
 const confirm="UV022_PRIMARY_RETENTION_INVENTORY_NO_PAID";
 const hex40=x=>typeof x==="string"&&/^[0-9a-f]{40}$/.test(x);

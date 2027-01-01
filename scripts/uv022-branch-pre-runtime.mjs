@@ -1,3 +1,4 @@
+import {RELEASE_REF} from "./uv022-release-branch.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Independent native T-6h/T-90m PRE one-wake executor, on the clean
 // branch under the EXISTING registered protected workflow. NO provider,
@@ -18,7 +19,7 @@ import {loadOriginalSignedDayPlans} from "./uv022-branch-prepare-runtime.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
 import {nativeStandaloneLaterProtocol} from "./uv022-standalone-approval.mjs";
 
-const REF="refs/heads/phase6b/uv022-clean-restart";
+const REF=RELEASE_REF;
 const WORKFLOW="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+REF;
 export const CURRENT_LATER_PRE_CONFIRM="UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER";
 const sha40=x=>typeof x==="string"&&/^[0-9a-f]{40}$/.test(x);

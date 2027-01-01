@@ -4,13 +4,14 @@
 // re-verify their exact signed rights, STOP, role and due-time admission.
 // This entrypoint is inert until the current external relay is deliberately
 // repinned to call this branch workflow. Never update main or the relay here.
+import {RELEASE_BRANCH} from "./uv022-release-branch.mjs";
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
 import {protectedUv022WorkflowRefApproved,registeredUv022ManualDispatchPath,UV022_INERT_MAIN_APPROVAL_INPUT} from "./uv022-branch-workflow-identity.mjs";
 import {nativePreModeApproved} from "./uv022-branch-pre-runtime.mjs";
 import {collectionWindow,readCycleWindows} from "../server/collection/cycle-window.mjs";
 
-const TARGET="HKcode22/ReplitTranvr",BRANCH="phase6b/uv022-clean-restart";
+const TARGET="HKcode22/ReplitTranvr",BRANCH=RELEASE_BRANCH;
 const WORKFLOW="phase6-autonomous-gh-controller-heartbeat-no-provider.yml";
 const REF="refs/heads/"+BRANCH;
 const ROOT="https://api.github.com/repos/"+TARGET;

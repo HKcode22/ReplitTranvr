@@ -1,3 +1,4 @@
+import {RELEASE_REF} from "./uv022-release-branch.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // UV022 branch-owned exact one-signed-original SOURCE child (Stage A).
 // Reuses the existing Phase5 database reservation, right/STOP/budget guard,
@@ -15,7 +16,7 @@ import {isAcknowledgedSourceNoContent} from "./uv022-source-runtime.mjs";
 import {loadDispatchTiming} from "./uv022-dispatch-timing.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
 
-const BRANCH="refs/heads/phase6b/uv022-clean-restart";
+const BRANCH=RELEASE_REF;
 const WORKFLOW="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+BRANCH;
 const GATE="UV022_ONE_SIGNED_SOURCE_";
 const sha40=x=>typeof x==="string"&&/^[0-9a-f]{40}$/.test(x);

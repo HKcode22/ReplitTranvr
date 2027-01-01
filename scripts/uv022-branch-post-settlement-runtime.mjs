@@ -1,3 +1,4 @@
+import {RELEASE_REF} from "./uv022-release-branch.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Protected independent POST settlement of ALREADY signed temporary review
 // and retained derived PRE fragments. No provider, source/POST acquire role,
@@ -11,7 +12,7 @@ import {loadPacketBPolicy,createProductionConditionalSettlementLane} from "../se
 import {createProductionDetachedSettlementSelector} from "../server/collection/signed-day.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
 import {projectPostArchiveTrust,POST_SETTLEMENT_BATCH_LIMIT} from "./uv022-post-archive-scope.mjs";
-const REF="refs/heads/phase6b/uv022-clean-restart";
+const REF=RELEASE_REF;
 const WF="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+REF;
 export const POST_SETTLE_CONFIRM="UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER";
 const need=(v,s)=>{if(!v)throw Error("UV022_BRANCH_POST_SETTLE_"+s)};

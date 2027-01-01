@@ -1,13 +1,14 @@
 // S239: bounded, redacted presence census using the existing private reader.
 // This observes publication/claim state; it never authenticates a review or
 // authorizes publication, replay, paid work, retention or a cycle rollover.
+import {RELEASE_REF} from "./uv022-release-branch.mjs";
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {createRestrictedRolePool} from '../server/collection/roles.mjs';
 
 const confirmation='UV022_SIGNED_INDEX_INVENTORY_NO_PAID';
-const branch='refs/heads/phase6b/uv022-clean-restart';
+const branch=RELEASE_REF;
 const workflow='HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@'+branch;
 const fail=()=>{throw Error('UV022_SIGNED_INDEX_INVENTORY_HOLD_NO_GO')};
 const sha40=x=>typeof x==='string'&&/^[0-9a-f]{40}$/.test(x);

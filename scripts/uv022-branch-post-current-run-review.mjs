@@ -3,6 +3,7 @@
 // This module only binds that approved physical request to the allocated
 // GitHub RUN_ID, preserving identical signed bytes and one physical digest.
 // Neither publisher nor paid consumer can substitute a stale recovery run.
+import {RELEASE_REF} from "./uv022-release-branch.mjs";
 import {createHash} from "node:crypto";
 import {inspectDetachedPostReviewForCustody,existingPostRequestSha} from "../server/collection/production.mjs";
 
@@ -18,7 +19,7 @@ const keys=["schema","reviewedCodeSha","manifestSha256","rightsSha256","runDayIn
  "route","wire","routeTrust","expectedPublisherSessionLogin"];
 export const currentRunRoutePackageKeys=Object.freeze([...keys]);
 function readCurrentRunSignedPostPackage(e,code,sourceTrust,observedAtUtc){
- need(e&&sha40(code)&&e.GITHUB_SHA===code&&runId(e.GITHUB_RUN_ID)&&e.GITHUB_REF==="refs/heads/phase6b/uv022-clean-restart"&&
+ need(e&&sha40(code)&&e.GITHUB_SHA===code&&runId(e.GITHUB_RUN_ID)&&e.GITHUB_REF===RELEASE_REF&&
   e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1","HOST");
  const encoded=e.UV022_POST_REVIEWED_ROUTE_BASE64,digest=e.UV022_POST_REVIEWED_ROUTE_SHA256;
  need(typeof encoded==="string"&&encoded.length>=32&&encoded.length<65536&&
@@ -100,7 +101,7 @@ export function isolatePostInventoryMembers(entries){
 }
 
 export function inspectReviewedPostRouteInventory(e,code,sourceTrust,observedAtUtc,excludedPhysicalRequests=[]){
- need(e&&sha40(code)&&e.GITHUB_SHA===code&&runId(e.GITHUB_RUN_ID)&&e.GITHUB_REF==="refs/heads/phase6b/uv022-clean-restart"&&
+ need(e&&sha40(code)&&e.GITHUB_SHA===code&&runId(e.GITHUB_RUN_ID)&&e.GITHUB_REF===RELEASE_REF&&
   e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1","HOST");
  const enc=e.UV022_POST_REVIEWED_ROUTE_BASE64,pin=e.UV022_POST_REVIEWED_ROUTE_SHA256;
  need(typeof enc==="string"&&enc.length>=32&&enc.length<=110000&&/^[A-Za-z0-9+/]+={0,2}$/.test(enc)&&sha64(pin),"INVENTORY_PIN");

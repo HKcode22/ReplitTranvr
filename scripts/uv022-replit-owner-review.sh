@@ -17,7 +17,7 @@ for cmd in gh git npm node python3 tee; do
   fi
 done
 REPO='HKcode22/ReplitTranvr'
-BRANCH='phase6b/uv022-clean-restart'
+BRANCH="$(sed -n 's/.*"branch": *"\([^"]*\)".*/\1/p' "$(dirname "${BASH_SOURCE[0]}")/../config/phase6b/release-branch.json")"
 MAIN_PIN='7c17d960b1188ae5ef48dc0cb3021007d9402016'
 # Persist status in the existing Replit workspace, outside this script's
 # disposable clone, rather than relying on $DIR surviving another shell.
@@ -69,17 +69,17 @@ printf 'UV022_EXISTING_MAIN_SHA=%s\n' "$MAIN_SHA"
 printf '%s\n' '=== EXACT-HEAD FOUR-JOB HOSTED CI (READ ONLY) ==='
 # GitHub metadata, not a dispatch. A workflow-level green without every
 # required completed job is insufficient to adopt a staged production tree.
-RUN_JSON="$(gh api "repos/$REPO/actions/runs?branch=phase6b%2Fuv022-clean-restart&per_page=15")" || {
+RUN_JSON="$(gh api "repos/$REPO/actions/runs?branch=${BRANCH//\//%2F}&per_page=15")" || {
   echo 'UV022_REVIEW_HOLD: GitHub exact-head run unavailable'
   exit 2
 }
 RUN_ID="$(printf '%s' "$RUN_JSON" | node -e '
 let v;try{v=JSON.parse(require("fs").readFileSync(0,"utf8"))}catch{process.exit(2)}
-const sha=process.argv[1], b="phase6b/uv022-clean-restart";
+const sha=process.argv[1], b=process.argv[2];
 const r=(v.workflow_runs||[]).filter(x=>x.head_sha===sha&&x.head_branch===b&&x.name==="UV022 offline regression")
  .sort((a,b)=>b.id-a.id)[0];
 if(!r||r.status!=="completed"||r.conclusion!=="success")process.exit(2);
-process.stdout.write(String(r.id));' "$SRC_SHA")" || {
+process.stdout.write(String(r.id));' "$SRC_SHA" "$BRANCH")" || {
   echo 'UV022_REVIEW_HOLD: exact current UV022 head lacks completed primary CI'
   exit 2
 }

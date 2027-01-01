@@ -1,3 +1,4 @@
+import {RELEASE_REF} from "./uv022-release-branch.mjs";
 import {resolveReviewedPostInventory} from "./uv022-post-supply-consumer.mjs";
 import {scientificReaderPlanMatches} from "./uv022-scientific-reader-contracts.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
@@ -13,7 +14,7 @@ import {createProductionDetachedPostRecoveryLane,readProductionDetachedPostCusto
 import {discoverReviewedPostRecoveryReferences} from "./uv022-branch-post-current-run-review.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
 import {projectPostArchiveTrust} from "./uv022-post-archive-scope.mjs";
-const REF="refs/heads/phase6b/uv022-clean-restart";
+const REF=RELEASE_REF;
 const WF="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+REF;
 export const POST_RECOVER_CONFIRM="UV022_RECOVER_SIGNED_DETACHED_POST_NO_PROVIDER";
 const sha64=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);

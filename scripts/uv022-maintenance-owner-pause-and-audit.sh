@@ -10,7 +10,7 @@ set -Eeuo pipefail
 set +x
 export GH_PROMPT_DISABLED=1
 R='HKcode22/ReplitTranvr'; C='HKcode22/TravnrClockRelay'
-UV='phase6b/uv022-clean-restart'
+UV="$(sed -n 's/.*"branch": *"\([^"]*\)".*/\1/p' "$(dirname "${BASH_SOURCE[0]}")/../config/phase6b/release-branch.json")"
 EXPECTED_UV='2f9b4c9112151266ef86e22fedc7612a898a0e7e'
 EXPECTED_CLOCK='3592253be2a1078f7369c9736353a03479bafd71'
 # Latest cron audit reported this *live lease*, unlike old configured until vars.

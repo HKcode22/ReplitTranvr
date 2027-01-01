@@ -1,9 +1,10 @@
 // Exact already-operating relay pin maintenance; never repeat full cutover.
 // No new configuration, secrets, scheduling, provider calls or SQL writes.
+import {RELEASE_BRANCH} from "./uv022-release-branch.mjs";
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
-const T='HKcode22/ReplitTranvr',R='HKcode22/TravnrClockRelay',B='phase6b/uv022-clean-restart';
+const T='HKcode22/ReplitTranvr',R='HKcode22/TravnrClockRelay',B=RELEASE_BRANCH;
 const MAIN='7c17d960b1188ae5ef48dc0cb3021007d9402016';
 const PIN='TRAVNR_UV022_APPROVED_BRANCH_SHA';
 const ciJobs=['regression','pg16-disposable','pg16-authentic-sql-contracts','complete-main-offline','pg16-day-publication'];

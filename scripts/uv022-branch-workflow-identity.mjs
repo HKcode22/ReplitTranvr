@@ -2,7 +2,8 @@
 // UV022 clean restart branch. Legacy path remains disabled because main has
 // an unrelated schedule. The only activatable UV022 path on main is the
 // strictly manual-only registered workflow. This grants no paid GO/role.
-export const UV022_RELEASE_BRANCH="phase6b/uv022-clean-restart";
+import {RELEASE_BRANCH} from "./uv022-release-branch.mjs";
+export const UV022_RELEASE_BRANCH=RELEASE_BRANCH;
 export const UV022_LEGACY_WORKFLOW="phase6-autonomous-gh-controller-heartbeat-no-provider.yml";
 export const UV022_MANUAL_WORKFLOW="phase6-private-transport-two-login-readonly-manual.yml";
 export const UV022_INERT_MAIN_APPROVAL_INPUT="UV022_BRANCH_ONLY_NO_MAIN_APPROVAL";

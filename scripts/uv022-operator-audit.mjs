@@ -1,5 +1,6 @@
 // Safe executable inventory; optional exact read-only role contract check.
 // No production mutation, secret echo, provider, scheduler or DDL.
+import {RELEASE_BRANCH} from "./uv022-release-branch.mjs";
 import {readFileSync,readSync} from "node:fs";
 import {createHash} from "node:crypto";
 import {execFileSync,spawnSync} from "node:child_process";
@@ -9,7 +10,7 @@ import {protectedLaneRoleAliases,protectedScientificRoleAliases,protectedRoleAct
 import {productionActors,createRestrictedRolePool,inspectRestrictedContracts,parseRestrictedDatabaseUrl} from "../server/collection/roles.mjs";
 import {attestExistingActorsDetachedReadOnly,readOnlyGitHubIdentityKeys} from "./uv022-branch-readonly-github-identity.mjs";
 const hash=b=>createHash("sha256").update(b).digest("hex");
-const repoBranch="phase6b/uv022-clean-restart";
+const repoBranch=RELEASE_BRANCH;
 const digest=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const git=args=>execFileSync("git",args,{encoding:"utf8",
  stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
@@ -82,7 +83,7 @@ function configuredCatalogDiagnostic(env,plan=null,reason=null,scopeName=null){
  if(scopeName!==null&&!scopeAliases)throw Error("PLAN_USAGE");
  const current=safeGit();
  const action={
-  AUTHORIZED_BRANCH_REQUIRED:"Use the clean-restart branch without discarding local changes.",
+  AUTHORIZED_BRANCH_REQUIRED:"Use the production branch without discarding local changes.",
   EXISTING_REVIEWED_ROLE_PLAN_NOT_CONFIGURED:"Obtain the existing independently reviewed exact-code role plan from its authorized owner and configure its approved secret or file reference.",
   REVIEWED_CODE_SHA_MISMATCH:"Have the authorized owner review the current exact code SHA and supply the matching approved plan.",
   REVIEWED_PLAN_FILE_UNAVAILABLE:"Check the configured plan file access with its authorized owner.",

@@ -1,3 +1,4 @@
+import {RELEASE_REF} from "./uv022-release-branch.mjs";
 import {resolveReviewedPostInventory} from "./uv022-post-supply-consumer.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Protected clean-branch one-wake detached POST acquisition. No new cron,
@@ -15,7 +16,7 @@ import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.m
 import {projectPostArchiveTrust} from "./uv022-post-archive-scope.mjs";
 import {readSelectedPostReview} from "./uv022-post-selection-handoff.mjs";
 
-const REF="refs/heads/phase6b/uv022-clean-restart";
+const REF=RELEASE_REF;
 const WF="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+REF;
 export const POST_ACQUIRE_CONFIRM="UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE";
 const fail=s=>{throw Error("UV022_BRANCH_POST_ACQUIRE_"+s)};

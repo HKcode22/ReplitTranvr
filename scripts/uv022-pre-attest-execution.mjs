@@ -2,6 +2,7 @@
 // route supply. Existing signed roster, field proof and reviewed association
 // policy are mandatory. No signer creation, new permission, provider, replay,
 // or POST route acquisition. Separate step-scoped issuer and publisher.
+import {RELEASE_REF} from "./uv022-release-branch.mjs";
 import {createHash,createPrivateKey,createPublicKey} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
@@ -45,7 +46,7 @@ const batchKeys=["status","selected","issued","alreadyVerified","unverified","pr
 const batchExact=x=>x&&Object.getPrototypeOf(x)===Object.prototype&&batchKeys.every(k=>Object.hasOwn(x,k))&&Object.keys(x).every(k=>batchKeys.includes(k)||k==="unverifiedStages");
 const roleMaps=Object.freeze({ISSUE:Object.freeze({DAY_READER:"P6_PRIVATE_READER_DATABASE_URL",SOURCE_READ:"V39_P5_SOURCE_DATABASE_URL",POST_SCOPED:"P6_PHASE7_POST_SCOPED_DATABASE_URL"}),PUBLISH:Object.freeze({DAY_READER:"P6_PRIVATE_READER_DATABASE_URL",REVIEW_PUBLISHER:"P6_PRIVATE_PUBLISHER_DATABASE_URL"})});
 export function preAttestExecutionHost(e,code,mode){
- if(!e||!roleMaps[mode]||!/^[a-f0-9]{40}$/.test(code??"")||e.GITHUB_ACTIONS!=="true"||e.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||e.GITHUB_REF!=="refs/heads/phase6b/uv022-clean-restart"||e.GITHUB_WORKFLOW_REF!==UV022_MANUAL_WORKFLOW_REF||e.GITHUB_JOB!==PRE_ATTEST_JOB||e.GITHUB_EVENT_NAME!=="workflow_dispatch"||e.GITHUB_RUN_ATTEMPT!=="1"||!/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")||e.GITHUB_SHA!==code||e.UV022_PRE_ATTEST_CONFIRM!==PRE_ATTEST_CONFIRM||e.P5_CD_GH_PRE_APPROVED_CODE_SHA!==code||e.V39_P5_POST_APPROVED_CODE_SHA!==code||e.P5_CD_GH_PRE_STOP!=="0"||e.P5_CD_GH_PRE_ARMED!=="1"||e.V39_PHASE6_PROCESS_ARMED!=="0"||e.ADB_AUTO_COLLECT!=="0"||e.NODE_TLS_REJECT_UNAUTHORIZED==="0"||!nativePreModeApproved(e,code)||["V39_PHASE5_FREEZE_SIGNED","V39_PHASE5_SOURCE_RIGHTS_APPROVED","P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","P6_PRIVATE_POST_STORED_REVIEW_APPROVED","P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED"].some(k=>e[k]!=="1"))return false;
+ if(!e||!roleMaps[mode]||!/^[a-f0-9]{40}$/.test(code??"")||e.GITHUB_ACTIONS!=="true"||e.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||e.GITHUB_REF!==RELEASE_REF||e.GITHUB_WORKFLOW_REF!==UV022_MANUAL_WORKFLOW_REF||e.GITHUB_JOB!==PRE_ATTEST_JOB||e.GITHUB_EVENT_NAME!=="workflow_dispatch"||e.GITHUB_RUN_ATTEMPT!=="1"||!/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")||e.GITHUB_SHA!==code||e.UV022_PRE_ATTEST_CONFIRM!==PRE_ATTEST_CONFIRM||e.P5_CD_GH_PRE_APPROVED_CODE_SHA!==code||e.V39_P5_POST_APPROVED_CODE_SHA!==code||e.P5_CD_GH_PRE_STOP!=="0"||e.P5_CD_GH_PRE_ARMED!=="1"||e.V39_PHASE6_PROCESS_ARMED!=="0"||e.ADB_AUTO_COLLECT!=="0"||e.NODE_TLS_REJECT_UNAUTHORIZED==="0"||!nativePreModeApproved(e,code)||["V39_PHASE5_FREEZE_SIGNED","V39_PHASE5_SOURCE_RIGHTS_APPROVED","P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","P6_PRIVATE_POST_STORED_REVIEW_APPROVED","P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED"].some(k=>e[k]!=="1"))return false;
  const urls=Object.values(roleMaps[mode]);
  if(urls.some(k=>!e[k])||["DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_API_KEY","RAPIDAPI_KEY","AERODATABOX_WEBHOOK_SECRET","GH_TOKEN","GITHUB_TOKEN"].some(k=>e[k]))return false;
  if(Object.entries(e).some(([k,v])=>v&&(k.endsWith("DATABASE_URL")&&!urls.includes(k)||(k.includes("PRIVATE_KEY")||k.endsWith("_REVIEWER_KEY_BASE64"))&&(mode!=="ISSUE"||k!==keyName))))return false;
@@ -103,7 +104,7 @@ async function run(mode){
  if(!preAttestExecutionHost(e,code,mode))console.error("UV022_PRE_ATTEST_UNMET "+[...unmetSettings(e,{...releaseSettings(code),V39_P5_POST_APPROVED_CODE_SHA:code,P5_CD_GH_PRE_ARMED:"1",
    V39_PHASE6_PROCESS_ARMED:"0",P6_PRIVATE_POST_STORED_REVIEW_APPROVED:"1",P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED:"1"}),
   ...(nativePreModeApproved(e,code)?[]:["PRE_MODE_OR_NONPAID_APPROVAL"]),
-  ...unmetSettings(e,{GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
+  ...unmetSettings(e,{GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:RELEASE_REF,
    GITHUB_WORKFLOW_REF:UV022_MANUAL_WORKFLOW_REF,GITHUB_JOB:PRE_ATTEST_JOB,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",UV022_PRE_ATTEST_CONFIRM:PRE_ATTEST_CONFIRM}),
   ...[...Object.values(roleMaps[mode]??{}),...(mode==="ISSUE"?[keyName]:[])].filter(k=>!e[k]).map(k=>"EMPTY:"+k),
   ...Object.keys(e).filter(k=>e[k]&&(k.endsWith("DATABASE_URL")&&!Object.values(roleMaps[mode]??{}).includes(k)||(k.includes("PRIVATE_KEY")||k.endsWith("_REVIEWER_KEY_BASE64"))&&k!==keyName)).map(k=>"NOT_ALLOWED:"+k),

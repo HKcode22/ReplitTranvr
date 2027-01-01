@@ -1,3 +1,4 @@
+import {RELEASE_BRANCH} from "./uv022-release-branch.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Existing protected GitHub Action: REAL PostgreSQL role-session READBACK,
 // with zero provider calls, zero DDL/DML and no additional role-plan secrets.
@@ -10,7 +11,7 @@ import {createRestrictedRolePool,productionActors} from "../server/collection/ro
 import {enrollmentFunctionPins,inspectProductionSourceStorageReadOnly} from "../server/collection/production.mjs";
 import {inspectProductionPreQueueReadOnly} from "../server/collection/pre-queue.mjs";
 
-const TARGET="HKcode22/ReplitTranvr",BRANCH="phase6b/uv022-clean-restart";
+const TARGET="HKcode22/ReplitTranvr",BRANCH=RELEASE_BRANCH;
 const WF="phase6-autonomous-gh-controller-heartbeat-no-provider.yml";
 export const EXISTING_ACTORS_CONFIRM="UV022_AUDIT_EXISTING_ACTORS_NO_PAID";
 const sha40=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);

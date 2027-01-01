@@ -9,7 +9,7 @@ set +x
 umask 077
 T='HKcode22/ReplitTranvr'
 R='HKcode22/TravnrClockRelay'
-TARGET_BRANCH='phase6b/uv022-clean-restart'
+TARGET_BRANCH="$(sed -n 's/.*"branch": *"\([^"]*\)".*/\1/p' "$(dirname "${BASH_SOURCE[0]}")/../config/phase6b/release-branch.json")"
 RELAY_BASE='540fddfdee5615ea0348da5a4aa893482bfbd08e'
 RELAY_PREVIOUS_MAIN='3592253be2a1078f7369c9736353a03479bafd71'
 RELAY_MERGED='fa7d8502d0959f8ab58a0376368b2eecc1061973'

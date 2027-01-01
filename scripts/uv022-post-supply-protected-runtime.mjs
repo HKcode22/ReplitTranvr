@@ -1,6 +1,7 @@
 // Protected nonpaid supply: signer and restricted publisher execute as
 // distinct steps; the existing route binding is interpreted as an approved
 // draft only by this explicit producer. Existing acquisition stays unchanged.
+import {RELEASE_REF} from "./uv022-release-branch.mjs";
 import {createHash,createPrivateKey,createPublicKey} from "node:crypto";
 import {openSync,closeSync,writeFileSync,readFileSync,fstatSync,constants} from "node:fs";
 import {join,isAbsolute} from "node:path";
@@ -24,7 +25,7 @@ const dbNames=["P6_PRIVATE_READER_DATABASE_URL","P6_PRIVATE_PUBLISHER_DATABASE_U
 const approvals=["V39_PHASE5_FREEZE_SIGNED","V39_PHASE5_SOURCE_RIGHTS_APPROVED","P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","P6_PRIVATE_POST_STORED_REVIEW_APPROVED","P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED","V39_P5_SEVEN_REST_BUDGET_SIGNED","V39_P5_POST_OWNER_APPROVED","V39_P5_POST_INDEPENDENT_REST_ROLES_APPROVED"];
 export function protectedPostSupplyHost(e,code,mode){
  const a=mode==="--audit",i=mode==="--issue",p=mode==="--publish";
- if(!e||!(a||i||p)||!sha(code,40)||e.GITHUB_ACTIONS!=="true"||e.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||e.GITHUB_REF!=="refs/heads/phase6b/uv022-clean-restart"||e.GITHUB_WORKFLOW_REF!==UV022_MANUAL_WORKFLOW_REF||e.GITHUB_JOB!=="protected-branch-post-supply"||e.GITHUB_EVENT_NAME!=="workflow_dispatch"||e.GITHUB_RUN_ATTEMPT!=="1"||!/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")||e.GITHUB_SHA!==code||(a?e.UV022_POST_SUPPLY_CONFIRM!==audit:![confirm,auto].includes(e.UV022_POST_SUPPLY_CONFIRM))||e.ADB_AUTO_COLLECT!=="0"||e.V39_PHASE6_PROCESS_ARMED!=="0"||e.NODE_TLS_REJECT_UNAUTHORIZED==="0"||["AERODATABOX_API_KEY","AERODATABOX_WEBHOOK_SECRET","RAPIDAPI_KEY","GH_TOKEN","GITHUB_TOKEN"].some(k=>e[k]))return false;
+ if(!e||!(a||i||p)||!sha(code,40)||e.GITHUB_ACTIONS!=="true"||e.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||e.GITHUB_REF!==RELEASE_REF||e.GITHUB_WORKFLOW_REF!==UV022_MANUAL_WORKFLOW_REF||e.GITHUB_JOB!=="protected-branch-post-supply"||e.GITHUB_EVENT_NAME!=="workflow_dispatch"||e.GITHUB_RUN_ATTEMPT!=="1"||!/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")||e.GITHUB_SHA!==code||(a?e.UV022_POST_SUPPLY_CONFIRM!==audit:![confirm,auto].includes(e.UV022_POST_SUPPLY_CONFIRM))||e.ADB_AUTO_COLLECT!=="0"||e.V39_PHASE6_PROCESS_ARMED!=="0"||e.NODE_TLS_REJECT_UNAUTHORIZED==="0"||["AERODATABOX_API_KEY","AERODATABOX_WEBHOOK_SECRET","RAPIDAPI_KEY","GH_TOKEN","GITHUB_TOKEN"].some(k=>e[k]))return false;
  if(Object.entries(e).some(([k,v])=>v&&/(?:_PRIVATE_KEY_BASE64|_REVIEWER_KEY_BASE64)$/.test(k)&&!(k===signer&&(a||i))))return false;
  if(Object.entries(e).some(([k,v])=>v&&/(?:DATABASE_URL|DB_URL)$/.test(k)&&!(p&&dbNames.includes(k))))return false;
  if(!a&&(e.V39_P5_POST_APPROVED_CODE_SHA!==code||approvals.some(k=>e[k]!=="1")))return false;

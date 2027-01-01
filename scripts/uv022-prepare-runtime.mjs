@@ -1,3 +1,4 @@
+import {RELEASE_BRANCH,RELEASE_REF} from "./uv022-release-branch.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Existing protected later-enrollment owner adapter. No new schedule,
 // signer, raw SOURCE reader, PRE writer or independent approval.
@@ -46,8 +47,8 @@ export function existingBranchPrepareModeApproved(e){
 }
 export function protectedBranchLaterEnrollmentHostApproved(e){
  return !!e&&e.GITHUB_ACTIONS==="true"&&e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
-  e.GITHUB_REF==="refs/heads/phase6b/uv022-clean-restart"&&
-  protectedUv022WorkflowRefApproved(e,"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart")&&
+  e.GITHUB_REF===RELEASE_REF&&
+  protectedUv022WorkflowRefApproved(e,`HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/${RELEASE_BRANCH}`)&&
   e.GITHUB_JOB==="protected-branch-current-pre-enrollment"&&
   e.GITHUB_EVENT_NAME==="workflow_dispatch"&&
   e.GITHUB_RUN_ATTEMPT==="1"&&/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")&&
@@ -221,7 +222,7 @@ export function safeLaterWorkerRefusal(error){
 // branch-owned PREPARE job projects these existing optional T24 controls.
 export function selectBranchT24Enrollment(e,calendar,trust,mode="ENROLLMENT"){
  if(!["ENROLLMENT","EXECUTION"].includes(mode))return Object.freeze({status:"T24_ENROLLMENT_CONFIGURATION_HELD"});
- if(e?.GITHUB_REF!=="refs/heads/phase6b/uv022-clean-restart"||e[mode==="ENROLLMENT"?"P6_PRIVATE_T24_ENROLL_ENABLED":"P6_PRIVATE_T24_EXECUTION_ENABLED"]!=="1")
+ if(e?.GITHUB_REF!==RELEASE_REF||e[mode==="ENROLLMENT"?"P6_PRIVATE_T24_ENROLL_ENABLED":"P6_PRIVATE_T24_EXECUTION_ENABLED"]!=="1")
   return Object.freeze({status:"T24_ENROLLMENT_DISABLED"});
  try{
   need(e.P5_CD_GH_T24_PREPARE_APPROVED==="1"&&e.P5_CD_GH_T24_WITNESS_APPROVED==="1","T24_EXISTING_APPROVALS");
@@ -265,7 +266,7 @@ export async function runUv022CurrentLaterEnrollment(env,ctx){
   "P6_PRIVATE_T24_ENROLL_ENABLED","P5_CD_GH_T24_PREPARE_APPROVED","P5_CD_GH_T24_WITNESS_APPROVED","P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256"];
  const pinned=pinNames.map(k=>env[k]);
  const optionalT24=selectBranchT24Enrollment(env,calendar,t);
- const conditional=env.GITHUB_REF==="refs/heads/phase6b/uv022-clean-restart"?selectBranchConditionalPreScope(env,calendar,t):undefined;
+ const conditional=env.GITHUB_REF===RELEASE_REF?selectBranchConditionalPreScope(env,calendar,t):undefined;
  const scope=conditional?Object.freeze({...baseScope,conditionalPreScope:conditional}):baseScope;
  const ports=createUv022AdmittedEnrollmentPools(ctx);
  const controller=new AbortController(),stop=()=>controller.abort();

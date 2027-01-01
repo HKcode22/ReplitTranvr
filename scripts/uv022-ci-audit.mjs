@@ -1,9 +1,10 @@
 // One-shot, READ-ONLY GitHub CI triage for the current UV022 branch.
 // No schedule, CI dispatch, cancel, production mutation, provider or payment.
+import {RELEASE_BRANCH} from "./uv022-release-branch.mjs";
 import {readFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
-const branch="phase6b/uv022-clean-restart",sha=/^[a-f0-9]{40}$/;
+const branch=RELEASE_BRANCH,sha=/^[a-f0-9]{40}$/;
 const names=new Set(["UV022 offline regression","UV022 focused offline CI"]);
 const requiredJobs=Object.freeze(["regression","pg16-disposable","pg16-authentic-sql-contracts","complete-main-offline","pg16-day-publication"]);
 const repoUrl="https://api.github.com/repos/HKcode22/ReplitTranvr/actions";

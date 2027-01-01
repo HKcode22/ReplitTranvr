@@ -1,20 +1,21 @@
 /** Read-only owner diagnostic for the existing paid-child pause and UV022 adoption.
  * SOURCE, PRE, POST, restricted actors and retention retain their own authority.
  * No provider, SQL, workflow dispatch, secret access or GitHub mutation. */
+import {RELEASE_BRANCH} from "./uv022-release-branch.mjs";
 import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 const TARGET="HKcode22/ReplitTranvr",RELAY="HKcode22/TravnrClockRelay";
 const sources=Object.freeze({
  targetMain:`repos/${TARGET}/git/ref/heads/main`,
- clean:`repos/${TARGET}/git/ref/heads/phase6b/uv022-clean-restart`,
+ clean:`repos/${TARGET}/git/ref/heads/${RELEASE_BRANCH}`,
  sourceWorkflow:`repos/${TARGET}/actions/workflows/phase5-one-signed-day-source-child-dispatch.yml`,
  postWorkflow:`repos/${TARGET}/actions/workflows/phase5-one-signed-future-post-v0083-main-manual.yml`,
  primaryRetention:`repos/${TARGET}/actions/workflows/phase5-primary-fids-expiry-no-provider.yml`,
  primaryRetentionRuns:`repos/${TARGET}/actions/workflows/phase5-primary-fids-expiry-no-provider.yml/runs?branch=main&per_page=10`,
  relayRuns:`repos/${RELAY}/actions/workflows/external-clock.yml/runs?branch=main&per_page=25`,
- offlineRuns:`repos/${TARGET}/actions/workflows/uv022-offline.yml/runs?branch=phase6b/uv022-clean-restart&per_page=10`,
- branchRuns:`repos/${TARGET}/actions/workflows/phase6-private-transport-two-login-readonly-manual.yml/runs?branch=phase6b/uv022-clean-restart&per_page=25`
+ offlineRuns:`repos/${TARGET}/actions/workflows/uv022-offline.yml/runs?branch=${RELEASE_BRANCH}&per_page=10`,
+ branchRuns:`repos/${TARGET}/actions/workflows/phase6-private-transport-two-login-readonly-manual.yml/runs?branch=${RELEASE_BRANCH}&per_page=25`
 });
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
 const obj=x=>x&&typeof x==="object"&&!Array.isArray(x);
@@ -76,7 +77,7 @@ export function summarizeCutoverSnapshot(data,env={},nowMs=Date.now()){
  actions.push("REVIEW_CLEAN_BRANCH_ONLY_PROTECTED_SOURCE_PRE_POST_ADOPTION_AND_ROLLBACK_NO_MAIN_MERGE");
  return Object.freeze({status:"UV022_CUTOVER_READONLY_EVIDENCE_NOT_PRODUCTION_GO",
   targetMainSha:main,cleanBranchSha:clean,
-  uv022ReleaseSource:"phase6b/uv022-clean-restart",mainMergeRequired:false,
+  uv022ReleaseSource:RELEASE_BRANCH,mainMergeRequired:false,
   legacyPaidSourceWorkflow:source,legacyPaidPostWorkflow:post,
   paidChildPauseObserved:source==="DISABLED_MANUALLY"&&post==="DISABLED_MANUALLY",
   inFlightOrUnknownOriginalsReconciled:false,

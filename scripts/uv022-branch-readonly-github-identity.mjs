@@ -1,3 +1,4 @@
+import {RELEASE_BRANCH} from "./uv022-release-branch.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // S082: Authorize only a READ-ONLY already-reviewed role-plan/catalog
 // observer in an Actions detached checkout. NEVER use this as actor GO,
@@ -5,7 +6,7 @@ import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identit
 // Actual GitHub checkout is pinned by exact GITHUB_SHA; git branch
 // --show-current is often empty in Actions, including the disarmed
 // protected existing-actors diagnostic.
-const BR="phase6b/uv022-clean-restart";
+const BR=RELEASE_BRANCH;
 const JOB="protected-branch-existing-actors-readonly";
 const REPO="HKcode22/ReplitTranvr";
 const WORKFLOW=REPO+"/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/"+BR;

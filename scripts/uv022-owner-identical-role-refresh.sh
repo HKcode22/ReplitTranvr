@@ -7,7 +7,7 @@ set +x
 umask 077
 export GH_PROMPT_DISABLED=1
 R='HKcode22/ReplitTranvr'
-B='phase6b/uv022-clean-restart'
+B="$(sed -n 's/.*"branch": *"\([^"]*\)".*/\1/p' "$(dirname "${BASH_SOURCE[0]}")/../config/phase6b/release-branch.json")"
 E='phase6-protected-runtime'
 MANUAL='phase6-private-transport-two-login-readonly-manual.yml'
 OLD='88d866d03f00a450c9f1e66660bafb2c14bcf163'

@@ -1,8 +1,9 @@
 // Owner-run cancellation of stale, unstarted UV022 offline Actions only.
 // Requires authenticated gh CLI. No main, latest-head, paid, or running jobs.
+import {RELEASE_BRANCH} from "./uv022-release-branch.mjs";
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
-const REPO="HKcode22/ReplitTranvr",BRANCH="phase6b/uv022-clean-restart";
+const REPO="HKcode22/ReplitTranvr",BRANCH=RELEASE_BRANCH;
 const SHA=/^[a-f0-9]{40}$/,NAMES=new Set(["UV022 offline regression","UV022 focused offline CI"]);
 const STATES=new Set(["queued","pending","requested","waiting"]);
 const err=x=>{throw Error("UV022_STALE_CI_"+x)};

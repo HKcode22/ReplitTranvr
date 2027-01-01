@@ -6,7 +6,7 @@ set -Eeuo pipefail
 set +x
 export GH_PROMPT_DISABLED=1
 R='HKcode22/ReplitTranvr'
-B='phase6b/uv022-clean-restart'
+B="$(sed -n 's/.*"branch": *"\([^"]*\)".*/\1/p' "$(dirname "${BASH_SOURCE[0]}")/../config/phase6b/release-branch.json")"
 NAME='phase6-private-transport-two-login-readonly-manual.yml'
 ID=418997269
 CI=454313106

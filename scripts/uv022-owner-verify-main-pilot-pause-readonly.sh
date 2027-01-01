@@ -7,7 +7,7 @@ set +x
 umask 077
 export GH_PROMPT_DISABLED=1
 R='HKcode22/ReplitTranvr'
-UV='phase6b/uv022-clean-restart'
+UV="$(sed -n 's/.*"branch": *"\([^"]*\)".*/\1/p' "$(dirname "${BASH_SOURCE[0]}")/../config/phase6b/release-branch.json")"
 MAIN='7c17d960b1188ae5ef48dc0cb3021007d9402016'
 hold(){ printf 'G01_AUDIT_HOLD_%s\n' "$1" >&2; exit 2; }
 command -v gh >/dev/null || hold GH_CLI_MISSING

@@ -3,6 +3,7 @@
  * Reuses current collector's proven SOURCE diagnostic and retention classifiers.
  * No production SQL, provider, workflow dispatch, deployment or secret output.
  */
+import {RELEASE_BRANCH} from "./uv022-release-branch.mjs";
 import {execFileSync} from "node:child_process";
 import {writeFileSync,renameSync,mkdirSync,lstatSync} from "node:fs";
 import {join,resolve} from "node:path";
@@ -11,7 +12,7 @@ import {classifyRedactedSourceChildLog} from "./uv022-source-outcome-audit.mjs";
 import {summarizeRetentionReceipts} from "./uv022-retention-receipt-audit.mjs";
 
 const REPO="HKcode22/ReplitTranvr", MAIN="7c17d960b1188ae5ef48dc0cb3021007d9402016";
-const MAIN_BRANCH="main", OWN_BRANCH="phase6b/uv022-clean-restart";
+const MAIN_BRANCH="main", OWN_BRANCH=RELEASE_BRANCH;
 const HEAD_RE=/^[a-f0-9]{40}$/, ID_RE=/^[1-9][0-9]{0,14}$/;
 // GitHub repository-run pagination can cap search responses at 1,000.
 // Search independent UTC calendar windows, subdividing when >=1,000.

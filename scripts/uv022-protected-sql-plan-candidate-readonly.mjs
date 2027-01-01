@@ -1,3 +1,4 @@
+import {RELEASE_REF} from "./uv022-release-branch.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Owner-facing S090 precommissioning candidate: actual protected PG16 actor catalog.
 // NO independent approval, provider, DB writes, role grant, new key or scheduler.
@@ -86,7 +87,7 @@ export const witnessScopeSpec=freeze({actor:"WITNESS",url:"P5_V39_T24_WITNESS_DA
  tableAcl:{"clean.flight_snapshots":acl(true,false),"clean.phase5_t24_postcommit_witness_v39":acl(true,true),"clean.fids_query_response":acl(true,false),"clean.phase5_fids_original_binding_v39":acl(true,false)}});
 
 function host(e){
- const ref="refs/heads/phase6b/uv022-clean-restart",job="protected-branch-existing-actors-readonly";
+ const ref=RELEASE_REF,job="protected-branch-existing-actors-readonly";
  const workflow="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+ref;
  const actual=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
  if(!sha40(actual)||e.GITHUB_ACTIONS!=="true"||e.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
