@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**PROTOCOL INCIDENT recorded: protected April 2024 was read by X52; with-2024 results marked unusable for selection; loader now refuses the month.** [Checkpoint](./2027-01-01/2027-01-01T12-16-21-608Z-7d9d04942840.md).
+
 **X52: a schedule-plus-status model passes at all US airports including Hawaii; X84 saving it, and the service computes its inputs with parity tests.** [Checkpoint](./2027-01-01/2027-01-01T12-11-11-676Z-b751c13b3aba.md).
 
 **X63 reliability good overall with a time-of-day bias; X50 and X73 bring no adopted change; trial runbook drafted; X81 now tests a time-of-day correction.** [Checkpoint](./2027-01-01/2027-01-01T12-08-47-435Z-760900c304c7.md).

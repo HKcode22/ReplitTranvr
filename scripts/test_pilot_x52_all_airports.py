@@ -19,6 +19,12 @@ class X52Tests(unittest.TestCase):
         other=x52.build([pd.DataFrame(changed)],modulus=1);again=other[(other.date=="2025-03-04")&(other.route=="HNL-KOA")].iloc[0]
         for k in (*x52.TODAY,*x52.INBOUND):self.assertEqual(str(hit[k]),str(again[k]),k)
         self.assertEqual(m[m.date=="2025-03-01"].usual_found.sum(),0)
+    def test_the_protected_month_is_never_fetched(self):
+        asked=[]
+        def fake(year,month,folder):
+            asked.append(f"{year}-{month:02d}");(folder/"m.csv").write_text(",".join(x52.RAW)+"\n");return {"csv_file":"m.csv"}
+        with mock.patch.object(x52,"fetch",fake):list(x52.months())
+        self.assertNotIn("2024-04",asked);self.assertEqual(len(asked),23)
     def test_study_runs_on_synthetic_rows(self):
         rng=np.random.default_rng(0);dates=[d.strftime("%Y-%m-%d") for d in pd.date_range("2024-01-01","2025-12-31")];n=len(dates)*12
         m=pd.DataFrame({"date":np.repeat(dates,12),"identity":[str(i) for i in range(n)],"hawaii":rng.random(n)<.1})

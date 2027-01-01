@@ -76,10 +76,16 @@ guesses. Not connected to any live data source. The caller must still supply sch
 | Advisor screen for the model | Not built |
 | Cancellation prediction improvement | Not achieved |
 
+## Protocol incident, January 1
+
+My all-airport run read April 2024 outcomes, a month the data standard keeps sealed, and used them in the fits that add
+2024 history. Those "with 2024" numbers (2,550 and 3,412 below) must not be used to choose or promote a model. The
+2025-only numbers (2,450 and 3,292) did not use them. The loader now refuses that month.
+
 ## The most deployable result (X52)
 
 A model using only the schedule and flight status works at every US airport, including Hawaii flights: serious
-disruptions caught at 10% daily review rose from 1,502 to 2,550 (Jul-Aug) and from 1,823 to 3,412 (Sep-Dec) against
+disruptions caught at 10% daily review rose from 1,502 to 2,450 (Jul-Aug) and from 1,823 to 3,292 (Sep-Dec) against
 a schedule-only baseline, on a 1-in-20 sample. It needs a live departure board and inbound flight status; no weather
 or FAA feed. Historical data only.
 

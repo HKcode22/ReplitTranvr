@@ -593,6 +593,12 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 
 Live status meets the Brier rule for all four targets; the extra year for all but cancellation. Brier also improves at six-hub, other, small and Hawaii airports (Hawaii cancellation counts are too small to read).
 
+### 12.18 Protocol incident and external audit (January 1)
+- [x] **INCIDENT RECORDED — protected April 2024 outcomes were read by my X52 run** ([run 53133537969](https://github.com/HKcode22/ReplitTranvr/actions/runs/53133537969)) and fitted in its `SCHEDULE_2024` and `LIVE_2024` variants. The [data standard](../ML_SCIENCE/DATA_AND_EVALUATION_STANDARD.md) sections 8 and 14 seal that month. Consequences: the X51 "more history" result and every "with 2024 history" number are **affected**; they cannot support selection or promotion, and they are preserved, not deleted. The X52 variants fitted on January–April 2025 did not use those rows. X84 run 53136599327 was cancelled during its build (it may have downloaded the month; it saved no model).
+- [x] **Guard added:** the all-airport loader never requests 2024-04, with a test.
+- [ ] **Owner decision:** reconcile the April 2024 seal, or keep it excluded permanently.
+- [ ] **X87 clean rerun of X51/X84** without April 2024 (X84 relaunched with the guard).
+
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 
 Time to deadlines from this snapshot (PST): science freeze Jan 4 18:00 ≈ 107 h; code/evidence freeze Jan 5 20:00 ≈ 133 h; delivery Jan 5 23:59 ≈ 137 h.

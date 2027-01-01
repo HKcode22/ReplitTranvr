@@ -20,6 +20,7 @@ RAW=["FlightDate","Reporting_Airline","Flight_Number_Reporting_Airline","Tail_Nu
 TARGETS=("material_60","material_30","cancellation","arrival_45")
 INBOUND=("usual_found","usual_share","usual_turn_min","usual_known_delay","usual_slack_min","usual_state")
 TODAY=("today_origin_share","today_origin_n","today_carrier_origin_share","today_carrier_origin_n")
+SEALED=("2024-04",)   # protected outcome month: never downloaded, read or fitted (data standard sections 8 and 14)
 LEAD=210;WINDOW=720;CUTOFF=150;HISTORY=14;MIN_SEEN=3;MODULUS=20
 def prepare(raw):
     r=raw.copy();r["dep"]=x23.minutes(r.CRSDepTime);r["arr"]=x23.minutes(r.CRSArrTime)
@@ -119,6 +120,7 @@ def study(m,target,out):
 def months(years=(2024,2025)):
     for year in years:
         for month in range(1,13):
+            if f"{year}-{month:02d}" in SEALED:continue
             for attempt in range(1,5):
                 try:
                     with tempfile.TemporaryDirectory() as td:
