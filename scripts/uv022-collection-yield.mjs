@@ -185,11 +185,16 @@ export async function readSourceFill(client,groups){
   return out;
  }catch{return null}
 }
+// Present malformed telemetry must never be interpreted as healthy.
+export function validFillCount(count){
+ return count!==null&&typeof count==="object"&&Number.isSafeInteger(count.records)&&count.records>=0&&Number.isSafeInteger(count.held)&&count.held>=0&&count.held<=count.records;
+}
 export function assessSourceFill(fill,{minimumRecords,minimumShare}={}){
  if(!minimumShare)return [];
  if(!fill)return [{problem:"EXTRA_SOURCES_UNREADABLE"}];
  return Object.entries(minimumShare).flatMap(([source,share])=>{
   const count=fill[source];
+  if(Object.hasOwn(fill,source)&&!validFillCount(count))return [{problem:"EXTRA_SOURCE_COUNT_INVALID",source}];
   return count&&count.records>=minimumRecords&&count.held<count.records*share
    ?[{problem:"INPUT_SOURCE_STOPPED",source,held:count.held,of:count.records}]:[];
  });
@@ -202,6 +207,7 @@ export function assessFeatureFill(fill,{minimumRecords,minimumShare}={}){
  if(minimumShare&&!fill)return [{problem:"FEATURES_UNREADABLE"}];
  return Object.entries(minimumShare??{}).flatMap(([feature,share])=>{
   const count=fill?.[feature];
+  if(fill&&Object.hasOwn(fill,feature)&&!validFillCount(count))return [{problem:"FEATURE_COUNT_INVALID",feature}];
   return count&&count.records>=minimumRecords&&count.held<count.records*share?[{problem:"FEATURE_MOSTLY_MISSING",feature,held:count.held,of:count.records}]:[];
  });
 }

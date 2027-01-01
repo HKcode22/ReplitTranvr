@@ -119,3 +119,14 @@ test("source coverage keeps the eligible record denominator when extra rows are 
  assert.deepEqual(assessSourceFill(result,{minimumRecords:20,minimumShare:{NOAA:0.5}}),[{problem:"INPUT_SOURCE_STOPPED",source:"NOAA",held:4,of:40}]);
  assert.equal(await readSourceFill({query:async()=>{throw Error("denied")}},{NOAA:["wind"]}),null);
 });
+
+test("malformed present feature and source counts cannot clear monitoring",async()=>{
+ const {validFillCount,assessFeatureFill,assessSourceFill}=await import("../scripts/uv022-collection-yield.mjs");
+ for(const value of [null,{}, {records:-1,held:0},{records:4,held:5},{records:4,held:-1},{records:NaN,held:0},{records:4,held:1.5},{records:"4",held:2}]){
+  assert.equal(validFillCount(value),false);
+  assert.deepEqual(assessFeatureFill({wind:value},{minimumRecords:20,minimumShare:{wind:0.5}}),[{problem:"FEATURE_COUNT_INVALID",feature:"wind"}]);
+  assert.deepEqual(assessSourceFill({NOAA:value},{minimumRecords:20,minimumShare:{NOAA:0.5}}),[{problem:"EXTRA_SOURCE_COUNT_INVALID",source:"NOAA"}]);
+ }
+ assert.equal(validFillCount({records:0,held:0}),true);
+ assert.equal(validFillCount({records:4,held:4}),true);
+});
