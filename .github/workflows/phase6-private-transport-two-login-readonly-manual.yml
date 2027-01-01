@@ -2471,3 +2471,28 @@ jobs:
           P7_EXPIRY_READER_DATABASE_URL: ${{ secrets.P7_EXPIRY_READER_DATABASE_URL }}
           P7_EXPIRY_WRITER_DATABASE_URL: ${{ secrets.P7_EXPIRY_WRITER_DATABASE_URL }}
         run: node scripts/uv022-branch-research-expiry.mjs
+
+  uv022-alarm-to-owner:
+    # Runs in the wake the owner's relay starts, so GitHub emails the owner when it
+    # fails. Worker runs belong to the bot and email nobody.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_BRANCH_ONE_WAKE_NO_PROVIDER' }}
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: An alarm fired in the last hour
+        env:
+          UV022_ALARM_READ_TOKEN: ${{ github.token }}
+        run: node scripts/uv022-alarm-to-owner.mjs
