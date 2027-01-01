@@ -1,6 +1,6 @@
 # UV022: production operation and remaining work
 
-Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **190 items: 108 done, 82 open.** Before launch: 0. After launch: 42. Before Cycle 3: 8. Later: 32. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **192 items: 108 done, 84 open.** Before launch: 0. After launch: 44. Before Cycle 3: 8. Later: 32. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -370,6 +370,14 @@ These independently testable sub-items extend the linked existing work; parent i
 
 - [ ] 190. **[P1] End-to-end Phase 7B preservation quality census.** Related items: 13, 92, 100, 106, 131, 148.
       Produce current-cycle per-horizon counts of all frozen and extra features, missingness, independently sourced weather, history and aircraft-chain inputs, Packet B labels and eligibility. Confirm as-of provenance, rights, post-expiry readability, label linkage and train/validation/test boundaries. No new paid requests or retroactive scientific fill without authorization; existing individual build items remain authoritative.
+
+- [ ] 191. **[P0] Prevent release-transition worker approval drift.** Related items: 177, 189, 35.
+      Dec 31 10:47–10:49 PM PT: attestation run 53101765534, job 164438691396, five consecutive UV022_PRE_ATTEST_UNMET V39_P5_POST_APPROVED_CODE_SHA refusals, then session stopped. Exact approval refusal is correct; coordinate draining/settling old signed sessions, all PRE/POST and relay pins, no-provider verified handoff and next-wake readback. No loosened SHA checks or replay. Verify exact current head and protected run, and reconcile any affected due attestations. Root cause of pin mismatch beyond overlap is not yet verified.
+
+- [ ] 192. **[P1] Exact original response attribution for study-day counts.** Related items: 164, 167, 176.
+      Existing cohort query joined tasks only by population query ID, potentially duplicating or misattributing tasks when different original responses map to different cohorts. Candidate joins exact immutable source_response_sha256 to response_hash and collapses only unambiguous source mappings. Ambiguous or missing matches remain in unknown cohort. Verify real PG two-response and ambiguous-source fixtures plus total task reconciliation; no inference of actual production duplicates.
+
+**Progress on 176/186/187/192:** Added read-only --pre-disposition to cycle-counts. Groups by original queue state, due/not-yet-due, write-clock presence and receipt presence using one transaction timestamp and active manifest; no task or flight IDs exported, no mutation. Ten isolated Node tests passed; integrated PostgreSQL and live readback pending. Actual 22-task individual reconciliation remains open. Original V0115 proves temporary source-link snapshot to verified task/manifest association; current report grants omit snapshot_id and durable fragment/bundle has no proven manifest field. Use purpose-limited aggregate design rather than broad grants or retained snapshot identity. See [checkpoint](2026-12-31/UV022_CHECKPOINT_20261231_PRE_DISPOSITION_AND_RELEASE_PIN_DRIFT.md).
 
 ## C. Before Cycle 3 (by February 14)
 

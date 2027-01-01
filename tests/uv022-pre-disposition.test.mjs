@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {summarizePreDisposition as sum,readPreDisposition,PRE_DISPOSITION_SQL} from '../scripts/uv022-pre-disposition.mjs';
+const row=(state,n,cutoff='DUE',extra={})=>({horizon:'T-24h',state,cutoff,write_evidence:'NO_WRITE_CLOCK',receipt_evidence:'NO_RECEIPT',n,...extra});
+test('historical aggregate reproduced without declaring permanent loss',()=>assert.deepEqual(sum([row('VERIFIED_ON_TIME',29),row('READY',20),row('WRITE_STARTED_UNKNOWN',2)]),{enrolled:51,preserved:29,missed:0,quarantined:0,overdue:22,notYetDue:0}));
+test('all terminal states and future task counted once',()=>assert.deepEqual(sum([row('VERIFIED_ON_TIME',2,'NOT_YET_DUE'),row('MISSED',1),row('QUARANTINED',3),row('READY',4,'NOT_YET_DUE'),row('CLAIMED',5)]),{enrolled:15,preserved:2,missed:1,quarantined:3,overdue:5,notYetDue:4}));
+test('empty aggregate',()=>assert.equal(sum([]).enrolled,0));
+test('duplicate group refuses',()=>assert.throws(()=>sum([row('READY',1),row('READY',2)]),/DUPLICATE/));
+test('invalid state refuses',()=>assert.throws(()=>sum([row('BOGUS',1)]),/INVALID/));
+test('invalid count refuses',()=>assert.throws(()=>sum([row('READY',-1)]),/INVALID/));
+test('invalid evidence category refuses',()=>assert.throws(()=>sum([row('READY',1,'DUE',{receipt_evidence:'raw'})]),/INVALID/));
+test('scope and raw row identity are not exported',async()=>{const r=await readPreDisposition({query:async(sql,args)=>{assert.equal(sql,PRE_DISPOSITION_SQL);assert.deepEqual(args,['a'.repeat(64),'2027-01-01T06:19:00Z']);return {rows:[row('READY',1,'DUE',{privateId:'never-export'})]};}},'a'.repeat(64),'2027-01-01T06:19:00Z');assert.equal(r.totals.overdue,1);assert.ok(!JSON.stringify(r).includes('never-export'));});
+test('bad manifest refused before query',async()=>assert.rejects(readPreDisposition({query:()=>assert.fail()},'bad','2027-01-01T06:19:00Z'),/SCOPE/));
+test('bad clock refused before query',async()=>assert.rejects(readPreDisposition({query:()=>assert.fail()},'a'.repeat(64),'bad'),/SCOPE/));
