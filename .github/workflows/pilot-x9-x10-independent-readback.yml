@@ -1,0 +1,48 @@
+name: Pilot X9 X10 — independent routed-ranker and grid artifact readback
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-x9-x10-independent-readback.yml'
+      - 'scripts/audit_pilot_x9_x10.py'
+      - 'scripts/test_audit_pilot_x9_x10.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readback:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        experiment: [X9, X10]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: '53101582627'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Negative tests
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          PYTHONPATH=scripts python -m unittest -v test_audit_pilot_x9_x10
+      - name: Pin source run and download both target artifacts
+        run: |
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/$RUN --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/$RUN --jq .head_branch)" = pilot
+          lower=$(echo "${{ matrix.experiment }}" | tr A-Z a-z)
+          gh run download "$RUN" -n "pilot-$lower-earlier-fold-cancellation" -D art/cancellation
+          gh run download "$RUN" -n "pilot-$lower-earlier-fold-material_60" -D art/material_60
+      - name: Independent report readback
+        run: PYTHONPATH=scripts python scripts/audit_pilot_x9_x10.py "${{ matrix.experiment }}" art/cancellation/report.json art/material_60/report.json audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-${{ matrix.experiment }}-earlier-fold-readback
+          path: audit.json
+          retention-days: 30
+          if-no-files-found: error
