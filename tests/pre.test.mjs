@@ -133,7 +133,7 @@ test("F026/F048: malformed acknowledged PRE readback preserves packet identity w
  f.port.commitReviewedPreOnce=async (...args)=>{writes++;return originalWriter(...args)};
  const cyclic={};cyclic.circular=cyclic;
  f.port.readIndependentPre=async()=>({status:"VERIFIED_COMMIT",packetId:id,packet:cyclic});
- assert.deepEqual(await preserveReviewedPreOnce(ref,f.port),{status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId:id});
+ assert.deepEqual(await preserveReviewedPreOnce(ref,f.port),{status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId:id,reason:"PACKET_UNREADABLE"});
  assert.equal(writes,1);
  const recovered=await reconcileReviewedPreOnce(ref,{...f.port,readIndependentPre:async()=>({status:"VERIFIED_COMMIT",packetId:id,packet:f.packet})},id);
  assert.equal(recovered.verified,true);
@@ -183,7 +183,7 @@ test("F026/F048/S014: PRE committed readback refuses JSON-aliased negative zero,
   const result=await preserveReviewedPreOnce(ref,port);
   const validReview=expected===cases[cases.length-1][0];
   assert.deepEqual(result,validReview
-   ?{status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId:id}
+   ?{status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId:id,reason:"PACKET_UNREADABLE"}
    :{status:"PRE_REVIEW_INVALID",verified:false});
   const reconciliation=await reconcileReviewedPreOnce(ref,port,id);
   assert.equal(reconciliation.verified,false);
@@ -225,7 +225,7 @@ test("F026/F048/S014: independent PRE readback is compared with a precommit immu
    commitReviewedPreOnce:async()=>{writes++;if(stage==="commit")reviewed.qualityMask=17;return {status:"COMMITTED",packetId:id}},
    readIndependentPre:async()=>{reads++;if(stage==="readback")reviewed.qualityMask=17;return {status:"VERIFIED_COMMIT",packetId:id,packet:changed}}};
   const out=await preserveReviewedPreOnce(ref,p);
-  assert.deepEqual(out,{status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId:id});
+  assert.deepEqual(out,{status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId:id,reason:"PACKET_DIFFERS"});
   assert.equal(writes,1);assert.equal(reads,1);
  }
  // On existing uncertain custody, an in-flight read cannot rewrite the
@@ -344,7 +344,7 @@ test("F026/F048/W065: unsafe independent PRE readback cannot invoke a getter aft
    commitReviewedPreOnce:async()=>{writes++;return {status:"COMMITTED",packetId:id}},
    readIndependentPre:async()=>{reads++;return reply}
   });
-  assert.deepEqual(result,{status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId:id});
+  assert.deepEqual(result,{status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId:id,reason:"READ_NOT_VERIFIED_COMMIT"});
  }
  assert.equal(getters,0);assert.equal(reads,3);assert.equal(writes,3);
 });

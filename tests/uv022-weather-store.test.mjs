@@ -55,3 +55,11 @@ test("a snapshot is taken at most every 25 minutes",async()=>{
  assert.equal(snapshotIsRecent(at(SNAPSHOT_EVERY_MS-1),now),true);
  assert.equal(snapshotIsRecent(at(SNAPSHOT_EVERY_MS),now),false);
 });
+
+test("the weather look-ahead reaches the 24-hour cutoff",async()=>{
+ const {UPCOMING_AIRPORTS_SQL,WEATHER_LOOKAHEAD_HOURS}=await import("../scripts/uv022-weather.mjs");
+ // A 24-hour record is written 24 hours before its window starts; a shorter look-ahead selects no airport then.
+ assert.ok(WEATHER_LOOKAHEAD_HOURS>24);
+ assert.ok(UPCOMING_AIRPORTS_SQL.includes("interval '"+WEATHER_LOOKAHEAD_HOURS+" hours'"));
+ assert.ok(!UPCOMING_AIRPORTS_SQL.includes("interval '9 hours'"));
+});

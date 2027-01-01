@@ -20,11 +20,14 @@ export const SNAPSHOT_EVERY_MS=25*60000;
 export const snapshotIsRecent=(latest,now=Date.now())=>
  Boolean(latest)&&now-Date.parse(latest.committedAtUtc)<SNAPSHOT_EVERY_MS;
 
-// Windows whose flights can reach a cutoff in the next few hours.
+// Windows whose flights can reach a cutoff soon. A 24-hour record's cutoff is 24 hours
+// before its window starts, so the look-ahead must reach past 24 hours. With 9 hours the
+// first day's 24-hour records were kept with no weather at all (Dec 31, 2026).
+export const WEATHER_LOOKAHEAD_HOURS=27;
 export const UPCOMING_AIRPORTS_SQL=
  "SELECT DISTINCT airport_icao FROM clean.phase5_fids_allowed_query_v39 "+
  "WHERE service_window_end_utc>clock_timestamp()+interval '1 hour' "+
- "AND service_window_start_utc<clock_timestamp()+interval '9 hours'";
+ "AND service_window_start_utc<clock_timestamp()+interval '"+WEATHER_LOOKAHEAD_HOURS+" hours'";
 
 async function upcomingAirports(env){
  const {createProtectedRuntimePorts,loadProtectedRolePlan}=await import("../server/collection/protected-runtime.mjs");

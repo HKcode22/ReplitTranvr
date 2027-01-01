@@ -423,6 +423,8 @@ async function scientificTick(kind,port,{limit,parallelism,signal},scan){
   for(let j=0;j<results.length;j++){
    const x=results[j],ref=group[j];if(!x)continue;
    const key=spec.key(ref);processed++;outcomes[x.status]=(outcomes[x.status]??0)+1;
+   // Why a readback stayed unverified: a fixed code only, never error text. Not counted as a result.
+   if(typeof x.reason==="string"&&/^[A-Z_]{1,40}$/.test(x.reason)){const r="PRE_REASON_"+x.reason;outcomes[r]=(outcomes[r]??0)+1}
    if(x.verified===true){verified++;scan.deferred.delete(key);scan.unknownWrites.delete(key);scan.pendingPre.delete(key)}
    else{
     scan.deferred.set(key,spec.skip(ref));

@@ -1,6 +1,6 @@
 # UV022: production operation and remaining work
 
-Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **157 items: 106 done, 51 open.** Before launch: 0. After launch: 18. Before Cycle 3: 6. Later: 27. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **160 items: 106 done, 54 open.** Before launch: 0. After launch: 20. Before Cycle 3: 6. Later: 28. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -12,7 +12,7 @@ Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of 
 | Last run day | Feb 14; source access ends Feb 17 06:00 UTC |
 
 Sections A to D hold every open item. Section A was written for the run up to the first request.
-Production has collected nothing yet (as of Dec 31, 5 AM Pacific). Checks that only real flights can make are also in
+Production started collecting on Dec 31 at 3:45 PM Pacific: by 5:16 PM, 28 of 28 requests stored their answers, 25 flights enrolled, 11 records preserved, none missed or quarantined (checkpoint 340). Before that it had collected nothing (as of Dec 31, 5 AM Pacific). Checks that only real flights can make are also in
 [UV022_AFTER_DEPLOYMENT_CHECKS.md](UV022_AFTER_DEPLOYMENT_CHECKS.md).
 
 Tick an item only when its proof exists. **written**: code and unit tests. **tested**: run against a
@@ -268,6 +268,14 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       Columbia, Alberta, the Northwest Territories, Manitoba, Morocco, Cuba). None of the 20 airports the
       study can draw is in Canada, Morocco or Cuba (test on the signed pair selection), so no request is
       affected. The six-hourly check still fails if the running Node's rules go out of date. *written*
+- [ ] 158. **Weather for 24-hour records.** On Dec 31 the weather job chose no airport because it looked
+      only 9 hours ahead, and a 24-hour record is written 24 hours before its window. The first day's 24-hour
+      records have no wind, visibility, METAR or TAF. Look-ahead is now 27 hours (release 136, *written*, test pins
+      it). *Tick after a 24-hour production record written after the release holds wind and visibility.*
+- [ ] 159. **Unverified PRE readback.** One readback at 4:40 PM Dec 31 was unverified (no replay, the write was
+      acknowledged). Release 136 adds a fixed reason code to the tick so the cause shows next time. The record's
+      final state needs the owner queries 02 and 03 (checkpoint 340). *Tick when the verified-task count equals the kept-record
+      count, or the difference is explained by a named record.*
 
 ## C. Before Cycle 3 (by February 14)
 
@@ -573,6 +581,8 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       `UV022_AUDIT_LEDGER.md`; those that affected Cycle 2 were fixed. **Limit:** long lines were read in
       part, and the daily operating notes of UV020 and earlier only by their first lines. The ledger says
       which.
+- [ ] 160. **Weather for the Dec 31 24-hour records from a public archive.** The records are valid without it. An archive
+      source, an as-of rule (the report that existed at the cutoff) and a review are needed; nothing is built. **Owner decision.** Later.
 
 # Finished items and notes, by subject
 - [x] 151. **History of earlier days as an input: built. This item was wrong when added.** Records get the
@@ -580,6 +590,7 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       over 24 hours to 7 days, from the counts of earlier boards
       (`extended-features-history.json` and `extended-features-3.json`, both approved). They start empty on
       day 1 and fill as boards are collected. Only per-aircraft history is missing (item 148).
+
 
 ## 1. Dates that cannot move
 

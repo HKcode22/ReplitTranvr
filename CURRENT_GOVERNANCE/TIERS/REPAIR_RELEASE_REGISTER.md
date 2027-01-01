@@ -1888,3 +1888,7 @@ Owner database queries now separate cycles, reservations from stored answers, ex
 ## Release 135 (2026-12-31): checkpoint 339
 
 Real-flight rehearsal results part 2 (T-24h repeat passed, T-90m passed), extra-input census across three horizons, deadline margins. Documentation only; no collection rule, record, database object or signed value changes.
+
+## Release 136 (2026-12-31): weather look-ahead, PRE readback reason codes
+
+The weather job now looks 27 hours ahead (was 9) so 24-hour records get weather; an unverified PRE readback returns one of four fixed reason codes, counted in the tick outcomes. Checkpoint 340; checklist items 158 to 160. No signed value, schedule, record format or database object changes.

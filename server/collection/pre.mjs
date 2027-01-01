@@ -301,17 +301,17 @@ export async function preserveReviewedPreOnce(ref,port){
 }
 async function verifyCommittedPre(ref,port,packetId,expectedCanonical){
  let read;
- try{read=await port.readIndependentPre(ref,packetId)}catch{return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId}}
+ try{read=await port.readIndependentPre(ref,packetId)}catch{return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId,reason:"READ_FAILED"}}
  const ackView=snapshotMutationAck(read);
- if(ackView?.status!=="VERIFIED_COMMIT"||ackView.packetId!==packetId)return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};
+ if(ackView?.status!=="VERIFIED_COMMIT"||ackView.packetId!==packetId)return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId,reason:"READ_NOT_VERIFIED_COMMIT"};
  // An unreadable/malformed independent packet must not erase an acknowledged
  // commit identity. Keep the exact packet ID for read-only reconciliation.
  try{
   const packet=Object.getOwnPropertyDescriptor(read,"packet");
   if(!packet?.enumerable||!Object.hasOwn(packet,"value")||canonical(packet.value)!==expectedCanonical)
-   return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};
+   return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId,reason:"PACKET_DIFFERS"};
  }
- catch{return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};}
+ catch{return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId,reason:"PACKET_UNREADABLE"};}
  return {status:"PRE_FRAGMENT_VERIFIED",verified:true,packetId,labelQualified:false};
 }
 // Only for an existing exact pending packet returned by authoritative due

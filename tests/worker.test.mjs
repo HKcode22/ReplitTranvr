@@ -1456,3 +1456,11 @@ test("I405/T402 c02: abort observer starts an admitted tick in the same lane tur
  assert.deepEqual(observed,["entered"],"no new microtask before primary/private retention admission");
  assert.deepEqual(await result,{status:"PRE_TICK_COMPLETE",verified:1});
 });
+
+test("an unverified PRE readback reports a fixed reason code beside its outcome",async()=>{
+ // The reason is one of four fixed words; it is never error text. Counting it must not change the outcome counts.
+ const text=(await import("node:fs")).readFileSync(new URL("../server/collection/pre.mjs",import.meta.url),"utf8");
+ for(const r of ["READ_FAILED","READ_NOT_VERIFIED_COMMIT","PACKET_DIFFERS","PACKET_UNREADABLE"])assert.ok(text.includes('reason:"'+r+'"'),r);
+ const w=(await import("node:fs")).readFileSync(new URL("../server/collection/worker.mjs",import.meta.url),"utf8");
+ assert.ok(w.includes('"PRE_REASON_"+x.reason'));
+});
