@@ -13,6 +13,8 @@
 # An existing authorized caller can select one already-due candidate per dispatch.
 # Existing main/pilot/relay are not changed by this workflow file.
 name: UV022 branch-only manual execution (STOP DEFAULT)
+# Names each run by what it was asked to do, so the alarm check can see the watch.
+run-name: UV022 ${{ inputs.confirm }}
 on:
   workflow_dispatch:
     inputs:

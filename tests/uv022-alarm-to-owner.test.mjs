@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {ALARM_JOBS,alarmCheckDue,findRaisedAlarms} from "../scripts/uv022-alarm-to-owner.mjs";
+import {ALARM_JOBS,WATCH_RUN,alarmCheckDue,findRaisedAlarms,watchStopped} from "../scripts/uv022-alarm-to-owner.mjs";
 
 const now=Date.parse("2027-01-01T05:31:00Z");
 const api=(runs,jobs,ok=true)=>async url=>({ok,json:async()=>url.includes("/workflows/")?{workflow_runs:runs}:{jobs:jobs[url.split("/runs/")[1].split("/")[0]]}});
@@ -26,4 +26,17 @@ test("the alarm jobs exist and the check runs inside the owner-started wake",()=
  const job=yml.split("\n  uv022-alarm-to-owner:")[1].split(/\n  [a-z][a-z0-9-]+:\n/)[0];
  assert.match(job,/inputs\.confirm == 'UV022_BRANCH_ONE_WAKE_NO_PROVIDER'/);
  assert.ok(!job.includes("secrets."));
+});
+
+test("a watch that stops running is noticed, once named runs are old enough to judge",async()=>{
+ const run=(title,minutes)=>({display_title:title,created_at:new Date(now-minutes*60000).toISOString()});
+ const ask=runs=>watchStopped({token:"t",now,fetcher:api(runs,{})});
+ assert.equal(await ask([run(WATCH_RUN,50),run("UV022 UV022_OTHER",160)]),false);
+ assert.equal(await ask([run(WATCH_RUN,170),run("UV022 UV022_OTHER",5)]),true);
+ // Just released: no named run is old enough yet.
+ assert.equal(await ask([run("UV022 UV022_OTHER",30),run("UV022 branch-only manual execution (STOP DEFAULT)",170)]),false);
+});
+test("each run is named by what it was asked to do",()=>{
+ const yml=readFileSync(new URL("../.github/workflows/phase6-private-transport-two-login-readonly-manual.yml",import.meta.url),"utf8");
+ assert.match(yml,/^run-name: UV022 \$\{\{ inputs\.confirm \}\}$/m);
 });
