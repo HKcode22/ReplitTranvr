@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**TravelPlex call scenarios 7/7 (synthetic); finding: no stored airline waiver is active in 2027.** [Checkpoint](./2027-01-01/2027-01-01T09-34-30-138Z-c53e33f386a5.md).
+
 **X33-X35 data-truth audit and X36/X39 alert-table runs launched; stale science links fixed.** [Checkpoint](./2027-01-01/2027-01-01T09-33-41-954Z-ad4408c5d4a8.md).
 
 **TravelPlex requirement map and expanded queue; pilot-size result (4-5 travelers too few to measure accuracy); X23 inbound-aircraft upper bound launched.** [Checkpoint](./2027-01-01/2027-01-01T09-32-07-187Z-436ee9f65a0e.md).

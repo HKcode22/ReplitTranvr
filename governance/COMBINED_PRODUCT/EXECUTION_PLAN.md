@@ -500,8 +500,10 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [ ] **IN PROGRESS — X39 alert threshold table** (same run): false alarms and misses per 100 flights at several review budgets, in advisor language.
 
 **Product**
-- [ ] **X40 rules scenarios from the call:** waiver present/absent, other airline, fare difference, client policy, time of day, traveler type.
-- [ ] **X41 stale or missing waiver data** must never read as "free change".
+- [x] **PASS (synthetic software only; 7/7 local) — X40 rules scenarios from the call** ([tests](../../tests/travelplex-call-scenarios.test.mjs)): waiver present/absent, other airline, fare difference, client policy, time of day, traveler type.
+- [x] **PASS (scoped) — X41 stale or missing waiver data** does not read as a free change for the tested route, year and ticket-date cases (same tests).
+- [ ] **OPEN finding — waiver data is stale:** 34 bundled waivers, latest travel end 2026-12-15, none active in 2027; needs a permitted, dated refresh process.
+- [ ] **OPEN finding — unknown client name** is priced as allowed with fee (payer unknown, with a warning) rather than forced to verify; raise with the rules-engine owner.
 - [ ] **X42 notice measurement** against the partner's current 7 AM run (synthetic rehearsal, then real opted-in cases).
 - [ ] **X43 30-minute watch soak test** with source outages.
 - [ ] **X44 option freshness:** saved-board age and refusal when old.

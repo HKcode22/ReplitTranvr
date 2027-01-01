@@ -5,8 +5,8 @@ exist here. It does not mean it has been used on TravelPlex data: none has been.
 
 | Asked or promised | State | Evidence | Next step | Needs from owner or partner |
 |---|---|---|---|---|
-| Rules per flight and traveler type; client travel policy | Built; per-time-of-day and per-traveler-type coverage not audited | `server/booking/rules-engine.mjs`, `tests/rules-engine.test.mjs` (6/6 local) | Scenario audit (X40) | Real client policies |
-| Check for a waiver code before suggesting a change | Built on stored rule data; no live waiver feed | same; private route returns "agent must verify" | Measure stale-waiver handling (X41) | A permitted waiver source |
+| Rules per flight and traveler type; client travel policy | Built; office/after-hours routing and approval flag checked on synthetic cases; traveler-type rules not audited | `server/booking/rules-engine.mjs`, `tests/rules-engine.test.mjs` (6/6 local) | Audit traveler-type rules | Real client policies |
+| Check for a waiver code before suggesting a change | Built, but **no stored waiver is active in 2027** (latest travel end 2026-12-15); no live feed | X41 scenarios; private route returns "agent must verify" | Refresh waiver data with dated sources | A permitted waiver source |
 | Other airline means a new ticket; fare differences | Built as checks; no live fares | same | X40 | Live fares in the GDS |
 | Travelport first, Sabre second | Not connected | `governance/TRAVELPORT_CONNECTION.md`; email import works | Keep email intake for the pilot | Agency admin grants access |
 | Concur bookings | Synthetic adapter only | `server/integration/synthetic-concur.mjs` | X5 | A sample export |
