@@ -1,0 +1,59 @@
+name: Pilot X14 — data audit, leakage checks and weather feature ablation
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/pilot_x14_weather_ablation_audit.py'
+      - 'scripts/test_pilot_x14_weather_ablation_audit.py'
+      - '.github/workflows/pilot-x14-weather-ablation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pilot-x14-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  ablation:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Tests including leakage and planted-signal checks
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          PYTHONPATH=scripts python -m unittest -v test_pilot_x14_weather_ablation_audit
+      - name: Build 2025 FAA and METAR cohort, audit it, then fit
+        run: PYTHONPATH=scripts python scripts/pilot_x14_weather_ablation_audit.py x14
+      - name: Validate receipts
+        run: |
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          r=json.loads(Path('x14/report.json').read_text())
+          assert r['actualNativeFits']==16 and r['fitMonths']==['2025-01','2025-02','2025-03','2025-04']
+          assert r['calibrationMonths']==['2025-05','2025-06'] and r['testMonths']==['2025-07','2025-08']
+          assert not any(r[k] for k in ('customerReady','promotionAllowed','historicalReceiverTimeQualified'))
+          for t,v in r['targets'].items():
+            for f in v['fits']:
+              assert f['lastFitDate']<='2025-04-30'
+              assert hashlib.sha256((Path('x14')/t/f['artifact']).read_bytes()).hexdigest()==f['sha256']
+          assert r['leakagePass'], 'leakage sanity check failed: do not trust these fits'
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-x14-weather-ablation
+          path: x14/
+          retention-days: 30
+          if-no-files-found: warn

@@ -428,6 +428,17 @@ Owner-side TravelPlex authorization, real-itinerary, `LIVE_FAA_UNSIGNED_FEA` and
 
 **Independent readbacks (green):** X9/X10 [53103519272](https://github.com/HKcode22/ReplitTranvr/actions/runs/53103519272) on `523fc42a`; X11/X12/X13 interval recompute [53107747005](https://github.com/HKcode22/ReplitTranvr/actions/runs/53107747005) on `da7fd058`. Offline tests, governance and blind gate also green on `da7fd058`.
 
+### 12.12 D1/D2 data audit, leakage checks and X14 weather ablation (preregistered before first run)
+
+Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+METAR improves Brier. Expanded work list (additive):
+- [ ] **IN PROGRESS — D1 pre-training data audit** on the 2025 six-hub cohort: duplicate identities, per-month rows/unknown labels/events, FAA and weather coverage, missing share per column, constant columns, unseen categories, fit-to-later drift (PSI > 0.25), physical-range checks.
+- [ ] **IN PROGRESS — D2 leakage sanity checks:** shuffled-label model must score near chance (AUC 0.42–0.58); no single feature with AUC > 0.95; fit/calibration/test strictly ordered in time.
+- [ ] **IN PROGRESS — X14 feature ablation and baselines** ([script](../../scripts/pilot_x14_weather_ablation_audit.py), [tests](../../scripts/test_pilot_x14_weather_ablation_audit.py), [workflow](../../.github/workflows/pilot-x14-weather-ablation.yml)): STATIC / FAA / WEATHER / JOINT with CatBoost and LightGBM (16 fits), prevalence, route-hour rate and logistic baselines, FAA/weather/both outage masks. Fit Jan–Apr, calibrate May–Jun, test Jul–Aug and Sep–Dec. Fixed rule: weather adds value only if CatBoost Brier(JOINT) − Brier(FAA) 95% day-block interval is below zero in both test periods for both targets. Proxy cutoff T−150 minutes; receiver times unverified.
+- [ ] **PROPOSED — X15 calibration and error slices** on the best X14 feature set (hub, carrier, month, hour, weather severity).
+- [ ] **PROPOSED — X16 training-size and recency** comparison on the same test periods.
+- [ ] **PROPOSED — X17 earlier-notice horizons** (T−6 h and T−24 h weather proxy) to measure what is lost when warning earlier than the 2-hour window TravelPlex has today.
+- [ ] **PROPOSED — X18 forecast weather (TAF)** for destination and origin, which is the input that exists ahead of time.
+
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 
 Time to deadlines from this snapshot (PST): science freeze Jan 4 18:00 ≈ 107 h; code/evidence freeze Jan 5 20:00 ≈ 133 h; delivery Jan 5 23:59 ≈ 137 h.

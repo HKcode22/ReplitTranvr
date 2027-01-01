@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Data audit (D1), leakage checks (D2) and X14 weather ablation preregistered and launched; X6-X13 had omitted weather inputs.** [Checkpoint](./2027-01-01/2027-01-01T07-45-47-998Z-ba01ac71b7b6.md).
+
 **X13 Nov-Dec test: only the Material60 origin-unavailable blend survived; binary ordering stays everywhere. Queue-ordering research closed; evidence summary drafted.** [Checkpoint](./2027-01-01/2027-01-01T07-35-04-705Z-9a37d0c3072f.md).
 
 **X11/X12 done: origin-unavailable routed ranker supported for Material60 only (+386 captures at 10%), not cancellation; blend is an exploratory Material60 gain. X13 Nov-Dec later-period test preregistered and launched.** [Checkpoint](./2027-01-01/2027-01-01T07-14-41-695Z-da5d312c1004.md).
