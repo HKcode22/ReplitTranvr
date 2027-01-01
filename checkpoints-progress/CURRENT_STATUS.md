@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Private advisor/booking servers: route-sweep authentication test added and mutation-checked (local; CI pending).** Not a penetration test. [Checkpoint](./2027-01-01/2027-01-01T04-42-30-444Z-b0a092cc069d.md).
+
 **X7 balanced-mask training SUCCESS; augmentation not adopted.** LightGBM small unresolved Brier gains, CatBoost adverse on Material60; independent audit passed locally; X6 rerun in progress. [Checkpoint](./2027-01-01/2027-01-01T04-41-17-481Z-d1f7489c0efe.md).
 
 **X6 first CI run failed (CatBoostRanker scoring bug); repaired with native-reload regression, rerun launched; X6/X7 independent readback and TravelPlex delivery package added.** Local offline 1295/1295. No X6 result claimed. [Checkpoint](./2027-01-01/2027-01-01T04-39-11-799Z-7ade19885eff.md).
