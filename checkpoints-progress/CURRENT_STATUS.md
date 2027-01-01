@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**X11/X12 preregistered and launched: paired block-bootstrap capture intervals for the routed ranker, seed-averaged ranker and rank blend.** [Checkpoint](./2027-01-01/2027-01-01T06-56-16-210Z-523fc42a0f74.md).
+
 **X9 and X10 CI SUCCESS (run 53101582627): origin-unavailable ranker lift replicated from an April-selected route for both targets (capture only; no adoption); CatBoost grid not adopted; independent readback queued; X11 capture-uncertainty next.** [Checkpoint](./2027-01-01/2027-01-01T06-55-20-889Z-2174d617ed01.md).
 
 **X9 (earlier-fold routed ranker) and X10 (CatBoost grid) preregistered, built, synthetic e2e-tested; four parallel CI training jobs launched. Owner-side TravelPlex items set aside as non-blocking for model work.** [Checkpoint](./2027-01-01/2027-01-01T06-36-43-044Z-3bb91e5f6bb8.md).
