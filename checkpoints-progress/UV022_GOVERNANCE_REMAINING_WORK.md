@@ -1,6 +1,6 @@
 # UV022: production operation and remaining work
 
-Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **175 items: 108 done, 67 open.** Before launch: 0. After launch: 27. Before Cycle 3: 8. Later: 32. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **194 items: 108 done, 86 open.** Before launch: 0. After launch: 46. Before Cycle 3: 8. Later: 32. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -325,6 +325,72 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       Confirmed: the email did arrive at 9:39 PM PT (my first search was too narrow). Left: the duplicated-record test.
 - [ ] 169. **Counts hidden in public logs.** *Added Dec 31, 7:10 PM PT.* Some on/off flags are stored as GitHub
       secrets holding 0 or 1, so GitHub masks those digits in every count. Store the flags as variables.
+
+
+### Numbered production repairs and scientific acceptance — added on owner direction, Dec 31 PT
+
+These independently testable sub-items extend the linked existing work; parent items remain open until their own acceptance. P0 = immediate preservation/release risk; P1 = scientific reliability or quality. Candidate code is not production proof.
+
+- [ ] 176. **[P0] Per-task disposition for the 22 overdue records.** Related items: 164, 159, 162.
+      Production report 53099659958: 51 enrolled, 29 preserved, 22 overdue; recent watch 53099659782 kept 6/16. Read-only reconciliation by original task, horizon, cutoff, state, proof/receipt and acknowledgment. Distinguish verified, expired unfulfilled, unresolved and quarantined. Reconcile totals; never replay an uncertain purchase or backdate a PRE record.
+
+- [ ] 177. **[P0] Actual worker-session and queue coverage.** Related items: 170, 161, 26.
+      Producer 53099659818 cancelled; later PREPARE/PRE/attestation pending. Mode concurrency may replace a pending run even when cancel-in-progress is false. Candidate sessions last up to 30 minutes but exit after five failures. Measure actual first/last tick, uncovered seconds and queue delays, verify each due cutoff with disposable failure/overlap tests and live receipt evidence; no overlapping unsafe writes.
+
+- [ ] 178. **[P0] Narrow report-reader receipt access and 204 readback.** Related items: 175.
+      Production watch shows boardsEmpty UNREADABLE; report had SQLSTATE 42501 on clean.phase5_http_non200_receipt_v39. Reviewed candidate grants only source_reservation_sha256 and http_status. Verify restricted reader has both columns and no unnecessary rights, test 204 vs non-204 and no receipt, confirm live report. Coordinate with items 173/174; do not run broad grants.
+
+- [ ] 179. **[P1] Bounded alarm census pagination.** Related items: 168.
+      Prepared 45d853e6: first-page-only alarm lookup and incomplete heartbeat scan can hide failures. Test second and terminal pages, saturation, malformed/duplicate IDs, changing totals and job pagination; exact integrated CI and owner alarm readback required.
+
+- [ ] 180. **[P1] Completed monitoring heartbeat.** Related items: 168.
+      Prepared 7e700f79: queued, cancelled, stale, malformed, future and empty history cannot establish a healthy monitor. Verify completed job timestamp provenance, actual delivery and explicit trusted activation grace; a failed monitor is a heartbeat only, not a health success.
+
+- [ ] 181. **[P1] Alarm catch-up across missed wake windows.** Related items: 168, 161.
+      Current alarmCheckDue accepts minute 30–39 only. Reproduce missed slot under delayed/absent wake; implement bounded catch-up with stable per-alarm identity and no unbounded notification spam; disposable time-grid tests plus real owner delivery.
+
+- [ ] 182. **[P1] Delayed failure and rerun alarm identity.** Related items: 168.
+      Failure scan currently restricts run creation to 70 minutes, potentially excluding an older run that fails now. Use bounded completion-aware discovery with explicit incomplete-census alarm, deduplicate by run/job/attempt and distinguish cancelled vs failed. Verify delayed and rerun fixtures.
+
+- [ ] 183. **[P1] Bounded PRE roster reason evidence.** Related items: 159, 162, 171.
+      Prepared ce3381f3: >384-character merged reason strings fail the validator entirely. Preserve fixed reasons, deterministic bounded shard details and explicit truncation; integrated regression and live held-shard diagnostics. Does not recover lost records.
+
+- [ ] 184. **[P1] Unknown empty-provider aggregate stays unknown.** Related items: 167, 175.
+      Prepared 9a966d41: readDayCounts previously summed NULL as zero. Verify permission denial, empty readable cohort, zero, positive and mixed/malformed cases; PostgreSQL and protected reader acceptance. Unknown stays null; not counted as a confirmed empty response.
+
+- [ ] 185. **[P1] Extended-source denominator includes missing rows.** Related items: 92, 167, 168.
+      Prepared 9a966d41: inner join removed missing extended_feature rows from denominator. New correlated EXISTS counts every eligible fragment once and only marks it held if a non-null source feature exists. Real PG fixture with absent, duplicate, null and present extension rows; compare live counts.
+
+- [ ] 186. **[P1] Current-cycle attribution for feature and extended-source counts.** Related items: 92, 167.
+      Active source links alone do not prove current manifest. Establish exact lawful task/fragment/manifest association; test two cycles, duplicate links, expired links and missing rows with current restricted reader. Separate eligible, present, missing, unknown by feature and source; no new broad grant.
+
+- [ ] 187. **[P1] Current-cycle attribution for outcome label bundles.** Related items: 10, 13, 167.
+      readLabelCounts currently counts derived_release_bundle_v39 without a manifest predicate; report role grants only packet_id. Verify actual schema and lawful original signed association before changing query/column privileges. Cross-cycle and duplicate-label fixture; compare with Packet B ledger and unique scientific row identity.
+
+- [ ] 188. **[P1] Missing or malformed configured feature/source counts must not clear alarms.** Related items: 92, 168.
+      assessFeatureFill and assessSourceFill currently ignore an absent configured key. Distinguish truly insufficient eligible support from missing/incomplete telemetry with an explicit cohort count; malformed present counts never silently clear. Candidate partial validation below; full cohort support test pending.
+
+- [ ] 189. **[P0] Canonical release and evidence publication without pin drift.** Related items: 111, 172.
+      Four detached engineering commits 45d853e6, 7e700f79, ce3381f3, 9a966d41 must be integrated in existing candidate, exact CI verified and published through coordinated safe-gap release. Do not change canonical head alone: dispatcher requires head===approved code. Read back canonical checklist, all approval pins and first protected wakes. No new branch, no main merge.
+
+- [ ] 190. **[P1] End-to-end Phase 7B preservation quality census.** Related items: 13, 92, 100, 106, 131, 148.
+      Produce current-cycle per-horizon counts of all frozen and extra features, missingness, independently sourced weather, history and aircraft-chain inputs, Packet B labels and eligibility. Confirm as-of provenance, rights, post-expiry readability, label linkage and train/validation/test boundaries. No new paid requests or retroactive scientific fill without authorization; existing individual build items remain authoritative.
+
+- [ ] 191. **[P0] Prevent release-transition worker approval drift.** Related items: 177, 189, 35.
+      Dec 31 10:47–10:49 PM PT: attestation run 53101765534, job 164438691396, five consecutive UV022_PRE_ATTEST_UNMET V39_P5_POST_APPROVED_CODE_SHA refusals, then session stopped. Exact approval refusal is correct; coordinate draining/settling old signed sessions, all PRE/POST and relay pins, no-provider verified handoff and next-wake readback. No loosened SHA checks or replay. Verify exact current head and protected run, and reconcile any affected due attestations. Root cause of pin mismatch beyond overlap is not yet verified.
+
+- [ ] 192. **[P1] Exact original response attribution for study-day counts.** Related items: 164, 167, 176.
+      Existing cohort query joined tasks only by population query ID, potentially duplicating or misattributing tasks when different original responses map to different cohorts. Candidate joins exact immutable source_response_sha256 to response_hash and collapses only unambiguous source mappings. Ambiguous or missing matches remain in unknown cohort. Verify real PG two-response and ambiguous-source fixtures plus total task reconciliation; no inference of actual production duplicates.
+
+**Progress on 176/186/187/192:** Added read-only --pre-disposition to cycle-counts. Groups by original queue state, due/not-yet-due, write-clock presence and receipt presence using one transaction timestamp and active manifest; no task or flight IDs exported, no mutation. Ten isolated Node tests passed; integrated PostgreSQL and live readback pending. Actual 22-task individual reconciliation remains open. Original V0115 proves temporary source-link snapshot to verified task/manifest association; current report grants omit snapshot_id and durable fragment/bundle has no proven manifest field. Use purpose-limited aggregate design rather than broad grants or retained snapshot identity. See [checkpoint](2026-12-31/UV022_CHECKPOINT_20261231_PRE_DISPOSITION_AND_RELEASE_PIN_DRIFT.md).
+
+**Item 188 implementation follow-up (Dec 31 Pacific):** A configured frozen feature completely absent from all rows previously never appeared in jsonb_each. Candidate enumerates configured plus observed keys, counts every live-linked fragment once, and gives missing keys zero held rather than zero eligible; empty readable cohort returns explicit zero. Duplicate/inconsistent/missing result rows return unreadable, and configured extended sources absent from the registry raise a distinct alarm. Ten executed isolated Node tests passed; PostgreSQL fixture, complete registry scope and current-cycle attribution (186) remain open. Do not claim this reports all 16 inputs or all 170 supplementary inputs; the configured/observed frozen census is not a complete durable cohort. [Checkpoint](2026-12-31/UV022_CHECKPOINT_20261231_EXPECTED_FEATURE_DENOMINATOR.md). Candidate CI 53102716641 was cancelled when the next scratch commit queued; retain current 53103241904 until its result rather than continually replacing it.
+
+- [ ] 193. **[P0] Destination weather availability must precede the actual prediction cutoff.** Related items: 17, 60, 92, 158, 190.
+      Confirmed source defect: destination-weather.mjs recorded request start rather than completed retrieval, then admitted Math.abs(anchor-cacheTime)<=30 minutes (including future retrieval). Candidate timestamps completed batches and rejects later, stale, nonfinite or reversed clocks; existing observation/forecast issue checks retained. Eleven isolated Node tests executed and passed, plus integration test added for a request crossing the cutoff. Verify actual integrated tests and prospective production coverage. Audit any previously stored destination weather for as-of eligibility; if evidence cannot establish pre-cutoff availability, exclude affected inputs from qualified Phase 7B training rather than silently backdate or delete durable records. No demonstrated historical contamination; no extra provider requests. [Checkpoint](2026-12-31/UV022_CHECKPOINT_20261231_DESTINATION_WEATHER_ASOF.md).
+
+- [ ] 194. **[P1] Weather collection skip requires actual upcoming-airport batch coverage.** Related items: 17, 92, 158, 188, 193.
+      Previously the weather collector skipped based solely on the most recent branch commit, regardless of airport/product coverage, stale fetches or a future clock. Candidate reads upcoming airports first, then skips only if the fresh index has fresh METAR and TAF batch metadata for each requested airport; missing/invalid metadata falls through to the existing optional NOAA collection at the normal wake cadence. A batch response is not proof of a usable observation. Twelve isolated Node tests actually executed and passed. Exact integrated CI, observed weather readback and active-manifest airport selection remain open; verify that partial responses and new airport draws no longer silently suppress collection. No extra paid source scope or automatic new wake. [Checkpoint](2026-12-31/UV022_CHECKPOINT_20261231_WEATHER_BATCH_COVERAGE.md).
 
 ## C. Before Cycle 3 (by February 14)
 
@@ -670,6 +736,31 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       `phase5-primary-fids-expiry-no-provider.yml` and research expiry workflows; (e) read one hour with no run
       of ours on main and deletions still succeeding. The managed Cron backup stays on. The two "Pilot"
       workflows belong to teammates and are not touched.
+
+
+### December 31, 10:24 PM PT — independent production repair acceptance updates (items 162, 164, 168, 175)
+
+- Item 162: live ec1eb13b; PREPARE 53098610535 succeeded after finished T24 registries classified as elapsed rather than held. Exact affected roster dispositions remain open.
+- Item 164: run 53099659958 read 51 enrolled, 29 preserved, 22 overdue; watch 53099659782 kept 6/16 due. Reconcile every overdue task with original cutoff, receipt and acknowledgment; no replay or backdating.
+- Item 168 / F071 / #1174: candidate bounded run/job census refuses truncation, duplicate and malformed IDs, inconsistent totals. Nine isolated Node tests passed; integrated CI/live pending. Still open: missed alarm scheduling window, empty history vs trusted activation grace, completed heartbeat, delayed failures and duplicate-record fixtures.
+- Item 175: boardsEmpty still UNREADABLE in 53099659782; narrow grant and actual 204 readback pending. Unknown must not be treated as verified empty.
+
+See [independent checkpoint](2026-12-31/UV022_CHECKPOINT_20261231_2224_INDEPENDENT_ALARM_CENSUS.md). No checkbox changed; preserve existing numbered work and counts.
+
+
+### December 31, approximately 10:30 PM PT — further F071 and execution coverage repair (168, 170, 171)
+
+Candidate follow-up to 45d853e6: require a recent completed watch with valid chronological timestamps, not a dispatch or an empty run history. In an expected collection window a missing or cancelled watch now alarms; a completed failed watch remains a heartbeat only, never scientific clearance. Twelve isolated Node tests passed. Full CI and deployment pending. Trusted startup grace and late-completion failure search remain open. Live later-producer 53099659818 cancelled; next wave 53100694868 started, while PREPARE/PRE/attestation were pending. GitHub concurrency can replace pending runs even with cancel-in-progress false; do not assume this caused all losses. The 30-minute session candidate still stops on five consecutive failures. Measure actual uncovered seconds and per-cutoff dispositions, and test full session coverage under queue and failure pressure. See [checkpoint](2026-12-31/UV022_CHECKPOINT_20261231_2230_MONITOR_HEARTBEAT_AND_SESSION_GAPS.md). No checkbox changes.
+
+
+### December 31 Pacific — receipt evidence repair (items 159, 162, 164, 171)
+
+Reproduced F066 diagnostic defect: mergeRosterReconciliationCodes can return >384 characters, which validatedRosterReconciliationCodes rejects in full. Candidate keeps fixed reason labels, deterministically bounds shard detail, marks SHARD_CODES_TRUNCATED, and retains compatibility for normal inputs. Seven isolated Node tests executed/passed; integrated CI and live proof pending. This repairs evidence visibility, not lost records. Reconcile each of the 22 overdue original tasks under item 164 without replay. Additional read-only audit: readDayCounts sums unreadable empty-answer values as zero; label bundle count lacks manifest predicate. Keep both under items 167/175 and verify actual schema/role scope before fixing. [Checkpoint](2026-12-31/UV022_CHECKPOINT_20261231_ROSTER_REASON_RECEIPT_BOUND.md). No checkbox changes.
+
+
+### December 31 Pacific — scientific accounting repair (items 164, 167, 168, 175)
+
+Confirmed and corrected in candidate: readDayCounts previously collapsed NULL empty-receipt counts to zero; now unknown stays null and verified zero stays zero. readSourceFill previously inner-joined extended_feature, excluding every fragment without an extension from its source-coverage denominator. Candidate counts eligible live-linked fragments with correlated EXISTS, and counts a fragment as held only if its extension contains a non-null field for that source; repeated matches do not inflate counts. Ten isolated Node tests passed (mock SQL contract, not real PostgreSQL). Integrated CI/live role readback pending. True active-cycle manifest isolation for feature/extra/source counts and derived label bundles remains open; do not infer scope from active links or assume a column/grant exists. Reconcile 22 overdue tasks separately; unknown empty receipts remain conservatively owed in partial-loss arithmetic, not asserted as empty. [Checkpoint](2026-12-31/UV022_CHECKPOINT_20261231_YIELD_UNKNOWN_AND_SOURCE_DENOMINATOR.md). No checkbox change.
 
 # Finished items and notes, by subject
       Dec 31, 11:29 PM PT: (a) to (d) done. Private deletion removed 6 due records on the branch; relay pull 59

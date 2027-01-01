@@ -91,3 +91,18 @@ test("sessions bridge a slow wake and their jobs are not cut off",{skip:import.m
  assert.equal(jobs.length,4);
  for(const job of jobs)assert.ok(Number(job.match(/timeout-minutes: (\d+)/)[1])*60>=seconds+600,job.slice(0,60));
 });
+
+test("overlong roster reasons retain bounded fixed evidence and explicit truncation",async()=>{
+ const {mergeRosterReconciliationCodes:merge,validatedRosterReconciliationCodes:validate}=await import("../server/collection/receipt.mjs");
+ const codes=Array.from({length:8},(_,i)=>String(i).padStart(2,"0")+"A".repeat(38));
+ const prior=["CLAIMED_DAY_INDEX_UNAVAILABLE_NO_REPLAY","DAY_INDEX_EXPIRED_NO_REPLAY","DAY_INDEX_NOT_PUBLISHED","DAY_REVIEW_EXPIRED_NO_REPLAY","ROSTER_READ_UNAVAILABLE"].sort().join("|");
+ const raw=[...codes.map(c=>"SHARD_"+c),"HELD_SHARDS","HELD_DOMAIN"].sort().join("|");
+ assert.ok(raw.length>384);assert.equal(validate(raw),undefined);
+ const result=merge(prior,{heldShards:8,heldDomains:["opaque"],rejected:1,conflictingMembers:1,unavailableDays:1,heldShardCodes:codes});
+ assert.equal(validate(result),result);assert.ok(result.length<=384);
+ for(const c of [...prior.split("|"),"HELD_SHARDS","HELD_DOMAIN","REJECTED_MEMBERS","CONFLICTING_MEMBERS","UNAVAILABLE_DAY","SHARD_CODES_TRUNCATED"])assert.ok(result.split("|").includes(c),c);
+ assert.equal(merge(prior,{heldShards:8,heldDomains:["opaque"],rejected:1,conflictingMembers:1,unavailableDays:1,heldShardCodes:codes.slice().reverse()}),result);
+ const next=merge(result,{heldShardCodes:codes.map(x=>x.replace(/A/g,"B"))});
+ assert.equal(validate(next),next);assert.ok(next.split("|").includes("SHARD_CODES_TRUNCATED"));
+ assert.equal(merge("",{}),"");
+});

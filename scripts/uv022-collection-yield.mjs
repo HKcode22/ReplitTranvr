@@ -89,11 +89,16 @@ const OUTCOME_UNITS=
  "WHERE manifest_sha256=$1 AND category='OUTCOME_REST_UNIT_BUDGET' AND charge_day_utc>=$2::date AND charge_day_utc<$2::date+2";
 
 const sum=(rows,key)=>rows.reduce((n,r)=>n+(r[key]??0),0);
+// Unknown receipt access and malformed or incomplete aggregates are not zero.
+export function dayEmptyCount(rows,emptyColumn){
+ return emptyColumn===EMPTY_ANSWER_SQL&&rows.every(r=>Number.isSafeInteger(r.empty)&&r.empty>=0)?sum(rows,'empty'):null;
+}
 export async function readDayCounts(client,manifestSha256,day){
  const from=day+"T00:00:00.000Z",to=date(Date.parse(from)+DAY)+"T00:00:00.000Z",args=[manifestSha256,from,to];
  // Paused requests were never meant to be sent, so they are not a loss.
  const paused=[...loadPausedHorizons()];
- const byAirport=(await client.query(REQUESTS_BY_AIRPORT(await emptyAnswerColumn(client)),[...args,paused])).rows;
+ const emptyColumn=await emptyAnswerColumn(client);
+ const byAirport=(await client.query(REQUESTS_BY_AIRPORT(emptyColumn),[...args,paused])).rows;
  const byHorizon=(await client.query(RECORDS_BY_HORIZON,args)).rows;
  // null means "could not be read", which is reported and never counted as zero.
  let attested=null;
@@ -101,7 +106,8 @@ export async function readDayCounts(client,manifestSha256,day){
  let matched=null,outcomeUnits=null;
  try{matched=(await client.query(MATCHED_SQL,[manifestSha256,from,date(Date.parse(from)+2*DAY)+"T00:00:00.000Z",SETTLEMENT_PREFIX+"%"])).rows[0]?.matched??null}catch{matched=null}
  try{outcomeUnits=(await client.query(OUTCOME_UNITS,[manifestSha256,day])).rows[0]?.units??null}catch{outcomeUnits=null}
- return {...Object.fromEntries(["published","requested","stored","empty"].map(k=>[k,sum(byAirport,k)])),
+ return {...Object.fromEntries(["published","requested","stored"].map(k=>[k,sum(byAirport,k)])),
+  empty:dayEmptyCount(byAirport,emptyColumn),
   ...Object.fromEntries(["enrolled","preserved","missed","quarantined"].map(k=>[k,sum(byHorizon,k)])),
   attested,matched,outcomeUnits,byAirport,byHorizon};
 }
@@ -119,15 +125,27 @@ export async function readLabelCounts(client,manifestSha256){
 // means its temporary source link is still alive: records from an earlier cycle
 // or an earlier rule version must not count against today's sources. null means
 // the counts could not be read.
-export async function readFeatureFill(client){
+export const FEATURE_FILL_SQL=`WITH cohort AS (
+ SELECT f.row_id,(convert_from(f.packet_bytes,'UTF8')::jsonb)->'rows'->0->'featureBuckets' AS buckets
+ FROM phase7_private.pre_fragment_v39 f
+ WHERE EXISTS(SELECT 1 FROM phase7_private.pre_source_link_v39 l WHERE l.row_id=f.row_id AND l.expires_at_utc>clock_timestamp())
+), keys AS (
+ SELECT unnest($1::text[]) AS feature UNION SELECT jsonb_object_keys(buckets) FROM cohort
+)
+SELECT k.feature,count(c.row_id)::int records,
+ count(c.row_id) FILTER (WHERE jsonb_typeof(c.buckets->k.feature)<>'null')::int held
+FROM keys k LEFT JOIN cohort c ON true GROUP BY k.feature ORDER BY k.feature`;
+export async function readFeatureFill(client,expected=[]){
  try{
-  const rows=(await client.query(
-   "SELECT e.key feature,count(*)::int records,count(*) FILTER (WHERE jsonb_typeof(e.value)<>'null')::int held "+
-   "FROM phase7_private.pre_fragment_v39 f "+
-   "JOIN phase7_private.pre_source_link_v39 l ON l.row_id=f.row_id AND l.expires_at_utc>clock_timestamp() "+
-   "CROSS JOIN LATERAL jsonb_each((convert_from(f.packet_bytes,'UTF8')::jsonb)->'rows'->0->'featureBuckets') e "+
-   "GROUP BY e.key ORDER BY e.key")).rows;
-  return Object.fromEntries(rows.map(r=>[r.feature,{records:r.records,held:r.held}]));
+  if(!Array.isArray(expected)||expected.some(k=>typeof k!=="string"||! /^[a-z][a-z0-9_]{0,79}$/.test(k))||new Set(expected).size!==expected.length)return null;
+  const rows=(await client.query(FEATURE_FILL_SQL,[expected])).rows;
+  const entries=new Map();let denominator;
+  for(const r of rows){
+   if(typeof r.feature!=="string"||! /^[a-z][a-z0-9_]{0,79}$/.test(r.feature)||entries.has(r.feature)||!validFillCount(r)||denominator!==undefined&&denominator!==r.records)return null;
+   denominator=r.records;entries.set(r.feature,{records:r.records,held:r.held});
+  }
+  if(expected.some(k=>!entries.has(k)))return null;
+  return Object.fromEntries(entries);
  }catch{return null}
 }
 
@@ -163,26 +181,32 @@ export function extraSourceNames(parts){
  }
  return groups;
 }
+// Count every eligible fragment, even when its extension row is absent.
+// EXISTS also prevents repeated matching link/feature rows inflating counts.
+export const SOURCE_FILL_SQL="SELECT count(*)::int records,count(*) FILTER (WHERE EXISTS(SELECT 1 FROM uv022_research.extended_feature x " +
+    "CROSS JOIN LATERAL jsonb_each(x.features) e WHERE x.release_row_id::text=(convert_from(f.packet_bytes,'UTF8')::jsonb)->'rows'->0->>'releaseRowId' " +
+    "AND e.key=ANY($1::text[]) AND jsonb_typeof(e.value)<>'null'))::int held " +
+    "FROM phase7_private.pre_fragment_v39 f WHERE EXISTS(SELECT 1 FROM phase7_private.pre_source_link_v39 l WHERE l.row_id=f.row_id AND l.expires_at_utc>clock_timestamp())";
 export async function readSourceFill(client,groups){
  try{
   const out={};
   for(const [source,names] of Object.entries(groups)){
-   const row=(await client.query(
-    "SELECT count(*)::int records,count(*) FILTER (WHERE EXISTS(SELECT 1 FROM jsonb_each(x.features) e "+
-    "WHERE e.key=ANY($1::text[]) AND jsonb_typeof(e.value)<>'null'))::int held "+
-    "FROM phase7_private.pre_fragment_v39 f "+
-    "JOIN phase7_private.pre_source_link_v39 l ON l.row_id=f.row_id AND l.expires_at_utc>clock_timestamp() "+
-    "JOIN uv022_research.extended_feature x ON x.release_row_id::text=(convert_from(f.packet_bytes,'UTF8')::jsonb)->'rows'->0->>'releaseRowId'",[names])).rows[0];
+   const row=(await client.query(SOURCE_FILL_SQL,[names])).rows[0];
    out[source]={records:row.records,held:row.held};
   }
   return out;
  }catch{return null}
+}
+// Present malformed telemetry must never be interpreted as healthy.
+export function validFillCount(count){
+ return count!==null&&typeof count==="object"&&Number.isSafeInteger(count.records)&&count.records>=0&&Number.isSafeInteger(count.held)&&count.held>=0&&count.held<=count.records;
 }
 export function assessSourceFill(fill,{minimumRecords,minimumShare}={}){
  if(!minimumShare)return [];
  if(!fill)return [{problem:"EXTRA_SOURCES_UNREADABLE"}];
  return Object.entries(minimumShare).flatMap(([source,share])=>{
   const count=fill[source];
+  if(Object.hasOwn(fill,source)&&!validFillCount(count))return [{problem:"EXTRA_SOURCE_COUNT_INVALID",source}];
   return count&&count.records>=minimumRecords&&count.held<count.records*share
    ?[{problem:"INPUT_SOURCE_STOPPED",source,held:count.held,of:count.records}]:[];
  });
@@ -195,6 +219,7 @@ export function assessFeatureFill(fill,{minimumRecords,minimumShare}={}){
  if(minimumShare&&!fill)return [{problem:"FEATURES_UNREADABLE"}];
  return Object.entries(minimumShare??{}).flatMap(([feature,share])=>{
   const count=fill?.[feature];
+  if(fill&&Object.hasOwn(fill,feature)&&!validFillCount(count))return [{problem:"FEATURE_COUNT_INVALID",feature}];
   return count&&count.records>=minimumRecords&&count.held<count.records*share?[{problem:"FEATURE_MOSTLY_MISSING",feature,held:count.held,of:count.records}]:[];
  });
 }
@@ -253,11 +278,14 @@ export async function collectionYield({client,root,now,attestationOn=false,outco
  }
  const settings=yieldAlarmSettings(root);
  const lost=assessYield(days),partial=assessPartialLoss(days,settings.minimumShare,{attestationOn}),now_=[];
- const features=await readFeatureFill(client);
+ const features=await readFeatureFill(client,Object.keys(settings.features?.minimumShare??{}));
  now_.push(...assessFeatureFill(features,settings.features));
  const extra=await readExtraFill(client);
  now_.push(...assessExtraFill(extra,settings.extraInputs));
- const sources=await readSourceFill(client,extraSourceNames(loadExtendedParts()));
+ const groups=extraSourceNames(loadExtendedParts());
+ const missingSources=Object.keys(settings.extraSources?.minimumShare??{}).filter(source=>!Object.hasOwn(groups,source));
+ for(const source of missingSources)now_.push({problem:"EXTRA_SOURCE_NOT_CONFIGURED",source});
+ const sources=await readSourceFill(client,groups);
  now_.push(...assessSourceFill(sources,settings.extraSources));
  // A count that could not be read is unknown, which is not the same as fine.
  if(attestationOn)for(const d of days)if(d.attested===null&&d.byHorizon.some(h=>h.horizon==="T-6h"&&h.preserved>0))

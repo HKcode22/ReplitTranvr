@@ -4,9 +4,11 @@ import {assessYield,assessPartialLoss,yieldAlarmSettings,collectionYield,planned
 
 const root=process.cwd();
 const full={published:4,requested:4,stored:4,enrolled:9,preserved:8};
-const rows=(sql,c)=>sql.includes("GROUP BY q.airport_icao")?[{airport:"WSSS",published:c.published,requested:c.requested,stored:c.stored}]
+const rows=(sql,c)=>sql.includes("AS empty_readable")?[{empty_readable:true}]:sql.includes("GROUP BY q.airport_icao")?[{airport:"WSSS",published:c.published,requested:c.requested,stored:c.stored,empty:c.empty??0}]
  :sql.includes("GROUP BY horizon")?[{horizon:"T-6h",enrolled:c.enrolled,preserved:c.preserved,missed:0,quarantined:0}]:[c];
-const client=(on,counts)=>({query:async sql=>({rows:sql.includes("adb_phase6_authorization")?(on?[{manifest_sha256:"a".repeat(64)}]:[]):rows(sql,counts)})});
+const client=(on,counts)=>({query:async (sql,args)=>({rows:sql.includes("adb_phase6_authorization")?(on?[{manifest_sha256:"a".repeat(64)}]:[])
+ :sql.includes("WITH cohort AS")?(args?.[0]??[]).map(feature=>({feature,records:0,held:0}))
+ :sql.includes("::int records")?[{records:0,held:0}]:rows(sql,counts)})});
 const at=text=>Date.parse(text);
 
 test("a finished day that kept nothing is named with the first empty step",()=>{
@@ -91,4 +93,58 @@ test("the report reads the same matched-review path the matching job writes",asy
  for(const text of ['"data-collection/phase5/frozen/p7review_"','"HKcode22/ReplitTranvr:"'])assert.ok(writer.includes(text),text);
  assert.ok(writer.includes('settlementKind="DETACHED_CONDITIONAL_SETTLEMENT"'));
  assert.ok(report.includes("HKcode22/ReplitTranvr:DETACHED_CONDITIONAL_SETTLEMENT:v1"));
+});
+
+test("daily empty receipt accounting preserves unknown versus verified zero",async()=>{
+ const {dayEmptyCount,EMPTY_ANSWER_SQL,readDayCounts}=await import("../scripts/uv022-collection-yield.mjs");
+ const unread="NULL::int AS empty";
+ assert.equal(dayEmptyCount([{empty:null}],unread),null);
+ assert.equal(dayEmptyCount([],unread),null);
+ assert.equal(dayEmptyCount([],EMPTY_ANSWER_SQL),0);
+ assert.equal(dayEmptyCount([{empty:0}],EMPTY_ANSWER_SQL),0);
+ assert.equal(dayEmptyCount([{empty:2},{empty:3}],EMPTY_ANSWER_SQL),5);
+ assert.equal(dayEmptyCount([{empty:2},{empty:null}],EMPTY_ANSWER_SQL),null);
+ assert.equal(dayEmptyCount([{empty:-1}],EMPTY_ANSWER_SQL),null);
+ const inner=client(true,full);
+ const result=await readDayCounts({query:async(sql,args)=>sql.includes("AS empty_readable")?{rows:[{empty_readable:false}]}:inner.query(sql,args)},"a".repeat(64),"2027-01-01");
+ assert.equal(result.empty,null);
+});
+test("source coverage keeps the eligible record denominator when extra rows are absent",async()=>{
+ const {readSourceFill,SOURCE_FILL_SQL,assessSourceFill}=await import("../scripts/uv022-collection-yield.mjs");
+ const result=await readSourceFill({query:async(sql,args)=>{
+  assert.equal(sql,SOURCE_FILL_SQL);assert.deepEqual(args,[["wind"]]);
+  assert.match(sql,/FROM phase7_private\.pre_fragment_v39 f WHERE EXISTS/);
+  assert.doesNotMatch(sql,/JOIN uv022_research\.extended_feature/);
+  return {rows:[{records:40,held:4}]};
+ }},{NOAA:["wind"]});
+ assert.deepEqual(result,{NOAA:{records:40,held:4}});
+ assert.deepEqual(assessSourceFill(result,{minimumRecords:20,minimumShare:{NOAA:0.5}}),[{problem:"INPUT_SOURCE_STOPPED",source:"NOAA",held:4,of:40}]);
+ assert.equal(await readSourceFill({query:async()=>{throw Error("denied")}},{NOAA:["wind"]}),null);
+});
+
+test("malformed present feature and source counts cannot clear monitoring",async()=>{
+ const {validFillCount,assessFeatureFill,assessSourceFill}=await import("../scripts/uv022-collection-yield.mjs");
+ for(const value of [null,{}, {records:-1,held:0},{records:4,held:5},{records:4,held:-1},{records:NaN,held:0},{records:4,held:1.5},{records:"4",held:2}]){
+  assert.equal(validFillCount(value),false);
+  assert.deepEqual(assessFeatureFill({wind:value},{minimumRecords:20,minimumShare:{wind:0.5}}),[{problem:"FEATURE_COUNT_INVALID",feature:"wind"}]);
+  assert.deepEqual(assessSourceFill({NOAA:value},{minimumRecords:20,minimumShare:{NOAA:0.5}}),[{problem:"EXTRA_SOURCE_COUNT_INVALID",source:"NOAA"}]);
+ }
+ assert.equal(validFillCount({records:0,held:0}),true);
+ assert.equal(validFillCount({records:4,held:4}),true);
+});
+
+test("expected feature absent from every eligible row is counted, not dropped",async()=>{
+ const {readFeatureFill,FEATURE_FILL_SQL,assessFeatureFill}=await import("../scripts/uv022-collection-yield.mjs");
+ const fill=await readFeatureFill({query:async(sql,args)=>{
+  assert.equal(sql,FEATURE_FILL_SQL);assert.deepEqual(args,[["wind_bin"]]);
+  assert.match(sql,/LEFT JOIN cohort c ON true/);assert.match(sql,/SELECT unnest\(\$1::text\[\]\)/);
+  return {rows:[{feature:"wind_bin",records:40,held:0}]};
+ }},["wind_bin"]);
+ assert.deepEqual(assessFeatureFill(fill,{minimumRecords:20,minimumShare:{wind_bin:0.5}}),[{problem:"FEATURE_MOSTLY_MISSING",feature:"wind_bin",held:0,of:40}]);
+ const ask=rows=>readFeatureFill({query:async()=>({rows})},["wind_bin"]);
+ assert.deepEqual(await ask([{feature:"wind_bin",records:0,held:0}]),{wind_bin:{records:0,held:0}});
+ assert.equal(await ask([]),null);
+ assert.equal(await ask([{feature:"wind_bin",records:40,held:3},{feature:"wind_bin",records:40,held:3}]),null);
+ assert.equal(await ask([{feature:"wind_bin",records:40,held:3},{feature:"visibility_bin",records:4,held:3}]),null);
+ assert.equal(await ask([{feature:"wind_bin",records:4,held:5}]),null);
 });

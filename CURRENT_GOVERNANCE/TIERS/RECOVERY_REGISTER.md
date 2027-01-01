@@ -2826,3 +2826,19 @@ Observed in production on the first day of collection. Times are Pacific. A fix 
 | F071 | Dec 31, 8:12 PM | Loss alarms and daily-report failures on the branch emailed nobody | Worker runs belong to the bot that started them | Built (alarm job in the wake, watch heartbeat); not released; email arrival not yet read | 168 |
 | F072 | Dec 31, 8:14 PM | The watch counted an empty provider answer (204) as a list not stored | The stored count never looked at the recorded HTTP status | First release (8:51 PM) crashed both reports: the report user may not read the receipts (42501). Fixed to report without them; needs one grant | 175 |
 | F066 update | Dec 31, 10 PM | Held lists were finished 24-hour lists (T24_REGISTRY_CLOCK after validity ended) | The reader did not separate finished from held | Fixed, not yet read back | 162 |
+
+
+### Dec 31, 10:24 PM PT — F071 follow-up and F065/F066/F072 evidence
+[#1174](https://github.com/HKcode22/ReplitTranvr/issues/1174): candidate bounded alarm run/job census rejects incomplete results; nine isolated tests passed, integrated CI pending. PREPARE 53098610535 success; 22 overdue records remain unresolved; watch 53099659782 empty count UNREADABLE. [Checkpoint](../../checkpoints-progress/2026-12-31/UV022_CHECKPOINT_20261231_2224_INDEPENDENT_ALARM_CENSUS.md). No binary closure.
+
+
+### Dec 31, approximately 10:30 PM PT — F071 heartbeat follow-up; F063 session coverage
+A named pending/cancelled watch and an empty history could be mistaken for a healthy monitor. Candidate requires completed success/failure with a recent valid run clock; 12 isolated tests passed. No current production incident attributed to this defect. Existing 168, 170, 171 stay open. Later producer 53099659818 cancelled; next wave 53100694868 started, and three other modes were pending. Investigate queue coverage and five-failure early exit before changing custody behavior. [Checkpoint](../../checkpoints-progress/2026-12-31/UV022_CHECKPOINT_20261231_2230_MONITOR_HEARTBEAT_AND_SESSION_GAPS.md).
+
+
+### Dec 31 Pacific — F066 bounded roster receipt evidence (existing 159/162/164/171)
+Confirmed deterministic mismatch: merged code string may exceed its validator's 384 character ceiling, losing all reason codes. Candidate retains fixed labels, bounded sorted shard detail and explicit truncation. Seven local isolated tests passed; integrated CI and live acceptance pending. No change to custody, cutoff, selection, no-replay or claim that overdue records recovered. [Checkpoint](../../checkpoints-progress/2026-12-31/UV022_CHECKPOINT_20261231_ROSTER_REASON_RECEIPT_BOUND.md).
+
+
+### Dec 31 Pacific — F068/F072 scientific yield accounting repair
+Candidate fixes unknown empty-answer aggregate becoming zero and extended-source denominator excluding missing extension rows. Ten isolated Node tests passed, including mocked SQL contract; real PG/integrated CI and production readback remain pending. Source, feature and derived label active-cycle isolation requires verified schema and grants. Existing items 164/167/168/175 open. [Checkpoint](../../checkpoints-progress/2026-12-31/UV022_CHECKPOINT_20261231_YIELD_UNKNOWN_AND_SOURCE_DENOMINATOR.md). No closure or provider/DB mutation.

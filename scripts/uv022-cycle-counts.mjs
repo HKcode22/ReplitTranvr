@@ -5,6 +5,7 @@
 import {pathToFileURL} from "node:url";
 import {resolve} from "node:path";
 import {ownerDatabaseUrl} from "./uv022-owner-report-reader.mjs";
+import {readPreDisposition} from "./uv022-pre-disposition.mjs";
 
 // The frozen chronological split, by study day.
 export const splitOf=day=>day<=20?"train":day<=25?"validation":"test";
@@ -17,15 +18,18 @@ export const REQUESTS_SQL=
  "FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 GROUP BY 1,2,3,4 ORDER BY 1,3,4";
 // A record belongs to the day of the request whose response it was read from.
 export const RECORDS_SQL=
- "WITH source AS (SELECT DISTINCT b.population_query_id::text AS population_query_id,q.run_day_index,q.airport_icao,q.slot_id "+
+ "WITH source_candidates AS (SELECT DISTINCT b.population_query_id::text AS population_query_id,b.response_hash,q.run_day_index,q.airport_icao,q.slot_id "+
  "FROM clean.phase5_fids_original_binding_v39 b JOIN clean.phase5_fids_allowed_query_v39 q "+
- "ON q.query_digest=b.query_digest AND q.manifest_sha256=b.manifest_sha256 WHERE b.manifest_sha256=$1) "+
+ "ON q.query_digest=b.query_digest AND q.manifest_sha256=b.manifest_sha256 WHERE b.manifest_sha256=$1), "+
+ // Only an unambiguous original response/cohort can receive a task's count.
+ "source AS (SELECT population_query_id,response_hash,min(run_day_index) run_day_index,min(airport_icao) airport_icao,min(slot_id) slot_id "+
+ "FROM source_candidates GROUP BY population_query_id,response_hash HAVING count(*)=1) "+
  "SELECT s.run_day_index AS day,s.airport_icao airport,s.slot_id slot,t.horizon,count(*)::int enrolled,"+
  "count(*) FILTER (WHERE t.state='VERIFIED_ON_TIME')::int preserved,count(*) FILTER (WHERE t.state='MISSED')::int missed,"+
  "count(*) FILTER (WHERE t.state='QUARANTINED')::int quarantined,"+
  // Past its cutoff with no final state: neither kept nor reported as lost yet.
  "count(*) FILTER (WHERE t.state NOT IN ('VERIFIED_ON_TIME','MISSED','QUARANTINED') AND t.prediction_cutoff_utc<=clock_timestamp())::int overdue "+
- "FROM clean.phase5_cd_pre_task_v39 t LEFT JOIN source s ON s.population_query_id=t.source_population_query_id "+
+ "FROM clean.phase5_cd_pre_task_v39 t LEFT JOIN source s ON s.population_query_id=t.source_population_query_id AND s.response_hash=t.source_response_sha256 "+
  "WHERE t.manifest_sha256=$1 GROUP BY 1,2,3,4 ORDER BY 1,3,4";
 
 const FIELDS=["planned","requested","stored","enrolled","preserved","missed","quarantined","overdue"];
@@ -54,12 +58,23 @@ export async function readCycleCounts(client){
  return {status:requests.length?"UV022_CYCLE_COUNTS":"UV022_NOTHING_PUBLISHED_YET",asOfUtc:new Date().toISOString(),...cycleCounts(requests,records)};
 }
 
+// Explicit, separate count-only reconciliation with a consistent database snapshot.
+export async function readCurrentPreDisposition(client){
+ await client.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+ try{
+  const on=(await client.query("SELECT manifest_sha256,transaction_timestamp() AS as_of FROM clean.adb_phase6_authorization WHERE singleton_key=true AND enabled")).rows[0];
+  const result=on?{status:"UV022_PRE_DISPOSITION",...await readPreDisposition(client,on.manifest_sha256,new Date(on.as_of).toISOString())}:{status:"UV022_NO_CYCLE_SWITCHED_ON"};
+  await client.query("COMMIT");return result;
+ }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}
+}
+
 async function main(){
  const {default:pg}=await import("pg");
  const client=new pg.Client({connectionString:ownerDatabaseUrl(process.env.UV022_OWNER_DATABASE_URL),connectionTimeoutMillis:8000,
   query_timeout:60000,application_name:"uv022_cycle_counts",options:"-c default_transaction_read_only=on"});
  await client.connect();
  try{
+  if(process.argv.includes("--pre-disposition")){console.log(JSON.stringify(await readCurrentPreDisposition(client)));return;}
   const {rows=[],...summary}=await readCycleCounts(client);
   console.log(JSON.stringify(summary));
   for(const row of rows)console.log(JSON.stringify(row));
