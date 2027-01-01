@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**TravelPlex requirement map and expanded queue; pilot-size result (4-5 travelers too few to measure accuracy); X23 inbound-aircraft upper bound launched.** [Checkpoint](./2027-01-01/2027-01-01T09-32-07-187Z-436ee9f65a0e.md).
+
 **X22 forecast test inconclusive (reader dropped final blocks); X30 full-reader six-hub forecast test launched.** [Checkpoint](./2027-01-01/2027-01-01T09-29-58-865Z-3c08f6ebf734.md).
 
 **X28 (clean): same-day disruptions improve Material60 at all three feed delays; cancellation rule not met. Evidence summary updated; X22 forecasts still running.** [Checkpoint](./2027-01-01/2027-01-01T08-59-59-391Z-e0179c03c62c.md).
