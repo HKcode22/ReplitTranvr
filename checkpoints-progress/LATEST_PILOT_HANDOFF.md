@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**D1/D2 passed; weather helps Material60; accuracy fades with earlier warning (X17). X22 forecast-weather study launched.** [Checkpoint](./2027-01-01/2027-01-01T08-32-03-180Z-24cf3921f582.md).
+
 **Experiment bank X18-X21 launched (8 parallel jobs on one audited matrix; new traffic and past-only history inputs).** [Checkpoint](./2027-01-01/2027-01-01T07-51-45-338Z-30e956d39723.md).
 
 **X17 (earlier-notice horizons) and X16 (training size/recency) launched alongside X14.** [Checkpoint](./2027-01-01/2027-01-01T07-46-43-136Z-cc5a448b6629.md).

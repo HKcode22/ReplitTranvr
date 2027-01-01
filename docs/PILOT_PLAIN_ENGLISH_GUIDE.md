@@ -25,6 +25,15 @@
 
 These used FAA inputs only, without weather. The runs below fix that.
 
+## Answered on January 1
+| Question | Answer |
+|---|---|
+| Is the data clean? (D1) | No duplicates or impossible values. Destination weather is missing for about 9 flights in 10 |
+| Is the model cheating? (D2) | No sign of it: trained on scrambled answers, it does no better than chance |
+| Does weather help? (X14) | Yes for long delays or cancellations; unclear for cancellations alone |
+| Can we warn earlier? (X17) | Accuracy fades fast. At 10% review, serious disruptions caught: 26% at 2.5 hours, 19% at 6 hours, 18% at 24 hours, about what the timetable alone gives |
+| Does more data help? (X16) | Not more of the same data |
+
 ## Running now
 | Experiment | Question |
 |---|---|
