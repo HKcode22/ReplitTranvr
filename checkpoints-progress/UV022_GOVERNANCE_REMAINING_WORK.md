@@ -640,6 +640,8 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
 
 - [ ] 175. **Empty provider answers counted as losses.** *Added Dec 31, 8:20 PM PT.* The watch and daily report now
       leave HTTP 204 answers out of what is owed (F072). *Tick when released and a watch shows `boardsEmpty`.*
+      Dec 31, 9:15 PM PT: the first release crashed the watch and daily report (permission 42501, fixed). The
+      report user cannot read the receipts, so this needs one grant by you, with item 173.
 - [ ] 173. **Run V0133 in production.** *Added Dec 31, 7:45 PM PT.* Only after item 174 is finished: main's
       deletion checks the function body too, and would stop deleting. Then the variable
       `P6_PRIVATE_EPOCH_DEADLINE_PROFILE` becomes `V0133_DERIVED_PROOF_METADATA` (under that profile the branch

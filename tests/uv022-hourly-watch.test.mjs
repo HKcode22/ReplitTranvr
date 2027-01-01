@@ -17,6 +17,7 @@ const client=(x,on=true)=>({query:async(sql,args)=>({rows:[
  sql.includes("int overdue")?{overdue:x.overdue}:
  sql.includes("GROUP BY q.airport_icao")?{airport:"WSSS",published:x.published,requested:0,stored:0}:
  sql.includes("GROUP BY horizon")?{horizon:"T-6h",enrolled:0,preserved:0}:
+ sql.includes("empty_readable")?{empty_readable:true}:
  sql.includes("int asked")?{asked:x.asked,stored:x.stored,empty:x.empty,first:new Date(now-9000000)}:
  sql.includes("service_window_end_utc) last")?{first:new Date(now-5*3600000),last:new Date(now-3*3600000)}:
  sql.includes("int due")?{due:x.due,kept:x.kept,uncertain:x.uncertain,six:Date.parse(args[2])<now-6*3600000?x.waiting:x.six}:
@@ -60,4 +61,17 @@ test("the wake starts the watch every hour, and the watch cannot spend or write"
  const job=yml.split("\n  protected-branch-hourly-watch:")[1].split("\n  protected-branch-cycle-package:")[0];
  assert.match(job,/inputs\.confirm == 'UV022_HOURLY_WATCH_NO_PROVIDER'/);
  assert.ok(!job.includes("secrets.AERODATABOX_API_KEY")&&!job.includes("--apply")&&!job.includes("--clear"));
+});
+
+test("a report user that cannot read the receipts still reports, and says so",async()=>{
+ const base=client({...healthy,stored:3}),asked=[];
+ const denied={query:async(sql,args)=>{
+  if(sql.includes("empty_readable"))return {rows:[{empty_readable:false}]};
+  assert.ok(!sql.includes("phase5_http_non200_receipt_v39"),"read without permission");
+  const r=await base.query(sql,args);
+  return sql.includes("int asked")?{rows:r.rows.map(x=>({...x,empty:null}))}:r;
+ }};
+ const r=await hourlyWatch({client:denied,root,now,attestationOn:true,outcomesOn:true});
+ assert.equal(r.lastTwoHours.boardsEmpty,"UNREADABLE");
+ assert.deepEqual(r.problems.map(p=>p.problem),["ANSWERS_NOT_STORED"]);
 });

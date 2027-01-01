@@ -46,15 +46,22 @@ export async function readOverdue(client,manifestSha256,now,paused=loadPausedHor
 export const EMPTY_ANSWER_SQL=
  "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 a JOIN clean.phase5_http_non200_receipt_v39 n "+
  "ON n.source_reservation_sha256=a.reservation_sha256 WHERE a.query_digest=q.query_digest AND n.http_status=204))::int AS empty";
+// The production report user may not be allowed to read the receipts (V0130 took
+// them from everyone). Then empty answers cannot be told apart and count as owed,
+// as before, rather than stopping the whole report.
+export async function emptyAnswerColumn(client){
+ const q=await client.query("SELECT has_table_privilege(to_regclass('clean.phase5_http_non200_receipt_v39'),'SELECT') AS empty_readable");
+ return q.rows[0]?.empty_readable===true?EMPTY_ANSWER_SQL:"NULL::int AS empty";
+}
 // One row per airport, all counted over the same requests: those planned for that
 // UTC day of this cycle. "stored" follows each request to its own response, so
 // another cycle's responses are never counted.
-const REQUESTS_BY_AIRPORT=
+const REQUESTS_BY_AIRPORT=empty=>
  "SELECT q.airport_icao airport,count(*)::int published,"+
  "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 a WHERE a.query_digest=q.query_digest))::int requested,"+
  "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b JOIN clean.fids_query_response r "+
  "ON r.population_query_id=b.population_query_id AND r.response_hash=b.response_hash WHERE b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256))::int stored,"+
- EMPTY_ANSWER_SQL+
+ empty+
  " FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 AND q.planned_dispatch_utc>=$2 AND q.planned_dispatch_utc<$3 AND NOT (q.horizon=ANY($4::text[])) GROUP BY q.airport_icao ORDER BY 1";
 // Records are counted by the UTC day of their cutoff.
 const RECORDS_BY_HORIZON=
@@ -85,7 +92,7 @@ export async function readDayCounts(client,manifestSha256,day){
  const from=day+"T00:00:00.000Z",to=date(Date.parse(from)+DAY)+"T00:00:00.000Z",args=[manifestSha256,from,to];
  // Paused requests were never meant to be sent, so they are not a loss.
  const paused=[...loadPausedHorizons()];
- const byAirport=(await client.query(REQUESTS_BY_AIRPORT,[...args,paused])).rows;
+ const byAirport=(await client.query(REQUESTS_BY_AIRPORT(await emptyAnswerColumn(client)),[...args,paused])).rows;
  const byHorizon=(await client.query(RECORDS_BY_HORIZON,args)).rows;
  // null means "could not be read", which is reported and never counted as zero.
  let attested=null;

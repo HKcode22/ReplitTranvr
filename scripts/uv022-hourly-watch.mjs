@@ -8,13 +8,13 @@ import {pathToFileURL} from "node:url";
 import {resolve} from "node:path";
 import {readCycleWindows,collectionWindow} from "../server/collection/cycle-window.mjs";
 import {loadPausedHorizons} from "../server/collection/paused-horizons.mjs";
-import {readOverdue,unpublishedDay,yieldAlarmSettings,EMPTY_ANSWER_SQL,ATTESTED_SQL,MATCHED_SQL,SETTLEMENT_PREFIX} from "./uv022-collection-yield.mjs";
+import {readOverdue,unpublishedDay,yieldAlarmSettings,emptyAnswerColumn,ATTESTED_SQL,MATCHED_SQL,SETTLEMENT_PREFIX} from "./uv022-collection-yield.mjs";
 
 const MINUTE=60000,HOUR=3600000,iso=ms=>new Date(ms).toISOString();
 const RECENT_MS=2*HOUR;
 // Boards asked for in a period, and how many have a stored answer.
-const BOARDS="SELECT count(*)::int asked,count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b "+
- "WHERE b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256))::int stored,"+EMPTY_ANSWER_SQL+",min(q.planned_dispatch_utc) first "+
+const BOARDS=emptyColumn=>"SELECT count(*)::int asked,count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b "+
+ "WHERE b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256))::int stored,"+emptyColumn+",min(q.planned_dispatch_utc) first "+
  "FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 AND q.planned_dispatch_utc>=$2 AND q.planned_dispatch_utc<$3 "+
  "AND NOT (q.horizon=ANY($4::text[])) AND EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 a WHERE a.query_digest=q.query_digest)";
 // Records whose cutoff has passed. Anything not verified on time is lost,
@@ -49,7 +49,8 @@ export async function hourlyWatch({client,root,now,attestationOn=false,outcomesO
  if(overdue>0)add("REQUESTS_NOT_SENT",overdue);
 
  const paused=[...loadPausedHorizons()];
- const boards=await row(BOARDS,[m,iso(now-RECENT_MS-15*MINUTE),iso(now-15*MINUTE),paused]);
+ const boards=await row(BOARDS(await emptyAnswerColumn(client)),[m,iso(now-RECENT_MS-15*MINUTE),iso(now-15*MINUTE),paused]);
+ // null: this user cannot read the receipts.
  const empty=boards.empty??0,owed=boards.asked-empty;
  if(owed>0&&boards.stored<owed*minimumShare.stored)add("ANSWERS_NOT_STORED",owed-boards.stored,owed);
  // Two or more stored boards of one horizon and not one flight waiting for its record.
@@ -86,7 +87,7 @@ export async function hourlyWatch({client,root,now,attestationOn=false,outcomesO
  }
  return {status:problems.length?"UV022_LOSING_DATA_NOW":"UV022_WATCH_CLEAR",alarm:problems.length>0,problems,
   asOfUtc:iso(now),recordCutoffRangeUtc:[iso(now-RECENT_MS),iso(now-5*MINUTE)],
-  lastTwoHours:{boardsAsked:boards.asked,boardsStored:boards.stored,boardsEmpty:empty,recordsDue:records.due,recordsKept:records.kept,attested,matched}};
+  lastTwoHours:{boardsAsked:boards.asked,boardsStored:boards.stored,boardsEmpty:boards.empty===null?"UNREADABLE":empty,recordsDue:records.due,recordsKept:records.kept,attested,matched}};
 }
 const DAY_AHEAD=24*HOUR,MINIMUM_RECORDS=4;
 
