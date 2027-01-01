@@ -274,6 +274,7 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       only 9 hours ahead, and a 24-hour record is written 24 hours before its window. The first day's 24-hour
       records have no wind, visibility, METAR or TAF. Look-ahead is now 27 hours (release 136, *written*, test pins
       it). *Tick after a 24-hour production record written after the release holds wind and visibility.*
+      Dec 31, 10:58 PM PT: weather collected and published for 4 airports (runs 53101765531, 53098220351).
 - [ ] 159. **Unverified PRE readback.** One readback at 4:40 PM Dec 31 was unverified (no replay, the write was
       acknowledged). Release 136 adds a fixed reason code to the tick so the cause shows next time. The record's
       final state needs the owner queries 02 and 03 (checkpoint 340). *Tick when the verified-task count equals the kept-record
@@ -298,8 +299,12 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
 - [ ] 164. **Account for every due record of Day 1.** *Added Dec 31, 7:10 PM PT.* Per horizon: due, verified,
       missed, quarantined, never claimed. Includes the records behind the watch's 14 of 24 and the one
       unverified write (item 159).
+      Dec 31, 10:20 PM PT, Day 1 24-hour records (run 53099659958): 64 planned, 62 requested, 55 stored,
+      51 enrolled, 29 kept, 22 overdue and never written, 0 marked missed or quarantined. Left: the last
+      requests of the day, the 4 stored and not enrolled, and why overdue ones are not marked missed.
 - [ ] 165. **First 6-hour and 90-minute records read in production.** *Added Dec 31, 7:10 PM PT.* Due Jan 1
       10:00 AM PT and from 2:15 PM PT, with weather present and the margin before each cutoff.
+      Jan 1: record sessions are 30 minutes from release e70f04b6, so a slow wake leaves no gap.
 - [ ] 166. **Private packets reach their deadline before the sweep deletes them.** *Added Dec 31, 7:10 PM PT.*
       Cause found at 7:30 PM (F069): the database did not recognise a lane readback that names a derived input,
       and counted each one as a missed deadline. No provider original was past due. Fixed in code as V0133
@@ -667,6 +672,9 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       workflows belong to teammates and are not touched.
 
 # Finished items and notes, by subject
+      Dec 31, 11:29 PM PT: (a) to (d) done. Private deletion removed 6 due records on the branch; relay pull 59
+      merged (pin 21405e0b); TRAVNR_UV022_MAIN_RETENTION=0; main's primary expiry schedule disabled (main had no
+      research expiry schedule left). Left: (e).
 
 - [x] 151. **History of earlier days as an input: built. This item was wrong when added.** Records get the
       airport's late and cancelled shares over the past 6 hours to 30 days, and the airline's and route's
