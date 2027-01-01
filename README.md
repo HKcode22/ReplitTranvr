@@ -34,3 +34,5 @@ The previous, much longer root README is preserved **unchanged** as [historical 
 ## Independent research expiry (S040/F015 candidate)
 
 The [research expiry adapter](server/collection/research-expiry.mjs) uses the exact existing four Phase7 due-only/status functions, separate restricted actors, bounded transaction batches, fresh independent aggregate readback and cancellation without repeating an uncertain write. The existing protected research expiry job is connected only by the exact full-main integration script; no duplicate scheduler, source access, database role or deployment is added. Actual production admission and deadline evidence remain separate from offline CI.
+
+**UV022 collected data:** where it is stored and how to check it: [data map](checkpoints-progress/UV022_DATA_MAP.md).

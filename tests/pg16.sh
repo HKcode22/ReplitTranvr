@@ -131,6 +131,8 @@ echo 'UV022_PG16_REQUEST_PIN_AND_DUE_SELECTION_TEST_ONLY'
 UV022_TEST_DATABASE_URL="postgresql://postgres:${PGPASSWORD:-}@127.0.0.1:5432/uv022_offline" node tests/uv022-empty-answers-pg.mjs
 # Both fill counts keep every record in the denominator (items 185, 188).
 UV022_TEST_DATABASE_URL="postgresql://postgres:${PGPASSWORD:-}@127.0.0.1:5432/uv022_offline" node tests/uv022-fill-counts-pg.mjs
+# The owner's data audit traces a record to its response and catches a change.
+UV022_TEST_DATABASE_URL="postgresql://postgres:${PGPASSWORD:-}@127.0.0.1:5432/uv022_offline" node tests/uv022-owner-data-audit-pg.mjs
 
 # Fixture-only setup for real distinct login connections and loopback HTTP.
 q "insert into uv022_test.study values('http-fixture',false,false,1006,1000,64); insert into uv022_test.opportunity(study_id,id,starts_at,ends_at,units,fixture_scope_verified,fixture_rights_reviewed,retention_eligible_seconds,retention_max_seconds) values ('http-fixture','ok',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,0,1800),('http-fixture','empty',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,0,1800)" >/dev/null
