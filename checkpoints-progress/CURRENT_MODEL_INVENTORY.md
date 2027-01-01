@@ -1,5 +1,7 @@
 # Travnr pilot — current model inventory and research evidence
 
+**Dec 31 Pacific — independent X2 and X4 aggregate readback SUCCESS.** 16 calibration map receipts, zero new base fits, no change to serving V3.1. Beta capture unchanged 8/8; isotonic capture lower 4/8; strict X4 gating loses events. [Scientific results](../docs/PILOT_X2_X4_INDEPENDENT_SCIENCE_RESULTS_2026_12_31.md). [Checkpoint](./2027-01-01/2027-01-01T04-16-10-000Z-24630a8be239.md).
+
 **Dec 31 Pacific — X2 and X4 source science CI verified.** X2 actual 8 beta + 8 isotonic calibration fits, four frozen native weights, zero new base fits; source 53082407868 artifact 18379515260. X4 eight frozen native weight replays, 52,472 exposed historical schedules, zero new fits; source 53083165794 artifact 18378253229. Independent aggregate readback pending. Do not add to lifetime unique model count or serving inventory. [Checkpoint](./2027-01-01/2027-01-01T03-44-00-000Z-25fde0b6d2a9.md).
 
 **E07 individual specialists independently verified; E08 frozen nested-probability replay implemented.** 22 recent independently verified native fits, 32 maps (not lifetime unique weights), exact parent 1254/1254. New replay intended zero fits/maps, pending. [Checkpoint](./2026-12-30/2026-12-30T08-45-00-000Z-f92ab39d2315.md).

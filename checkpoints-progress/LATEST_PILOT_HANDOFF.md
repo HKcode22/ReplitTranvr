@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec 31 Pacific — X2 and X4 independent readback SUCCESS; scoped research closures recorded.** Beta lower Brier 5/8, capture unchanged 8/8; isotonic 6/8 but capture lower 4/8. Strict disagreement abstention misses many genuine events; no policy promotion. Booking scoped exact CI PASS. [Checkpoint](./2027-01-01/2027-01-01T04-16-10-000Z-24630a8be239.md).
+
 **Dec 31 Pacific — X2 and X4 source science CI SUCCESS; independent parallel readback and booking revision safety implemented.** 16 actual calibration map fits, zero new base fits, 4 + 8 archived native replays (not distinct models), 52,472 X4 schedules. Parent three CI green. New exact CI pending; L1 HOLD. [Checkpoint](./2027-01-01/2027-01-01T03-44-00-000Z-25fde0b6d2a9.md).
 
 **Dec 31 Pacific — corrected T6/T2 offline 1289/1289, four exact workflows green; scoped software checkbox closed.** X2 and corrected X4 scientific CI active, no result or new fits yet. L1 HOLD. [Checkpoint](./2027-01-01/2027-01-01T03-36-35-000Z-218b99d3aa56.md).
