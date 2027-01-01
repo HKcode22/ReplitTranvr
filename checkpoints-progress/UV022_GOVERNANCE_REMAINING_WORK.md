@@ -26,8 +26,8 @@ on your direction, after a second reading of `uv022-4.txt`. They replace the for
 ## Launch requirements: what must be true before and during Cycle 2
 
 "Tested" means unit tests or a throwaway database. "Real flights" means the rehearsal, which uses real
-provider data and a throwaway database. "Production" means run against the real database. Nothing has
-collected a flight in production yet; the first paid request is Thu Dec 31.
+provider data and a throwaway database. "Production" means run against the real database. The first paid
+request was Thu Dec 31.
 
 | # | Requirement | Proven by | Proven where | Still open |
 |---|---|---|---|---|
@@ -306,6 +306,7 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
 - [ ] 168. **Test the monitoring itself.** *Added Dec 31, 7:10 PM PT.* In a disposable database, plant missing,
       late, duplicated and uncertain records and require the right alarm; alert if the hourly watch itself
       stops running.
+      Include one test that an alarm email really arrives.
 - [ ] 169. **Counts hidden in public logs.** *Added Dec 31, 7:10 PM PT.* Some on/off flags are stored as GitHub
       secrets holding 0 or 1, so GitHub masks those digits in every count. Store the flags as variables.
 
@@ -350,6 +351,7 @@ Needed for collection to carry on after Cycle 2.
 - [ ] 170. **Review the 3-minute writing window.** *Added Dec 31, 7:10 PM PT.* Start-up time, session coverage,
       task lease, proof validity and measured margins. Preparation may move earlier; changing what counts as
       known at the cutoff needs a protocol review first.
+      Also measure the real margin before each cutoff and how many records were left out as too old.
 - [ ] 171. **Every caught error says where and why.** *Added Dec 31, 7:10 PM PT.* Go through the running catch
       blocks and give each a fixed stage and reason code, never error text. Releases 136 and 137 did the PRE
       readback, held shards and the pre-purchase read.
@@ -625,6 +627,9 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
 - [ ] 172. **Names that outlive a version.** *Added Dec 31, 7:10 PM PT.* Plan a permanent branch such as
       `phase6b/data-collection` and list every place that fixes the branch name in code, workflows, approvals
       and the relay, so it can be set in one place. **Your decision** when; not while a cycle is collecting. Later.
+      Proposed numbering (needs your yes): a release is UV022-R<number>; a new generation, UV023, is
+      started on the same branch only when a change to the signed rules or the database breaks older releases
+      or records. Bug fixes and added inputs stay UV022.
 
 # Finished items and notes, by subject
 - [x] 151. **History of earlier days as an input: built. This item was wrong when added.** Records get the
@@ -1055,6 +1060,9 @@ No new numbered items.
 | Cycle 3 package, budget and approval | items 34, 80, 125, 126, 127 |
 | Old failure families | item 135 |
 | Version names, permanent branch, hard-coded names | item 172 |
+| When to start UV023 | item 172 (proposed rule) |
+| Real cutoff margins and records left out as too old | item 170 |
+| Alarm delivery | item 168 |
 
 ## Done
 

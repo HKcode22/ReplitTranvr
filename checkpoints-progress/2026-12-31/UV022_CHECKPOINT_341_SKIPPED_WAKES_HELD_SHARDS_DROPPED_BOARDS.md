@@ -54,3 +54,13 @@ only when a later day keeps more.
   wake can still buy them if their window is open; the Day 1 final count (64 planned) settles it.
 - Runs 53079142960 (PREPARE) and 53079142939 (PRE) failed again with held shards. PREPARE still registered flights
   in the same tick (26 selected, 7 new).
+
+## Read back at 7:14 PM Pacific (Jan 1 03:14 UTC)
+
+- Releases 136 and 137 are not out. The release-gap check refuses until 04:45 UTC (8:45 PM Pacific).
+- PREPARE still fails with HELD_SHARDS (run 53080194817). The safety report of 03:08 UTC (53080194842) alarms:
+  two requests not sent; last two hours 14 asked, 14 stored, 10 records due, 7 kept.
+- Read in the code, cause still unproven: private retention of later registries is 168 hours, not 1 hour, and
+  shards are checked against the code commit staged at cycle signing, not the branch head, so a release does not
+  hold them. That makes the deleted-registry explanation noted above unlikely.
+- Release 137's SHARD_ codes pass through both merges used by the PREPARE report.
