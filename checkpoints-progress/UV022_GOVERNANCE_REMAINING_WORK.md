@@ -1,6 +1,6 @@
 # UV022: production operation and remaining work
 
-Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **172 items: 106 done, 66 open.** Before launch: 0. After launch: 29. Before Cycle 3: 8. Later: 29. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **174 items: 106 done, 68 open.** Before launch: 0. After launch: 29. Before Cycle 3: 8. Later: 31. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -633,7 +633,21 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       Dec 31, 7:25 PM PT: you agreed the numbering rule and asked for the rename. Release 138 makes the name
       one setting (checkpoint 342). Left: relay pull 59, the new branch, your yes for the environment rule.
 
+- [ ] 173. **Run V0133 in production.** *Added Dec 31, 7:45 PM PT.* You run
+      `migrations/staged/V0133__phase6_private_derived_proof_metadata_class_v39.sql` in Replit (it replaces one
+      status function and refuses to run twice), then the variable `P6_PRIVATE_EPOCH_DEADLINE_PROFILE` becomes
+      `V0133_DERIVED_PROOF_METADATA` in the same sitting. Between the two steps the deletion run holds, so do
+      them together.
+- [ ] 174. **Stop main.** *Added Dec 31, 7:45 PM PT.* In order: (a) release 139, setting
+      `UV022_BRANCH_RETENTION_APPROVED_CODE_SHA` at this and every release and
+      `UV022_BRANCH_RETENTION_APPLY_ENABLED=1`; (b) read a successful branch run of both deletion jobs;
+      (c) merge relay pull 59, move its code pin, set `TRAVNR_UV022_MAIN_RETENTION=0`; (d) disable the
+      schedules of main's `phase5-primary-fids-expiry-no-provider.yml` and research expiry workflows;
+      (e) read one hour with no run of ours on main and deletions still succeeding. The managed Cron backup
+      stays on. The two "Pilot" workflows belong to teammates and are not touched.
+
 # Finished items and notes, by subject
+
 - [x] 151. **History of earlier days as an input: built. This item was wrong when added.** Records get the
       airport's late and cancelled shares over the past 6 hours to 30 days, and the airline's and route's
       over 24 hours to 7 days, from the counts of earlier boards
@@ -1066,21 +1080,6 @@ No new numbered items.
 | When to start UV023 | item 172 (proposed rule) |
 | Real cutoff margins and records left out as too old | item 170 |
 | Alarm delivery | item 168 |
-
-## 13. Your direction of Dec 31: stop main
-
-- [ ] 173. **Run V0133 in production.** *Added Dec 31, 7:45 PM PT.* You run
-      `migrations/staged/V0133__phase6_private_derived_proof_metadata_class_v39.sql` in Replit (it replaces one
-      status function and refuses to run twice), then the variable `P6_PRIVATE_EPOCH_DEADLINE_PROFILE` becomes
-      `V0133_DERIVED_PROOF_METADATA` in the same sitting. Between the two steps the deletion run holds, so do
-      them together.
-- [ ] 174. **Stop main.** *Added Dec 31, 7:45 PM PT.* In order: (a) release 139, setting
-      `UV022_BRANCH_RETENTION_APPROVED_CODE_SHA` at this and every release and
-      `UV022_BRANCH_RETENTION_APPLY_ENABLED=1`; (b) read a successful branch run of both deletion jobs;
-      (c) merge relay pull 59, move its code pin, set `TRAVNR_UV022_MAIN_RETENTION=0`; (d) disable the
-      schedules of main's `phase5-primary-fids-expiry-no-provider.yml` and research expiry workflows;
-      (e) read one hour with no run of ours on main and deletions still succeeding. The managed Cron backup
-      stays on. The two "Pilot" workflows belong to teammates and are not touched.
 
 ## Done
 
