@@ -5,6 +5,10 @@ import numpy as np,pandas as pd
 import pilot_x81_runnable_model as x81,pilot_x47_candidate_model as x47,pilot_bank_matrix as bm,pilot_bank_experiments as be,pilot_candidate_scorer as scorer,pilot_scoring_service as svc
 from test_pilot_x14_weather_ablation_audit import synth
 class X81Tests(unittest.TestCase):
+    def test_hour_shift_matches_the_observed_rate_per_band(self):
+        rng=np.random.default_rng(0);hours=rng.integers(5,23,6000);p=np.full(6000,.1);y=(rng.random(6000)<np.where(hours<10,.05,.2)).astype(float)
+        q=x81.apply_offsets(p,hours,x81.hour_offsets(p,y,hours))
+        for k in (hours<10,hours>=16):self.assertAlmostEqual(q[k].mean(),y[k].mean(),places=6)
     def test_runnable_model_needs_no_weather_or_faa(self):
         d,f,w=synth(150);m,g=bm.assemble(d,f,w);m["localMinute"]=np.tile([360,600,900,1200],len(m))[:len(m)];rng=np.random.default_rng(3)
         today=x47.x28.observable_features(m,x47.x26.departure_minutes(m));usual=pd.DataFrame(rng.normal(size=(len(m),6)),columns=list(x47.x46.COLS),index=m.index)

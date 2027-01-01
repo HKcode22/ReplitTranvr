@@ -551,8 +551,8 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [ ] **IN PROGRESS — X52 every US airport, including Hawaii:** does the live-status gain hold outside the six hubs?
 - [ ] **IN PROGRESS — X62 30-minute threshold:** delays of 30+ minutes or cancellation.
 - [ ] **IN PROGRESS — X64 late arrival (connection risk):** arrival 45+ minutes late, diversion or cancellation.
-- [ ] **IN PROGRESS — X63 candidate alert table, reliability and slices** on the saved X56 model.
-- [ ] **IN PROGRESS — X50 tuning and seed stability**, chosen on May–June only.
+- [x] **PASS (scoped descriptive; run 53133537994) — X63 candidate alert table, reliability and slices** on the saved X56 model.
+- [x] **PASS (no change adopted; run 53133537994) — X50 tuning and seed stability**, chosen on May–June only.
 - [x] **PASS LOCALLY, CI PENDING — X58 usual-inbound table for the service**: built from 14 days of flown legs; ignored and reported if more than 3 days old.
 - [x] **PASS (scoped; run 53134465020; beats one flat rate at 45, 60 and 90 minute layovers, not 120) — X65 connection-miss risk for an itinerary** ([tool](../../scripts/pilot_connection_risk.py), [workflow](../../.github/workflows/pilot-x65-connection-risk.yml)): backtest against one flat rate.
 - [ ] **X66 live-feed qualification:** which source gives departure, arrival and cancellation times with receipt stamps.
@@ -564,7 +564,7 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 
 **X59 result ([run 53126862808](https://github.com/HKcode22/ReplitTranvr/actions/runs/53126862808)):** serious disruption caught at 10% review, Jul–Aug / Sep–Dec. 2.5 hours: observed only 1879 / 2208; live 2238 / 2853; forecast plus live 2325 / 2900. 6.5 hours: observed 1375 / 1868; forecast 1516 / 2043; forecast plus live 1560 / 2181. Rule met at both horizons, and forecasts still add on top of live. Cancellation: rule not met.
 - [x] **PASS LOCALLY, CI PENDING — X72 advisor shortlist**: highest-risk flights of a day from frozen predictions. Scoring service now returns X70 reasons.
-- [ ] **IN PROGRESS — X73 previous days' cancellations** ([script](../../scripts/pilot_x73_recent_cancellations.py), [workflow](../../.github/workflows/pilot-x73-recent-cancellations.yml)): the next attempt on cancellation.
+- [x] **PASS (fixed rule not met; run 53134464982) — X73 previous days' cancellations** ([script](../../scripts/pilot_x73_recent_cancellations.py), [workflow](../../.github/workflows/pilot-x73-recent-cancellations.yml)): the next attempt on cancellation.
 - [ ] **X74 status snapshot adapter** for the chosen provider's response format, after X66.
 - [ ] **IN PROGRESS — X75 end-to-end rehearsal** ([script](../../scripts/pilot_x75_rehearsal.py), [workflow](../../.github/workflows/pilot-x75-rehearsal.yml)): replay one historical day through status snapshot, service, shadow log, shortlist and drift report.
 - [x] **PASS LOCALLY, CI PENDING (static prototype) — X76 advisor screen** ([tool](../../scripts/pilot_shortlist_page.py)): shortlist, reasons, scoring time and the simpler-model notice.
@@ -572,10 +572,15 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [x] **PASS LOCALLY — X78 one-command demo** ([script](../../scripts/pilot_demo.py), [synthetic itinerary](../../docs/pilot-synthetic-itinerary.json)). **It found a defect:** with no weather or FAA inputs the saved model gave 39–50% scores; the service now refuses instead.
 - [x] **PASS LOCALLY, CI PENDING — X80 service hardening:** malformed, oversized and slow requests; blank weather/FAA refused.
 - [ ] **IN PROGRESS — X81 runnable model without weather or FAA** ([script](../../scripts/pilot_x81_runnable_model.py), [workflow](../../.github/workflows/pilot-x81-runnable-model.yml)): also measures the X56 model with those inputs blank.
-- [ ] **X79 advisor runbook and trial proposal.**
+- [x] **PASS (draft, not sent) — X79 advisor runbook and trial proposal** ([document](../../docs/PILOT_TRAVELPLEX_TRIAL_AND_RUNBOOK.md)).
 - [ ] **X82 live weather and FAA fetch** with receipt times, so the full model can run.
 
 **X65 result ([run 53134465020](https://github.com/HKcode22/ReplitTranvr/actions/runs/53134465020)):** table built January–June, tested on 3.5 million later arrivals; Brier below one flat rate in both periods for 45, 60 and 90 minute layovers, not for 120. In September–December its highest-risk group overstated (said 34%, happened 26% at 60 minutes). The outbound flight running late is ignored.
+- [ ] **IN PROGRESS — X83 time-of-day correction** (inside X81).
+
+**X63 result ([run 53133537994](https://github.com/HKcode22/ReplitTranvr/actions/runs/53133537994)), serious disruption:** reviewing the top 10% per 100 flights, Jul–Aug 4.2 caught, 5.9 false alarms, 9.3 missed (42% of flags real); Sep–Dec 2.7, 7.3, 6.4 (27% real). Top 2%: 57% and 42% real. Stated and observed rates agree closely up to 0.4 and under-state above it (0.49 said, 0.52–0.56 happened). Morning flights are over-stated (about 9% said, 5% happened) and evening flights under-stated (17% said, 21–25% happened) in Jul–Aug.
+**X50 result:** seeds move captures by about 1%; the setting chosen on May–June (depth 8) does not beat the saved model in both periods for serious disruption. It did for cancellation (372→386, 546→558); not adopted without a fresh period.
+**X73 result ([run 53134464982](https://github.com/HKcode22/ReplitTranvr/actions/runs/53134464982)):** previous days' cancellation shares do not meet the rule for either target.
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 
