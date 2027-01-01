@@ -1,0 +1,59 @@
+name: Pilot X14 X17 X18-X21 — independent aggregate readback
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-bank-independent-readback.yml'
+      - 'scripts/audit_pilot_bank.py'
+      - 'scripts/test_audit_pilot_bank.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readback:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {kind: x14, run: '53108764237'}
+          - {kind: x17, run: '53108853849'}
+          - {kind: bank, run: '53109366927'}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Negative tests
+        run: cd scripts && python -m unittest -v test_audit_pilot_bank
+      - name: Wait for the source run, then require success
+        run: |
+          for i in $(seq 1 330); do
+            [ "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/${{ matrix.run }} --jq .status)" = completed ] && break
+            sleep 60
+          done
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/${{ matrix.run }} --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/${{ matrix.run }} --jq .head_branch)" = pilot
+      - name: Download aggregate reports and re-derive verdicts
+        run: |
+          case "${{ matrix.kind }}" in
+            x14) gh run download ${{ matrix.run }} -n pilot-x14-weather-ablation -D art; R=art/report.json ;;
+            x17) gh run download ${{ matrix.run }} -n pilot-x17-notice-horizon -D art; R=art/report.json ;;
+            bank)
+              for g in families tuning features calibration; do for t in cancellation material_60; do
+                gh run download ${{ matrix.run }} -n pilot-bank-$g-$t -D art/$g-$t
+              done; done
+              R="$(ls art/*/report.json)" ;;
+          esac
+          PYTHONPATH=scripts python scripts/audit_pilot_bank.py ${{ matrix.kind }} $R --out audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-${{ matrix.kind }}-readback
+          path: audit.json
+          retention-days: 30
+          if-no-files-found: error
