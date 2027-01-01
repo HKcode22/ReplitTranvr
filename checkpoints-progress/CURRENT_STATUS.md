@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**X26: today's earlier disruptions improve Material60 in both periods (first win over reference). X27 feed-delay stress test launched.** [Checkpoint](./2027-01-01/2027-01-01T08-44-22-171Z-a0fe02d10b97.md).
+
 **Bank X18-X21: nothing beat the reference by the fixed rule; evening under-prediction found. X26 same-day conditions launched.** [Checkpoint](./2027-01-01/2027-01-01T08-41-01-784Z-ec818a59ff44.md).
 
 **D1/D2 passed; weather helps Material60; accuracy fades with earlier warning (X17). X22 forecast-weather study launched.** [Checkpoint](./2027-01-01/2027-01-01T08-32-03-180Z-24cf3921f582.md).
