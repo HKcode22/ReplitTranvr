@@ -554,15 +554,21 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [ ] **IN PROGRESS — X63 candidate alert table, reliability and slices** on the saved X56 model.
 - [ ] **IN PROGRESS — X50 tuning and seed stability**, chosen on May–June only.
 - [x] **PASS LOCALLY, CI PENDING — X58 usual-inbound table for the service**: built from 14 days of flown legs; ignored and reported if more than 3 days old.
-- [ ] **X65 connection-miss risk for an itinerary:** combine late-arrival probability with the layover.
+- [ ] **IN PROGRESS — X65 connection-miss risk for an itinerary** ([tool](../../scripts/pilot_connection_risk.py), [workflow](../../.github/workflows/pilot-x65-connection-risk.yml)): backtest against one flat rate.
 - [ ] **X66 live-feed qualification:** which source gives departure, arrival and cancellation times with receipt stamps.
-- [ ] **X67 forward shadow log:** score and freeze predictions before departure, attach outcomes later.
-- [ ] **X68 drift report:** monthly calibration and capture from the shadow log.
-- [ ] **X69 waiver refresh intake:** dated, sourced waiver records with expiry checks (all 34 bundled ones are inactive).
+- [x] **PASS LOCALLY, CI PENDING (tool only; no live flights yet) — X67 forward shadow log** ([tool](../../scripts/pilot_shadow_log.py)): hash-chained, refuses predictions made after departure, no traveler data.
+- [x] **PASS LOCALLY, CI PENDING (tool only) — X68 drift report**: predicted vs happened and Brier by month from the shadow log.
+- [x] **PASS LOCALLY, CI PENDING — X69 waiver intake check** ([tool](../../scripts/pilot-waiver-intake.mjs), [test](../../tests/pilot-waiver-intake.test.mjs)): all 34 bundled waivers report EXPIRED on January 1. No fresh waiver data has been collected.
 - [x] **PASS LOCALLY, CI PENDING — X70 reasons shown to the advisor** ([module](../../scripts/pilot_score_reasons.py)): top input groups per score from the CatBoost half; groups with no data are hidden. Explains the model, not the cause. Not yet returned by the service.
 - [ ] **IN PROGRESS — X71 saved candidate with forecasts**, 2.5 and 6.5 hours ahead ([script](../../scripts/pilot_x71_forecast_candidate.py), [workflow](../../.github/workflows/pilot-x71-forecast-candidate.yml)).
 
 **X59 result ([run 53126862808](https://github.com/HKcode22/ReplitTranvr/actions/runs/53126862808)):** serious disruption caught at 10% review, Jul–Aug / Sep–Dec. 2.5 hours: observed only 1879 / 2208; live 2238 / 2853; forecast plus live 2325 / 2900. 6.5 hours: observed 1375 / 1868; forecast 1516 / 2043; forecast plus live 1560 / 2181. Rule met at both horizons, and forecasts still add on top of live. Cancellation: rule not met.
+- [x] **PASS LOCALLY, CI PENDING — X72 advisor shortlist**: highest-risk flights of a day from frozen predictions. Scoring service now returns X70 reasons.
+- [ ] **IN PROGRESS — X73 previous days' cancellations** ([script](../../scripts/pilot_x73_recent_cancellations.py), [workflow](../../.github/workflows/pilot-x73-recent-cancellations.yml)): the next attempt on cancellation.
+- [ ] **X74 status snapshot adapter** for the chosen provider's response format, after X66.
+- [ ] **X75 end-to-end rehearsal:** replay one historical day through status snapshot, service, shadow log, shortlist and drift report.
+- [ ] **X76 advisor screen** showing shortlist, reasons, data age and the reference-model notice.
+- [ ] **X77 package the saved model** with versions, hashes and a model card.
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 

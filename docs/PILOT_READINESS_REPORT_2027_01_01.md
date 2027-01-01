@@ -62,6 +62,20 @@ still need the partner's permission and rights to the data used.
 Saved candidate model (X47), live input calculator (X54) and a private scoring service (X53) that refuses rather than
 guesses. Not connected to any live data source. The caller must still supply schedule, FAA and weather values.
 
+## Milestones on January 1
+
+| Done | Status |
+|---|---|
+| Data checks against raw government files | Passed |
+| Weather, same-day and incoming-flight signals measured | Done |
+| Saved model for serious delays (2.5 h) | Passes on historical data |
+| Early warning 6.5 h with forecasts | Passes on historical data |
+| Private scoring service with refusal and stale-data rules | Tests pass |
+| Prediction log, drift report, shortlist, reasons, waiver check | Built, not used on live flights |
+| Live flight-status source | Not chosen or connected |
+| Advisor screen for the model | Not built |
+| Cancellation prediction improvement | Not achieved |
+
 ## Running
 
 X52 all airports and more history, X63 candidate review and tuning, X71 saved candidate with forecasts.

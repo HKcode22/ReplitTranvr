@@ -17,6 +17,12 @@ import pilot_live_features as live
 MAX_BODY=2_000_000
 MAX_SNAPSHOT_AGE=30   # X48/X56: status two hours older loses the proven gain; 30 minutes is a caution, not a measurement
 def no_score(reason):return {"status":"NO_SCORE","reason":reason}
+def explain(model,row):
+    """X70 reasons. An input the reason module cannot place leaves the score intact and says why."""
+    try:
+        from pilot_score_reasons import reasons
+        return {"reasons":reasons(model,row)[0]}
+    except ValueError:return {"reasons":[],"reasonsUnavailable":True}
 def score(candidates,request):
     try:
         flight=request["flight"];base=dict(request["base"]);departure=live.utc(flight["schedDep"]);as_of=live.utc(request["asOf"])
@@ -46,6 +52,7 @@ def score(candidates,request):
             columns=model.m["candidateColumns" if used else "referenceColumns"]
             out["targets"][target]={"probability":float(r.probability),"model":r.model,
                 "inputsPresentShare":float(row.reindex(columns=columns).notna().iloc[0].mean())}
+            if used:out["targets"][target].update(explain(model,row))
         cats=next(iter(candidates.values())).m["categories"]
         out["unknownCategories"]=sorted(k for k in fields if str(base[k]) not in cats[k])
         return out
