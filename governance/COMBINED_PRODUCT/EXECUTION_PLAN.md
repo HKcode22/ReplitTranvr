@@ -426,6 +426,8 @@ Owner-side TravelPlex authorization, real-itinerary, `LIVE_FAA_UNSIGNED_FEA` and
 - Cancellation: ranker and blend are significantly worse than binary in NOMINAL and PEER_UNAVAILABLE; no supported gain anywhere.
 - **Decision:** keep binary-probability ordering for every regime and target. The single surviving candidate is a Material60 blend when the origin FAA feed is unavailable: narrow interval floor, one later period, hypothetical outage mask. It is a shadow-trial candidate only; no product change or promotion. Queue-ordering research (X6, X9–X13) is closed unless real outage data or shadow cases reopen it.
 
+**Independent readbacks (green):** X9/X10 [53103519272](https://github.com/HKcode22/ReplitTranvr/actions/runs/53103519272) on `523fc42a`; X11/X12/X13 interval recompute [53107747005](https://github.com/HKcode22/ReplitTranvr/actions/runs/53107747005) on `da7fd058`. Offline tests, governance and blind gate also green on `da7fd058`.
+
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 
 Time to deadlines from this snapshot (PST): science freeze Jan 4 18:00 ≈ 107 h; code/evidence freeze Jan 5 20:00 ≈ 133 h; delivery Jan 5 23:59 ≈ 137 h.
