@@ -567,9 +567,12 @@ async function inspectT24Registry(c,t,index,signed,q,row,now,sourceCache){
  const reviewAt=utc(r.reviewedAtUtc),valid=utc(r.validUntilUtc),expiry=utc(r.retentionNotAfterUtc);
  if(conditional)need(!q.conditionalTimingInvalid,"T24_CONDITIONAL_TIMING_PROFILE_INVALID");
  const reviewLead=conditional&&r.policySha256===q.policySha256?conditionalReviewFloorMs(q.conditionalTiming,{manifestSha256:t.manifestSha256,rightsSha256:t.rightsSha256,protocolSha256:q.conditional.protocolSha256,runDayIndex:r.runDayIndex,reviewedAtMs:reviewAt}):900000;
- need(reviewAt===meta.reviewed&&expiry===meta.expiry&&reviewAt>=q.from&&reviewAt<=now&&now<valid&&valid<=expiry&&expiry<=q.until&&expiry-reviewAt<=q.maxRetentionMs&&(!conditional||expiry<=utc(reg.sourceExpiresAtUtc)),"T24_REGISTRY_CLOCK");
+ need(reviewAt===meta.reviewed&&expiry===meta.expiry&&reviewAt>=q.from&&reviewAt<=now&&valid<=expiry&&expiry<=q.until&&expiry-reviewAt<=q.maxRetentionMs&&(!conditional||expiry<=utc(reg.sourceExpiresAtUtc)),"T24_REGISTRY_CLOCK");
  const sig=Buffer.from(wire.signatureBase64??"","base64");
  need(sig.length===64&&sig.toString("base64")===wire.signatureBase64&&verify(null,Buffer.from(domain+":v1\n"+JSON.stringify(r)),q.key,sig),"T24_REGISTRY_SIGNATURE");
+ // A list is signed as valid until just after its last cutoff and stays stored much
+ // longer. After that its work is finished, which is not a held list.
+ if(now>=valid)return {finished:Array.isArray(reg.entries)?reg.entries.length:0};
  const source=index.entries.find(e=>e.lane==="SOURCE"&&e.filePath===reg.sourceRegistryPath&&e.fileSha256===reg.sourceRegistrySha256&&e.reviewEvidenceSha256===reg.sourceReviewEvidenceSha256);
  need(source&&sourceReg.test(source.filePath)&&Array.isArray(reg.entries)&&int(reg.entries.length,1,96),"T24_SOURCE_LINK");
  let src=sourceCache.get(source.filePath);
@@ -607,6 +610,7 @@ async function readT24Roster(c,t,index,signed,selector,now){
  for(const row of rows.rows){
   let item;
   try{item=await inspectT24Registry(c,t,index,signed,q,row,now,cache)}catch(e){if(typeof e?.message!=="string"||!e.message.startsWith("UV022_SIGNED_DAY_"))throw e;heldShards++;codes.add(heldShardCode(e));continue;}
+  if(item.finished!==undefined){elapsed+=item.finished;continue;}
   need(!shards.has(item.route.shardIndex),"T24_DUPLICATE_SHARD");shards.add(item.route.shardIndex);
   for(const m of item.members){const id=m.entry.flightInstanceId;if(seen.has(id))conflicts.add(id);seen.add(id);}
   inspected.push(item);

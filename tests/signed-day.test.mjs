@@ -21,9 +21,9 @@ function row(revision,previous,entries,{valid=T+120000,expiry=T+3600000}={}){
  const signatureBase64=sign(null,Buffer.from(review.audience+":v1\n"+JSON.stringify(review)),privateKey).toString("base64");
  return {run_day_index:18,revision,previous_index_sha256:previous,content_sha256,reviewed_code_sha:trust.reviewedCodeSha,manifest_sha256:trust.manifestSha256,calendar_sha256:trust.calendarSha256,release_sha256:trust.releaseSha256,rights_sha256:trust.rightsSha256,external_review_sha256:H("3"),externally_reviewed_at_utc:new Date(T-1000),retention_not_after_utc:new Date(expiry),committed_at_utc:new Date(T-500),payload_bytes,review_wire_bytes:Buffer.from(JSON.stringify({review,signatureBase64}))};
 }
-function fixture({head,prior,claim=false,badRole=false,badAcl=false,final=T+5,rollbackFail=false,selected,packets=[]}={}){
+function fixture({head,prior,dbNow=T,claim=false,badRole=false,badAcl=false,final=T+5,rollbackFail=false,selected,packets=[]}={}){
  const calls=[];let releases=0;
- const id={db:"neondb",ver:160016,ro:"on",replica:false,actor:"phase6_private_frozen_reader_v39",login:trust.expectedReaderSessionLogin,now:new Date(T),login_enabled:true,login_super:false,login_createrole:false,login_createdb:false,login_bypass:false,group_login:false,group_super:false,group_bypass:false};
+ const id={db:"neondb",ver:160016,ro:"on",replica:false,actor:"phase6_private_frozen_reader_v39",login:trust.expectedReaderSessionLogin,now:new Date(dbNow),login_enabled:true,login_super:false,login_createrole:false,login_createdb:false,login_bypass:false,group_login:false,group_super:false,group_bypass:false};
  for(let i=0;i<3;i++){id["acl_"+i+"_select"]=true;for(const p of ["insert","update","delete","truncate"])id["acl_"+i+"_"+p]=false;}
  if(badRole)id.actor="neondb_owner";if(badAcl)id.acl_1_insert=true;
  const res=(v)=>({rowCount:v?1:0,rows:v?[v]:[]});
@@ -108,6 +108,10 @@ test("UV022 T-24h: the packet and signed list the producer builds are the ones t
  const head=row(1,null,[route],{valid:T+2400000,expiry:T+3600000}),f=fixture({head,packets:[source.registry,source.packet,...rows]});
  const read=await readProductionSignedT24Roster({pool:f.pool,trust:sourceTrust,runDayIndex:day,scope,t24Policy:{policyBytes,policySha256,reviewerPublicKeyPem:later.publicKey.export({type:"spki",format:"pem"}).toString()}});
  assert.equal(read.selected,1,JSON.stringify(read));assert.equal(read.rejected,0);assert.equal(read.heldShards,0);
+ // Past the list's own validity but still stored: finished, never held.
+ const late=fixture({head,packets:[source.registry,source.packet,...rows],dbNow:T+1200001,final:T+1200006});
+ const done=await readProductionSignedT24Roster({pool:late.pool,trust:sourceTrust,runDayIndex:day,scope,t24Policy:{policyBytes,policySha256,reviewerPublicKeyPem:later.publicKey.export({type:"spki",format:"pem"}).toString()}});
+ assert.equal(done.heldShards,0,JSON.stringify(done));assert.equal(done.selected??0,0);assert.equal(done.elapsedOrExpired,1,JSON.stringify(done));
 });
 
 function sourceFixture(){

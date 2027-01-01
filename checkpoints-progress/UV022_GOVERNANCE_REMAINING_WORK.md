@@ -288,6 +288,9 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       53072627351 and 53072627829 (5:58 PM), 53077100857 and 53077101058 (6:38 PM): HELD_DOMAIN and HELD_SHARDS.
       The cause is not known: the code counted held shards without saying why. Release 137 reports a fixed
       SHARD_ code. *Tick when the code is read from production and the cause is fixed or shown harmless.*
+      Dec 31, 10:05 PM PT: read as SHARD_T24_REGISTRY_CLOCK (runs 53091506515, 53091506440). A 24-hour list
+      is valid until 1 minute after its last cutoff and stays stored longer; the reader called that held.
+      Fixed: it now counts as elapsed. Tick after a day's runs show no held list.
 - [ ] 163. **Boards dropped by one failed read before purchase.** *Added Dec 31, 7:10 PM PT.* Run 53077133222
       (6:39 PM): 2 of 4 members SOURCE_PREFLIGHT_UNAVAILABLE. Release 137 tries the read-only check three times
       and reports why. *Tick when production shows no such member, or the named reason is fixed. Also read
@@ -312,6 +315,8 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       Dec 31, 8:20 PM PT: alarms were never emailed (F071). Built: an alarm job inside the owner's wake and a
       "watch stopped" alarm; missing, late and uncertain records already have tests. Left: release, then read
       one real alarm email.
+      Dec 31, 9:38 PM PT: released; the wake failed and named both failed watches (53095604208). Gmail showed
+      no such email by 10 PM. Left: confirm one arrives, or send alarms another way.
 - [ ] 169. **Counts hidden in public logs.** *Added Dec 31, 7:10 PM PT.* Some on/off flags are stored as GitHub
       secrets holding 0 or 1, so GitHub masks those digits in every count. Store the flags as variables.
 
