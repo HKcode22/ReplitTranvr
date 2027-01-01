@@ -1,0 +1,23 @@
+name: Pilot X5 — fictional touchless booking contract
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'server/integration/synthetic-concur.mjs'
+      - 'tests/synthetic-concur.test.mjs'
+      - '.github/workflows/pilot-x5-synthetic-concur.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Test fictional touchless contract and fail-closed routing
+        run: node --test tests/synthetic-concur.test.mjs

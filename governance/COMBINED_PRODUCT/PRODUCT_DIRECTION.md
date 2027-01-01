@@ -317,3 +317,7 @@ New experimental native models learn each original fit flight under four simulat
 ### X8 internal offline model prototype (Dec 31 PST)
 
 Package the four verified early CatBoost native models and associated Platt/beta maps with exact provenance and a deterministic synthetic-only replay. Refuse inconsistent paired probabilities rather than silently adjusting them; do not present these as real booked-flight scores, operational T-minus forecasts or a selected model. Internal CI package only. [Protocol](EXECUTION_PLAN.md#128-x8-internal-native-prototype-packaging-dec-31-pst).
+
+### X5 touchless intake software prototype (Dec 31 PST)
+
+A fictional contract exercises the existing booking validation for unattended or advisor-assisted itineraries, unknown booking channel, codeshare, revision and cancelled examples; human-only routing and no writes. This is not a real Concur export schema or integration. Actual partner format and consent remain required. [Protocol](EXECUTION_PLAN.md#129-x5-touchless-booking-intake--fictional-contract-dec-31-pst).
