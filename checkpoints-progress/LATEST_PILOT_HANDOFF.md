@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Experiment bank X18-X21 launched (8 parallel jobs on one audited matrix; new traffic and past-only history inputs).** [Checkpoint](./2027-01-01/2027-01-01T07-51-45-338Z-30e956d39723.md).
+
 **X17 (earlier-notice horizons) and X16 (training size/recency) launched alongside X14.** [Checkpoint](./2027-01-01/2027-01-01T07-46-43-136Z-cc5a448b6629.md).
 
 **Data audit (D1), leakage checks (D2) and X14 weather ablation preregistered and launched; X6-X13 had omitted weather inputs.** [Checkpoint](./2027-01-01/2027-01-01T07-45-47-998Z-ba01ac71b7b6.md).

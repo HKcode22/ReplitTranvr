@@ -434,10 +434,23 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [ ] **IN PROGRESS — D1 pre-training data audit** on the 2025 six-hub cohort: duplicate identities, per-month rows/unknown labels/events, FAA and weather coverage, missing share per column, constant columns, unseen categories, fit-to-later drift (PSI > 0.25), physical-range checks.
 - [ ] **IN PROGRESS — D2 leakage sanity checks:** shuffled-label model must score near chance (AUC 0.42–0.58); no single feature with AUC > 0.95; fit/calibration/test strictly ordered in time.
 - [ ] **IN PROGRESS — X14 feature ablation and baselines** ([script](../../scripts/pilot_x14_weather_ablation_audit.py), [tests](../../scripts/test_pilot_x14_weather_ablation_audit.py), [workflow](../../.github/workflows/pilot-x14-weather-ablation.yml)): STATIC / FAA / WEATHER / JOINT with CatBoost and LightGBM (16 fits), prevalence, route-hour rate and logistic baselines, FAA/weather/both outage masks. Fit Jan–Apr, calibrate May–Jun, test Jul–Aug and Sep–Dec. Fixed rule: weather adds value only if CatBoost Brier(JOINT) − Brier(FAA) 95% day-block interval is below zero in both test periods for both targets. Proxy cutoff T−150 minutes; receiver times unverified.
-- [ ] **PROPOSED — X15 calibration and error slices** on the best X14 feature set (hub, carrier, month, hour, weather severity).
+- [ ] **IN PROGRESS — X15 calibration and error slices** (runs inside bank group X21).
 - [ ] **IN PROGRESS — preregistered in the X17 run — X16 training size and recency** (150-minute cutoff, CatBoost): Jan–Apr vs Mar–Apr only vs nested 50%/25% samples, paired intervals, descriptive only.
 - [ ] **IN PROGRESS — X17 earlier-notice horizons** ([script](../../scripts/pilot_x17_notice_horizon.py), [tests](../../scripts/test_pilot_x17_notice_horizon.py), [workflow](../../.github/workflows/pilot-x17-notice-horizon.yml)): information cutoff 150 / 390 / 1470 minutes before departure, observed FAA+METAR only, CatBoost JOINT per horizon vs schedule-only STATIC, both test periods, paired Brier and 10% capture intervals. Measures what earlier warning costs compared with the roughly 2-hour window TravelPlex has today; descriptive, no threshold claims.
-- [ ] **PROPOSED — X18 forecast weather (TAF)** for destination and origin, which is the input that exists ahead of time.
+- [ ] **PROPOSED — X22 forecast weather (TAF)** for destination and origin, which is the input that exists ahead of time.
+
+### 12.13 Experiment bank on one shared audited matrix (preregistered before first run)
+
+[matrix builder](../../scripts/pilot_bank_matrix.py), [experiments](../../scripts/pilot_bank_experiments.py), [tests](../../scripts/test_pilot_bank.py), [workflow](../../.github/workflows/pilot-experiment-bank.yml). Reference: CatBoost on schedule+FAA+METAR. Fit Jan–Apr, calibrate May–Jun, test Jul–Aug and Sep–Dec. A candidate beats the reference only if the paired Brier interval is below zero in both periods for both targets; all else is exploratory (many comparisons).
+- [ ] **IN PROGRESS — X18 model families:** LightGBM, HistGradientBoosting, ExtraTrees, logistic regression, small neural net, CatBoost+LightGBM mean.
+- [ ] **IN PROGRESS — X19 tuning and class imbalance:** 7 CatBoost and 6 LightGBM settings plus class weights 3 and 10, chosen on April after a Jan–Mar fit.
+- [ ] **IN PROGRESS — X20 new inputs:** scheduled airport/route traffic counts, and past-only disruption rates with 7-day (own status feed) or 75-day (published BTS only) availability lag.
+- [ ] **IN PROGRESS — X21 calibration and error analysis:** Platt vs isotonic vs beta vs raw; reference errors by hub, carrier, month, hour, visibility, wind and FAA notice presence.
+- [ ] **PROPOSED — X23 inbound aircraft (previous leg) delay:** needs prediction-time tail assignment; final BTS tail numbers are not available in advance, so any BTS-only version is an upper bound and must be labelled so.
+- [ ] **PROPOSED — X24 longer history:** qualified older years for weather-only and schedule-only fits.
+- [ ] **PROPOSED — X25 live-shadow scoring rehearsal:** score a frozen model on freshly fetched free METAR/FAA data with stored receive times, so that receipt timing stops being a proxy.
+
+**Timeline recommendation (owner decision, not changed here):** keep Jan 5 for the honest L0 demo and evidence package. Do not attach model-accuracy claims to that date: live validation needs real forward time and cannot be compressed. If the owner wants a validated (L2) claim, agree a later date with TravelPlex after a shadow period.
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 
