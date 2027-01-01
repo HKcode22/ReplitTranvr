@@ -5,11 +5,11 @@ Nothing here is connected to a live feed or approved for a customer. V3.1 stays 
 | Layer | Purpose | Model | Needs at prediction time | State |
 |---|---|---|---|---|
 | Incumbent | reference | V3.1 | its own inputs | unchanged |
-| Early warning | about 6.5 hours before | X59 / X71 candidates | schedule, earlier-flight statuses, forecasts | historical results; X71 replay passed (X94) |
-| Short term | 2.5 hours before | X56 (saved) | schedule, FAA notices, weather, statuses, usual inbound | saved; refuses without weather and FAA |
-| Reduced source | any US airport, status only | X52 inputs, X84 saved model | origin departure board, usual inbound status | X84 building |
-| Reduced source | six hubs without FAA/weather | X81 | schedule, statuses | running |
-| Cancellation | rare events | none accepted yet | | X89 (monthly retraining, error audit) running |
+| Early warning | about 6.5 hours before | X59 / X71 (6.5 hour variants, not saved) | schedule, earlier-flight statuses, forecasts | historical results only |
+| Short term | 2.5 hours before | X71 (saved), then X56 (saved) | schedule, FAA notices, weather, statuses, usual inbound; X71 adds forecasts | both replay-verified on historical data; refuse without weather and FAA |
+| Reduced source | any US airport, status only | X84 (CI artifact only, too large for Git) | origin departure board, usual inbound status | passed its rule; not replayed |
+| Reduced source | six hubs without FAA/weather | X81 (saved) | schedule, statuses | replay-verified on historical data |
+| Cancellation | rare events | X81 reduced-source, ranking only | schedule, statuses | weak (X95); monthly retraining did not help (X89) |
 | Connection | layover risk | X65 table (saved) | carrier, airports, time band, layover | delay proxy, not a miss probability |
 
 ## Choosing what answers

@@ -33,8 +33,8 @@ Different rows of flights are used by X52, so its counts cannot be compared with
 ## What went wrong
 - My all-airport run read April 2024, a month the data standard seals. Its "with 2024 history" numbers are marked
   unusable. The loader now refuses that month. Whether to reconcile the seal is the owner's decision.
-- The replay through the real service failed twice before passing. The pass covers X56 and the X81
-  reduced-source models on historical data (runs 53138886794 and 53142692273), not X71 or any live feed.
+- The replay through the real service failed twice before passing. The pass then covered X56 and the X81
+  reduced-source models on historical data (runs 53138886794 and 53142692273); X71 passed later (X94). No live feed.
 - The demo had scored a flight to Cancun. Unseen airports and airlines are now refused.
 - My CI runs share a queue with the live UV022 study. I cancelled runs I did not need.
 
