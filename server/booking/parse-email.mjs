@@ -66,6 +66,7 @@ function parseViewTripText(lines,source){
   const h=heading.exec(lines[from]);
   const date=h[4]+'-'+String(months.indexOf(h[2].toUpperCase())+1).padStart(2,'0')+'-'+h[3].padStart(2,'0');
   if(!localDate(date))throw Error('ViewTrip invalid service date');
+  if(h[5].toUpperCase()===h[6].toUpperCase())throw Error('ViewTrip invalid itinerary route');
   const weekday=new Date(date+'T00:00:00Z').toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'}).toUpperCase();
   if(weekday!==h[1].toUpperCase())throw Error('ViewTrip weekday/date mismatch');
   let flight=null,dep=null,arr=null;
@@ -121,8 +122,12 @@ export function parseBookingEmail(eml,{secret,source='unverified-manual-import'}
     status:'UNVERIFIED',source});
  }
  const explicitCanonical=flights.length>0;
- if(!flights.length)flights=parseViewTripText(lines,source);
+ const viewTrip=parseViewTripText(lines,source);
+ if(explicitCanonical&&viewTrip.length)throw Error('Ambiguous mixed itinerary formats');
+ if(!explicitCanonical)flights=viewTrip;
  if(!flights.length||flights.length>12)throw Error('No supported air segments (or too many segments)');
+ const identities=flights.map(f=>[f.carrier,Number(f.flightNumber),f.date,f.origin,f.dest].join('/'));
+ if(new Set(identities).size!==identities.length)throw Error('Ambiguous repeated flight segment');
  const canonical=flights.map(({carrier,flightNumber,date,origin,dest,departureLocal})=>[carrier,flightNumber,date,origin,dest,departureLocal].join('/')).join('||');
  const id=createHmac('sha256',secret).update(canonical).digest('hex').slice(0,24);
  return {id,flights,flightCount:flights.length,format:explicitCanonical?'TRAVNR_CANONICAL_EMAIL_V1':'VIEWTRIP_TEXT_STYLE_UNVERIFIED',

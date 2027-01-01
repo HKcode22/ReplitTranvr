@@ -61,7 +61,13 @@ export function importEmail(data,{secret,path=storePath(),source='operator-file'
  return withBookingIndexWrite(path,()=>{
   const trips=readTrips(path);
   const found=trips.find(x=>x.id===trip.id);
-  if(found)return {duplicate:true,trip:found,total:trips.length};
+  if(found){
+   // Preserve the legacy stable ID. It deliberately excludes arrival time;
+   // a changed schedule must not be acknowledged as an unchanged duplicate.
+   const schedule=t=>JSON.stringify(t.flights.map(f=>[f.carrier,f.flightNumber,f.date,f.origin,f.dest,f.departureLocal,f.arrivalLocal,f.arrivalDateKnown]));
+   if(schedule(found)!==schedule(trip))throw Error('BOOKING_SCHEDULE_CONFLICT: verify revised itinerary privately before replacing');
+   return {duplicate:true,trip:found,total:trips.length};
+  }
   if(trips.length>=MAX_TRIPS)throw Error('Trip index capacity exceeded');
   const stamped=sanitizeTrip({...trip,importedUtc:new Date().toISOString()});
   const updated=[stamped,...trips];

@@ -134,3 +134,24 @@ test('private booking indexes reject symlink and group/world permissions before 
   assert.equal(readTrips(file).length,1);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test('mixed canonical and ViewTrip air segments and repeated same-leg revisions refuse',()=>{
+ const view=readFileSync(new URL('../examples/itinerary-viewtrip-synthetic.eml',import.meta.url),'utf8');
+ const line='FLIGHT: AA 42 | 2026-12-28 | STL 10:00 -> BOS 14:00';
+ assert.throws(()=>parseBookingEmail(view+'\n'+line+'\n',{secret}),/mixed itinerary/);
+ const email=body=>'Content-Type: text/plain\r\n\r\n'+body;
+ assert.throws(()=>parseBookingEmail(email(line+'\n'+line),{secret}),/repeated flight segment/);
+ assert.throws(()=>parseBookingEmail(email(line+'\n'+line.replace('AA 42','AA 0042').replace('10:00','11:00')),{secret}),/repeated flight segment/);
+});
+test('arrival revision with same stable import ID is not an unchanged duplicate and leaves index intact',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'pilot-revision-')),path=join(dir,'index.json');
+ try{
+  const raw='Content-Type: text/plain\r\n\r\nFLIGHT: AA 42 | 2026-12-28 | STL 10:00 -> BOS 14:00\r\n';
+  const revised=raw.replace('14:00','15:00');
+  assert.equal(parseBookingEmail(raw,{secret}).id,parseBookingEmail(revised,{secret}).id);
+  importEmail(raw,{secret,path});const before=readFileSync(path);
+  assert.throws(()=>importEmail(revised,{secret,path}),/BOOKING_SCHEDULE_CONFLICT/);
+  assert.deepEqual(readFileSync(path),before);
+  assert.equal(importEmail(raw,{secret,path}).duplicate,true);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});

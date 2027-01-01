@@ -1,0 +1,58 @@
+name: Pilot X2 X4 — independent calibration and coverage artifact readback
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/audit_pilot_x2_x4.py'
+      - 'scripts/test_audit_pilot_x2_x4.py'
+      - '.github/workflows/pilot-x2-x4-independent-readback.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readback:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        experiment: [X2, X4]
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Negative and arithmetic tests
+        run: PYTHONPATH=scripts python -m unittest -v test_audit_pilot_x2_x4
+      - name: Pin source and baseline archive
+        env:
+          EXPERIMENT: ${{ matrix.experiment }}
+        run: |
+          if [ "$EXPERIMENT" = X2 ]; then
+            run=53082407868; aid=18379515260; prior=18224142730; prior_run=52710139409
+            digest=6bb80876a2a9bc7f69d4a6638902d78064edc3baf7b6f76fc59fca2df8da7b40
+          else
+            run=53083165794; aid=18378253229; prior=18214777154; prior_run=52687266807
+            digest=f70687c2b191210fdaa176582fb5658f2d0045b2ff798040d5c227d51967e725
+            test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52688510588 --jq .conclusion)" = success
+          fi
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/$run --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/$aid --jq .workflow_run.id)" = "$run"
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/$aid --jq .digest)" = "sha256:$digest"
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/$prior --jq .workflow_run.id)" = "$prior_run"
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/$aid/zip > experiment.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/$prior/zip > baseline.zip
+      - name: Independent report and denominator readback
+        env:
+          EXPERIMENT: ${{ matrix.experiment }}
+        run: PYTHONPATH=scripts python scripts/audit_pilot_x2_x4.py "$EXPERIMENT" experiment.zip baseline.zip audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-${{ matrix.experiment }}-independent-readback
+          path: audit.json
+          retention-days: 30
+          if-no-files-found: error

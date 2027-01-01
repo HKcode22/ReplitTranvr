@@ -297,3 +297,7 @@ Frozen early CatBoost specialists will be compared against their existing Platt 
 ### X4 review coverage and T6/T2 denominator correctness (Dec 31 PST)
 
 Report prediction availability and the cost of abstention independently of probability loss. X4 compares a fixed equal-weight archived model pair across predeclared disagreement levels, with all-scheduled daily review slots and unknown/missed event accounting. The two-hour diagnostic separately retains matched-known proper losses and full-schedule advisor workload, refuses mixed model versions and uses deterministic tie handling. Neither experiment qualifies a production threshold, actual advisor workload or live predictive accuracy. [Execution plan](EXECUTION_PLAN.md#124-x4-model-disagreement-risk-coverage-and-t6t2-review-correctness-dec-31-pst).
+
+### Booking revision conflict and research evidence (Dec 31 PST)
+
+Manual import must not silently call changed arrival times duplicates or accept mixed supported itinerary formats and repeated legs. Hold conflicting revisions for private advisor review while preserving existing stable identity and stored index. X2 and X4 source CI succeeded; independent readback remains pending. No partner data or production activation. [Execution plan](EXECUTION_PLAN.md#125-completed-x2x4-source-ci-and-booking-revision-safety-dec-31-pst).
