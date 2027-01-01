@@ -1,5 +1,5 @@
 name: UV022 later chain (disposable database)
-# The end-to-end practice run. About twenty minutes of it is waiting for real
+# The end-to-end practice run. About thirty minutes of it is waiting for real
 # cutoffs, so it is not part of the five-job offline suite. No secret, provider
 # call or production database.
 on:
@@ -20,7 +20,7 @@ concurrency:
 jobs:
   later-chain:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -66,7 +66,7 @@ jobs:
   # Many flights sharing one cutoff, to see how many one record session writes.
   later-chain-load:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -115,7 +115,7 @@ jobs:
   # the runner under libfaketime and the test moves both clocks forward.
   later-chain-to-labelled-bundle:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
