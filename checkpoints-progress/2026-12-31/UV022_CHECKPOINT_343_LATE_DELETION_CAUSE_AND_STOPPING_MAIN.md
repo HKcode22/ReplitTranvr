@@ -1,6 +1,6 @@
 # Checkpoint 343: why deletion kept failing, and moving it off main
 
-Written December 31, 7:45 PM Pacific.
+Written December 31, 7:40 PM Pacific.
 
 ## The failure
 
@@ -49,7 +49,7 @@ unclassified file; relay 355 tests passed.
 Commit `9388dab5e` carries this checkpoint's title but holds only the tier entry; this file and the
 checklist are in the commit after it.
 
-## Correction, 7:50 PM
+## Correction, 7:43 PM
 
 The first version of release 139 named the new profile in the outer check only; the inner deletion code
 refused it. Fixed and covered by a test. Also: main's deletion job compares the function body and reads the
