@@ -36,10 +36,21 @@ These used FAA inputs only, without weather. The runs below fix that.
 | Would a different kind of model help? (X18–X21) | Not clearly. Nothing beat the current one by the rule set beforehand |
 | Do delays earlier in the day help? (X26, X28) | Yes, for long delays or cancellations, even if the status news is 4 hours old. It needs a live flight-status feed we do not have yet. My first version (X26) accidentally used some future information for cancellations; X28 removed it |
 
+| Does knowing the incoming flight is late help? (X23, X46) | Yes, a lot for long delays. The realistic version (X46) uses the flight that usually brings the plane, not hindsight |
+| Do weather forecasts give earlier warning? (X30) | Somewhat, at about 6 hours ahead. Not clearly at 2.5 or 24 hours |
+| Can the helpful pieces be put in one saved model? (X47) | Yes. For long delays or cancellations it catches 17% to 27% more, if flight status is fresh |
+| Are the labels right? (X33, X34) | Yes |
+
+## A model and an experiment are different things
+A **model** is the thing that makes a prediction. An **experiment** (the "X" numbers) is one test of a question, such
+as "does adding this information help?".
+
 ## Running now
 | Experiment | Question |
 |---|---|
-| X22 | Do airport weather forecasts bring back early warning? |
+| X56 | Does the model still work when same-day counts include every flight, as live data would? |
+| X59 | With forecasts and live status together, how good is a warning 6.5 hours ahead? |
+| X31 | Which mix of warning times catches the most disruptions early? |
 
 ## What none of this can tell us yet
 It is all history. We do not know when each weather or FAA message would really have reached us, we have no real

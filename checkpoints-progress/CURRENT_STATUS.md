@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**X47 saved combined model passes for serious disruption (captures +17% and +27% historical); X56 full-count and X59 early-warning runs launched.** [Checkpoint](./2027-01-01/2027-01-01T10-39-33-769Z-dcde3a859866.md).
+
 **X54 live input calculator and X53 scoring service pass locally (CI pending); X56 full-count retraining written, not yet launched.** [Checkpoint](./2027-01-01/2027-01-01T10-25-59-659Z-a7d29b26089f.md).
 
 **X46: usual-inbound inputs (no hindsight) catch 18-21% more serious delays at 10% review. X47 saved candidate model launched; owner tasks set aside.** [Checkpoint](./2027-01-01/2027-01-01T10-13-10-236Z-650c49216bf7.md).

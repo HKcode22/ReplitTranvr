@@ -17,6 +17,10 @@ Delivery is January 5, 23:59 Pacific. Science freeze January 4 18:00; code and e
 | Weather on top of FAA notices helps predict serious delays | Held in both test periods |
 | Delays earlier the same day help predict serious delays, even with status 4 hours older | Held in both periods; needs a live status feed we do not have |
 | A CatBoost and LightGBM average is slightly better calibrated | Not proven by the fixed rule |
+| The usual incoming flight's status (no hindsight): long delays or cancellations caught at 10% review rose 1879 to 2222 and 2208 to 2682 | Held in both periods; needs live status (X46) |
+| Airport weather forecasts help about 6.5 hours ahead: caught 1375 to 1516 and 1868 to 2043 | Fixed rule met at 6.5 hours only (X30) |
+| **Saved combined model: serious disruptions caught at 10% review rose 1879 to 2204 and 2208 to 2802** | Held in both periods; needs fresh live status (X47) |
+| Labels match the raw government files on 313,932 flights; the sample resembles the full files | Checked (X33, X34) |
 | Observed weather alone gives little warning a day ahead | Measured |
 
 ## What did not work or is not shown
@@ -24,7 +28,10 @@ Delivery is January 5, 23:59 Pacific. Science freeze January 4 18:00; code and e
 - Ranking objectives, balanced-mask training, other model families, tuning, traffic and history inputs: no gain by the
   rule fixed beforehand.
 - Cancellations: no new input has passed in both periods. The November 2025 spike was badly under-predicted.
-- The first forecast test (X22) was inconclusive because the reader lost most forecasts. X30 repeats it.
+- The first forecast test (X22) was inconclusive because the reader lost most forecasts. X30 repeated it.
+- Forecasts did not meet the rule at 2.5 hours or 24 hours ahead.
+- Recalibrating on recent days (X38) did not meet the rule.
+- Destination forecasts exist here only for the six hubs, about 1 flight in 10.
 - The first same-day test (X26) used some future information and is superseded by X28.
 - No result is from a live flight, a TravelPlex trip or a customer.
 
@@ -41,15 +48,18 @@ See the [requirement map](PILOT_TRAVELPLEX_REQUIREMENT_MAP_2027_01_01.md). The t
 - Live validation cannot fit before January 5. Do not promise accuracy for that date.
 - Partner items have no engineering workaround.
 
-## Owner actions, in order
+## Partner and account items
 
-1. Ask John for written permission for a 4 to 5 traveler trial, framed as a setup and workflow test, not an accuracy test.
-2. Ask for one real itinerary through a private channel, never this repository.
-3. Confirm Amadeus or another GDS and correct what he was told.
-4. Decide with Mahid about the live FAA advisory switch without disturbing the running experiment.
-5. Find out which flight-status source you may use for same-day delays, and its cost and terms, before spending.
+The owner set these aside on January 1: partner permission, a real itinerary, the Amadeus/GDS statement, the live FAA
+switch and the flight-status source. They do not gate model or software work. A trial with real travelers (L1) would
+still need the partner's permission and rights to the data used.
+
+## Software built January 1
+
+Saved candidate model (X47), live input calculator (X54) and a private scoring service (X53) that refuses rather than
+guesses. Not connected to any live data source. The caller must still supply schedule, FAA and weather values.
 
 ## Running
 
-X23 inbound aircraft, X30 full forecasts, X31 warning ladder, X33 to X35 data checks, X36 and X39 alert table, X38
-recalibration. Their results are not in this report yet.
+X56 full-count retraining, X59 early warning with forecasts and live inputs, X31 warning ladder (rerun after a
+download failure).

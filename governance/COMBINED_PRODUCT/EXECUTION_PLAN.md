@@ -478,7 +478,7 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [ ] **PROPOSED — live same-day status feed qualification** (source, terms, latency, coverage) before any product use; no paid calls without approval.
 
 **X22 result ([run 53113574884](https://github.com/HKcode22/ReplitTranvr/actions/runs/53113574884)):** the fixed rule was not met at any horizon, but the reader dropped every final forecast block (no explicit end), leaving origin forecasts on 12% of flights at 24 hours and destination forecasts on about 2%. This does not show that forecasts are useless.
-- [ ] **IN PROGRESS — X30 full forecast reader, six hubs** ([script](../../scripts/pilot_x30_full_forecast.py), [tests](../../scripts/test_pilot_x30_full_forecast.py), [workflow](../../.github/workflows/pilot-x30-full-forecast.yml)): keeps the whole forecast (end = 00/06/12/18 UTC cycle + 30 h, 24 h at STL), temporary/probability groups and rain/snow/thunder flags. Same fixed rule as X22. This is a second look at an exposed cohort after a reader fix.
+- [x] **PASS (scoped; run 53119534711; forecast adds value at T-390 only) — X30 full forecast reader, six hubs** ([script](../../scripts/pilot_x30_full_forecast.py), [tests](../../scripts/test_pilot_x30_full_forecast.py), [workflow](../../.github/workflows/pilot-x30-full-forecast.yml)): keeps the whole forecast (end = 00/06/12/18 UTC cycle + 30 h, 24 h at STL), temporary/probability groups and rain/snow/thunder flags. Same fixed rule as X22. This is a second look at an exposed cohort after a reader fix.
 
 ### 12.15 TravelPlex requirements and expanded experiment queue (January 1)
 
@@ -492,7 +492,7 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 **Inputs**
 - [x] **PASS (scoped upper bound only, not deployable; run 53119776146) — X23 inbound aircraft, upper bound** ([script](../../scripts/pilot_x23_inbound_aircraft.py), [workflow](../../.github/workflows/pilot-x23-inbound.yml)): operated flights only, actual (hindsight) tail; only what is observable 150 minutes ahead. Fixed rule in the script.
 - [x] **PASS (scoped descriptive; run 53119943851) — X36 where same-day status helps** ([script](../../scripts/pilot_x36_alert_table.py), [workflow](../../.github/workflows/pilot-x36-alert-table.yml)): X28 gain by hour, hub, carrier and month.
-- [ ] **X37 forecast plus same-day together**, after X30 is read.
+- [ ] **IN PROGRESS — X37 forecast plus same-day together** (run inside X59).
 
 **Models and decisions**
 - [ ] **IN PROGRESS — X31 warning ladder** ([script](../../scripts/pilot_x31_warning_ladder.py), [workflow](../../.github/workflows/pilot-x31-warning-ladder.yml)): under one daily review budget across 24 h, 6 h and 150 min looks, how many serious disruptions are flagged before the 2-hour window?
@@ -521,18 +521,24 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 **Owner direction (January 1):** partner permission, itinerary, GDS-statement and status-source tasks are set aside and do not gate model or software work.
 
 ### 12.16 Toward a production-grade candidate
-- [ ] **IN PROGRESS — X47 combined candidate** ([script](../../scripts/pilot_x47_candidate_model.py), [scorer](../../scripts/pilot_candidate_scorer.py), [tests](../../scripts/test_pilot_x47_candidate_model.py), [workflow](../../.github/workflows/pilot-x47-candidate-model.yml)): same-day plus usual inbound, CatBoost+LightGBM mean, saved and reloadable. Fixed rule: Brier interval below zero in both periods.
-- [ ] **IN PROGRESS — X48 feed failure and staleness** (same run): each input alone, no live status, status 2 hours older.
-- [ ] **IN PROGRESS — X49 serving checks** (same run): reload parity, fallback to reference, changed-file refusal, speed.
+- [x] **PASS (scoped research candidate for serious disruption; rule not met for cancellation; run 53124077522) — X47 combined candidate** ([script](../../scripts/pilot_x47_candidate_model.py), [scorer](../../scripts/pilot_candidate_scorer.py), [tests](../../scripts/test_pilot_x47_candidate_model.py), [workflow](../../.github/workflows/pilot-x47-candidate-model.yml)): same-day plus usual inbound, CatBoost+LightGBM mean, saved and reloadable. Fixed rule: Brier interval below zero in both periods.
+- [x] **PASS (scoped; run 53124077522) — X48 feed failure and staleness**: each input alone, no live status, status 2 hours older.
+- [x] **PASS (scoped; run 53124077522) — X49 serving checks**: reload parity, fallback to reference, changed-file refusal, speed.
 - [ ] **X50 tuning and seed stability** of the candidate.
 - [ ] **X51 more history:** fit on 2024 plus early 2025 and test the same periods.
 - [ ] **X52 all major airports, not six:** does the candidate hold outside the six hubs?
 - [x] **PASS LOCALLY, CI PENDING — X53 serving service** ([service](../../scripts/pilot_scoring_service.py), [tests](../../scripts/test_pilot_scoring_service.py)): loopback-only scoring endpoint, refuses instead of guessing, reference model before T-150. Schedule, FAA and weather values must still be supplied by the caller (X57).
 - [x] **PASS LOCALLY, CI PENDING — X54 live feature builder** ([module](../../scripts/pilot_live_features.py), [tests](../../scripts/test_pilot_live_features.py)): same-day shares and usual-inbound inputs match the research code on synthetic cases. Not connected to a status provider.
 - [ ] **X55 monitoring:** drift and rolling calibration report from scored flights and outcomes.
-- [ ] **X56 same-day inputs from all flights** ([script](../../scripts/pilot_x56_census_candidate.py)): X47 counted earlier flights inside a ~20% sample; a live feed counts all of them. Retrain on full counts before any live use. Launch when fewer pilot runs are going.
+- [ ] **IN PROGRESS — X56 same-day inputs from all flights** ([script](../../scripts/pilot_x56_census_candidate.py)): X47 counted earlier flights inside a ~20% sample; a live feed counts all of them. Retrain on full counts before any live use. Launch when fewer pilot runs are going.
 - [ ] **X57 live schedule, FAA and weather inputs:** build the reference-model inputs at request time, with parity against the research matrix.
 - [ ] **X58 usual-inbound table:** publish the recent connection history the service needs, with its age, and refuse a stale one.
+- [ ] **IN PROGRESS — X59 early warning with forecasts and live inputs** ([script](../../scripts/pilot_x59_early_warning.py), [tests](../../scripts/test_pilot_x59_early_warning.py), [workflow](../../.github/workflows/pilot-x59-early-warning.yml)): 2.5 and 6.5 hours ahead.
+
+**X30 result ([run 53119534711](https://github.com/HKcode22/ReplitTranvr/actions/runs/53119534711)):** origin forecast found for about 100% of flights at T-150 and T-390, 95% at T-1470; destination about 10%. Serious disruption captured at 10% review, observed only → observed plus forecast: T-390 1375→1516 and 1868→2043. The fixed rule is met at T-390, not at T-150 or T-1470. Forecast issue time is used, not our receipt time.
+
+**X47–X49 result ([run 53124077522](https://github.com/HKcode22/ReplitTranvr/actions/runs/53124077522)):** serious disruption, saved candidate versus schedule+FAA+weather: Brier 0.10616→0.10035 and 0.07527→0.07055; AUC 0.703→0.743 and 0.715→0.760; captures at 10% 1879→2204 (+17%) and 2208→2802 (+27%). Rule met. Status two hours older loses most of the gain (rule met only Sep–Dec). Connection history without live status adds nothing. Cancellation: candidate better in Sep–Dec only; rule not met. Reloaded model gives identical output; about 0.1 s per 1,000 flights.
+- [ ] **X60 fallback behaviour by feed age:** decide the maximum status age the service accepts, using the X48 result.
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 

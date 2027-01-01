@@ -18,6 +18,18 @@ prospective, customer-validated or promoted result. The official V3.1 shadow mod
 | Other model families, tuning, traffic/history inputs, calibration? | X18–X21, X15 | Nothing met the fixed rule. CatBoost+LightGBM average is closest. Evening delays are under-predicted. |
 | Do disruptions earlier the same day help? | X26–X28 | Material60: yes, in both periods, even with status 4 hours older. Cancellation: rule not met. Needs a live status feed. |
 
+## Later results: incoming aircraft, forecasts and the combined model
+
+| Run | What changed | Serious disruptions caught at 10% review, Jul-Aug / Sep-Dec | Rule met |
+|---|---|---|---|
+| X23 | Actual incoming aircraft (hindsight, a ceiling only) | 1,683 to 2,668 / 1,910 to 3,676 (departure delay only) | Not deployable |
+| X46 | Usual incoming flight's status | 1,879 to 2,222 / 2,208 to 2,682 | Yes |
+| X30 | Weather forecast, 6.5 hours ahead | 1,375 to 1,516 / 1,868 to 2,043 | Yes (6.5 h only) |
+| X47 | Saved combined model | 1,879 to 2,204 / 2,208 to 2,802 | Yes |
+
+X47 depends on fresh status: with status two hours older, Jul-Aug shows no proven gain. Cancellations do not pass in
+both periods. All of this is historical; no live data source is connected.
+
 ## What this means for TravelPlex
 - The review queue should keep ordering flights by the calibrated binary probability.
 - The most promising next product step is a live feed of same-day flight status: it is the only new input that
