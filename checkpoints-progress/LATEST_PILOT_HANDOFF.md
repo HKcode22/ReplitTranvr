@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Demo found inflated scores without weather/FAA; service now refuses; X81 runnable model launched; X65 connection risk passes at 45-90 minutes; X56 files saved in repo.** [Checkpoint](./2027-01-01/2027-01-01T11-58-22-904Z-ee52b2aef8db.md).
+
 **X76 static advisor shortlist page built from the frozen prediction log (tests pass locally, CI pending).** [Checkpoint](./2027-01-01/2027-01-01T11-54-13-712Z-772b850a48be.md).
 
 **X75 replay of real days through the scoring service launched; X56 model card written; live path now matches the research same-date inbound rule.** [Checkpoint](./2027-01-01/2027-01-01T11-53-11-843Z-78e919451287.md).

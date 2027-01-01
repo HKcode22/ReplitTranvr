@@ -4,6 +4,8 @@ on:
     branches: [pilot]
     paths:
       - 'scripts/pilot_live_features.py'
+      - 'scripts/pilot_demo.py'
+      - 'models/candidates/pilot-x56-material60/**'
       - 'scripts/pilot_shortlist_page.py'
       - 'scripts/test_pilot_shortlist_page.py'
       - 'scripts/pilot_shadow_log.py'

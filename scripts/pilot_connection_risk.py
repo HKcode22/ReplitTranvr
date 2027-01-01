@@ -5,7 +5,7 @@ A miss here means the first flight is cancelled, diverted, or arrives later than
 The outbound flight also running late is ignored, so the figure is cautious. The table is built Jan-Jun 2025 from
 all US flights; tested Jul-Aug and Sep-Dec. PREREGISTERED: the table helps if its Brier interval versus one overall
 rate per layover is below zero in BOTH periods."""
-import argparse,tempfile,time
+import argparse,json,tempfile,time
 from pathlib import Path
 import numpy as np,pandas as pd
 from compare_family_catboost import paired_day_ci
@@ -27,6 +27,21 @@ def build_table(history):
     for keys in LEVELS:
         if keys:g=h.groupby(list(keys),sort=False);tables.append(g[cols].sum().assign(n=g.size()))
         else:tables.append(pd.DataFrame([{**h[cols].sum().to_dict(),"n":len(h)}]))
+    return tables
+def save_table(table,path):
+    """Only groups with enough flights are kept; risk() backs off past the rest anyway."""
+    levels=[]
+    for keys,t in zip(LEVELS,table):
+        kept=t[t.n>=MIN_N] if keys else t
+        levels.append([[*(i if isinstance(i,tuple) else (i,)),*map(int,row)] if keys else [*map(int,row)] for i,row in zip(kept.index,kept.to_numpy())])
+    Path(path).write_text(json.dumps({"schema":"travnr-connection-table-v1","columns":[f"over{t}" for t in EDGES]+["n"],"levels":levels},separators=(",",":")))
+def load_table(path):
+    data=json.loads(Path(path).read_text());cols=data["columns"];tables=[]
+    for keys,rows in zip(LEVELS,data["levels"]):
+        if keys:
+            k=len(keys);index=pd.Index([r[0] for r in rows],name=keys[0]) if k==1 else pd.MultiIndex.from_tuples([tuple(r[:k]) for r in rows],names=keys)
+            tables.append(pd.DataFrame([r[k:] for r in rows],columns=cols,index=index))
+        else:tables.append(pd.DataFrame(rows,columns=cols))
     return tables
 def risk(table,carrier,origin,dest,band,layover):
     """Returns probability, sample size and level; refuses layovers under the minimum connect time."""
@@ -71,6 +86,7 @@ def run(out):
     out.mkdir();parts=dict(months());table=build_table(pd.concat([parts[m] for m in range(1,7)],ignore_index=True))
     periods={name:evaluate(table,pd.concat([parts[m] for m in ms],ignore_index=True)) for name,ms in (("TEST",(7,8)),("LATER",(9,10,11,12)))}
     helps={l:bool(all(periods[p][l]["tableMinusFlat"]["interval95"][1]<0 for p in periods)) for l in map(str,LAYOVERS)}
+    save_table(table,out/"table.json")
     write(out/"report.json",{"schema":"travnr-x65-connection-v1","minConnectMinutes":MIN_CONNECT,"periods":periods,"helpsBothPeriods":helps,"customerReady":False})
     print("X65_RESULT",helps,flush=True)
 if __name__=="__main__":

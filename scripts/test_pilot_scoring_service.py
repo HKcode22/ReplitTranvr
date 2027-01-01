@@ -1,4 +1,4 @@
-import json,tempfile,threading,unittest,urllib.request,urllib.error
+import http.client,json,tempfile,threading,unittest,urllib.request,urllib.error
 from pathlib import Path
 from unittest import mock
 import numpy as np,pandas as pd
@@ -16,6 +16,7 @@ class ServiceTests(unittest.TestCase):
         cls.server=svc.serve([folder]);threading.Thread(target=cls.server.serve_forever,daemon=True).start()
         row=m.iloc[0];cls.base={k:str(row[k]) for k in x47.FIELDS}
         cls.base.update(origin="ORD",dest="ATL",route="ORD-ATL")
+        cls.base.update({k:float(row[k]) for k in (*g["FAA"],*g["WEATHER"]) if pd.notna(row[k])})
     @classmethod
     def tearDownClass(cls):cls.server.shutdown();cls.server.server_close();cls.tmp.cleanup()
     def post(self,body,kind="application/json"):
@@ -42,6 +43,17 @@ class ServiceTests(unittest.TestCase):
         fresh=self.post(self.request(usualInbound={"name":"AA9","share":1,"historyThrough":"2025-09-01"}))[1]
         old=self.post(self.request(usualInbound={"name":"AA9","share":1,"historyThrough":"2025-07-01"}))[1]
         self.assertEqual((fresh["usualInboundSkipped"],old["usualInboundSkipped"]),(False,True))
+    def test_hostile_or_malformed_requests_do_not_score(self):
+        for body in ([],"x",{"flight":[],"base":{}},{"flight":{},"base":5},{**self.request(),"snapshot":[1,2]}):
+            code,out=self.post(body);self.assertEqual((code,out["status"]),(200,"NO_SCORE"),body)
+        c=http.client.HTTPConnection("127.0.0.1",self.server.server_address[1],timeout=20)
+        c.putrequest("POST","/score");c.putheader("Content-Type","application/json");c.putheader("Content-Length",str(svc.MAX_BODY+1));c.endheaders()
+        self.assertEqual(c.getresponse().status,413);c.close()
+    def test_blank_weather_and_faa_are_refused(self):
+        row=pd.DataFrame([{"origin":"ORD"}])
+        class Model:m={"referenceColumns":["origin","wx_sknt","retained_origin_gs24"]}
+        self.assertEqual(svc.missing_groups(Model,row),["weather","FAA notice"])
+        self.assertEqual(svc.missing_groups(Model,row.assign(wx_sknt=1.,retained_origin_gs24=0.)),[])
     def test_refuses_instead_of_guessing(self):
         late=self.post(self.request("2025-09-02T15:00:00Z"))[1];self.assertEqual(late["status"],"NO_SCORE")
         outside=self.request();outside["flight"]["origin"]="JFK";outside["base"].update(origin="JFK",route="JFK-ATL")

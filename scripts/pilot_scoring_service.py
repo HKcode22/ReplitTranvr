@@ -17,6 +17,14 @@ import pilot_live_features as live
 MAX_BODY=2_000_000
 MAX_SNAPSHOT_AGE=30   # X48/X56: status two hours older loses the proven gain; 30 minutes is a caution, not a measurement
 def no_score(reason):return {"status":"NO_SCORE","reason":reason}
+INPUT_GROUPS={"weather":("wx_","trend_","peer_wx_","dest_wx_","dest_trend_"),"FAA notice":("retained_","net_faa_")}
+def missing_groups(model,row):
+    """Groups the model was trained with that this flight has none of. Blank groups made scores far too high."""
+    out=[]
+    for name,prefixes in INPUT_GROUPS.items():
+        columns=[c for c in model.m["referenceColumns"] if c.startswith(prefixes)]
+        if columns and not row.reindex(columns=columns).notna().iloc[0].any():out.append(name)
+    return out
 def explain(model,row):
     """X70 reasons. An input the reason module cannot place leaves the score intact and says why."""
     try:
@@ -45,7 +53,11 @@ def score(candidates,request):
             if usual and not live.table_is_current(usual.get("historyThrough"),departure):usual={};stale_table=True
             base.update(live.usual_inbound(flight,snapshot,usual.get("name"),usual.get("share",float("nan"))))
         elif any(k.startswith(("today_","usual_")) for k in base):return no_score("live status inputs may not be supplied directly")
-        row=pd.DataFrame([base]);out={"status":"SCORED","asOf":request["asOf"],"liveStatusUsed":False,"liveStatusSkipped":why,"usualInboundSkipped":stale_table,"unknownCategories":[],"targets":{},
+        row=pd.DataFrame([base])
+        for model in candidates.values():
+            absent=missing_groups(model,row)
+            if absent:return no_score("no "+" and no ".join(absent)+" inputs; this model has not been tested without them")
+        out={"status":"SCORED","asOf":request["asOf"],"liveStatusUsed":False,"liveStatusSkipped":why,"usualInboundSkipped":stale_table,"unknownCategories":[],"targets":{},
             "researchOnly":True,"customerAlert":False}
         for target,model in candidates.items():
             r=model.score(row).iloc[0];used=r.model=="CANDIDATE";out["liveStatusUsed"]|=bool(used)
@@ -60,6 +72,7 @@ def score(candidates,request):
         return no_score("invalid request: "+type(error).__name__)
 def handler(candidates):
     class Handler(BaseHTTPRequestHandler):
+        timeout=10   # a slow or silent client cannot hold a thread open
         def reply(self,code,body):
             data=json.dumps(body).encode();self.send_response(code);self.send_header("Content-Type","application/json")
             self.send_header("Content-Length",str(len(data)));self.send_header("Cache-Control","no-store");self.end_headers();self.wfile.write(data)

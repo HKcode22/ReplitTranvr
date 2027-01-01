@@ -554,7 +554,7 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [ ] **IN PROGRESS — X63 candidate alert table, reliability and slices** on the saved X56 model.
 - [ ] **IN PROGRESS — X50 tuning and seed stability**, chosen on May–June only.
 - [x] **PASS LOCALLY, CI PENDING — X58 usual-inbound table for the service**: built from 14 days of flown legs; ignored and reported if more than 3 days old.
-- [ ] **IN PROGRESS — X65 connection-miss risk for an itinerary** ([tool](../../scripts/pilot_connection_risk.py), [workflow](../../.github/workflows/pilot-x65-connection-risk.yml)): backtest against one flat rate.
+- [x] **PASS (scoped; run 53134465020; beats one flat rate at 45, 60 and 90 minute layovers, not 120) — X65 connection-miss risk for an itinerary** ([tool](../../scripts/pilot_connection_risk.py), [workflow](../../.github/workflows/pilot-x65-connection-risk.yml)): backtest against one flat rate.
 - [ ] **X66 live-feed qualification:** which source gives departure, arrival and cancellation times with receipt stamps.
 - [x] **PASS LOCALLY, CI PENDING (tool only; no live flights yet) — X67 forward shadow log** ([tool](../../scripts/pilot_shadow_log.py)): hash-chained, refuses predictions made after departure, no traveler data.
 - [x] **PASS LOCALLY, CI PENDING (tool only) — X68 drift report**: predicted vs happened and Brier by month from the shadow log.
@@ -568,7 +568,14 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [ ] **X74 status snapshot adapter** for the chosen provider's response format, after X66.
 - [ ] **IN PROGRESS — X75 end-to-end rehearsal** ([script](../../scripts/pilot_x75_rehearsal.py), [workflow](../../.github/workflows/pilot-x75-rehearsal.yml)): replay one historical day through status snapshot, service, shadow log, shortlist and drift report.
 - [x] **PASS LOCALLY, CI PENDING (static prototype) — X76 advisor screen** ([tool](../../scripts/pilot_shortlist_page.py)): shortlist, reasons, scoring time and the simpler-model notice.
-- [ ] **X77 package the saved model** with versions, hashes and a model card. [Model card](../../docs/PILOT_MODEL_CARD_X56.md) written; packaging still open.
+- [x] **PASS — X77 package the saved model** ([files](../../models/candidates/pilot-x56-material60/README.md)): with versions, hashes and a model card. [Model card](../../docs/PILOT_MODEL_CARD_X56.md) written; packaging still open.
+- [x] **PASS LOCALLY — X78 one-command demo** ([script](../../scripts/pilot_demo.py), [synthetic itinerary](../../docs/pilot-synthetic-itinerary.json)). **It found a defect:** with no weather or FAA inputs the saved model gave 39–50% scores; the service now refuses instead.
+- [x] **PASS LOCALLY, CI PENDING — X80 service hardening:** malformed, oversized and slow requests; blank weather/FAA refused.
+- [ ] **IN PROGRESS — X81 runnable model without weather or FAA** ([script](../../scripts/pilot_x81_runnable_model.py), [workflow](../../.github/workflows/pilot-x81-runnable-model.yml)): also measures the X56 model with those inputs blank.
+- [ ] **X79 advisor runbook and trial proposal.**
+- [ ] **X82 live weather and FAA fetch** with receipt times, so the full model can run.
+
+**X65 result ([run 53134465020](https://github.com/HKcode22/ReplitTranvr/actions/runs/53134465020)):** table built January–June, tested on 3.5 million later arrivals; Brier below one flat rate in both periods for 45, 60 and 90 minute layovers, not for 120. In September–December its highest-risk group overstated (said 34%, happened 26% at 60 minutes). The outbound flight running late is ignored.
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 
