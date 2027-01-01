@@ -296,9 +296,9 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
 - [ ] 165. **First 6-hour and 90-minute records read in production.** *Added Dec 31, 7:10 PM PT.* Due Jan 1
       10:00 AM PT and from 2:15 PM PT, with weather present and the margin before each cutoff.
 - [ ] 166. **Private packets reach their deadline before the sweep deletes them.** *Added Dec 31, 7:10 PM PT.*
-      Retention runs 53070443564 and 53072610029 on main failed for this; the next sweeps cleared them. No
-      provider original was past due. A fix needs deletion ahead of the deadline: a database function change,
-      which needs **your yes**, or an earlier date written at publication.
+      Cause found at 7:30 PM (F069): the database did not recognise a lane readback that names a derived input,
+      and counted each one as a missed deadline. No provider original was past due. Fixed in code as V0133
+      (release 139); deleting ahead of the deadline is not needed. Closes with item 173.
 - [ ] 167. **One definition behind every count.** *Added Dec 31, 7:10 PM PT.* Scope yield, extra-input and
       coverage counts to the active cycle, print the time and cutoff range, and separate not yet due, overdue,
       verified and unknown. Fixed in release 137: an unreadable feature count is reported, and the kept and
@@ -1045,7 +1045,8 @@ No new numbered items.
 | New PREPARE and PRE roster failures | item 162, F066 |
 | PRE readback failure and its record | items 159, 164, F065 |
 | Weather airport selection | item 158, F064 |
-| Private metadata past its deadline | item 166, F069 |
+| Private metadata past its deadline | items 166, 173, F069 |
+| Nothing of ours running on main | item 174, F070 |
 | Alarms too lenient; unreadable read as healthy | item 167, F068 |
 | Different populations and denominators | item 167 |
 | Six unverified of 14 due; account for enrollments | item 164 |
@@ -1065,6 +1066,21 @@ No new numbered items.
 | When to start UV023 | item 172 (proposed rule) |
 | Real cutoff margins and records left out as too old | item 170 |
 | Alarm delivery | item 168 |
+
+## 13. Your direction of Dec 31: stop main
+
+- [ ] 173. **Run V0133 in production.** *Added Dec 31, 7:45 PM PT.* You run
+      `migrations/staged/V0133__phase6_private_derived_proof_metadata_class_v39.sql` in Replit (it replaces one
+      status function and refuses to run twice), then the variable `P6_PRIVATE_EPOCH_DEADLINE_PROFILE` becomes
+      `V0133_DERIVED_PROOF_METADATA` in the same sitting. Between the two steps the deletion run holds, so do
+      them together.
+- [ ] 174. **Stop main.** *Added Dec 31, 7:45 PM PT.* In order: (a) release 139, setting
+      `UV022_BRANCH_RETENTION_APPROVED_CODE_SHA` at this and every release and
+      `UV022_BRANCH_RETENTION_APPLY_ENABLED=1`; (b) read a successful branch run of both deletion jobs;
+      (c) merge relay pull 59, move its code pin, set `TRAVNR_UV022_MAIN_RETENTION=0`; (d) disable the
+      schedules of main's `phase5-primary-fids-expiry-no-provider.yml` and research expiry workflows;
+      (e) read one hour with no run of ours on main and deletions still succeeding. The managed Cron backup
+      stays on. The two "Pilot" workflows belong to teammates and are not touched.
 
 ## Done
 
