@@ -2838,3 +2838,7 @@ A named pending/cancelled watch and an empty history could be mistaken for a hea
 
 ### Dec 31 Pacific — F066 bounded roster receipt evidence (existing 159/162/164/171)
 Confirmed deterministic mismatch: merged code string may exceed its validator's 384 character ceiling, losing all reason codes. Candidate retains fixed labels, bounded sorted shard detail and explicit truncation. Seven local isolated tests passed; integrated CI and live acceptance pending. No change to custody, cutoff, selection, no-replay or claim that overdue records recovered. [Checkpoint](../../checkpoints-progress/2026-12-31/UV022_CHECKPOINT_20261231_ROSTER_REASON_RECEIPT_BOUND.md).
+
+
+### Dec 31 Pacific — F068/F072 scientific yield accounting repair
+Candidate fixes unknown empty-answer aggregate becoming zero and extended-source denominator excluding missing extension rows. Ten isolated Node tests passed, including mocked SQL contract; real PG/integrated CI and production readback remain pending. Source, feature and derived label active-cycle isolation requires verified schema and grants. Existing items 164/167/168/175 open. [Checkpoint](../../checkpoints-progress/2026-12-31/UV022_CHECKPOINT_20261231_YIELD_UNKNOWN_AND_SOURCE_DENOMINATOR.md). No closure or provider/DB mutation.

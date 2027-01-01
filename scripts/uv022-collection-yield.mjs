@@ -89,11 +89,16 @@ const OUTCOME_UNITS=
  "WHERE manifest_sha256=$1 AND category='OUTCOME_REST_UNIT_BUDGET' AND charge_day_utc>=$2::date AND charge_day_utc<$2::date+2";
 
 const sum=(rows,key)=>rows.reduce((n,r)=>n+(r[key]??0),0);
+// Unknown receipt access and malformed or incomplete aggregates are not zero.
+export function dayEmptyCount(rows,emptyColumn){
+ return emptyColumn===EMPTY_ANSWER_SQL&&rows.every(r=>Number.isSafeInteger(r.empty)&&r.empty>=0)?sum(rows,'empty'):null;
+}
 export async function readDayCounts(client,manifestSha256,day){
  const from=day+"T00:00:00.000Z",to=date(Date.parse(from)+DAY)+"T00:00:00.000Z",args=[manifestSha256,from,to];
  // Paused requests were never meant to be sent, so they are not a loss.
  const paused=[...loadPausedHorizons()];
- const byAirport=(await client.query(REQUESTS_BY_AIRPORT(await emptyAnswerColumn(client)),[...args,paused])).rows;
+ const emptyColumn=await emptyAnswerColumn(client);
+ const byAirport=(await client.query(REQUESTS_BY_AIRPORT(emptyColumn),[...args,paused])).rows;
  const byHorizon=(await client.query(RECORDS_BY_HORIZON,args)).rows;
  // null means "could not be read", which is reported and never counted as zero.
  let attested=null;
@@ -101,7 +106,8 @@ export async function readDayCounts(client,manifestSha256,day){
  let matched=null,outcomeUnits=null;
  try{matched=(await client.query(MATCHED_SQL,[manifestSha256,from,date(Date.parse(from)+2*DAY)+"T00:00:00.000Z",SETTLEMENT_PREFIX+"%"])).rows[0]?.matched??null}catch{matched=null}
  try{outcomeUnits=(await client.query(OUTCOME_UNITS,[manifestSha256,day])).rows[0]?.units??null}catch{outcomeUnits=null}
- return {...Object.fromEntries(["published","requested","stored","empty"].map(k=>[k,sum(byAirport,k)])),
+ return {...Object.fromEntries(["published","requested","stored"].map(k=>[k,sum(byAirport,k)])),
+  empty:dayEmptyCount(byAirport,emptyColumn),
   ...Object.fromEntries(["enrolled","preserved","missed","quarantined"].map(k=>[k,sum(byHorizon,k)])),
   attested,matched,outcomeUnits,byAirport,byHorizon};
 }
@@ -163,16 +169,17 @@ export function extraSourceNames(parts){
  }
  return groups;
 }
+// Count every eligible fragment, even when its extension row is absent.
+// EXISTS also prevents repeated matching link/feature rows inflating counts.
+export const SOURCE_FILL_SQL="SELECT count(*)::int records,count(*) FILTER (WHERE EXISTS(SELECT 1 FROM uv022_research.extended_feature x " +
+    "CROSS JOIN LATERAL jsonb_each(x.features) e WHERE x.release_row_id::text=(convert_from(f.packet_bytes,'UTF8')::jsonb)->'rows'->0->>'releaseRowId' " +
+    "AND e.key=ANY($1::text[]) AND jsonb_typeof(e.value)<>'null'))::int held " +
+    "FROM phase7_private.pre_fragment_v39 f WHERE EXISTS(SELECT 1 FROM phase7_private.pre_source_link_v39 l WHERE l.row_id=f.row_id AND l.expires_at_utc>clock_timestamp())";
 export async function readSourceFill(client,groups){
  try{
   const out={};
   for(const [source,names] of Object.entries(groups)){
-   const row=(await client.query(
-    "SELECT count(*)::int records,count(*) FILTER (WHERE EXISTS(SELECT 1 FROM jsonb_each(x.features) e "+
-    "WHERE e.key=ANY($1::text[]) AND jsonb_typeof(e.value)<>'null'))::int held "+
-    "FROM phase7_private.pre_fragment_v39 f "+
-    "JOIN phase7_private.pre_source_link_v39 l ON l.row_id=f.row_id AND l.expires_at_utc>clock_timestamp() "+
-    "JOIN uv022_research.extended_feature x ON x.release_row_id::text=(convert_from(f.packet_bytes,'UTF8')::jsonb)->'rows'->0->>'releaseRowId'",[names])).rows[0];
+   const row=(await client.query(SOURCE_FILL_SQL,[names])).rows[0];
    out[source]={records:row.records,held:row.held};
   }
   return out;

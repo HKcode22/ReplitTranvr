@@ -686,6 +686,11 @@ Candidate follow-up to 45d853e6: require a recent completed watch with valid chr
 
 Reproduced F066 diagnostic defect: mergeRosterReconciliationCodes can return >384 characters, which validatedRosterReconciliationCodes rejects in full. Candidate keeps fixed reason labels, deterministically bounds shard detail, marks SHARD_CODES_TRUNCATED, and retains compatibility for normal inputs. Seven isolated Node tests executed/passed; integrated CI and live proof pending. This repairs evidence visibility, not lost records. Reconcile each of the 22 overdue original tasks under item 164 without replay. Additional read-only audit: readDayCounts sums unreadable empty-answer values as zero; label bundle count lacks manifest predicate. Keep both under items 167/175 and verify actual schema/role scope before fixing. [Checkpoint](2026-12-31/UV022_CHECKPOINT_20261231_ROSTER_REASON_RECEIPT_BOUND.md). No checkbox changes.
 
+
+### December 31 Pacific — scientific accounting repair (items 164, 167, 168, 175)
+
+Confirmed and corrected in candidate: readDayCounts previously collapsed NULL empty-receipt counts to zero; now unknown stays null and verified zero stays zero. readSourceFill previously inner-joined extended_feature, excluding every fragment without an extension from its source-coverage denominator. Candidate counts eligible live-linked fragments with correlated EXISTS, and counts a fragment as held only if its extension contains a non-null field for that source; repeated matches do not inflate counts. Ten isolated Node tests passed (mock SQL contract, not real PostgreSQL). Integrated CI/live role readback pending. True active-cycle manifest isolation for feature/extra/source counts and derived label bundles remains open; do not infer scope from active links or assume a column/grant exists. Reconcile 22 overdue tasks separately; unknown empty receipts remain conservatively owed in partial-loss arithmetic, not asserted as empty. [Checkpoint](2026-12-31/UV022_CHECKPOINT_20261231_YIELD_UNKNOWN_AND_SOURCE_DENOMINATOR.md). No checkbox change.
+
 # Finished items and notes, by subject
 
 - [x] 151. **History of earlier days as an input: built. This item was wrong when added.** Records get the
