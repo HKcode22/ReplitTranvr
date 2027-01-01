@@ -2196,6 +2196,8 @@ jobs:
           set -Eeuo pipefail
           set +x
           node scripts/uv022-cycle-counts.mjs
+          # Every record task by horizon and state, counts only (item 176).
+          node scripts/uv022-cycle-counts.mjs --pre-disposition
 
       # Packet B: compare what was seen with what was kept while the source rows
       # still exist. Runs even when the report above fails.

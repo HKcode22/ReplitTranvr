@@ -127,6 +127,9 @@ expect "select count(*) from uv022_test.read_due_originals('scheduler-fixture',2
 expect "select remaining_units from uv022_test.study where id='scheduler-fixture'" 1008
 echo 'UV022_PG16_REQUEST_PIN_AND_DUE_SELECTION_TEST_ONLY'
 
+# An empty provider answer is not a lost airport list (item 178).
+UV022_TEST_DATABASE_URL="postgresql://postgres:${PGPASSWORD:-}@127.0.0.1:5432/uv022_offline" node tests/uv022-empty-answers-pg.mjs
+
 # Fixture-only setup for real distinct login connections and loopback HTTP.
 q "insert into uv022_test.study values('http-fixture',false,false,1006,1000,64); insert into uv022_test.opportunity(study_id,id,starts_at,ends_at,units,fixture_scope_verified,fixture_rights_reviewed,retention_eligible_seconds,retention_max_seconds) values ('http-fixture','ok',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,0,1800),('http-fixture','empty',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,0,1800)" >/dev/null
 node tests/pg16-source.mjs
