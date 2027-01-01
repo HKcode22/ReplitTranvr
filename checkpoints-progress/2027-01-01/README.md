@@ -4,8 +4,9 @@ Return to [latest pilot handoff](../LATEST_PILOT_HANDOFF.md), [current status](.
 
 Reports below are timestamped in UTC; each report also records its Pacific time. Historical archived report bytes have not been rewritten.
 
-## Latest first (3 reports)
+## Latest first (4 reports)
 
+- [2027-01-01T03-25-00-000Z-4ffb03b2a38c.md](2027-01-01T03-25-00-000Z-4ffb03b2a38c.md)
 - [2027-01-01T03-18-00-000Z-f510c3de8c0a.md](2027-01-01T03-18-00-000Z-f510c3de8c0a.md)
 - [2027-01-01T03-13-00-000Z-b3d55cb12e8e.md](2027-01-01T03-13-00-000Z-b3d55cb12e8e.md)
 - [2027-01-01T03-08-50-473Z-1c46af55dcdc.md](2027-01-01T03-08-50-473Z-1c46af55dcdc.md)

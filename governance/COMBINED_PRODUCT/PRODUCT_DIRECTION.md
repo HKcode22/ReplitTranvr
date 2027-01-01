@@ -293,3 +293,7 @@ The [paired notice research auditor](../../server/ml/paired-advisor-notice.mjs) 
 ### X2 calibration research continuation (Dec 31 PST)
 
 Frozen early CatBoost specialists will be compared against their existing Platt maps using beta/isotonic calibrated on May–June 2025 only. No new native model fitting or promotion; July–August exposed evaluation reports proper losses and advisor capacity including isotonic ties. [Protocol](EXECUTION_PLAN.md#123-x2-frozen-native-betaisotonic-calibration-experiment-dec-31-pst). Actual results pending.
+
+### X4 review coverage and T6/T2 denominator correctness (Dec 31 PST)
+
+Report prediction availability and the cost of abstention independently of probability loss. X4 compares a fixed equal-weight archived model pair across predeclared disagreement levels, with all-scheduled daily review slots and unknown/missed event accounting. The two-hour diagnostic separately retains matched-known proper losses and full-schedule advisor workload, refuses mixed model versions and uses deterministic tie handling. Neither experiment qualifies a production threshold, actual advisor workload or live predictive accuracy. [Execution plan](EXECUTION_PLAN.md#124-x4-model-disagreement-risk-coverage-and-t6t2-review-correctness-dec-31-pst).

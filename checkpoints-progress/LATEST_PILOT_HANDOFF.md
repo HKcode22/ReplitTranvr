@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec 31 Pacific — X4 disagreement coverage research and T6/T2 review correction implemented; successor CI pending.** Parent X2 preflight/pins green, calibration replay running; offline/governance/blind green. Eight frozen X4 weights, fixed thresholds and all-scheduled review, no new base fits or selection; L1 HOLD. [Checkpoint](./2027-01-01/2027-01-01T03-25-00-000Z-4ffb03b2a38c.md).
+
 **Dec 31 Pacific — X3 exact offline 1287/1287 and four workflows green; X2 frozen calibration experiment implemented.** Four saved CatBoost models, 16 intended calibration maps, zero new native fits; earlier-only roles and original replay parity; no selection or customer GO. [Checkpoint](./2027-01-01/2027-01-01T03-18-00-000Z-f510c3de8c0a.md).
 
 **Dec 31 Pacific — X3 paired advisor notice timing instrument implemented; exact CI pending.** Common 24h observation window, complete/unknown notice states, outcome denominators and aggregate-only private audit. Parent three workflows green; no real source comparison, new fits or promotion. L1 HOLD. [Checkpoint](./2027-01-01/2027-01-01T03-13-00-000Z-b3d55cb12e8e.md).

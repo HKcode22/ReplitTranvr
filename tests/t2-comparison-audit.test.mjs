@@ -61,3 +61,21 @@ test('no real source is allowed to be inferred from no records',()=>{
  assert.equal(a.measured,null);
  assert.equal(a.liveAlertsAllowed,false);
 });
+
+test('equal scores are stable under reorder and full schedule capacity includes unknown and unscored',()=>{
+ const a=Array.from({length:40},(_,i)=>row(i,{p6:.3,p2:.3,label:i===0||i===39}));
+ a[0].outcome={observed:null,knownAtUtc:null,sourceSha256:sha(900)};
+ a[39].T_MINUS_2=null;
+ const r=auditTwoHourComparison(input(a)),s=auditTwoHourComparison(input([...a].reverse()));
+ assert.deepEqual(r,s);
+ const x=r.allScheduledReviewCapacity.T_MINUS_2[1];
+ assert.equal(x.scheduledFlights,40);assert.equal(x.nominalSlots,4);assert.equal(x.reviewed,4);
+ assert.equal(x.unknownOutcomeReviews,1);assert.equal(x.unscoredKnownEvents,1);
+ assert.equal(x.missedKnownEvents,1);assert.equal(x.knownFalseReviews,3);
+ const paired=Array.from({length:70},(_,i)=>row(i,{p6:.3,p2:.3,label:i===0}));
+ assert.deepEqual(auditTwoHourComparison(input(paired)),auditTwoHourComparison(input([...paired].reverse())));
+});
+test('do not pool distinct model versions at one horizon',()=>{
+ const a=row(0),b=row(1);b.T_MINUS_2.modelSha256=sha(999);
+ assert.throws(()=>auditTwoHourComparison(input([a,b])),/mixed model versions/);
+});

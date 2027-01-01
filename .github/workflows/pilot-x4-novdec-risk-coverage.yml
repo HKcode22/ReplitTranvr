@@ -1,0 +1,80 @@
+name: Pilot X4 — frozen model disagreement and risk coverage
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/pilot_x4_novdec_replay.py'
+      - 'scripts/pilot_x4_risk_coverage.py'
+      - 'scripts/test_pilot_x4_novdec_replay.py'
+      - '.github/workflows/pilot-x4-novdec-risk-coverage.yml'
+  workflow_dispatch:
+concurrency:
+  group: pilot-x4-novdec-risk-coverage
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  frozen-transfer:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Bounded probability and original baseline parity tests
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          python -m py_compile scripts/pilot_x4_novdec_replay.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_x4_novdec_replay.py -v
+      - name: Pin original LightGBM, CatBoost and later historical report
+        run: |
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52693218396 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52688510588 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52690241990 --jq .head_sha)" = be5a5246530618c14e471b102dd7f4fef9be90b3
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296 --jq .workflow_run.id)" = 52683620977
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18215554552 --jq .workflow_run.id)" = 52690241990
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18214777154 --jq .workflow_run.id)" = 52687266807
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296/zip > lgb.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18215554552/zip > cat.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18214777154/zip > later.zip
+      - name: Score eight frozen Jan-Aug weights on exact later schedule roster
+        run: PYTHONPATH=scripts python scripts/pilot_x4_novdec_replay.py lgb.zip cat.zip later.zip x4-frozen
+      - name: Verify no fitting or promotion and matched scenario roster
+        run: |
+          python - <<'PY'
+          import json
+          x=json.load(open('x4-frozen/report.json'))
+          assert x['status']=='HISTORICAL_FROZEN_RISK_COVERAGE_NO_NEW_FITS'
+          assert x['scheduledRows']==52472 and x['actualNewModelFitCount']==0
+          assert x['frozenLightGBMWeightsRead']==x['frozenCatBoostWeightsRead']==4
+          assert x['sourceMonths']==['2025-11','2025-12'] and x['fixedEnsembleWeight']==.5
+          assert not any(x[k] for k in ('globallySealedHoldout','modelSelectionPerformed','calibrationPerformed','protectedMonthsOpened','any2026Opened','promotionAllowed','customerReady','independentProspectiveValidation'))
+          assert set(x['targets'])=={'cancellation','material_60'}
+          for v in x['targets'].values():
+            assert set(v)=={'NOMINAL','ORIGIN_UNAVAILABLE','PEER_UNAVAILABLE','ALL_FAA_UNAVAILABLE'}
+            for q in v.values():
+              assert len(q['metrics'])==5 and q['allScheduledCapacity']['selectedUsingLabels'] is False
+              c=q['riskCoverage'];assert c['thresholdSelectedUsingLabels'] is False and not c['customerReady'] and not c['promotionAllowed']
+              assert c['curve']['1.0']['scored']==52472
+              for z in c['curve'].values():
+                assert z['scored']+z['abstained']==52472
+                for p in z['dailyCapacity'].values():assert p['reviewed']+p['unusedSlots']==p['slots'] and p['capturedKnownEvents']+p['knownFalseReviews']+p['unknownOutcomeReviews']==p['reviewed']
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-x4-frozen-novdec-risk-coverage
+          path: x4-frozen/report.json
+          retention-days: 30
+          if-no-files-found: warn
