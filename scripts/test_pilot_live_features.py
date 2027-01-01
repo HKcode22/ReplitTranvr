@@ -45,9 +45,11 @@ class LiveFeatureTests(unittest.TestCase):
         self.assertTrue(math.isnan(live.usual_inbound(flight,[inbound],"AA10",.8)["usual_state"]))
     def test_duplicates_merge_and_contradictions_are_refused(self):
         dep=datetime(2025,3,2,15,0,tzinfo=timezone.utc);a=record("AA",1,"ORD","DFW",dep);pulled=dep+timedelta(hours=5)
-        self.assertEqual(len(live.clean([a,dict(a),{**a,"actualArr":""}],pulled)),1)
-        for bad in ([a,{**a,"actualDep":iso(dep+timedelta(minutes=5))}],[{**a,"notDeparted":True}],[{**a,"actualArr":iso(pulled+timedelta(hours=1))}]):
-            with self.assertRaises(ValueError):live.clean(bad,pulled)
+        other=record("AA",2,"ORD","DFW",dep)
+        self.assertEqual(live.clean([a,dict(a),{**a,"actualArr":""}],pulled)[1],0);self.assertEqual(len(live.clean([a,dict(a)],pulled)[0]),1)
+        for bad in ([a,{**a,"actualDep":iso(dep+timedelta(minutes=5))}],[{**a,"notDeparted":True}]):
+            self.assertEqual(live.clean([*bad,other],pulled),([other],1))
+        with self.assertRaises(ValueError):live.clean([{**a,"actualArr":iso(pulled+timedelta(hours=1))}],pulled)
 
 class InboundParityTests(unittest.TestCase):
     def test_live_inbound_matches_research_rule(self):

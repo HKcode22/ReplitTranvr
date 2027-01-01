@@ -48,7 +48,7 @@ def score(candidates,request):
             return no_score("schedule fields do not match the flight")
         if not is_portable and flight["origin"] not in live.HUBS:return no_score("origin is outside the six hubs the model was built on")
         if as_of>=departure:return no_score("flight is at or past scheduled departure")
-        snapshot=request.get("snapshot") or [];pulled=live.utc(request.get("snapshotAt"));why=None;stale_table=False
+        snapshot=request.get("snapshot") or [];pulled=live.utc(request.get("snapshotAt"));why=None;stale_table=False;dropped=0
         if not snapshot:why="no status snapshot"
         elif pulled is None:why="snapshot has no pull time"
         elif pulled>as_of:why="snapshot is dated after asOf"
@@ -56,7 +56,7 @@ def score(candidates,request):
         elif as_of-pulled>timedelta(minutes=MAX_SNAPSHOT_AGE):why="snapshot is stale"
         if why is None:
             covered=[str(a) for a in (request.get("statusCoverage") or [])]
-            try:snapshot=live.clean(snapshot,pulled)
+            try:snapshot,dropped=live.clean(snapshot,pulled)
             except ValueError as error:return no_score("status snapshot refused: "+str(error))
             usual=request.get("usualInbound") or {}
             if usual and not live.table_is_current(usual.get("historyThrough"),departure):usual={};stale_table=True
@@ -71,7 +71,7 @@ def score(candidates,request):
         for model in candidates.values():
             absent=missing_groups(model,row)
             if absent:return no_score("no "+" and no ".join(absent)+" inputs; this model has not been tested without them")
-        out={"status":"SCORED","asOf":request["asOf"],"liveStatusUsed":False,"liveStatusSkipped":why,"usualInboundSkipped":stale_table,"unknownCategories":[],"targets":{},
+        out={"status":"SCORED","asOf":request["asOf"],"liveStatusUsed":False,"liveStatusSkipped":why,"usualInboundSkipped":stale_table,"statusRecordsDropped":dropped,"unknownCategories":[],"targets":{},
             "researchOnly":True,"customerAlert":False,
             "provenance":{"horizonMinutes":round((departure-as_of).total_seconds()/60,1),"snapshotAt":request.get("snapshotAt") if why is None else None,
                 "snapshotSha256":hashlib.sha256(json.dumps(snapshot,sort_keys=True,default=str).encode()).hexdigest() if why is None else None,

@@ -12,6 +12,9 @@ class X75Tests(unittest.TestCase):
         seen=x75.as_of_view(legs,datetime(2025,9,15,17,30,tzinfo=timezone.utc))
         again=next(r for r in seen if r["flight"]==10);self.assertEqual((again["actualArr"],again["cancelled"]),("",False))
         self.assertEqual(again["actualDep"],"")   # due 16:30Z, really left 18:30Z
+    def test_a_record_that_arrived_without_a_departure_time_is_not_called_waiting(self):
+        view=x75.as_of_view([{"actualDep":"","actualArr":"2025-09-15T10:00:00+00:00"}],datetime(2025,9,15,12,tzinfo=timezone.utc))
+        self.assertFalse(view[0]["notDeparted"])
     def test_replay_scores_logs_and_compares(self):
         legs=x75.records(pd.DataFrame([leg(20,"ORD","ATL",1500,1800,75),leg(30,"ORD","DFW",1700,2000,0)]),["2025-09-15"])
         fields=["carrier","origin","dest","route"]

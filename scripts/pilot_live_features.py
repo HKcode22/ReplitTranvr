@@ -23,22 +23,24 @@ def utc(value):
     return t.astimezone(timezone.utc)
 KEY=("carrier","flight","origin","schedDep")
 def clean(snapshot,pulled):
-    """One record per flight leg. Refuses contradictions and times later than the pull itself."""
-    merged={}
+    """(one record per flight leg, number of legs left out). A leg whose records contradict each other is left out,
+    so one bad record does not blank the rest. A time later than the pull itself means the clocks cannot be
+    trusted, and the whole snapshot is refused."""
+    merged={};bad=set()
     for r in snapshot:
         key=(r["carrier"],str(r["flight"]),r["origin"],utc(r["schedDep"]));old=merged.get(key)
         for field in ("actualDep","actualArr"):
             when=utc(r.get(field))
             if when is not None and when>pulled+timedelta(minutes=1):raise ValueError("status time is later than the snapshot pull")
-        if r.get("notDeparted") and (r.get("actualDep") or r.get("actualArr")):raise ValueError("record says both departed and not departed")
+        if r.get("notDeparted") and (r.get("actualDep") or r.get("actualArr")):bad.add(key)
         if old is None:merged[key]=dict(r);continue
         for field in ("actualDep","actualArr","dest","schedArr"):
-            a,b=old.get(field),r.get(field)
-            if a and b and (a!=b if field=="dest" else utc(a)!=utc(b)):raise ValueError("conflicting records for one flight")
-            old[field]=a or b
+            x,y=old.get(field),r.get(field)
+            if x and y and (x!=y if field=="dest" else utc(x)!=utc(y)):bad.add(key)
+            old[field]=x or y
         for field in ("cancelled","notDeparted"):old[field]=bool(old.get(field) or r.get(field))
-        if old.get("notDeparted") and old.get("actualDep"):raise ValueError("conflicting records for one flight")
-    return list(merged.values())
+        if old.get("notDeparted") and old.get("actualDep"):bad.add(key)
+    return [r for k,r in merged.items() if k not in bad],len(bad)
 def late_at(record,sched,cutoff):
     """True or False: 60+ minutes late (or still not gone) as of the cutoff. None: status unknown."""
     left=utc(record.get("actualDep"))

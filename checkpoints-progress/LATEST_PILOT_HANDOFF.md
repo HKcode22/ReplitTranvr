@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Replay found the new contradiction check refused whole snapshots; now only the contradictory flight is dropped and counted, and the replay reports why flights are skipped.** [Checkpoint](./2027-01-01/2027-01-01T12-32-11-017Z-22afc9c281c4.md).
+
 **The scoring service can now route between model sets and reports which one answered.** [Checkpoint](./2027-01-01/2027-01-01T12-31-25-878Z-7a70e611bb69.md).
 
 **Saved the connection-delay table, added an artifact verification check, and wrote the one-system model design with the V3.1 comparison limits.** [Checkpoint](./2027-01-01/2027-01-01T12-20-57-040Z-35f56d4cf1d9.md).

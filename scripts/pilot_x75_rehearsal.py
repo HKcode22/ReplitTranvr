@@ -46,7 +46,7 @@ def as_of_view(legs,when):
     """Hide every time that had not happened yet."""
     text=when.isoformat()
     return [{**r,"actualDep":r["actualDep"] if r["actualDep"] and r["actualDep"]<=text else "","actualArr":r["actualArr"] if r["actualArr"] and r["actualArr"]<=text else "",
-             "cancelled":False,"notDeparted":not (r["actualDep"] and r["actualDep"]<=text)} for r in legs]
+             "cancelled":False,"notDeparted":not ((r["actualDep"] and r["actualDep"]<=text) or (r["actualArr"] and r["actualArr"]<=text))} for r in legs]
 def accept(day,targets):
     """Never pass on nothing: every target needs enough scored flights and close enough scores."""
     return all(t in day["parity"] and day["flights"]>0 and day["parity"][t]["scored"]>=.95*day["flights"] and day["parity"][t]["within001"]>=.99 for t in targets)
@@ -67,7 +67,10 @@ def replay_day(day,rows,legs,table,candidates,research,log,research_inputs=None,
         request={"asOf":decision.isoformat(),"snapshotAt":decision.isoformat(),"flight":flight,"base":{k:(None if pd.isna(row[k]) else row[k]) for k in fields},
             "snapshot":as_of_view(nearby,decision),"statusCoverage":list(live.HUBS),"usualInbound":{**usual,"historyThrough":table["historyThrough"]} if usual else {}}
         out=svc.score(candidates,request)
-        if out["status"]!="SCORED":skipped+=1;continue
+        if out["status"]!="SCORED":
+            skipped+=1
+            if mismatches is not None:mismatches["NO_SCORE: "+out["reason"]]=mismatches.get("NO_SCORE: "+out["reason"],0)+1
+            continue
         shadow.record_prediction(log,flight,out,decision.isoformat())
         if leg["cancelled"] or leg["depDelay"] is not None:
             shadow.record_outcome(log,flight,(live.utc(leg["schedDep"])+timedelta(days=2)).isoformat(),leg["cancelled"],leg["depDelay"])
