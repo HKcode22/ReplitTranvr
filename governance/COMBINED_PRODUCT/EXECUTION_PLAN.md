@@ -622,6 +622,8 @@ Data standard gaps for the new candidates (sections 3-5 and 14)
 - [ ] **S3** airline, airport and route subgroup error audit with minimum support.
 - [ ] **S4** all-scheduled versus complete-case denominators.
 - [ ] **S5** source receipt ledger for any live status, FAA or weather pull.
+- [ ] **IN PROGRESS — X88 April-only tuning choice** ([script](../../scripts/pilot_x88_clean_tuning.py)): repairs A5. The tuned choice was not reused by any later script, so only the X19 candidate is affected.
+- [ ] **IN PROGRESS — X89 monthly retraining and error audit** ([script](../../scripts/pilot_x89_rolling_retrain.py)): both targets, airline, airport and month breakdowns, calibration slope and intercept.
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 
