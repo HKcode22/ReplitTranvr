@@ -12,3 +12,9 @@ Written January 1, 2027, about 1:45 AM Pacific.
   user's two-column grant (item 178).
 - `uv022-5.txt` was reread in full: every point has an item. Several of those items are still open.
 - `uv022-scratch/stop-main` holds the newest checklist.
+
+## Read at 2:29 AM (release `e92e24bd9`, live since 2:14 AM; CI 53123638794)
+
+Day 1 24-hour records, run 53125744175: 51 enrolled; 29 verified; 21 never claimed; 1 write unknown.
+The session change has not yet met a failing tick in production.
+The audit still fails on the 30 records cut before weather saving began; expect that alarm until newer records exist.

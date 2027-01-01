@@ -1,6 +1,6 @@
 # UV022: production operation and remaining work
 
-Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **194 items: 112 done, 82 open.** Before launch: 0. After launch: 45. Before Cycle 3: 8. Later: 29. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **194 items: 115 done, 79 open.** Before launch: 0. After launch: 42. Before Cycle 3: 8. Later: 29. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -276,10 +276,12 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       it). *Tick after a 24-hour production record written after the release holds wind and visibility.*
       Dec 31, 10:58 PM PT: weather collected and published for 4 airports (runs 53101765531, 53098220351).
       Jan 1, 1:30 AM PT: the 30 records of run 53119199900 hold no weather; all were cut before saving began.
-- [ ] 159. **Unverified PRE readback.** One readback at 4:40 PM Dec 31 was unverified (no replay, the write was
+- [x] 159. **Unverified PRE readback.** One readback at 4:40 PM Dec 31 was unverified (no replay, the write was
       acknowledged). Release 136 adds a fixed reason code to the tick so the cause shows next time. The record's
       final state needs the owner queries 02 and 03 (checkpoint 340). *Tick when the verified-task count equals the kept-record
       count, or the difference is explained by a named record.*
+      Jan 1, 2:29 AM PT: one named difference. Run 53125744175: exactly one task is WRITE_STARTED_UNKNOWN with
+      no receipt. It counts as not preserved and is never rewritten.
 
 - [ ] 161. **The clock relay skipped wakes while a worker ran.** *Added Dec 31, 7:10 PM PT.* Workers are runs of
       the dispatcher's workflow, so a 12-minute worker made the relay answer ACTIVE_DEFERRED; records are written
@@ -303,6 +305,8 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       Dec 31, 10:20 PM PT, Day 1 24-hour records (run 53099659958): 64 planned, 62 requested, 55 stored,
       51 enrolled, 29 kept, 22 overdue and never written, 0 marked missed or quarantined. Left: the last
       requests of the day, the 4 stored and not enrolled, and why overdue ones are not marked missed.
+      Jan 1, 2:29 AM PT (run 53125744175), 24-hour: 51 enrolled = 29 verified + 21 never claimed (still READY, no
+      write) + 1 write unknown; 0 missed or quarantined by state. Left: the 4 stored and not enrolled.
 - [ ] 165. **First 6-hour and 90-minute records read in production.** *Added Dec 31, 7:10 PM PT.* Due Jan 1
       10:00 AM PT and from 2:15 PM PT, with weather present and the margin before each cutoff.
       Jan 1: record sessions are 30 minutes from release e70f04b6, so a slow wake leaves no gap.
@@ -334,9 +338,12 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
 
 These independently testable sub-items extend the linked existing work; parent items remain open until their own acceptance. P0 = immediate preservation/release risk; P1 = scientific reliability or quality. Candidate code is not production proof.
 
-- [ ] 176. **[P0] Per-task disposition for the 22 overdue records.** Related items: 164, 159, 162.
+- [x] 176. **[P0] Per-task disposition for the 22 overdue records.** Related items: 164, 159, 162.
       Production report 53099659958: 51 enrolled, 29 preserved, 22 overdue; recent watch 53099659782 kept 6/16. Read-only reconciliation by original task, horizon, cutoff, state, proof/receipt and acknowledgment. Distinguish verified, expired unfulfilled, unresolved and quarantined. Reconcile totals; never replay an uncertain purchase or backdate a PRE record.
       Jan 1: the disposition report now runs in the daily audit (checkpoint 349).
+      Jan 1, 2:29 AM PT: done. 29 verified, 21 expired and never claimed, 1 unresolved; total 51. Their cutoffs fell
+      4:00-8:30 PM Dec 31, the hours of late wakes and held lists (items 161, 162). That is the likely cause, not
+      proven per record. Dataset rule: a READY task past its cutoff is a miss.
 
 - [ ] 177. **[P0] Actual worker-session and queue coverage.** Related items: 170, 161, 26.
       Producer 53099659818 cancelled; later PREPARE/PRE/attestation pending. Mode concurrency may replace a pending run even when cancel-in-progress is false. Candidate sessions last up to 30 minutes but exit after five failures. Measure actual first/last tick, uncovered seconds and queue delays, verify each due cutoff with disposable failure/overlap tests and live receipt evidence; no overlapping unsafe writes.
@@ -344,10 +351,11 @@ These independently testable sub-items extend the linked existing work; parent i
       14 minutes, all inside releases. Left: the failure and overlap tests.
       Jan 1: a session no longer ends on repeated failure; it slows to one tick every 2 minutes (test pins it).
 
-- [ ] 178. **[P0] Narrow report-reader receipt access and 204 readback.** Related items: 175.
+- [x] 178. **[P0] Narrow report-reader receipt access and 204 readback.** Related items: 175.
       Production watch shows boardsEmpty UNREADABLE; report had SQLSTATE 42501 on clean.phase5_http_non200_receipt_v39. Reviewed candidate grants only source_reservation_sha256 and http_status. Verify restricted reader has both columns and no unnecessary rights, test 204 vs non-204 and no receipt, confirm live report. Coordinate with items 173/174; do not run broad grants.
       Jan 1: granted and read live (run 53118986801). Left: the 204, non-204 and no-receipt test.
       Jan 1: database test added (tests/uv022-empty-answers-pg.mjs, in CI). Tick when CI runs it green.
+      Jan 1, 2:14 AM PT: done. CI 53123638794 ran the database test green.
 
 - [ ] 179. **[P1] Bounded alarm census pagination.** Related items: 168.
       Prepared 45d853e6: first-page-only alarm lookup and incomplete heartbeat scan can hide failures. Test second and terminal pages, saturation, malformed/duplicate IDs, changing totals and job pagination; exact integrated CI and owner alarm readback required.
