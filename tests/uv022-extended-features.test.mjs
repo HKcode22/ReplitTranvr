@@ -184,6 +184,10 @@ test("FAA programmes are read for US airports only, and only from a recent repor
  assert.deepEqual(got,{origin_faa_ground_stop:1,origin_faa_ground_delay:0,origin_faa_delay:0});
  assert.deepEqual(faaFeatures("KBUF","KTEB",1000000+16*60000,report),{});
  assert.deepEqual(faaFeatures("KBUF","KTEB",1000000-120000,report),{},"a later reading was used");
+ // The list arrives long before the record: a reading made in between counts.
+ const listAt=1000000,cutoff=listAt+3*3600000,read={at:cutoff-5*60000,parsed};
+ assert.equal(faaFeatures("KBUF","KTEB",cutoff,read).origin_faa_ground_stop,1);
+ assert.deepEqual(faaFeatures("KBUF","KTEB",cutoff,{at:cutoff+1,parsed}),{},"read after the cutoff");
  assert.equal(faaCode("TJSJ"),"SJU");
  assert.equal(parseFaaStatus("<html>"),null);
  assert.equal(refreshFaa({},Date.now(),()=>{throw Error("read without the switch")}),null);
