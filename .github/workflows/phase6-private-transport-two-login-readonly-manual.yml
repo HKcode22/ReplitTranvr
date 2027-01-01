@@ -2496,7 +2496,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      - name: An alarm fired in the last hour
+      - name: Read the alarms
+        id: alarms
         env:
           UV022_ALARM_READ_TOKEN: ${{ github.token }}
         run: node scripts/uv022-alarm-to-owner.mjs
+      - name: An alarm fired since the last check
+        if: steps.alarms.outputs.raised == '1'
+        run: exit 3

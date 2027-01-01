@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {ALARM_JOBS,WATCH_RUN,alarmCheckDue,findRaisedAlarms,watchStopped,readAlarmPages,completedWatchMissing} from "../scripts/uv022-alarm-to-owner.mjs";
+import {ALARM_JOBS,WATCH_RUN,WAKE_RUN,ALARM_JOB,READ_STEP,silenceCheckDue,lastReadAt,findRaisedAlarms,watchStopped,readAlarmPages,completedWatchMissing} from "../scripts/uv022-alarm-to-owner.mjs";
 
 const now=Date.parse("2027-01-01T05:31:00Z");
 const api=(runs,jobs,ok=true)=>async url=>({ok,json:async()=>url.includes("/workflows/")?{workflow_runs:runs.map((r,i)=>({id:i+1,...r})),total_count:runs.length}:(()=>{const list=jobs[url.split("/runs/")[1].split("/")[0]];return {jobs:list.map((j,i)=>({id:i+1,...j})),total_count:list.length}})()});
@@ -16,9 +16,27 @@ test("a failed watch or daily report is found; other failures are not alarms",as
 test("not being able to look fails the check",async()=>{
  await assert.rejects(findRaisedAlarms({token:"t",now,fetcher:api([],{},false)}),/UV022_ALARM_CHECK_UNREADABLE/);
 });
-test("one pass an hour",()=>{
- const due=m=>alarmCheckDue(Date.UTC(2027,0,1,5,m));
- assert.deepEqual([0,29,30,39,40].map(due),[false,false,true,true,false]);
+test("watch silence is looked at once an hour, and a missed wake is caught up",()=>{
+ const at=(h,m)=>Date.UTC(2027,0,1,h,m),due=(n,s)=>silenceCheckDue(n,s);
+ assert.equal(due(at(5,28),at(5,18)),false);
+ assert.equal(due(at(5,38),at(5,28)),true);
+ assert.equal(due(at(5,48),at(5,38)),false);
+ // The 5:38 wake never came; the next one still looks.
+ assert.equal(due(at(5,58),at(5,28)),true);
+});
+test("a late failure is reported once, by when it finished",async()=>{
+ const ago=m=>new Date(now-m*60000).toISOString(),jobs={1:[{name:"protected-branch-hourly-watch",conclusion:"failure"}],2:[{name:"protected-branch-hourly-watch",conclusion:"failure"}]};
+ const fetcher=api([{created_at:ago(300),updated_at:ago(5)},{created_at:ago(40),updated_at:ago(30)}],jobs);
+ assert.deepEqual((await findRaisedAlarms({token:"t",now,since:now-15*60000,fetcher})).map(a=>a.run),[1]);
+});
+test("the last check is the newest earlier wake that read the alarms",async()=>{
+ const wake=(minutes,extra={})=>({display_title:WAKE_RUN,conclusion:"success",run_started_at:new Date(now-minutes*60000).toISOString(),...extra});
+ const step=conclusion=>[{name:ALARM_JOB,steps:[{name:READ_STEP,conclusion}]}];
+ const ask=(runs,jobs)=>lastReadAt({token:"t",now,runId:99,fetcher:api(runs,jobs)});
+ assert.equal(await ask([wake(10,{conclusion:"cancelled"}),wake(20),wake(30,{conclusion:"failure"})],{2:step("failure"),3:step("success")}),now-30*60000);
+ assert.equal(await ask([],{}),now-24*3600000);
+ const yml=readFileSync(new URL("../.github/workflows/phase6-private-transport-two-login-readonly-manual.yml",import.meta.url),"utf8");
+ assert.ok(yml.includes("- name: "+READ_STEP+"\n")&&yml.includes("steps.alarms.outputs.raised == '1'"));
 });
 test("the alarm jobs exist and the check runs inside the owner-started wake",{skip:import.meta.url.includes("/.uv022-main/")},()=>{
  const yml=readFileSync(new URL("../.github/workflows/phase6-private-transport-two-login-readonly-manual.yml",import.meta.url),"utf8");

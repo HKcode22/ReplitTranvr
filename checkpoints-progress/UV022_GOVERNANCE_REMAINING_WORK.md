@@ -357,6 +357,7 @@ These independently testable sub-items extend the linked existing work; parent i
       11 minutes (checkpoint 350).
       Jan 1, 3:55 AM PT: the 2-minute pause after failures could use most of a 3-minute window; removed
       (checkpoint 351). Attempts take about 5 seconds.
+      Jan 1, 4 AM PT: overlap and failure tests exist (checkpoint 352). Left: live T-6h receipts.
 
 - [x] 178. **[P0] Narrow report-reader receipt access and 204 readback.** Related items: 175.
       Production watch shows boardsEmpty UNREADABLE; report had SQLSTATE 42501 on clean.phase5_http_non200_receipt_v39. Reviewed candidate grants only source_reservation_sha256 and http_status. Verify restricted reader has both columns and no unnecessary rights, test 204 vs non-204 and no receipt, confirm live report. Coordinate with items 173/174; do not run broad grants.
@@ -375,9 +376,11 @@ These independently testable sub-items extend the linked existing work; parent i
 
 - [ ] 181. **[P1] Alarm catch-up across missed wake windows.** Related items: 168, 161.
       Current alarmCheckDue accepts minute 30–39 only. Reproduce missed slot under delayed/absent wake; implement bounded catch-up with stable per-alarm identity and no unbounded notification spam; disposable time-grid tests plus real owner delivery.
+      Jan 1, 4 AM PT: built and tested (checkpoint 352). Tick after a live read and a catch-up seen.
 
 - [ ] 182. **[P1] Delayed failure and rerun alarm identity.** Related items: 168.
       Failure scan currently restricts run creation to 70 minutes, potentially excluding an older run that fails now. Use bounded completion-aware discovery with explicit incomplete-census alarm, deduplicate by run/job/attempt and distinguish cancelled vs failed. Verify delayed and rerun fixtures.
+      Jan 1, 4 AM PT: built and tested (checkpoint 352). Tick after the release is read back.
 
 - [ ] 183. **[P1] Bounded PRE roster reason evidence.** Related items: 159, 162, 171.
       Prepared ce3381f3: >384-character merged reason strings fail the validator entirely. Preserve fixed reasons, deterministic bounded shard details and explicit truncation; integrated regression and live held-shard diagnostics. Does not recover lost records.
@@ -387,6 +390,7 @@ These independently testable sub-items extend the linked existing work; parent i
 
 - [ ] 185. **[P1] Extended-source denominator includes missing rows.** Related items: 92, 167, 168.
       Prepared 9a966d41: inner join removed missing extended_feature rows from denominator. New correlated EXISTS counts every eligible fragment once and only marks it held if a non-null source feature exists. Real PG fixture with absent, duplicate, null and present extension rows; compare live counts.
+      Jan 1, 4 AM PT: real-database fixture added to CI. Left: compare live counts.
 
 - [ ] 186. **[P1] Current-cycle attribution for feature and extended-source counts.** Related items: 92, 167.
       Active source links alone do not prove current manifest. Establish exact lawful task/fragment/manifest association; test two cycles, duplicate links, expired links and missing rows with current restricted reader. Separate eligible, present, missing, unknown by feature and source; no new broad grant.
@@ -396,6 +400,7 @@ These independently testable sub-items extend the linked existing work; parent i
 
 - [ ] 188. **[P1] Missing or malformed configured feature/source counts must not clear alarms.** Related items: 92, 168.
       assessFeatureFill and assessSourceFill currently ignore an absent configured key. Distinguish truly insufficient eligible support from missing/incomplete telemetry with an explicit cohort count; malformed present counts never silently clear. Candidate partial validation below; full cohort support test pending.
+      Jan 1, 4 AM PT: fixture added; unreadable or missing keys already raise. Tick on green CI.
 
 - [ ] 189. **[P0] Canonical release and evidence publication without pin drift.** Related items: 111, 172.
       Four detached engineering commits 45d853e6, 7e700f79, ce3381f3, 9a966d41 must be integrated in existing candidate, exact CI verified and published through coordinated safe-gap release. Do not change canonical head alone: dispatcher requires head===approved code. Read back canonical checklist, all approval pins and first protected wakes. No new branch, no main merge.
