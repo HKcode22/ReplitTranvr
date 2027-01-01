@@ -553,13 +553,13 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [ ] **IN PROGRESS — X64 late arrival (connection risk):** arrival 45+ minutes late, diversion or cancellation.
 - [ ] **IN PROGRESS — X63 candidate alert table, reliability and slices** on the saved X56 model.
 - [ ] **IN PROGRESS — X50 tuning and seed stability**, chosen on May–June only.
-- [ ] **X58 usual-inbound table for the service**, with its age, refusing a stale one.
+- [x] **PASS LOCALLY, CI PENDING — X58 usual-inbound table for the service**: built from 14 days of flown legs; ignored and reported if more than 3 days old.
 - [ ] **X65 connection-miss risk for an itinerary:** combine late-arrival probability with the layover.
 - [ ] **X66 live-feed qualification:** which source gives departure, arrival and cancellation times with receipt stamps.
 - [ ] **X67 forward shadow log:** score and freeze predictions before departure, attach outcomes later.
 - [ ] **X68 drift report:** monthly calibration and capture from the shadow log.
 - [ ] **X69 waiver refresh intake:** dated, sourced waiver records with expiry checks (all 34 bundled ones are inactive).
-- [ ] **X70 reasons shown to the advisor:** top factors per score, in plain words.
+- [x] **PASS LOCALLY, CI PENDING — X70 reasons shown to the advisor** ([module](../../scripts/pilot_score_reasons.py)): top input groups per score from the CatBoost half; groups with no data are hidden. Explains the model, not the cause. Not yet returned by the service.
 - [ ] **IN PROGRESS — X71 saved candidate with forecasts**, 2.5 and 6.5 hours ahead ([script](../../scripts/pilot_x71_forecast_candidate.py), [workflow](../../.github/workflows/pilot-x71-forecast-candidate.yml)).
 
 **X59 result ([run 53126862808](https://github.com/HKcode22/ReplitTranvr/actions/runs/53126862808)):** serious disruption caught at 10% review, Jul–Aug / Sep–Dec. 2.5 hours: observed only 1879 / 2208; live 2238 / 2853; forecast plus live 2325 / 2900. 6.5 hours: observed 1375 / 1868; forecast 1516 / 2043; forecast plus live 1560 / 2181. Rule met at both horizons, and forecasts still add on top of live. Cancellation: rule not met.

@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**X58 usual-inbound table with age check and X70 plain-word reasons pass locally (CI pending).** [Checkpoint](./2027-01-01/2027-01-01T11-44-50-936Z-de4682f8a6a4.md).
+
 **X59: forecasts plus live status pass at 2.5 and 6.5 hours for serious delays; X52, X63/X50 and X71 runs launched; cancellation still not passing.** [Checkpoint](./2027-01-01/2027-01-01T11-42-19-877Z-b461429fb3f8.md).
 
 **X61 status-age limit study launched on the saved X56 model.** [Checkpoint](./2027-01-01/2027-01-01T11-07-57-007Z-4dbd091f7fc4.md).

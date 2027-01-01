@@ -37,6 +37,10 @@ class ServiceTests(unittest.TestCase):
                            ({"snapshotAt":"2025-09-02T12:00:00Z"},"too early"),({"snapshotAt":"2025-09-02T14:00:00Z"},"after asOf")):
             out=self.post({**self.request(),**change})[1]
             self.assertFalse(out["liveStatusUsed"],why);self.assertIn(why,out["liveStatusSkipped"])
+    def test_stale_usual_inbound_table_is_ignored_and_reported(self):
+        fresh=self.post(self.request(usualInbound={"name":"AA9","share":1,"historyThrough":"2025-09-01"}))[1]
+        old=self.post(self.request(usualInbound={"name":"AA9","share":1,"historyThrough":"2025-07-01"}))[1]
+        self.assertEqual((fresh["usualInboundSkipped"],old["usualInboundSkipped"]),(False,True))
     def test_refuses_instead_of_guessing(self):
         late=self.post(self.request("2025-09-02T15:00:00Z"))[1];self.assertEqual(late["status"],"NO_SCORE")
         outside=self.request();outside["flight"]["origin"]="JFK";outside["base"].update(origin="JFK",route="JFK-ATL")

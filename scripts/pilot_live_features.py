@@ -8,6 +8,7 @@ departure; the usual inbound flight from recent connection history. A cancellati
 data, so it is only used for flights already 60 minutes past schedule, where it cannot change the answer."""
 import math
 from datetime import datetime,timedelta,timezone
+HISTORY_DAYS=14;MIN_SEEN=3;MAX_TABLE_AGE_DAYS=3
 HUBS=("STL","ORD","ATL","DEN","DFW","LAX")
 CUTOFF=150;LEAD=210;WINDOW=720
 SCOPES=("origin","carrier_origin","carrier","dest_departures")
@@ -48,3 +49,28 @@ def usual_inbound(flight,snapshot,usual_name,usual_share):
     out.update(usual_found=1.,usual_share=float(usual_share),usual_turn_min=turn,usual_known_delay=delay,
                usual_slack_min=turn-(max(delay,0.) if not math.isnan(delay) else 0.),usual_state=state)
     return out
+def usual_table(records,through):
+    """X58: which inbound flight usually feeds each departure, from flown legs of the 14 days ending on `through`.
+
+    records: flight legs with "date" (local service date, ISO) and "tail", times as in the other functions."""
+    last=datetime.fromisoformat(through).date();first=last-timedelta(days=HISTORY_DAYS-1)
+    legs=[r for r in records if r.get("tail") and not r.get("cancelled") and first<=datetime.fromisoformat(r["date"]).date()<=last]
+    arrivals={}
+    for r in legs:arrivals.setdefault((r["date"],r["tail"],r["dest"]),[]).append((utc(r["schedArr"]),r["carrier"]+str(r["flight"])))
+    seen={}
+    for r in legs:
+        departure=utc(r["schedDep"])
+        options=[a for a in arrivals.get((r["date"],r["tail"],r["origin"]),[]) if timedelta(minutes=20)<=departure-a[0]<=timedelta(hours=12)]
+        if options:
+            counts=seen.setdefault(f"{r['carrier']}{r['flight']}|{r['origin']}|{r['dest']}",{})
+            name=max(options)[1];counts[name]=counts.get(name,0)+1
+    table={}
+    for key,counts in seen.items():
+        name,n=sorted(counts.items(),key=lambda kv:(-kv[1],kv[0]))[0]
+        if n>=MIN_SEEN:table[key]={"name":name,"share":n/sum(counts.values())}
+    return {"historyThrough":last.isoformat(),"table":table}
+def table_is_current(history_through,departure):
+    """The history must end before the departure date and no more than MAX_TABLE_AGE_DAYS before it."""
+    try:age=(departure.date()-datetime.fromisoformat(str(history_through)).date()).days
+    except ValueError:return False
+    return 1<=age<=MAX_TABLE_AGE_DAYS

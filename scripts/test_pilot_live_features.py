@@ -46,4 +46,16 @@ class InboundParityTests(unittest.TestCase):
             got=live.usual_inbound(flight,[record("AA",10,"MSN","ORD",base+timedelta(hours=11,minutes=30),delay,block=90)],"AA10",1.)
             for k,v in got.items():
                 self.assertTrue((math.isnan(v) and math.isnan(want[k])) or abs(v-want[k])<1e-9,(delay,k,v,want[k]))
+
+class UsualTableTests(unittest.TestCase):
+    def test_table_needs_three_sightings_and_a_recent_end_date(self):
+        def legs(day):
+            base=datetime(2025,3,day,11,0,tzinfo=timezone.utc)
+            return [{**record("AA",n,o,d,base+timedelta(hours=h),block=90),"date":f"2025-03-0{day}","tail":"N1"} for n,o,d,h in ((10,"MSN","ORD",0),(20,"ORD","ATL",4))]
+        rows=sum((legs(i) for i in (1,2,3)),[])
+        self.assertEqual(live.usual_table(rows,"2025-03-03")["table"],{"AA20|ORD|ATL":{"name":"AA10","share":1.0}})
+        self.assertEqual(live.usual_table(rows,"2025-03-02")["table"],{})
+        departure=datetime(2025,3,4,15,0,tzinfo=timezone.utc)
+        self.assertTrue(live.table_is_current("2025-03-03",departure))
+        for bad in ("2025-03-04","2025-02-20","",None):self.assertFalse(live.table_is_current(bad,departure),bad)
 if __name__=="__main__":unittest.main()
