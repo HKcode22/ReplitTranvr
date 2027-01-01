@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**X17 (earlier-notice horizons) and X16 (training size/recency) launched alongside X14.** [Checkpoint](./2027-01-01/2027-01-01T07-46-43-136Z-cc5a448b6629.md).
+
 **Data audit (D1), leakage checks (D2) and X14 weather ablation preregistered and launched; X6-X13 had omitted weather inputs.** [Checkpoint](./2027-01-01/2027-01-01T07-45-47-998Z-ba01ac71b7b6.md).
 
 **X13 Nov-Dec test: only the Material60 origin-unavailable blend survived; binary ordering stays everywhere. Queue-ordering research closed; evidence summary drafted.** [Checkpoint](./2027-01-01/2027-01-01T07-35-04-705Z-9a37d0c3072f.md).
