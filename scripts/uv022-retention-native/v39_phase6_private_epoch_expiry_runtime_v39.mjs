@@ -26,6 +26,8 @@ async function ro(pool,sql,args){
  }
 }
 export const P6_PRIVATE_METADATA_PROFILE="V0108_RECOVERY_METADATA_ONLY";
+// V0133 answers in V0108's shapes; it only counts more readbacks as metadata.
+export const P6_PRIVATE_DERIVED_PROFILE="V0133_DERIVED_PROOF_METADATA";
 export function privateExpiryDeadlineEvidence(v,profile="V0105"){
  if(!["V0105",P6_PRIVATE_METADATA_PROFILE].includes(profile)||STATUS.some(k=>!n(v?.[k])))hold("INVALID_DEADLINE_COUNTS");
  const metadata=profile===P6_PRIVATE_METADATA_PROFILE?v.dueOperationalMetadataPackets:0;
@@ -112,7 +114,8 @@ async function one(writer,reader,m,limit,profile,assertConnectionHealthy,priorSt
  * At most 4 invocations, each at most 128 packets + one 1024-revision epoch.
  * Actual production throughput and deadlines are NOT certified here.
  */
-export async function runP6PrivateEpochExpiryCore({writer,reader,manifest,apply=false,limit=128,maxBatches=4,privateDeadlineProfile="V0105",assertConnectionHealthy=()=>{}}){
+export async function runP6PrivateEpochExpiryCore({writer,reader,manifest,apply=false,limit=128,maxBatches=4,privateDeadlineProfile:requested="V0105",assertConnectionHealthy=()=>{}}){
+ const privateDeadlineProfile=requested===P6_PRIVATE_DERIVED_PROFILE?P6_PRIVATE_METADATA_PROFILE:requested;
  if(!writer||!reader||writer===reader||!SHA.test(manifest??"")||
     typeof apply!=="boolean"||!n(limit)||limit<1||limit>128||
     !n(maxBatches)||maxBatches<1||maxBatches>4)hold("INVALID_SCOPE");

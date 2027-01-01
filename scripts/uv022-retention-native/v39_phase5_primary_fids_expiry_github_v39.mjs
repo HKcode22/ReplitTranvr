@@ -214,9 +214,13 @@ export async function verifyP5PrimaryExpiryActor(c,actor,{test=false,role,owner=
   for(const d of checkedDefs){
    const q=rows.find(q=>q.name===fn(d));
    const m=(d.privateExpiry?(d.name==="sweep"&&privateDeadlineProfile===P6_PRIVATE_DERIVED_PROFILE?readFileSync(P6_PRIVATE_METADATA_SQL,"utf8"):["status","sweep"].includes(d.name)?privateStatusSrc:extensionSrc):readFileSync(primaryDeadlineSqlForFunction(d.name,primaryDeadlineProfile),"utf8")).match(new RegExp("AS \\$"+d.name+"\\$([\\s\\S]*?)\\$"+d.name+"\\$;"));
+   // Under the V0133 profile the status function may still be V0108's until the
+   // owner runs V0133. Both are reviewed bodies with the same answer shape.
+   const pending=d.name==="status"&&d.privateExpiry&&privateDeadlineProfile===P6_PRIVATE_DERIVED_PROFILE?
+     readFileSync(P6_PRIVATE_METADATA_SQL,"utf8").match(/AS \$status\$([\s\S]*?)\$status\$;/)?.[1]:undefined;
    const config=["search_path=pg_catalog, pg_temp",...(d.lock?["lock_timeout=3s"]:[])].sort();
    if(!m||!q||q.args!==d.args||q.result!==d.result||q.vol!==d.vol||q.definer!==true||
-     q.owner!==owner||q.body!==m[1]||!Array.isArray(q.config)||
+     q.owner!==owner||(q.body!==m[1]&&(pending===undefined||q.body!==pending))||!Array.isArray(q.config)||
      JSON.stringify([...q.config].sort())!==JSON.stringify(config)||q.public_exec!==false||
      q.allowed!==(callable(d)&&actor===d.actor)||JSON.stringify(q.delegated)!==JSON.stringify(callable(d)?[{role:d.actor==="writer"?writerRole:readerRole,grantable:false}]:[]))HOLD("EXACT_FUNCTION_BODY_OR_GRANT_DRIFT");
   }

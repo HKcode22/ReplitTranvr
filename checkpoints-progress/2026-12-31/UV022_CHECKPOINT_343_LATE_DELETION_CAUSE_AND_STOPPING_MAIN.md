@@ -48,3 +48,10 @@ unclassified file; relay 355 tests passed.
 
 Commit `9388dab5e` carries this checkpoint's title but holds only the tier entry; this file and the
 checklist are in the commit after it.
+
+## Correction, 7:50 PM
+
+The first version of release 139 named the new profile in the outer check only; the inner deletion code
+refused it. Fixed and covered by a test. Also: main's deletion job compares the function body and reads the
+same profile variable, so V0133 must wait until main's deletion is off (item 173 after item 174). Under the
+new profile the branch accepts either reviewed function body, so setting the variable first leaves no gap.

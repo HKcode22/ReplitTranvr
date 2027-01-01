@@ -27,3 +27,14 @@ test("S172 workflow is explicitly nonpaid and does not inject paid or scientific
   assert.doesNotMatch(b,/schedule:|continue-on-error:/);
  }
 });
+
+test("the V0133 profile is accepted by the deletion core and admitted from settings",async()=>{
+ const core=await import("../scripts/uv022-retention-native/v39_phase6_private_epoch_expiry_runtime_v39.mjs");
+ const wrapper=await import("../scripts/uv022-retention-native/v39_phase5_primary_fids_expiry_github_v39.mjs");
+ assert.equal(wrapper.privateExpiryStatusSql(core.P6_PRIVATE_DERIVED_PROFILE),wrapper.P6_PRIVATE_DERIVED_SQL);
+ // An unknown profile is refused before any read; V0133 gets as far as reading.
+ const reader={connect:async()=>{throw Error("REACHED_READ")}},writer={connect:async()=>{throw Error("UNUSED")}};
+ const run=p=>core.runP6PrivateEpochExpiryCore({writer,reader,manifest:"a".repeat(64),privateDeadlineProfile:p});
+ await assert.rejects(run("V9999"),/INVALID_PRIVATE_DEADLINE_PROFILE/);
+ await assert.rejects(run(core.P6_PRIVATE_DERIVED_PROFILE),e=>!/INVALID_PRIVATE_DEADLINE_PROFILE/.test(e.message));
+});
