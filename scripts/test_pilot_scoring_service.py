@@ -64,6 +64,8 @@ class ServiceTests(unittest.TestCase):
         late=self.post(self.request("2025-09-02T15:00:00Z"))[1];self.assertEqual(late["status"],"NO_SCORE")
         outside=self.request();outside["flight"]["origin"]="JFK";outside["base"].update(origin="JFK",route="JFK-ATL")
         self.assertIn("six hubs",self.post(outside)[1]["reason"])
+        abroad=self.request();abroad["flight"]["dest"]="CUN";abroad["base"].update(dest="CUN",route="ORD-CUN")
+        self.assertIn("never seen in training: dest CUN",self.post(abroad)[1]["reason"])
         mismatch=self.request();mismatch["base"]["dest"]="DFW";self.assertEqual(self.post(mismatch)[1]["status"],"NO_SCORE")
         injected=self.request("2025-09-02T06:00:00Z");injected["base"]["today_origin_n"]=5;self.assertEqual(self.post(injected)[1]["status"],"NO_SCORE")
         naive=self.request("2025-09-02T13:00:00");self.assertEqual(self.post(naive)[1]["status"],"NO_SCORE")

@@ -73,7 +73,8 @@
    "schedArr": "2027-01-03T15:25:00+00:00",
    "actualDep": "",
    "actualArr": "",
-   "cancelled": false
+   "cancelled": false,
+   "notDeparted": true
   },
   {
    "date": "2027-01-03",
@@ -109,7 +110,8 @@
    "schedArr": "2027-01-03T15:46:00+00:00",
    "actualDep": "",
    "actualArr": "",
-   "cancelled": false
+   "cancelled": false,
+   "notDeparted": true
   },
   {
    "date": "2027-01-03",
@@ -181,7 +183,8 @@
    "schedArr": "2027-01-03T15:28:00+00:00",
    "actualDep": "",
    "actualArr": "",
-   "cancelled": false
+   "cancelled": false,
+   "notDeparted": true
   },
   {
    "date": "2027-01-03",
@@ -217,7 +220,8 @@
    "schedArr": "2027-01-03T15:49:00+00:00",
    "actualDep": "",
    "actualArr": "",
-   "cancelled": false
+   "cancelled": false,
+   "notDeparted": true
   },
   {
    "date": "2027-01-03",
@@ -289,7 +293,8 @@
    "schedArr": "2027-01-03T15:31:00+00:00",
    "actualDep": "",
    "actualArr": "",
-   "cancelled": false
+   "cancelled": false,
+   "notDeparted": true
   },
   {
    "date": "2027-01-03",
@@ -406,5 +411,13 @@
    "miles": 1030,
    "date": "2027-01-03"
   }
+ ],
+ "statusCoverage": [
+  "STL",
+  "ORD",
+  "ATL",
+  "DEN",
+  "DFW",
+  "LAX"
  ]
 }

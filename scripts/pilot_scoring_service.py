@@ -65,6 +65,9 @@ def score(candidates,request):
                 base.update(live.same_day(flight,snapshot,covered))
                 base.update(live.usual_inbound(flight,snapshot,usual.get("name"),usual.get("share",float("nan")),covered))
         elif any(k.startswith(("today_","usual_")) for k in base):return no_score("live status inputs may not be supplied directly")
+        seen=next(iter(candidates.values())).m["categories"]
+        unseen=[k for k in ("carrier","origin","dest") if str(base[k]) not in seen[k]]   # international airports are not in BTS data
+        if unseen:return no_score("never seen in training: "+", ".join(f"{k} {base[k]}" for k in unseen))
         row=pd.DataFrame([base])
         evidence={c for m in candidates.values() for c in m.m.get("liveStatusColumns",[]) if c!="usual_found"}
         if why is None and evidence and not row.reindex(columns=sorted(evidence)).notna().iloc[0].any():why="snapshot holds no status that bears on this flight"

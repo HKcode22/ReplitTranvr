@@ -605,7 +605,7 @@ Serving correctness (P0)
 - [ ] **A1b** authenticate when caller-supplied weather and FAA values were observed and received.
 - [x] **FAILED, RECORDED — A2a first replay** ([run 53134681315](https://github.com/HKcode22/ReplitTranvr/actions/runs/53134681315)): only 56-86% of material-60 scores within 0.01 of research. Likely cause: the replay gave the service no previous-evening flights, which morning flights look back on.
 - [ ] **IN PROGRESS — A2b replay rerun** with previous-evening flights, coverage and identity rules, per-input mismatch counts, and a job that fails when parity fails.
-- [ ] **IN PROGRESS — A3 reduced-source models:** X81 and X84 running.
+- [ ] **IN PROGRESS — A3 reduced-source models:** X81 passed and is saved (run 53136332423); X84 running.
 - [ ] **A3b** one tested model per input combination (schedule; +status; +FAA; +weather; all), chosen by what is actually present. *Routing between the saved sets is built; the per-combination models are not all trained.*
 Science (P1)
 - [ ] **PARTLY DONE LOCALLY (hashes, horizon, status fingerprint, no repeats or conflicts, lock, crash recovery, anchor check); still to do: reuse of the older receipt infrastructure and an externally kept anchor — A4 prediction log:** reuse the frozen prediction and receipt infrastructure; add model and calibrator hashes, operating-flight identity, schedule version, horizon, source provenance, outcome de-duplication, concurrency and truncation protection.
@@ -624,6 +624,9 @@ Data standard gaps for the new candidates (sections 3-5 and 14)
 - [ ] **S5** source receipt ledger for any live status, FAA or weather pull.
 - [ ] **IN PROGRESS — X88 April-only tuning choice** ([script](../../scripts/pilot_x88_clean_tuning.py)): repairs A5. The tuned choice was not reused by any later script, so only the X19 candidate is affected.
 - [ ] **IN PROGRESS — X89 monthly retraining and error audit** ([script](../../scripts/pilot_x89_rolling_retrain.py)): both targets, airline, airport and month breakdowns, calibration slope and intercept.
+- [x] **DONE LOCALLY, CI PENDING — X90 demo scores with saved reduced-source models;** airports or airlines never seen in training (for example Cancun) are refused.
+
+**X81 result ([run 53136332423](https://github.com/HKcode22/ReplitTranvr/actions/runs/53136332423)):** schedule, earlier-flight statuses and usual inbound only, against schedule only. Captures at 10% daily review, Jul-Aug and Sep-Dec: 60-minute delay or cancellation 1,326->1,982 and 1,713->2,771; cancellation 140->288 and 227->510. Brier interval below zero in both periods for both. The time-of-day correction (X83) was not adopted. X56 with its weather and FAA inputs is still better (2,248 and 2,899).
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 

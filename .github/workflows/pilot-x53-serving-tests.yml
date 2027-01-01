@@ -8,6 +8,7 @@ on:
       - 'scripts/pilot_candidate_scorer.py'
       - 'scripts/pilot_connection_risk.py'
       - 'models/candidates/**'
+      - 'docs/pilot-synthetic-itinerary.json'
       - 'scripts/pilot_portable_features.py'
       - 'scripts/pilot_demo.py'
       - 'models/candidates/pilot-x56-material60/**'
@@ -21,7 +22,7 @@ on:
       - 'scripts/pilot_candidate_scorer.py'
       - 'scripts/test_pilot_live_features.py'
       - 'scripts/test_pilot_scoring_service.py'
-      - 'scripts/test_pilot_x56_census_candidate test_pilot_candidate_inventory.py'
+      - 'scripts/test_pilot_x56_census_candidate test_pilot_candidate_inventory test_pilot_demo.py'
       - '.github/workflows/pilot-x53-serving-tests.yml'
   workflow_dispatch:
 permissions:

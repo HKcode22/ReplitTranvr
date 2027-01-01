@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**X81 passed and is saved; the demo scores with saved reduced-source models and refuses unseen airports; detailed progress report written. Replay parity still not passed.** [Checkpoint](./2027-01-01/2027-01-01T12-33-20-564Z-155a721187ee.md).
+
 **Replay found the new contradiction check refused whole snapshots; now only the contradictory flight is dropped and counted, and the replay reports why flights are skipped.** [Checkpoint](./2027-01-01/2027-01-01T12-32-11-017Z-22afc9c281c4.md).
 
 **The scoring service can now route between model sets and reports which one answered.** [Checkpoint](./2027-01-01/2027-01-01T12-31-25-878Z-7a70e611bb69.md).

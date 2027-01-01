@@ -1,0 +1,761 @@
+{
+  "schema": "travnr-x81-v1",
+  "target": "cancellation",
+  "periods": {
+    "TEST": {
+      "events": 938,
+      "knownRows": 53507,
+      "scheduledRows": 53507,
+      "reference": {
+        "rows": 53507,
+        "positives": 938,
+        "prevalence": 0.017530416581008092,
+        "brier": 0.01724810435425317,
+        "logLoss": 0.08941777860701879,
+        "rocAuc": 0.5691605602643633,
+        "averagePrecision": 0.022487882685097868,
+        "ece": 0.004316864339990705,
+        "reliabilityBins": [
+          {
+            "bin": 0,
+            "rows": 53502,
+            "predicted": 0.013224838109814183,
+            "observed": 0.017532054876453217
+          },
+          {
+            "bin": 1,
+            "rows": 5,
+            "predicted": 0.10754975823220803,
+            "observed": 0.0
+          }
+        ],
+        "caught10": 140
+      },
+      "candidates": {
+        "RUNNABLE": {
+          "rows": 53507,
+          "positives": 938,
+          "prevalence": 0.017530416581008092,
+          "brier": 0.016879307813216164,
+          "logLoss": 0.08094933154029378,
+          "rocAuc": 0.7475521561447863,
+          "averagePrecision": 0.06422443395330449,
+          "ece": 0.002820823551456073,
+          "reliabilityBins": [
+            {
+              "bin": 0,
+              "rows": 53374,
+              "predicted": 0.014478855429244255,
+              "observed": 0.017143178326526023
+            },
+            {
+              "bin": 1,
+              "rows": 125,
+              "predicted": 0.12988874465485586,
+              "observed": 0.184
+            },
+            {
+              "bin": 2,
+              "rows": 8,
+              "predicted": 0.24554106626249786,
+              "observed": 0.0
+            }
+          ],
+          "caught10": 288,
+          "brierMinusReference": {
+            "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+            "dateBlocks": 62,
+            "replicates": 320,
+            "catboostMinusNodeBrierPoint": -0.00036879654103700265,
+            "interval95": [
+              -0.0005849152757864139,
+              -0.00019990116637135609
+            ],
+            "notProspective": true,
+            "noPromotion": true
+          },
+          "caught10MinusReference": {
+            "difference": 148,
+            "interval95": [
+              61.0,
+              251.02499999999986
+            ],
+            "days": 62,
+            "blockDays": 7,
+            "replicates": 2000,
+            "notProspective": true,
+            "noPromotion": true
+          }
+        },
+        "RUNNABLE_BY_HOUR": {
+          "rows": 53507,
+          "positives": 938,
+          "prevalence": 0.017530416581008092,
+          "brier": 0.016776400031560616,
+          "logLoss": 0.078781826609265,
+          "rocAuc": 0.7881946282317309,
+          "averagePrecision": 0.07739398495671147,
+          "ece": 0.004233363023434689,
+          "reliabilityBins": [
+            {
+              "bin": 0,
+              "rows": 53337,
+              "predicted": 0.012965557606134532,
+              "observed": 0.017155070588897012
+            },
+            {
+              "bin": 1,
+              "rows": 167,
+              "predicted": 0.1233659762716403,
+              "observed": 0.1377245508982036
+            },
+            {
+              "bin": 2,
+              "rows": 3,
+              "predicted": 0.2202064568938098,
+              "observed": 0.0
+            }
+          ],
+          "caught10": 342,
+          "brierMinusReference": {
+            "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+            "dateBlocks": 62,
+            "replicates": 320,
+            "catboostMinusNodeBrierPoint": -0.00047170432269255235,
+            "interval95": [
+              -0.0006933624456089841,
+              -0.0002845798098711418
+            ],
+            "notProspective": true,
+            "noPromotion": true
+          },
+          "caught10MinusReference": {
+            "difference": 202,
+            "interval95": [
+              103.0,
+              314.0
+            ],
+            "days": 62,
+            "blockDays": 7,
+            "replicates": 2000,
+            "notProspective": true,
+            "noPromotion": true
+          }
+        },
+        "X56_FULL": {
+          "rows": 53507,
+          "positives": 938,
+          "prevalence": 0.017530416581008092,
+          "brier": 0.01647654700716289,
+          "logLoss": 0.07631663943368133,
+          "rocAuc": 0.7946963481156921,
+          "averagePrecision": 0.10275000092242603,
+          "ece": 0.0015987313040780392,
+          "reliabilityBins": [
+            {
+              "bin": 0,
+              "rows": 52758,
+              "predicted": 0.014201533741872257,
+              "observed": 0.015106713673755639
+            },
+            {
+              "bin": 1,
+              "rows": 703,
+              "predicted": 0.13300536720772999,
+              "observed": 0.17923186344238975
+            },
+            {
+              "bin": 2,
+              "rows": 45,
+              "predicted": 0.22253761827874838,
+              "observed": 0.3333333333333333
+            },
+            {
+              "bin": 3,
+              "rows": 1,
+              "predicted": 0.30479901057804026,
+              "observed": 0.0
+            }
+          ],
+          "caught10": 373,
+          "brierMinusReference": {
+            "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+            "dateBlocks": 62,
+            "replicates": 320,
+            "catboostMinusNodeBrierPoint": -0.0007715573470902765,
+            "interval95": [
+              -0.0012393957113248707,
+              -0.00037990664403735665
+            ],
+            "notProspective": true,
+            "noPromotion": true
+          },
+          "caught10MinusReference": {
+            "difference": 233,
+            "interval95": [
+              115.0,
+              366.02499999999986
+            ],
+            "days": 62,
+            "blockDays": 7,
+            "replicates": 2000,
+            "notProspective": true,
+            "noPromotion": true
+          }
+        },
+        "X56_WEATHER_FAA_BLANK": {
+          "rows": 53507,
+          "positives": 938,
+          "prevalence": 0.017530416581008092,
+          "brier": 0.016901906006967848,
+          "logLoss": 0.08164816653610822,
+          "rocAuc": 0.7365509381699618,
+          "averagePrecision": 0.06035528851882803,
+          "ece": 0.0014083834099297265,
+          "reliabilityBins": [
+            {
+              "bin": 0,
+              "rows": 53371,
+              "predicted": 0.015917781124974155,
+              "observed": 0.017294036087013548
+            },
+            {
+              "bin": 1,
+              "rows": 135,
+              "predicted": 0.12357742367488547,
+              "observed": 0.1111111111111111
+            },
+            {
+              "bin": 2,
+              "rows": 1,
+              "predicted": 0.22331533999590147,
+              "observed": 0.0
+            }
+          ],
+          "caught10": 260,
+          "brierMinusReference": {
+            "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+            "dateBlocks": 62,
+            "replicates": 320,
+            "catboostMinusNodeBrierPoint": -0.00034619834728531675,
+            "interval95": [
+              -0.0005876762354678656,
+              -0.00016662828549987165
+            ],
+            "notProspective": true,
+            "noPromotion": true
+          },
+          "caught10MinusReference": {
+            "difference": 120,
+            "interval95": [
+              25.975,
+              237.0
+            ],
+            "days": 62,
+            "blockDays": 7,
+            "replicates": 2000,
+            "notProspective": true,
+            "noPromotion": true
+          }
+        }
+      }
+    },
+    "LATER": {
+      "events": 1462,
+      "knownRows": 106564,
+      "scheduledRows": 106564,
+      "reference": {
+        "rows": 106564,
+        "positives": 1462,
+        "prevalence": 0.013719454975413835,
+        "brier": 0.013541498244992047,
+        "logLoss": 0.0721547292440684,
+        "rocAuc": 0.6065953753582507,
+        "averagePrecision": 0.019228155331084726,
+        "ece": 0.0003960191694342086,
+        "reliabilityBins": [
+          {
+            "bin": 0,
+            "rows": 106527,
+            "predicted": 0.01334642832062704,
+            "observed": 0.013714832859275113
+          },
+          {
+            "bin": 1,
+            "rows": 37,
+            "predicted": 0.10692855359523508,
+            "observed": 0.02702702702702703
+          }
+        ],
+        "caught10": 227
+      },
+      "candidates": {
+        "RUNNABLE": {
+          "rows": 106564,
+          "positives": 1462,
+          "prevalence": 0.013719454975413835,
+          "brier": 0.012923618318257935,
+          "logLoss": 0.060295100574954505,
+          "rocAuc": 0.84537246873801,
+          "averagePrecision": 0.13281913147230745,
+          "ece": 0.002258553480474233,
+          "reliabilityBins": [
+            {
+              "bin": 0,
+              "rows": 106266,
+              "predicted": 0.011123003042148402,
+              "observed": 0.012882765889371954
+            },
+            {
+              "bin": 1,
+              "rows": 277,
+              "predicted": 0.1285628535141549,
+              "observed": 0.3104693140794224
+            },
+            {
+              "bin": 2,
+              "rows": 19,
+              "predicted": 0.22893535982256785,
+              "observed": 0.3684210526315789
+            },
+            {
+              "bin": 3,
+              "rows": 2,
+              "predicted": 0.3196083151239478,
+              "observed": 0.0
+            }
+          ],
+          "caught10": 510,
+          "brierMinusReference": {
+            "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+            "dateBlocks": 122,
+            "replicates": 320,
+            "catboostMinusNodeBrierPoint": -0.0006178799267341125,
+            "interval95": [
+              -0.0009276121693309464,
+              -0.0003313003855775215
+            ],
+            "notProspective": true,
+            "noPromotion": true
+          },
+          "caught10MinusReference": {
+            "difference": 283,
+            "interval95": [
+              158.975,
+              415.0499999999997
+            ],
+            "days": 122,
+            "blockDays": 7,
+            "replicates": 2000,
+            "notProspective": true,
+            "noPromotion": true
+          }
+        },
+        "RUNNABLE_BY_HOUR": {
+          "rows": 106564,
+          "positives": 1462,
+          "prevalence": 0.013719454975413835,
+          "brier": 0.012881080377810371,
+          "logLoss": 0.06063045386858444,
+          "rocAuc": 0.8250383231392104,
+          "averagePrecision": 0.13585083543002854,
+          "ece": 0.003042789638602982,
+          "reliabilityBins": [
+            {
+              "bin": 0,
+              "rows": 106077,
+              "predicted": 0.010130524282701616,
+              "observed": 0.01223639431733552
+            },
+            {
+              "bin": 1,
+              "rows": 470,
+              "predicted": 0.1258571388622905,
+              "observed": 0.33617021276595743
+            },
+            {
+              "bin": 2,
+              "rows": 14,
+              "predicted": 0.2129663524775387,
+              "observed": 0.35714285714285715
+            },
+            {
+              "bin": 3,
+              "rows": 3,
+              "predicted": 0.3327188052701516,
+              "observed": 0.3333333333333333
+            }
+          ],
+          "caught10": 510,
+          "brierMinusReference": {
+            "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+            "dateBlocks": 122,
+            "replicates": 320,
+            "catboostMinusNodeBrierPoint": -0.0006604178671816753,
+            "interval95": [
+              -0.0010217242841194093,
+              -0.0003438360507737242
+            ],
+            "notProspective": true,
+            "noPromotion": true
+          },
+          "caught10MinusReference": {
+            "difference": 283,
+            "interval95": [
+              152.0,
+              432.0
+            ],
+            "days": 122,
+            "blockDays": 7,
+            "replicates": 2000,
+            "notProspective": true,
+            "noPromotion": true
+          }
+        },
+        "X56_FULL": {
+          "rows": 106564,
+          "positives": 1462,
+          "prevalence": 0.013719454975413835,
+          "brier": 0.012807663615453966,
+          "logLoss": 0.0591532915892827,
+          "rocAuc": 0.8556762499830468,
+          "averagePrecision": 0.15347748107271497,
+          "ece": 0.0038259425788906855,
+          "reliabilityBins": [
+            {
+              "bin": 0,
+              "rows": 106083,
+              "predicted": 0.00924785991628706,
+              "observed": 0.012282835138523608
+            },
+            {
+              "bin": 1,
+              "rows": 415,
+              "predicted": 0.13291214675332155,
+              "observed": 0.3325301204819277
+            },
+            {
+              "bin": 2,
+              "rows": 46,
+              "predicted": 0.24635370298916684,
+              "observed": 0.2608695652173913
+            },
+            {
+              "bin": 3,
+              "rows": 19,
+              "predicted": 0.3337187463407731,
+              "observed": 0.42105263157894735
+            },
+            {
+              "bin": 4,
+              "rows": 1,
+              "predicted": 0.4200641030079334,
+              "observed": 1.0
+            }
+          ],
+          "caught10": 540,
+          "brierMinusReference": {
+            "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+            "dateBlocks": 122,
+            "replicates": 320,
+            "catboostMinusNodeBrierPoint": -0.0007338346295380798,
+            "interval95": [
+              -0.0012862842383038198,
+              -0.00033582255658606364
+            ],
+            "notProspective": true,
+            "noPromotion": true
+          },
+          "caught10MinusReference": {
+            "difference": 313,
+            "interval95": [
+              180.975,
+              456.02499999999986
+            ],
+            "days": 122,
+            "blockDays": 7,
+            "replicates": 2000,
+            "notProspective": true,
+            "noPromotion": true
+          }
+        },
+        "X56_WEATHER_FAA_BLANK": {
+          "rows": 106564,
+          "positives": 1462,
+          "prevalence": 0.013719454975413835,
+          "brier": 0.012971988791410888,
+          "logLoss": 0.0614448002674391,
+          "rocAuc": 0.8395384058027038,
+          "averagePrecision": 0.1289893185072369,
+          "ece": 0.0009182172296438671,
+          "reliabilityBins": [
+            {
+              "bin": 0,
+              "rows": 106340,
+              "predicted": 0.012555472138743234,
+              "observed": 0.01313710739138612
+            },
+            {
+              "bin": 1,
+              "rows": 220,
+              "predicted": 0.12731796304678816,
+              "observed": 0.2909090909090909
+            },
+            {
+              "bin": 2,
+              "rows": 4,
+              "predicted": 0.2519399910044844,
+              "observed": 0.25
+            }
+          ],
+          "caught10": 507,
+          "brierMinusReference": {
+            "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+            "dateBlocks": 122,
+            "replicates": 320,
+            "catboostMinusNodeBrierPoint": -0.0005695094535811554,
+            "interval95": [
+              -0.0009154408624822705,
+              -0.0002887737725459731
+            ],
+            "notProspective": true,
+            "noPromotion": true
+          },
+          "caught10MinusReference": {
+            "difference": 280,
+            "interval95": [
+              158.975,
+              411.02499999999986
+            ],
+            "days": 122,
+            "blockDays": 7,
+            "replicates": 2000,
+            "notProspective": true,
+            "noPromotion": true
+          }
+        }
+      }
+    }
+  },
+  "meanPrediction": {
+    "TEST": {
+      "observed": 0.017530416581008092,
+      "runnable": 0.014783016265020273,
+      "x56Blank": 0.016193286186052314
+    },
+    "LATER": {
+      "observed": 0.013719454975413835,
+      "runnable": 0.01147289835373334,
+      "x56Blank": 0.012801383385273327
+    }
+  },
+  "hourShift": {
+    "0": -0.7486855921091942,
+    "1": -0.2704784526291155,
+    "2": 0.3650880085391095
+  },
+  "byHourVersusRunnable": {
+    "TEST": {
+      "events": 938,
+      "knownRows": 53507,
+      "scheduledRows": 53507,
+      "reference": {
+        "rows": 53507,
+        "positives": 938,
+        "prevalence": 0.017530416581008092,
+        "brier": 0.016879307813216164,
+        "logLoss": 0.08094933154029378,
+        "rocAuc": 0.7475521561447863,
+        "averagePrecision": 0.06422443395330449,
+        "ece": 0.002820823551456073,
+        "reliabilityBins": [
+          {
+            "bin": 0,
+            "rows": 53374,
+            "predicted": 0.014478855429244255,
+            "observed": 0.017143178326526023
+          },
+          {
+            "bin": 1,
+            "rows": 125,
+            "predicted": 0.12988874465485586,
+            "observed": 0.184
+          },
+          {
+            "bin": 2,
+            "rows": 8,
+            "predicted": 0.24554106626249786,
+            "observed": 0.0
+          }
+        ],
+        "caught10": 288
+      },
+      "candidates": {
+        "RUNNABLE_BY_HOUR": {
+          "rows": 53507,
+          "positives": 938,
+          "prevalence": 0.017530416581008092,
+          "brier": 0.016776400031560616,
+          "logLoss": 0.078781826609265,
+          "rocAuc": 0.7881946282317309,
+          "averagePrecision": 0.07739398495671147,
+          "ece": 0.004233363023434689,
+          "reliabilityBins": [
+            {
+              "bin": 0,
+              "rows": 53337,
+              "predicted": 0.012965557606134532,
+              "observed": 0.017155070588897012
+            },
+            {
+              "bin": 1,
+              "rows": 167,
+              "predicted": 0.1233659762716403,
+              "observed": 0.1377245508982036
+            },
+            {
+              "bin": 2,
+              "rows": 3,
+              "predicted": 0.2202064568938098,
+              "observed": 0.0
+            }
+          ],
+          "caught10": 342,
+          "brierMinusReference": {
+            "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+            "dateBlocks": 62,
+            "replicates": 320,
+            "catboostMinusNodeBrierPoint": -0.0001029077816555497,
+            "interval95": [
+              -0.00020592460848792087,
+              -1.451347372930525e-05
+            ],
+            "notProspective": true,
+            "noPromotion": true
+          },
+          "caught10MinusReference": {
+            "difference": 54,
+            "interval95": [
+              7.0,
+              114.02499999999986
+            ],
+            "days": 62,
+            "blockDays": 7,
+            "replicates": 2000,
+            "notProspective": true,
+            "noPromotion": true
+          }
+        }
+      }
+    },
+    "LATER": {
+      "events": 1462,
+      "knownRows": 106564,
+      "scheduledRows": 106564,
+      "reference": {
+        "rows": 106564,
+        "positives": 1462,
+        "prevalence": 0.013719454975413835,
+        "brier": 0.012923618318257935,
+        "logLoss": 0.060295100574954505,
+        "rocAuc": 0.84537246873801,
+        "averagePrecision": 0.13281913147230745,
+        "ece": 0.002258553480474233,
+        "reliabilityBins": [
+          {
+            "bin": 0,
+            "rows": 106266,
+            "predicted": 0.011123003042148402,
+            "observed": 0.012882765889371954
+          },
+          {
+            "bin": 1,
+            "rows": 277,
+            "predicted": 0.1285628535141549,
+            "observed": 0.3104693140794224
+          },
+          {
+            "bin": 2,
+            "rows": 19,
+            "predicted": 0.22893535982256785,
+            "observed": 0.3684210526315789
+          },
+          {
+            "bin": 3,
+            "rows": 2,
+            "predicted": 0.3196083151239478,
+            "observed": 0.0
+          }
+        ],
+        "caught10": 510
+      },
+      "candidates": {
+        "RUNNABLE_BY_HOUR": {
+          "rows": 106564,
+          "positives": 1462,
+          "prevalence": 0.013719454975413835,
+          "brier": 0.012881080377810371,
+          "logLoss": 0.06063045386858444,
+          "rocAuc": 0.8250383231392104,
+          "averagePrecision": 0.13585083543002854,
+          "ece": 0.003042789638602982,
+          "reliabilityBins": [
+            {
+              "bin": 0,
+              "rows": 106077,
+              "predicted": 0.010130524282701616,
+              "observed": 0.01223639431733552
+            },
+            {
+              "bin": 1,
+              "rows": 470,
+              "predicted": 0.1258571388622905,
+              "observed": 0.33617021276595743
+            },
+            {
+              "bin": 2,
+              "rows": 14,
+              "predicted": 0.2129663524775387,
+              "observed": 0.35714285714285715
+            },
+            {
+              "bin": 3,
+              "rows": 3,
+              "predicted": 0.3327188052701516,
+              "observed": 0.3333333333333333
+            }
+          ],
+          "caught10": 510,
+          "brierMinusReference": {
+            "status": "PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE",
+            "dateBlocks": 122,
+            "replicates": 320,
+            "catboostMinusNodeBrierPoint": -4.253794044756277e-05,
+            "interval95": [
+              -0.00012078520661056831,
+              1.6952917676026338e-05
+            ],
+            "notProspective": true,
+            "noPromotion": true
+          },
+          "caught10MinusReference": {
+            "difference": 0,
+            "interval95": [
+              -40.0,
+              40.0
+            ],
+            "days": 122,
+            "blockDays": 7,
+            "replicates": 2000,
+            "notProspective": true,
+            "noPromotion": true
+          }
+        }
+      }
+    }
+  },
+  "byHourHelps": false,
+  "researchCandidate": true,
+  "customerReady": false,
+  "promotionAllowed": false
+}
