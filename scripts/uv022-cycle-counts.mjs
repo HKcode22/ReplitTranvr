@@ -51,7 +51,7 @@ export async function readCycleCounts(client){
  if(!on)return {status:"UV022_NO_CYCLE_SWITCHED_ON"};
  const requests=(await client.query(REQUESTS_SQL,[on.manifest_sha256])).rows;
  const records=(await client.query(RECORDS_SQL,[on.manifest_sha256])).rows;
- return {status:requests.length?"UV022_CYCLE_COUNTS":"UV022_NOTHING_PUBLISHED_YET",...cycleCounts(requests,records)};
+ return {status:requests.length?"UV022_CYCLE_COUNTS":"UV022_NOTHING_PUBLISHED_YET",asOfUtc:new Date().toISOString(),...cycleCounts(requests,records)};
 }
 
 async function main(){

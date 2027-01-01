@@ -18,6 +18,9 @@ export const retainedNativeBlobs=Object.freeze({"migrations/staged/V0133__phase6
 const sha40=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
 const sha64=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const allowedUrls=new Set(["P5_PRIMARY_FIDS_SWEEP_DATABASE_URL","P5_RETENTION_READER_DATABASE_URL"]);
+// Says which check stopped the run: a fixed code or an SQLSTATE, never error text.
+export const retentionHoldCode=e=>/^[A-Z][A-Z0-9_]{2,80}$/.test(e?.message??"")?e.message:
+ /^[0-9A-Z]{5}$/.test(e?.code??"")?"SQLSTATE_"+e.code:"UNNAMED";
 export function verifyBranchRetentionNativeBlobs(root=process.cwd()){
  for(const [p,expected] of Object.entries(retainedNativeBlobs)){
   const b=readFileSync(resolve(root,p)),sha=createHash("sha1").update(Buffer.from("blob "+b.length+"\0")).update(b).digest("hex");
@@ -55,4 +58,4 @@ async function main(){
   process.exitCode=retentionWakeExitCode(result);
  }finally{clearTimeout(timer);process.removeListener("SIGINT",abort);process.removeListener("SIGTERM",abort)}
 }
-if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)main().catch(()=>{console.error("UV022_BRANCH_RETENTION_HELD_NO_PROVIDER_NO_REPLAY");process.exitCode=2});
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)main().catch(e=>{console.error("UV022_BRANCH_RETENTION_HELD_NO_PROVIDER_NO_REPLAY "+retentionHoldCode(e));process.exitCode=2});

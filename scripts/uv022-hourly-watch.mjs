@@ -85,6 +85,7 @@ export async function hourlyWatch({client,root,now,attestationOn=false,outcomesO
   }
  }
  return {status:problems.length?"UV022_LOSING_DATA_NOW":"UV022_WATCH_CLEAR",alarm:problems.length>0,problems,
+  asOfUtc:iso(now),recordCutoffRangeUtc:[iso(now-RECENT_MS),iso(now-5*MINUTE)],
   lastTwoHours:{boardsAsked:boards.asked,boardsStored:boards.stored,boardsEmpty:empty,recordsDue:records.due,recordsKept:records.kept,attested,matched}};
 }
 const DAY_AHEAD=24*HOUR,MINIMUM_RECORDS=4;

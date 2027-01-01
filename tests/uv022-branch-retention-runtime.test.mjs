@@ -38,3 +38,10 @@ test("the V0133 profile is accepted by the deletion core and admitted from setti
  await assert.rejects(run("V9999"),/INVALID_PRIVATE_DEADLINE_PROFILE/);
  await assert.rejects(run(core.P6_PRIVATE_DERIVED_PROFILE),e=>!/INVALID_PRIVATE_DEADLINE_PROFILE/.test(e.message));
 });
+
+test("a stopped deletion run names its check and never prints error text",async()=>{
+ const {retentionHoldCode}=await import("../scripts/uv022-branch-retention-runtime.mjs");
+ assert.equal(retentionHoldCode(Error("EXACT_FUNCTION_BODY_OR_GRANT_DRIFT")),"EXACT_FUNCTION_BODY_OR_GRANT_DRIFT");
+ assert.equal(retentionHoldCode(Object.assign(Error("password authentication failed for user x"),{code:"28P01"})),"SQLSTATE_28P01");
+ assert.equal(retentionHoldCode(Error("connect to db.example.com failed")),"UNNAMED");
+});

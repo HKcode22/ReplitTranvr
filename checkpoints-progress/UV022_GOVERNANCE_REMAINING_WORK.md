@@ -1,6 +1,6 @@
 # UV022: production operation and remaining work
 
-Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **175 items: 106 done, 69 open.** Before launch: 0. After launch: 29. Before Cycle 3: 8. Later: 32. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **175 items: 108 done, 67 open.** Before launch: 0. After launch: 27. Before Cycle 3: 8. Later: 32. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -219,11 +219,13 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
 - [ ] 100. One real flight traced from the paid response to the dataset row: receipt, record, cutoff,
       signature, outcome, label, extra inputs, source deletion. Tick on the first one.
       Dec 29: the check is built (`scripts/uv022-record-trace.mjs`, run in Replit like the export).
-- [ ] 101. The daily report raises the alarm when records lack their extra inputs, so a stopped writer
+- [x] 101. The daily report raises the alarm when records lack their extra inputs, so a stopped writer
       fails a run instead of staying quiet. Built Dec 29 (`config/phase6b/yield-alarm.json`,
       `extraInputs`). Tick when a production report has counted them. *written*
-- [ ] 102. The first real extra-input row stored and read back in production. The writer was shown working
+      Dec 31: the production daily report counted them and raised the missing-input alarm (run 53084446881).
+- [x] 102. The first real extra-input row stored and read back in production. The writer was shown working
       with everything rolled back (run 52502728474); no real row yet.
+      Dec 31: production daily report shows extra inputs stored for 20 of 21 records (run 53084446881).
 - [ ] 116. **The daily report raises the alarm when a finished day asked for no outcomes or matched
       none** while records were being kept: the labels would be lost silently. Three error names, set
       in `config/phase6b/yield-alarm.json` (`labels`). Tick when a production report has counted
@@ -1013,6 +1015,8 @@ captured before its cutoff cannot be added later.
 
 Read in full (5,546 lines), and again on Dec 29 (items 91 to 106).
 
+Dec 31, 8:25 PM PT: the last column is as of Dec 28. The box on each numbered item is the current state.
+
 | What your file asks | Item | Where it stands (Dec 28) |
 |---|---|---|
 | Fix the three failed protected jobs | 33, 35 | Module loading and feature alarm fixed and released. Records and attestation: fixed, and both pass on release 35ad9292 with nothing due yet (wrong day key, a permission lookup); result of the rerun goes under item 35 |
@@ -1087,6 +1091,8 @@ No new numbered items.
 | When to start UV023 | item 172 (proposed rule) |
 | Real cutoff margins and records left out as too old | item 170 |
 | Alarm delivery | item 168 |
+| Found while repairing these: alarms emailed nobody | item 168, F071 |
+| Found while repairing these: empty answers counted as losses | item 175, F072 |
 
 ## Done
 
