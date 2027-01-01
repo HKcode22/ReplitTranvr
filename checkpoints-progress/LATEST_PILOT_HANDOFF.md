@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**X9 (earlier-fold routed ranker) and X10 (CatBoost grid) preregistered, built, synthetic e2e-tested; four parallel CI training jobs launched. Owner-side TravelPlex items set aside as non-blocking for model work.** [Checkpoint](./2027-01-01/2027-01-01T06-36-43-044Z-3bb91e5f6bb8.md).
+
 **X6 and X7 closed (independent CI readback 53091015896 green); neither adopted.** Next: earlier-fold test of an origin-unavailable routed ranker. [Checkpoint](./2027-01-01/2027-01-01T04-55-19-940Z-b2b832dbec6d.md).
 
 **X6 ranking prototypes SUCCESS after repair; origin-unavailable CatBoost rank gain, other regimes regress; no adoption.** Independent readback workflow now push-triggered. [Checkpoint](./2027-01-01/2027-01-01T04-53-04-298Z-34ae0607e3c3.md).

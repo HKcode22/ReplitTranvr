@@ -1,0 +1,84 @@
+name: Pilot X9 X10 — earlier-fold routed ranker and CatBoost grid
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/pilot_x9_routed_ranker.py'
+      - 'scripts/pilot_x10_catboost_grid.py'
+      - 'scripts/test_pilot_x9_routed_ranker.py'
+      - 'scripts/test_pilot_x10_catboost_grid.py'
+      - 'scripts/test_pilot_x9_x10_synthetic_e2e.py'
+      - '.github/workflows/pilot-x9-x10-earlier-fold.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pilot-x9-x10-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  train:
+    if: github.ref == 'refs/heads/pilot'
+    strategy:
+      fail-fast: false
+      matrix:
+        experiment: [x9, x10]
+        target: [cancellation, material_60]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test routing rules, chronology and synthetic end-to-end plumbing
+        run: |
+          python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
+          cd scripts && PYTHONPATH=. python -m unittest -v test_pilot_x9_routed_ranker test_pilot_x10_catboost_grid test_pilot_x9_x10_synthetic_e2e test_pilot_x6_daily_ranking
+      - name: Pin independently verified 2025 source archive
+        run: |
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/52686618074 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296 --jq .workflow_run.id)" = 52683620977
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296 --jq .digest)" = sha256:97e05c43ecd4a4cfc94d7fcb1532b48fb255ddd982bd4cf4f788150cb675689f
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18212814296/zip > original.zip
+      - name: Train earlier-fold experiment
+        run: |
+          case "${{ matrix.experiment }}" in
+            x9) S=scripts/pilot_x9_routed_ranker.py ;;
+            x10) S=scripts/pilot_x10_catboost_grid.py ;;
+          esac
+          PYTHONPATH=scripts python "$S" original.zip ${{ matrix.target }} out
+      - name: Validate native receipts and chronology
+        run: |
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          r=json.loads(Path('out/report.json').read_text())
+          exp='${{ matrix.experiment }}'
+          assert r['baseFitMonths']==['2025-01','2025-02','2025-03'] and r['selectionMonth']=='2025-04'
+          assert r['calibrationMonths']==['2025-05','2025-06'] and r['evaluationMonths']==['2025-07','2025-08']
+          assert not any(r[k] for k in ('originalSourceClocksVerified','protectedMonthsOpened','customerReady','promotionAllowed'))
+          assert r['evaluationLabelsUsedForRouting' if exp=='x9' else 'evaluationLabelsUsedForSelection'] is False
+          assert r['actualNativeFits']==(3 if exp=='x9' else 6) and r['actualCalibrationMaps']==4*r['actualNativeFits']
+          for v in r['fits']:
+            assert v['lastFitDate']<='2025-03-31'
+            assert hashlib.sha256((Path('out')/v['artifact']).read_bytes()).hexdigest()==v['sha256']
+            assert all(not m['evaluationLabelsUsed'] for m in v['maps'].values())
+          for q in r['scenarios'].values():
+            assert not q['allScheduledCapacity']['selectedUsingLabels']
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-${{ matrix.experiment }}-earlier-fold-${{ matrix.target }}
+          path: out/
+          retention-days: 30
+          if-no-files-found: warn
