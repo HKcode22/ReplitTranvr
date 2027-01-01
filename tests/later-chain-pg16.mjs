@@ -1008,7 +1008,8 @@ try{
   for(const t of present)await q("ALTER TABLE "+t.table+" OWNER TO neondb_owner");
   await q("GRANT USAGE ON SCHEMA clean TO neondb_owner");
   const exact=async()=>{const out={};for(const t of present)out[t.table]=Number((await q("SELECT count(*) AS n FROM "+t.table+" WHERE "+notBlanked(t.time))).rows[0].n);return out};
-  const kept=async()=>JSON.stringify([await readDataset({query:q}),await readCycleCounts({query:q})]);
+  // asOfUtc is the time of reading, not something kept.
+  const kept=async()=>JSON.stringify([await readDataset({query:q}),await readCycleCounts({query:q})],(k,v)=>k==="asOfUtc"?undefined:v);
   const before=await kept(),due=await exact();
   // One variant has emptied the source tables by now; the queue rows remain.
   assert.ok(due["clean.phase5_cd_pre_task_v39"]>0,"nothing to blank: "+JSON.stringify(due));
