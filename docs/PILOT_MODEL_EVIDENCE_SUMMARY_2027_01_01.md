@@ -27,6 +27,9 @@ prospective, customer-validated or promoted result. The official V3.1 shadow mod
 | X30 | Weather forecast, 6.5 hours ahead | 1,375 to 1,516 / 1,868 to 2,043 | Yes (6.5 h only) |
 | X47 | Saved combined model | 1,879 to 2,204 / 2,208 to 2,802 | Yes |
 | X56 | Same model, same-day counts over every flight (matches live use) | 1,879 to 2,248 / 2,208 to 2,899 | Yes |
+| X59 | Forecasts plus live, 2.5 hours ahead (CatBoost only) | 1,879 to 2,325 / 2,208 to 2,900 | Yes |
+| X59 | Forecasts plus live, 6.5 hours ahead (CatBoost only) | 1,375 to 1,560 / 1,868 to 2,181 | Yes |
+| X61 | X56 with flight status 90 minutes old | 1,879 to 1,950 / 2,208 to 2,501 | Yes |
 
 X47 depends on fresh status: with status two hours older, Jul-Aug shows no proven gain. Cancellations do not pass in
 both periods. All of this is historical; no live data source is connected.

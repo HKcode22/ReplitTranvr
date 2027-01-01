@@ -41,6 +41,8 @@ These used FAA inputs only, without weather. The runs below fix that.
 | Can the helpful pieces be put in one saved model? (X47) | Yes. For long delays or cancellations it catches 17% to 27% more, if flight status is fresh |
 | Does it still work counting every flight, as live data would? (X56) | Yes, slightly better: 20% to 31% more caught |
 | Can some alerts come earlier? (X31) | Yes: about a quarter of catches can be early, for about 2% fewer caught |
+| Can we warn 6.5 hours ahead? (X59) | Better than before: forecasts and live status together catch 13% to 17% more serious delays at that distance |
+| How fresh must flight status be? (X61) | Fresher is better; even 90 minutes old still helps |
 | Are the labels right? (X33, X34) | Yes |
 
 ## A model and an experiment are different things
@@ -50,7 +52,9 @@ as "does adding this information help?".
 ## Running now
 | Experiment | Question |
 |---|---|
-| X59 | With forecasts and live status together, how good is a warning 6.5 hours ahead? |
+| X52 | Does it work at every US airport, including Hawaii? Does more history help? |
+| X63 | If the model says 30%, does it happen 30% of the time? |
+| X71 | Save the best version, with forecasts |
 
 ## What none of this can tell us yet
 It is all history. We do not know when each weather or FAA message would really have reached us, we have no real
