@@ -79,3 +79,15 @@ test("an unreadable feature count is reported, and losing four records in ten ra
  assert.deepEqual(assessFeatureFill(null,{}),[]);
  assert(14<24*settings.minimumShare.preserved,"the 14-of-24 seen on 2026-12-31 must alarm");
 });
+
+// The wake has been seen 30 minutes apart. A session must bridge that gap, and
+// its job must outlive the session.
+test("sessions bridge a slow wake and their jobs are not cut off",{skip:import.meta.url.includes("/.uv022-main/")},async()=>{
+ const {readFileSync}=await import("node:fs");
+ const seconds=loadDispatchTiming().sessionSeconds;
+ assert.ok(seconds>=1800,String(seconds));
+ const workflow=readFileSync(new URL("../.github/workflows/phase6-private-transport-two-login-readonly-manual.yml",import.meta.url),"utf8");
+ const jobs=workflow.split(/\n(?=  [a-z0-9-]+:\n)/).filter(j=>j.includes("uv022-session-loop.mjs"));
+ assert.equal(jobs.length,4);
+ for(const job of jobs)assert.ok(Number(job.match(/timeout-minutes: (\d+)/)[1])*60>=seconds+600,job.slice(0,60));
+});

@@ -363,6 +363,9 @@ Needed for collection to carry on after Cycle 2.
       task lease, proof validity and measured margins. Preparation may move earlier; changing what counts as
       known at the cutoff needs a protocol review first.
       Also measure the real margin before each cutoff and how many records were left out as too old.
+      Dec 31, 10:35 PM PT: wakes slowed to every 20 to 30 minutes from about 2 PM to 7 PM PT while sessions
+      lasted 12, so records due in the gaps were missed. Sessions are now 30 minutes (job limit 45). Left:
+      the 3-minute window itself, and why the wake slows.
 - [ ] 171. **Every caught error says where and why.** *Added Dec 31, 7:10 PM PT.* Go through the running catch
       blocks and give each a fixed stage and reason code, never error text. Releases 136 and 137 did the PRE
       readback, held shards and the pre-purchase read.

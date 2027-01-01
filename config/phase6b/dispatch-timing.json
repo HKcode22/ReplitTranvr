@@ -1,1 +1,1 @@
-{"schema":"travnr.uv022.dispatch-timing.v1","sourceLeadSeconds":1500,"sessionSeconds":720,"tickSeconds":30,"maxConsecutiveFailures":5}
+{"schema":"travnr.uv022.dispatch-timing.v1","sourceLeadSeconds":1500,"sessionSeconds":1800,"tickSeconds":30,"maxConsecutiveFailures":5}

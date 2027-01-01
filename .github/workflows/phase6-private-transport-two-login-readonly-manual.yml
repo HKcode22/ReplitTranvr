@@ -491,7 +491,7 @@ jobs:
           vars.P6_PRIVATE_LATER_ENROLL_ENABLED == '1' }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       UV022_BRANCH_PREPARE_CONFIRM: ${{ inputs.confirm }}
       P6_PRIVATE_LATER_ENROLL_ENTRYPOINT: '1'
@@ -603,7 +603,7 @@ jobs:
           inputs.confirm == 'UV022_PRODUCE_SIGNED_LATER_RECORDS_NO_PROVIDER' }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       UV022_BRANCH_LATER_CONFIRM: ${{ inputs.confirm }}
       P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_PRE_CODE_SHA }}
@@ -1561,7 +1561,7 @@ jobs:
           inputs.confirm == 'UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER' }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       UV022_BRANCH_PRE_CONFIRM: ${{ inputs.confirm }}
       P6_PRIVATE_T24_EXECUTION_ENABLED: ${{ vars.P6_PRIVATE_T24_EXECUTION_ENABLED }}
@@ -1697,7 +1697,7 @@ jobs:
           inputs.confirm == 'UV022_RUN_SIGNED_DETACHED_PRE_ATTESTATION_NO_PROVIDER' }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       UV022_PRE_ATTEST_CONFIRM: ${{ inputs.confirm }}
       ADB_AUTO_COLLECT: '0'
