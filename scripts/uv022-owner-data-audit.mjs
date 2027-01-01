@@ -108,8 +108,9 @@ export async function audit(client){
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const {default:pg}=await import("pg");
- const {ownerDatabaseUrl}=await import("./uv022-owner-report-reader.mjs");
- const client=new pg.Client({connectionString:ownerDatabaseUrl(process.env.DATABASE_URL)});
+ // The same address psql "$DATABASE_URL" uses. Nothing below can write.
+ if(!process.env.DATABASE_URL){console.error("Set DATABASE_URL first.");process.exit(1)}
+ const client=new pg.Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:10000});
  try{
   await client.connect();
   const out=await audit(client);
