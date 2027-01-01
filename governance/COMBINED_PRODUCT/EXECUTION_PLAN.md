@@ -560,13 +560,13 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [x] **PASS LOCALLY, CI PENDING (tool only) — X68 drift report**: predicted vs happened and Brier by month from the shadow log.
 - [x] **PASS LOCALLY, CI PENDING — X69 waiver intake check** ([tool](../../scripts/pilot-waiver-intake.mjs), [test](../../tests/pilot-waiver-intake.test.mjs)): all 34 bundled waivers report EXPIRED on January 1. No fresh waiver data has been collected.
 - [x] **PASS LOCALLY, CI PENDING — X70 reasons shown to the advisor** ([module](../../scripts/pilot_score_reasons.py)): top input groups per score from the CatBoost half; groups with no data are hidden. Explains the model, not the cause. Not yet returned by the service.
-- [ ] **IN PROGRESS — X71 saved candidate with forecasts**, 2.5 and 6.5 hours ahead ([script](../../scripts/pilot_x71_forecast_candidate.py), [workflow](../../.github/workflows/pilot-x71-forecast-candidate.yml)).
+- [x] **PASS for material-60, NOT for cancellation (run 53133537968) — X71 saved candidate with forecasts**, 2.5 and 6.5 hours ahead ([script](../../scripts/pilot_x71_forecast_candidate.py), [workflow](../../.github/workflows/pilot-x71-forecast-candidate.yml)).
 
 **X59 result ([run 53126862808](https://github.com/HKcode22/ReplitTranvr/actions/runs/53126862808)):** serious disruption caught at 10% review, Jul–Aug / Sep–Dec. 2.5 hours: observed only 1879 / 2208; live 2238 / 2853; forecast plus live 2325 / 2900. 6.5 hours: observed 1375 / 1868; forecast 1516 / 2043; forecast plus live 1560 / 2181. Rule met at both horizons, and forecasts still add on top of live. Cancellation: rule not met.
 - [x] **PASS LOCALLY, CI PENDING — X72 advisor shortlist**: highest-risk flights of a day from frozen predictions. Scoring service now returns X70 reasons.
 - [x] **PASS (fixed rule not met; run 53134464982) — X73 previous days' cancellations** ([script](../../scripts/pilot_x73_recent_cancellations.py), [workflow](../../.github/workflows/pilot-x73-recent-cancellations.yml)): the next attempt on cancellation.
 - [ ] **X74 status snapshot adapter** for the chosen provider's response format, after X66.
-- [ ] **IN PROGRESS — X75 end-to-end rehearsal** ([script](../../scripts/pilot_x75_rehearsal.py), [workflow](../../.github/workflows/pilot-x75-rehearsal.yml)): replay one historical day through status snapshot, service, shadow log, shortlist and drift report.
+- [x] **PASS (run 53138886794) — X75 end-to-end rehearsal** ([script](../../scripts/pilot_x75_rehearsal.py), [workflow](../../.github/workflows/pilot-x75-rehearsal.yml)): replay one historical day through status snapshot, service, shadow log, shortlist and drift report.
 - [x] **PASS LOCALLY, CI PENDING (static prototype) — X76 advisor screen** ([tool](../../scripts/pilot_shortlist_page.py)): shortlist, reasons, scoring time and the simpler-model notice.
 - [x] **PASS — X77 package the saved model** ([files](../../models/candidates/pilot-x56-material60/README.md)): with versions, hashes and a model card. [Model card](../../docs/PILOT_MODEL_CARD_X56.md) written; packaging still open.
 - [x] **PASS LOCALLY — X78 one-command demo** ([script](../../scripts/pilot_demo.py), [synthetic itinerary](../../docs/pilot-synthetic-itinerary.json)). **It found a defect:** with no weather or FAA inputs the saved model gave 39–50% scores; the service now refuses instead.
@@ -604,7 +604,7 @@ Serving correctness (P0)
 - [x] **DONE LOCALLY, CI PENDING — A1 live-status availability:** unknown status is no longer counted as late; a zero count needs declared airport coverage; an irrelevant snapshot no longer switches on the live model; duplicate records merge and contradictions or future times are refused.
 - [ ] **A1b** authenticate when caller-supplied weather and FAA values were observed and received.
 - [x] **FAILED, RECORDED — A2a first replay** ([run 53134681315](https://github.com/HKcode22/ReplitTranvr/actions/runs/53134681315)): only 56-86% of material-60 scores within 0.01 of research. Likely cause: the replay gave the service no previous-evening flights, which morning flights look back on.
-- [ ] **IN PROGRESS — A2b replay rerun** with previous-evening flights, coverage and identity rules, per-input mismatch counts, and a job that fails when parity fails.
+- [x] **PASS (run 53138886794; X56 only, historical BTS, no live feed) — A2b replay rerun** with previous-evening flights, coverage and identity rules, per-input mismatch counts, and a job that fails when parity fails.
 - [ ] **IN PROGRESS — A3 reduced-source models:** X81 passed and is saved (run 53136332423); X84 running.
 - [ ] **A3b** one tested model per input combination (schedule; +status; +FAA; +weather; all), chosen by what is actually present. *Routing between the saved sets is built; the per-combination models are not all trained.*
 Science (P1)
@@ -623,12 +623,20 @@ Data standard gaps for the new candidates (sections 3-5 and 14)
 - [ ] **S4** all-scheduled versus complete-case denominators.
 - [ ] **S5** source receipt ledger for any live status, FAA or weather pull.
 - [x] **NOT ADOPTED (run 53137476588) — X88 April-only tuning choice** ([script](../../scripts/pilot_x88_clean_tuning.py)): repairs A5. The tuned choice was not reused by any later script, so only the X19 candidate is affected.
-- [ ] **IN PROGRESS — X89 monthly retraining and error audit** ([script](../../scripts/pilot_x89_rolling_retrain.py)): both targets, airline, airport and month breakdowns, calibration slope and intercept.
+- [x] **HELPS material-60, NOT cancellation (run 53137476698) — X89 monthly retraining and error audit** ([script](../../scripts/pilot_x89_rolling_retrain.py)): both targets, airline, airport and month breakdowns, calibration slope and intercept.
 - [x] **DONE LOCALLY, CI PENDING — X90 demo scores with saved reduced-source models;** airports or airlines never seen in training (for example Cancun) are refused.
 
 **X81 result ([run 53136332423](https://github.com/HKcode22/ReplitTranvr/actions/runs/53136332423)):** schedule, earlier-flight statuses and usual inbound only, against schedule only. Captures at 10% daily review, Jul-Aug and Sep-Dec: 60-minute delay or cancellation 1,326->1,982 and 1,713->2,771; cancellation 140->288 and 227->510. Brier interval below zero in both periods for both. The time-of-day correction (X83) was not adopted. X56 with its weather and FAA inputs is still better (2,248 and 2,899).
 
 **X84 result ([run 53137367010](https://github.com/HKcode22/ReplitTranvr/actions/runs/53137367010), April 2024 excluded):** all US airports, 1-in-20 sample, schedule and status only, fit on 2024 plus January-April 2025. Captures at 10% daily review, schedule only -> with status, Jul-Aug and Sep-Dec: 60-minute delay or cancellation 1,697->2,552 and 1,823->3,382; 30-minute 2,472->3,638 and 3,089->5,198; arrival 45+ late 1,998->2,958 and 2,246->3,938; cancellation 118->404 and 194->550. All four meet the Brier rule.
+- [ ] **X91 forecast inputs in the service**, then save the X71 candidate (it captures more than X56 in both periods).
+- [ ] **IN PROGRESS — X92 replay the saved X81 models** through the service (same fixed rule as X75).
+- [ ] **X93 cancellation after a policy shock:** November 2025 cancellations were far above what any model said, then December was over-predicted by the monthly retrain.
+
+**Results, January 1**
+- X75 ([run 53138886794](https://github.com/HKcode22/ReplitTranvr/actions/runs/53138886794)): 1,999 of 2,000 chosen flights scored; every score within 0.01 of research on all five days, both targets.
+- X89 ([run 53137476698](https://github.com/HKcode22/ReplitTranvr/actions/runs/53137476698)): monthly retraining raises 60-minute captures from 2,238 to 2,368 (Jul-Aug) and 2,853 to 2,945 (Sep-Dec), Brier below zero in both. Cancellation does not meet the rule. November cancellations: 3.1% happened, 1.2% predicted; December: 1.4% happened, 3.2% predicted. Assumes the previous month's outcomes are available.
+- X71 ([run 53133537968](https://github.com/HKcode22/ReplitTranvr/actions/runs/53133537968)): forecasts plus statuses at 2.5 hours capture 2,325 and 2,943 (reference 1,879 and 2,208); at 6.5 hours 1,604 and 2,219 (1,375 and 1,868). Cancellation misses the rule in Jul-Aug.
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 

@@ -34,10 +34,18 @@ jobs:
           test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/53126862741 --jq .conclusion)" = success
           gh run download 53126862741 -n pilot-x56-census-candidate -D models
           PYTHONPATH=scripts python scripts/pilot_x75_rehearsal.py bank models out
+      - name: X92 replay the saved reduced-source models
+        run: |
+          mkdir reduced
+          cp -r models/candidates/pilot-x81-runnable-material60 reduced/material_60
+          cp -r models/candidates/pilot-x81-runnable-cancellation reduced/cancellation
+          PYTHONPATH=scripts python scripts/pilot_x75_rehearsal.py bank reduced out-x81
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pilot-x75-rehearsal
-          path: out/
+          path: |
+            out/
+            out-x81/
           retention-days: 30
           if-no-files-found: warn

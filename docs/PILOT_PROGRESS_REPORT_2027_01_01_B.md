@@ -23,25 +23,28 @@ Different rows of flights are used by X52, so its counts cannot be compared with
 | Finding | State |
 |---|---|
 | Missing status counted as late; irrelevant data switched on the live model | Fixed, tested |
-| Replay could pass on nothing and did not fail CI | Fixed. It then failed twice: 56-86% agreement, then every flight refused |
+| Replay could pass on nothing and did not fail CI | Fixed. It failed twice, then passed (run 53138886794): 1,999 of 2,000 flights, all within 0.01 |
 | Reduced-source model missing | X81 passed and saved |
 | Prediction log too weak | Partly fixed |
 | Tuning used later labels to choose | Repaired: the clean choice (X88) does not beat the reference; no later script reused it |
-| Cancellation unresolved | X81 helps against schedule only; X89 (monthly retraining, error audit) running |
+| Cancellation unresolved | X81 helps against schedule only; X89: monthly retraining does not meet the rule for cancellation; November was badly under-predicted |
 | No V3.1 comparison | Not run: most test months are inside V3's training months |
 
 ## What went wrong
 - My all-airport run read April 2024, a month the data standard seals. Its "with 2024 history" numbers are marked
   unusable. The loader now refuses that month. Whether to reconcile the seal is the owner's decision.
-- The replay through the real service has **not passed**. Until it does, the saved models' historical numbers are not
-  shown to survive the serving path. The cause of the first failure is believed to be missing previous-evening flights,
-  and of the second, one contradictory record refusing a whole snapshot. The rerun will show.
+- The replay through the real service failed twice before passing. The pass covers X56 on historical data; the
+  reduced-source models are being replayed now (X92).
 - The demo had scored a flight to Cancun. Unseen airports and airlines are now refused.
 - My CI runs share a queue with the live UV022 study. I cancelled runs I did not need.
 
+## Newest results
+- Monthly retraining helps serious delays: captured 2,238 to 2,368 (Jul-Aug), 2,853 to 2,945 (Sep-Dec).
+- Forecasts added to statuses (X71) capture 2,325 and 2,943, a little above X56. The service cannot yet take forecasts.
+
 ## Still open
-Replay pass; X89 and X71 results; a live status source; authenticated weather and FAA timestamps; tested models
-for each input combination; cancellation accuracy; the V3.1 comparison; the per-candidate run record and subgroup audit
-the data standard asks for; booking, policy and waiver integration of the predictions.
+X92 replay; a live status source; authenticated weather and FAA timestamps; forecast inputs in the service; tested
+models for each input combination; cancellation accuracy; the V3.1 comparison; the per-candidate run record and
+subgroup audit the data standard asks for; booking, policy and waiver integration of the predictions.
 
 The demo's numbers come from made-up flights. They show the program works, not how accurate it is.
