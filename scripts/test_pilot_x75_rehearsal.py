@@ -25,4 +25,10 @@ class X75Tests(unittest.TestCase):
             diffs,skipped=x75.replay_day("2025-09-15",rows,legs,{"historyThrough":"2025-09-14","table":{}},{"material_60":Fake()},{"material_60":pd.Series([.4],index=[7])},log)
             frozen=x75.shadow.read(log)
         self.assertEqual((diffs["material_60"],skipped),([0.0],0));self.assertEqual([r["kind"] for r in frozen],["prediction","outcome"]);self.assertEqual(frozen[1]["material_60"],1)
+    def test_acceptance_never_passes_on_nothing(self):
+        good={"scored":400,"within001":1.}
+        self.assertTrue(x75.accept({"flights":400,"parity":{"a":good}},["a"]))
+        for day in ({"flights":400,"parity":{}},{"flights":0,"parity":{"a":{"scored":0,"within001":1.}}},{"flights":400,"parity":{"a":{"scored":379,"within001":1.}}},
+                    {"flights":400,"parity":{"a":{"scored":400,"within001":.98}}}):
+            self.assertFalse(x75.accept(day,["a"]),day)
 if __name__=="__main__":unittest.main()

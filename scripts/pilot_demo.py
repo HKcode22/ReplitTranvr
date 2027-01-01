@@ -23,7 +23,7 @@ def run(itinerary,candidate,log,table=None):
     for f in itinerary["flights"]:
         flight={k:f[k] for k in ("carrier","flight","origin","dest","schedDep","schedArr")}
         request={"asOf":itinerary["asOf"],"snapshotAt":itinerary.get("snapshotAt"),"flight":flight,"base":base_fields(f),
-            "snapshot":itinerary.get("snapshot") or [],"usualInbound":f.get("usualInbound")}
+            "snapshot":itinerary.get("snapshot") or [],"statusCoverage":itinerary.get("statusCoverage") or [],"usualInbound":f.get("usualInbound")}
         out=svc.score({"material_60":candidate},request)
         if out["status"]=="SCORED":shadow.record_prediction(log,flight,out,itinerary["asOf"])
         results.append({"flight":f"{f['carrier']} {f['flight']} {f['origin']}-{f['dest']}","score":out})

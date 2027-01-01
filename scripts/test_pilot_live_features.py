@@ -20,7 +20,7 @@ class LiveFeatureTests(unittest.TestCase):
         minutes=np.array([(live.utc(f["schedDep"])-START).total_seconds()/60 for f in flights])
         research=x28.observable_features(m,minutes)
         for i in range(0,400,7):
-            got=live.same_day(flights[i],flights)
+            got=live.same_day(flights[i],flights,live.HUBS)
             for k,v in got.items():
                 w=research[k].iloc[i]
                 self.assertTrue((math.isnan(v) and math.isnan(w)) or abs(v-w)<1e-12,(i,k,v,w))
@@ -29,9 +29,25 @@ class LiveFeatureTests(unittest.TestCase):
         def run(delay):return live.usual_inbound(flight,[record("AA",10,"STL","ORD",dep-timedelta(minutes=210),delay,block=90)],"AA10",.8)
         self.assertEqual(run(0)["usual_state"],1.);late=run(200);self.assertEqual((late["usual_state"],late["usual_known_delay"]),(2.,60.))
         self.assertEqual(run(200),run(500))
-        self.assertEqual(live.usual_inbound(flight,[],"AA10",.8)["usual_found"],0.)
+        self.assertEqual(live.usual_inbound(flight,[],"AA10",.8,("ORD",))["usual_found"],0.)
+        self.assertTrue(math.isnan(live.usual_inbound(flight,[],"AA10",.8)["usual_found"]))
         with self.assertRaises(ValueError):live.utc("2025-03-02T10:00:00")
 
+    def test_unknown_status_is_not_late_and_irrelevant_snapshots_say_nothing(self):
+        dep=datetime(2025,3,2,18,0,tzinfo=timezone.utc);flight=record("AA",20,"ORD","ATL",dep)
+        unknown={**record("AA",5,"ORD","DFW",dep-timedelta(minutes=400)),"actualDep":"","actualArr":""}
+        elsewhere=record("AA",6,"JFK","BOS",dep-timedelta(minutes=400))
+        for snapshot in ([unknown],[elsewhere],[]):
+            self.assertTrue(all(math.isnan(v) for v in live.same_day(flight,snapshot).values()),snapshot)
+        self.assertEqual(live.same_day(flight,[{**unknown,"notDeparted":True}])["today_origin_material_60_share"],1.)
+        self.assertEqual(live.same_day(flight,[],live.HUBS)["today_origin_n"],0.)
+        inbound={**record("AA",10,"STL","ORD",dep-timedelta(minutes=210),block=90),"actualDep":"","actualArr":""}
+        self.assertTrue(math.isnan(live.usual_inbound(flight,[inbound],"AA10",.8)["usual_state"]))
+    def test_duplicates_merge_and_contradictions_are_refused(self):
+        dep=datetime(2025,3,2,15,0,tzinfo=timezone.utc);a=record("AA",1,"ORD","DFW",dep);pulled=dep+timedelta(hours=5)
+        self.assertEqual(len(live.clean([a,dict(a),{**a,"actualArr":""}],pulled)),1)
+        for bad in ([a,{**a,"actualDep":iso(dep+timedelta(minutes=5))}],[{**a,"notDeparted":True}],[{**a,"actualArr":iso(pulled+timedelta(hours=1))}]):
+            with self.assertRaises(ValueError):live.clean(bad,pulled)
 
 class InboundParityTests(unittest.TestCase):
     def test_live_inbound_matches_research_rule(self):

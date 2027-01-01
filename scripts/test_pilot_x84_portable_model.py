@@ -11,7 +11,7 @@ def at(hhmm,day=4):return datetime(2025,3,day,hhmm//100,hhmm%100,tzinfo=timezone
 def status(carrier,flight,origin,dest,dep,delay,cutoff):
     left=at(dep)+timedelta(minutes=delay);landed=left+timedelta(minutes=90)
     return {"date":"2025-03-04","carrier":carrier,"flight":flight,"origin":origin,"dest":dest,"schedDep":at(dep).isoformat(),"schedArr":(at(dep)+timedelta(minutes=90)).isoformat(),
-        "actualDep":left.isoformat() if left<=cutoff else "","actualArr":landed.isoformat() if landed<=cutoff else ""}
+        "actualDep":left.isoformat() if left<=cutoff else "","actualArr":landed.isoformat() if landed<=cutoff else "","notDeparted":left>cutoff}
 class PortableTests(unittest.TestCase):
     def test_live_inputs_match_the_training_inputs(self):
         for late in (0,90,400):

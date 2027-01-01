@@ -5,7 +5,11 @@ Input: one record per flight leg {carrier, flight, origin, dest, schedDep, sched
 with UTC ISO times (actual* empty when unknown). Only facts dated at or before (departure - 150 minutes) are used.
 Same rules as the research features: same-day shares over six-hub departures scheduled 210 to 930 minutes before this
 departure; the usual inbound flight from recent connection history. A cancellation flag carries no time in BTS-like
-data, so it is only used for flights already 60 minutes past schedule, where it cannot change the answer."""
+data, so it is only used for flights already 60 minutes past schedule, where it cannot change the answer.
+
+Missing is not the same as late. A record says a flight had not left only through a later departure time,
+"cancelled" or "notDeparted"; otherwise its status is unknown and it is left out. A count of zero is reported only
+for airports the caller declares completely covered; otherwise it is unknown (blank)."""
 import math
 from datetime import datetime,timedelta,timezone
 HISTORY_DAYS=14;MIN_SEEN=3;MAX_TABLE_AGE_DAYS=3
@@ -17,25 +21,51 @@ def utc(value):
     t=datetime.fromisoformat(str(value).replace("Z","+00:00"))
     if t.tzinfo is None:raise ValueError("status times must carry a UTC offset")
     return t.astimezone(timezone.utc)
-def same_day(flight,snapshot):
+KEY=("carrier","flight","origin","schedDep")
+def clean(snapshot,pulled):
+    """One record per flight leg. Refuses contradictions and times later than the pull itself."""
+    merged={}
+    for r in snapshot:
+        key=(r["carrier"],str(r["flight"]),r["origin"],utc(r["schedDep"]));old=merged.get(key)
+        for field in ("actualDep","actualArr"):
+            when=utc(r.get(field))
+            if when is not None and when>pulled+timedelta(minutes=1):raise ValueError("status time is later than the snapshot pull")
+        if r.get("notDeparted") and (r.get("actualDep") or r.get("actualArr")):raise ValueError("record says both departed and not departed")
+        if old is None:merged[key]=dict(r);continue
+        for field in ("actualDep","actualArr","dest","schedArr"):
+            a,b=old.get(field),r.get(field)
+            if a and b and (a!=b if field=="dest" else utc(a)!=utc(b)):raise ValueError("conflicting records for one flight")
+            old[field]=a or b
+        for field in ("cancelled","notDeparted"):old[field]=bool(old.get(field) or r.get(field))
+        if old.get("notDeparted") and old.get("actualDep"):raise ValueError("conflicting records for one flight")
+    return list(merged.values())
+def late_at(record,sched,cutoff):
+    """True or False: 60+ minutes late (or still not gone) as of the cutoff. None: status unknown."""
+    left=utc(record.get("actualDep"))
+    if left is not None:return (left-sched)>=timedelta(minutes=60) if left<=cutoff else True
+    return True if record.get("cancelled") or record.get("notDeparted") else None
+def same_day(flight,snapshot,covered=()):
     departure=utc(flight["schedDep"]);cutoff=departure-timedelta(minutes=CUTOFF)
     found={s:[0,0] for s in SCOPES}
     for r in snapshot:
         if r["origin"] not in HUBS:continue
         sched=utc(r["schedDep"]);gap=(departure-sched).total_seconds()/60
         if not LEAD<=gap<=LEAD+WINDOW:continue
-        left=utc(r.get("actualDep"))
-        if left is not None and left<=cutoff:bad=(left-sched)>=timedelta(minutes=60)
-        else:bad=True   # cancelled or still waiting at least 60 minutes after schedule
+        bad=late_at(r,sched,cutoff)
+        if bad is None:continue
         for scope,hit in (("origin",r["origin"]==flight["origin"]),("carrier_origin",r["origin"]==flight["origin"] and r["carrier"]==flight["carrier"]),
                           ("carrier",r["carrier"]==flight["carrier"]),("dest_departures",r["origin"]==flight["dest"])):
             if hit:found[scope][0]+=int(bad);found[scope][1]+=1
     out={}
-    for s,(bad,n) in found.items():out[f"today_{s}_material_60_share"]=bad/n if n else math.nan;out[f"today_{s}_n"]=float(n)
+    complete={"origin":flight["origin"] in covered,"carrier_origin":flight["origin"] in covered,"carrier":set(HUBS)<=set(covered),
+              "dest_departures":flight["dest"] not in HUBS or flight["dest"] in covered}   # training counts six-hub departures only
+    for s,(bad,n) in found.items():
+        known_zero=complete[s] and not n
+        out[f"today_{s}_material_60_share"]=bad/n if n else math.nan;out[f"today_{s}_n"]=float(n) if n or known_zero else math.nan
     return out
-def usual_inbound(flight,snapshot,usual_name,usual_share):
+def usual_inbound(flight,snapshot,usual_name,usual_share,covered=()):
     """usual_name: 'AA123' learned from previous days (None if unknown)."""
-    out={"usual_found":0.,"usual_share":math.nan,"usual_turn_min":math.nan,"usual_known_delay":math.nan,"usual_slack_min":math.nan,"usual_state":math.nan}
+    out={"usual_found":0. if flight["origin"] in covered else math.nan,"usual_share":math.nan,"usual_turn_min":math.nan,"usual_known_delay":math.nan,"usual_slack_min":math.nan,"usual_state":math.nan}
     departure=utc(flight["schedDep"]);cutoff=departure-timedelta(minutes=CUTOFF)
     options=[r for r in snapshot if usual_name and r["carrier"]+str(r["flight"])==usual_name and r["dest"]==flight["origin"]
              and timedelta(minutes=20)<=departure-utc(r["schedArr"])<=timedelta(hours=18)
@@ -46,7 +76,9 @@ def usual_inbound(flight,snapshot,usual_name,usual_share):
     landed=utc(p.get("actualArr"));left=utc(p.get("actualDep"));turn=(departure-arrive).total_seconds()/60
     if landed is not None and landed<=cutoff:delay,state=(landed-arrive).total_seconds()/60,0.
     elif left is not None and left<=cutoff:delay,state=(left-sched).total_seconds()/60,1.
-    elif sched<=cutoff:delay,state=(cutoff-sched).total_seconds()/60,2.
+    elif sched<=cutoff:
+        waiting=left is not None or p.get("cancelled") or p.get("notDeparted")
+        delay,state=((cutoff-sched).total_seconds()/60,2.) if waiting else (math.nan,math.nan)
     else:delay,state=math.nan,3.
     out.update(usual_found=1.,usual_share=float(usual_share),usual_turn_min=turn,usual_known_delay=delay,
                usual_slack_min=turn-(max(delay,0.) if not math.isnan(delay) else 0.),usual_state=state)

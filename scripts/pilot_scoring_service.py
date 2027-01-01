@@ -4,6 +4,7 @@
 POST /score  {"asOf": ISO time, "flight": {carrier, flight, origin, dest, schedDep, schedArr},
               "base": {the nine schedule categories plus any FAA/weather values the caller has},
               "snapshotAt": ISO time the status was pulled, "snapshot": [flight status records, see pilot_live_features],
+              "statusCoverage": [airports whose flights the snapshot lists completely],
               "usualInbound": {"name","share","historyThrough"}}   (see pilot_live_features.usual_table)
 It refuses to score (status NO_SCORE with a reason) rather than guess. Live status inputs are used only when the
 snapshot was pulled no earlier than 150 minutes before departure (the point the model was built for) and is at most
@@ -54,14 +55,19 @@ def score(candidates,request):
         elif pulled<departure-timedelta(minutes=live.CUTOFF):why="snapshot was pulled too early for this flight"
         elif as_of-pulled>timedelta(minutes=MAX_SNAPSHOT_AGE):why="snapshot is stale"
         if why is None:
+            covered=[str(a) for a in (request.get("statusCoverage") or [])]
+            try:snapshot=live.clean(snapshot,pulled)
+            except ValueError as error:return no_score("status snapshot refused: "+str(error))
             usual=request.get("usualInbound") or {}
             if usual and not live.table_is_current(usual.get("historyThrough"),departure):usual={};stale_table=True
-            if is_portable:base.update(portable.features(flight,snapshot,usual))
+            if is_portable:base.update(portable.features(flight,snapshot,usual,covered))
             else:
-                base.update(live.same_day(flight,snapshot))
-                base.update(live.usual_inbound(flight,snapshot,usual.get("name"),usual.get("share",float("nan"))))
+                base.update(live.same_day(flight,snapshot,covered))
+                base.update(live.usual_inbound(flight,snapshot,usual.get("name"),usual.get("share",float("nan")),covered))
         elif any(k.startswith(("today_","usual_")) for k in base):return no_score("live status inputs may not be supplied directly")
         row=pd.DataFrame([base])
+        evidence={c for m in candidates.values() for c in m.m.get("liveStatusColumns",[]) if c!="usual_found"}
+        if why is None and evidence and not row.reindex(columns=sorted(evidence)).notna().iloc[0].any():why="snapshot holds no status that bears on this flight"
         for model in candidates.values():
             absent=missing_groups(model,row)
             if absent:return no_score("no "+" and no ".join(absent)+" inputs; this model has not been tested without them")

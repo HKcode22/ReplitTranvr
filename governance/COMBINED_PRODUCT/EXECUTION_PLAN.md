@@ -599,6 +599,30 @@ Live status meets the Brier rule for all four targets; the extra year for all bu
 - [ ] **Owner decision:** reconcile the April 2024 seal, or keep it excluded permanently.
 - [ ] **X87 clean rerun of X51/X84** without April 2024 (X84 relaunched with the guard).
 
+### 12.19 Audit of commit 760900c (external review relayed by the owner, January 1)
+Serving correctness (P0)
+- [x] **DONE LOCALLY, CI PENDING — A1 live-status availability:** unknown status is no longer counted as late; a zero count needs declared airport coverage; an irrelevant snapshot no longer switches on the live model; duplicate records merge and contradictions or future times are refused.
+- [ ] **A1b** authenticate when caller-supplied weather and FAA values were observed and received.
+- [x] **FAILED, RECORDED — A2a first replay** ([run 53134681315](https://github.com/HKcode22/ReplitTranvr/actions/runs/53134681315)): only 56-86% of material-60 scores within 0.01 of research. Likely cause: the replay gave the service no previous-evening flights, which morning flights look back on.
+- [ ] **IN PROGRESS — A2b replay rerun** with previous-evening flights, coverage and identity rules, per-input mismatch counts, and a job that fails when parity fails.
+- [ ] **IN PROGRESS — A3 reduced-source models:** X81 and X84 running.
+- [ ] **A3b** one tested model per input combination (schedule; +status; +FAA; +weather; all), chosen by what is actually present.
+Science (P1)
+- [ ] **A4 prediction log:** reuse the frozen prediction and receipt infrastructure; add model and calibrator hashes, operating-flight identity, schedule version, horizon, source provenance, outcome de-duplication, concurrency and truncation protection.
+- [ ] **A5 tuning chronology:** May-June labels were used to compare April tuning settings; list affected experiments and repair.
+- [ ] **A6 cancellation:** error analysis (November spike, carriers, airports), weather, FAA, inbound and changing-regime features.
+- [ ] **A7 compare new candidates with V3.1** on the same eligible flights.
+- [ ] **A8 one system:** early warning, 2.5-hour, reduced-source, cancellation, connection risk; each model with a stated purpose.
+- [ ] **A9 advisor prototype:** predictions, reasons, freshness, connection proxy, booking intake, client policy, waivers, alternatives.
+- [ ] **A10 verify saved artifacts** (hashes, feature order, maps, fit counts) and one current model inventory.
+- [ ] **A11 reconcile stale progress text** and duplicate tasks without removing evidence.
+Data standard gaps for the new candidates (sections 3-5 and 14)
+- [ ] **S1** per-candidate run record: exact rows, events and dates per split and target, missingness per input group, library versions, fit times, model hashes.
+- [ ] **S2** report average precision, calibration slope and intercept, and no-score share next to Brier and capture.
+- [ ] **S3** airline, airport and route subgroup error audit with minimum support.
+- [ ] **S4** all-scheduled versus complete-case denominators.
+- [ ] **S5** source receipt ledger for any live status, FAA or weather pull.
+
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 
 Time to deadlines from this snapshot (PST): science freeze Jan 4 18:00 ≈ 107 h; code/evidence freeze Jan 5 20:00 ≈ 133 h; delivery Jan 5 23:59 ≈ 137 h.

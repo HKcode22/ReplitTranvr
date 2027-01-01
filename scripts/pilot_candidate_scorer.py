@@ -29,7 +29,8 @@ class Candidate:
         self.ref=cat("reference.cbm");self.cat=cat("candidate.cbm");self.lgb=Booster(model_file=str(folder/"candidate.lgb.txt"))
     def score(self,rows):
         m=self.m;fields=m["categoricalFields"]
-        live=rows.reindex(columns=m["liveStatusColumns"]).notna().any(axis=1).to_numpy()
+        # "no usual inbound found" alone is not live status; any other known value is.
+        live=rows.reindex(columns=[c for c in m["liveStatusColumns"] if c!="usual_found"]).notna().any(axis=1).to_numpy()
         reference=apply_map(logit(self.ref.predict_proba(frame(rows,m["referenceColumns"],fields),thread_count=2)[:,1]),m["maps"]["reference"])
         a=apply_map(logit(self.cat.predict_proba(frame(rows,m["candidateColumns"],fields),thread_count=2)[:,1]),m["maps"]["cat"])
         b=apply_map(logit(self.lgb.predict(frame(rows,m["candidateColumns"],fields,m["categories"]),num_threads=2)),m["maps"]["lgb"])

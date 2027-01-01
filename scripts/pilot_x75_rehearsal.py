@@ -3,7 +3,8 @@
 
 Status snapshots are rebuilt from BTS as they would have looked 150 minutes before each departure. This checks the
 PROGRAM PATH (same inputs, same scores), not a live feed: BTS has no receipt times.
-PREREGISTERED: parity holds if at least 99% of flights have a service probability within 0.01 of the research one."""
+PREREGISTERED: for every day and target, at least 95% of the chosen flights are scored, and at least 99% of the
+scored flights have a service probability within 0.01 of the research one. Anything else fails the job."""
 import argparse,json,tempfile
 from datetime import timedelta
 from pathlib import Path
@@ -45,10 +46,17 @@ def as_of_view(legs,when):
     """Hide every time that had not happened yet."""
     text=when.isoformat()
     return [{**r,"actualDep":r["actualDep"] if r["actualDep"] and r["actualDep"]<=text else "","actualArr":r["actualArr"] if r["actualArr"] and r["actualArr"]<=text else "",
-             "cancelled":False} for r in legs]
-def replay_day(day,rows,legs,table,candidates,research,log):
+             "cancelled":False,"notDeparted":not (r["actualDep"] and r["actualDep"]<=text)} for r in legs]
+def accept(day,targets):
+    """Never pass on nothing: every target needs enough scored flights and close enough scores."""
+    return all(t in day["parity"] and day["flights"]>0 and day["parity"][t]["scored"]>=.95*day["flights"] and day["parity"][t]["within001"]>=.99 for t in targets)
+def replay_day(day,rows,legs,table,candidates,research,log,research_inputs=None,mismatches=None):
     """rows: matrix rows of one date with the flight number. research: {target: Series of research probabilities}."""
-    today=[r for r in legs if r["date"]==day];index={(r["carrier"],r["origin"],r["dest"],r["localMinute"]):r for r in today};diffs={t:[] for t in candidates};skipped=0
+    today=[r for r in legs if r["date"]==day];index={};diffs={t:[] for t in candidates};skipped=0
+    for r in today:
+        key=(r["carrier"],r["origin"],r["dest"],r["localMinute"]);index[key]=None if key in index else r   # ambiguous keys are skipped
+    # The 15.5 hour look-back of a morning flight reaches into the previous evening.
+    previous=(pd.Timestamp(day)-pd.Timedelta(days=1)).strftime("%Y-%m-%d");nearby=today+[r for r in legs if r["date"]==previous]
     fields=next(iter(candidates.values())).m["referenceColumns"]
     for i,row in rows.iterrows():
         leg=index.get((row.carrier,row.origin,row.dest,int(row.localMinute)))
@@ -57,12 +65,17 @@ def replay_day(day,rows,legs,table,candidates,research,log):
         usual=table["table"].get(key) or {}
         flight={k:leg[k] for k in ("date","carrier","flight","origin","dest","schedDep","schedArr")}
         request={"asOf":decision.isoformat(),"snapshotAt":decision.isoformat(),"flight":flight,"base":{k:(None if pd.isna(row[k]) else row[k]) for k in fields},
-            "snapshot":as_of_view(today,decision),"usualInbound":{**usual,"historyThrough":table["historyThrough"]} if usual else {}}
+            "snapshot":as_of_view(nearby,decision),"statusCoverage":list(live.HUBS),"usualInbound":{**usual,"historyThrough":table["historyThrough"]} if usual else {}}
         out=svc.score(candidates,request)
         if out["status"]!="SCORED":skipped+=1;continue
         shadow.record_prediction(log,flight,out,decision.isoformat())
         if leg["cancelled"] or leg["depDelay"] is not None:
             shadow.record_outcome(log,flight,(live.utc(leg["schedDep"])+timedelta(days=2)).isoformat(),leg["cancelled"],leg["depDelay"])
+        if mismatches is not None:
+            seen=as_of_view(nearby,decision);got={**live.same_day(flight,seen,live.HUBS),**live.usual_inbound(flight,seen,usual.get("name"),usual.get("share",float("nan")),live.HUBS)}
+            for k,v in got.items():
+                w=float(research_inputs.loc[i,k]);same=(pd.isna(v) and pd.isna(w)) or abs(v-w)<1e-6
+                mismatches[k]=mismatches.get(k,0)+int(not same)
         for t in candidates:diffs[t].append(abs(out["targets"][t]["probability"]-float(research[t].loc[i])))
     return diffs,skipped
 def run(matrix,models,out):
@@ -82,12 +95,13 @@ def run(matrix,models,out):
         rows=m[m.date==day].iloc[:PER_DAY];before=[(pd.Timestamp(day)-pd.Timedelta(days=k)).strftime("%Y-%m-%d") for k in range(1,15)]
         legs=records(recent,[day,*before]);table=live.usual_table(legs,before[0])
         research={t:pd.Series(c.score(full.loc[rows.index]).probability.to_numpy(),index=rows.index) for t,c in candidates.items()}
-        log=out/f"shadow-{day}.jsonl";diffs,skipped=replay_day(day,rows,legs,table,candidates,research,log);frozen=shadow.read(log)
-        results[day]={"flights":len(rows),"skipped":skipped,"parity":{t:{"within001":float(np.mean(np.asarray(v)<=.01)),"median":float(np.median(v)),"p99":float(np.quantile(v,.99)),"max":float(max(v))} for t,v in diffs.items() if v},
+        log=out/f"shadow-{day}.jsonl";wrong={};diffs,skipped=replay_day(day,rows,legs,table,candidates,research,log,full,wrong);frozen=shadow.read(log)
+        results[day]={"flights":len(rows),"skipped":skipped,"inputMismatches":wrong,"parity":{t:{"scored":len(v),"within001":float(np.mean(np.asarray(v)<=.01)),"median":float(np.median(v)),"p99":float(np.quantile(v,.99)),"max":float(max(v))} for t,v in diffs.items() if v},
             "drift":{t:shadow.drift(frozen,t) for t in candidates},"top5":{t:shadow.shortlist(frozen,t,day,5) for t in candidates}}
-        print("X75_DAY",day,results[day]["parity"],skipped,flush=True)
-    holds=bool(all(p["within001"]>=.99 for r in results.values() for p in r["parity"].values()))
+        print("X75_DAY",day,results[day]["parity"],skipped,wrong,flush=True)
+    holds=bool(results) and all(accept(r,candidates) for r in results.values())
     write(out/"report.json",{"schema":"travnr-x75-rehearsal-v1","days":results,"parityHolds":holds,"liveFeed":False,"customerReady":False})
     print("X75_RESULT",holds,flush=True)
+    if not holds:raise SystemExit("X75_FAILED: serving parity or coverage did not meet the fixed rule")
 if __name__=="__main__":
     a=argparse.ArgumentParser();a.add_argument("matrix",type=Path);a.add_argument("models",type=Path);a.add_argument("out",type=Path);x=a.parse_args();run(x.matrix,x.models,x.out)
