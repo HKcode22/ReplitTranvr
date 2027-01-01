@@ -630,7 +630,7 @@ Data standard gaps for the new candidates (sections 3-5 and 14)
 
 **X84 result ([run 53137367010](https://github.com/HKcode22/ReplitTranvr/actions/runs/53137367010), April 2024 excluded):** all US airports, 1-in-20 sample, schedule and status only, fit on 2024 plus January-April 2025. Captures at 10% daily review, schedule only -> with status, Jul-Aug and Sep-Dec: 60-minute delay or cancellation 1,697->2,552 and 1,823->3,382; 30-minute 2,472->3,638 and 3,089->5,198; arrival 45+ late 1,998->2,958 and 2,246->3,938; cancellation 118->404 and 194->550. All four meet the Brier rule.
 - [x] **DONE LOCALLY, CI PENDING — X91 forecast inputs in the service** ([module](../../scripts/pilot_forecast_features.py)): built by the training code from raw forecast rows; X71 material-60 saved.
-- [ ] **X94 replay X71 through the service** with real weather, FAA and forecast inputs; compare X71 and X56 head to head.
+- [ ] **IN PROGRESS — X94 replay X71 through the service** ([script](../../scripts/pilot_x94_forecast_replay.py)) with real weather, FAA and forecast inputs; compare X71 and X56 head to head.
 - [x] **PASS (run 53142692273, historical BTS) — X92 replay the saved X81 models** through the service (same fixed rule as X75).
 - [ ] **X93 cancellation after a policy shock:** November 2025 cancellations were far above what any model said, then December was over-predicted by the monthly retrain.
 

@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**X94 launched: forecast model compared with X56 on identical flights and replayed through the service.** [Checkpoint](./2027-01-01/2027-01-01T13-46-15-484Z-2857295d07bb.md).
+
 **Reduced-source models pass the replay; the service can now build weather forecast inputs and the X71 model is saved (not yet replayed).** [Checkpoint](./2027-01-01/2027-01-01T13-43-01-471Z-3494dcb15ac1.md).
 
 **Replay through the scoring service passed for X56; monthly retraining and forecasts improve delay capture; X92 replaying the reduced-source models.** [Checkpoint](./2027-01-01/2027-01-01T13-06-42-744Z-bec2c88d12ae.md).
