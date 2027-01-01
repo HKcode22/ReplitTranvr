@@ -634,7 +634,10 @@ Data standard gaps for the new candidates (sections 3-5 and 14)
   - [x] Head to head on identical flights (run 53147094560): X71 beats X56 on material-60 in both periods (Brier difference intervals below zero; captured 2,325 vs 2,248 and 2,943 vs 2,899).
   - [x] First replay recorded as FAILED under the fixed rule: 97.2% of scores within 0.01 on 2025-11-30 (needs 99%); the other four days passed.
   - [ ] Rerun after the harness fix (forecasts issued on the next UTC date were not being sent). The cause is a hypothesis until the rerun passes; forecast input mismatches are now reported.
-- [ ] **IN PROGRESS — X95 scorecards for the saved models** ([script](../../scripts/pilot_x95_candidate_audit.py)): S1-S5 ranking, calibration, subgroup gaps, denominators, model/data/code record. X94 writes the same card for X71.
+- [x] **X95 scorecards for the saved X56 and X81 models** (run 53155887107, [scorecards](../../docs/PILOT_SCORECARDS.md)). Cancellation is weak and uneven across airlines and airports; do not present it as a trustworthy percentage. X81 over-states serious delays in Sep-Oct.
+  - [ ] Remaining from S1-S5: route-level breakdown, missing share per input group, library versions and fit times, refused-request share, receipt ledger for live pulls.
+  - [ ] X96 candidate: recalibrate cancellation and the high end of material-60 on recent months, judged by the same two-period rule.
+  - [x] Mark cancellation output from the service as ranking only (`use: RANKING_ONLY`; the advisor page shows serious delay only).
 - [x] **PASS (run 53142692273, historical BTS) — X92 replay the saved X81 models** through the service (same fixed rule as X75).
 - [ ] **X93 cancellation after a policy shock:** November 2025 cancellations were far above what any model said, then December was over-predicted by the monthly retrain.
 

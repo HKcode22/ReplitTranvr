@@ -60,6 +60,10 @@ class ServiceTests(unittest.TestCase):
             out=svc.score_routed([(n,n) for n in "abc"],{});self.assertEqual((out["modelSet"],out["refusedBy"]),("c",{"a":"no weather"}))
             self.assertEqual(svc.score_routed([(n,n) for n in "ab"],{})["modelSet"],"b")
             self.assertEqual(svc.score_routed([("a","a")],{})["status"],"NO_SCORE")
+    def test_cancellation_output_is_marked_ranking_only(self):
+        model=svc.load_sets([Path(self.tmp.name)/"m"])[0][1]["material_60"]
+        self.assertEqual(svc.score({"cancellation":model},self.request())["targets"]["cancellation"]["use"],"RANKING_ONLY")
+        self.assertNotIn("use",svc.score({"material_60":model},self.request())["targets"]["material_60"])
     def test_refuses_instead_of_guessing(self):
         late=self.post(self.request("2025-09-02T15:00:00Z"))[1];self.assertEqual(late["status"],"NO_SCORE")
         outside=self.request();outside["flight"]["origin"]="JFK";outside["base"].update(origin="JFK",route="JFK-ATL")

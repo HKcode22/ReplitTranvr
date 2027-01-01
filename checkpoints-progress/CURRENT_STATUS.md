@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**X95 scorecards done: serious-delay model close to reality overall, cancellation weak and now marked ranking only; forecast replay rerunning.** [Checkpoint](./2027-01-01/2027-01-01T15-22-10-785Z-dcdaf1453f87.md).
+
 **X71 beats X56 head to head; its first replay failed and is rerunning with a harness fix; X95 scorecards started.** [Checkpoint](./2027-01-01/2027-01-01T15-03-27-939Z-36ad9bd74e63.md).
 
 **X94 launched: forecast model compared with X56 on identical flights and replayed through the service.** [Checkpoint](./2027-01-01/2027-01-01T13-46-15-484Z-2857295d07bb.md).

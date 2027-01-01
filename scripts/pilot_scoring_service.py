@@ -92,6 +92,8 @@ def score(candidates,request):
             out["targets"][target]={"probability":float(r.probability),"model":r.model,
                 "inputsPresentShare":float(row.reindex(columns=columns).notna().iloc[0].mean())}
             if used:out["targets"][target].update(explain(model,row))
+            # X95: cancellation scores are weak and uneven across groups; they order flights but are not a trusted chance.
+            if target=="cancellation":out["targets"][target]["use"]="RANKING_ONLY"
         cats=next(iter(candidates.values())).m["categories"]
         out["unknownCategories"]=sorted(k for k in fields if str(base[k]) not in cats[k])
         return out

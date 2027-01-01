@@ -44,6 +44,8 @@ Different rows of flights are used by X52, so its counts cannot be compared with
 - X94 compared the two on identical flights: X71 is better than X56 on serious delays in both periods.
 - X94's first replay of X71 failed: on 2025-11-30 only 97.2% of scores matched within 0.01 (needs 99%). The test sent no forecasts issued on the next UTC date, which evening flights need. That is fixed and rerunning; until it passes, X71 is not replay-verified.
 
+- [Scorecards](PILOT_SCORECARDS.md): the serious-delay model is close to reality overall and under-states the highest risks; the cancellation model is weak and should only rank flights.
+
 ## Still open
 X94 rerun of the forecast model replay; X95 scorecards; a live status source; authenticated weather and FAA timestamps; tested
 models for each input combination; cancellation accuracy; the V3.1 comparison; the per-candidate run record and
