@@ -1,6 +1,6 @@
 # UV022: production operation and remaining work
 
-Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **174 items: 106 done, 68 open.** Before launch: 0. After launch: 29. Before Cycle 3: 8. Later: 31. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **175 items: 106 done, 69 open.** Before launch: 0. After launch: 29. Before Cycle 3: 8. Later: 32. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -307,6 +307,9 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       late, duplicated and uncertain records and require the right alarm; alert if the hourly watch itself
       stops running.
       Include one test that an alarm email really arrives.
+      Dec 31, 8:20 PM PT: alarms were never emailed (F071). Built: an alarm job inside the owner's wake and a
+      "watch stopped" alarm; missing, late and uncertain records already have tests. Left: release, then read
+      one real alarm email.
 - [ ] 169. **Counts hidden in public logs.** *Added Dec 31, 7:10 PM PT.* Some on/off flags are stored as GitHub
       secrets holding 0 or 1, so GitHub masks those digits in every count. Store the flags as variables.
 
@@ -633,6 +636,8 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       Dec 31, 7:25 PM PT: you agreed the numbering rule and asked for the rename. Release 138 makes the name
       one setting (checkpoint 342). Left: relay pull 59, the new branch, your yes for the environment rule.
 
+- [ ] 175. **Empty provider answers counted as losses.** *Added Dec 31, 8:20 PM PT.* The watch and daily report now
+      leave HTTP 204 answers out of what is owed (F072). *Tick when released and a watch shows `boardsEmpty`.*
 - [ ] 173. **Run V0133 in production.** *Added Dec 31, 7:45 PM PT.* Only after item 174 is finished: main's
       deletion checks the function body too, and would stop deleting. Then the variable
       `P6_PRIVATE_EPOCH_DEADLINE_PROFILE` becomes `V0133_DERIVED_PROOF_METADATA` (under that profile the branch
