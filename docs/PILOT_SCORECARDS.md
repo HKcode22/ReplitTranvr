@@ -50,6 +50,14 @@ Groups need at least 30 events.
 | X81, cancellation (no FAA or weather) | Sep-Dec | origin DEN | 21,850 | 0.8% | 0.6% |
 | X81, cancellation (no FAA or weather) | Sep-Dec | origin ORD | 24,228 | 1.4% | 2.2% |
 
+## Forecast model X71 (from X94)
+[Run 53155887073](https://github.com/HKcode22/ReplitTranvr/actions/runs/53155887073). Serious delay, same flights as X56.
+
+| Period | Average precision | Brier | Calibration slope | Caught in top 10% | Groups off by over 25% |
+|---|---|---|---|---|---|
+| Jul-Aug | 0.419 | 0.0982 | 1.12 | 2,325 | none |
+| Sep-Dec | 0.380 | 0.0696 | 1.15 | 2,943 | carrier AS (7.9% predicted, 6.0% happened), carrier B6 (11.1%, 16.3%) |
+
 ## Refitting the percentages on recent months (X96)
 [Run 53158185234](https://github.com/HKcode22/ReplitTranvr/actions/runs/53158185234). Not adopted: no model improved in both periods. For serious delays it helped in Sep-Dec and brought the percentages closer to what happened, but made no clear difference in Jul-Aug. It did not help cancellation.
 

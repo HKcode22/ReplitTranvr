@@ -5,7 +5,7 @@ Nothing here is connected to a live feed or approved for a customer. V3.1 stays 
 | Layer | Purpose | Model | Needs at prediction time | State |
 |---|---|---|---|---|
 | Incumbent | reference | V3.1 | its own inputs | unchanged |
-| Early warning | about 6.5 hours before | X59 / X71 candidates | schedule, earlier-flight statuses, forecasts | historical results; X71 replay not yet passed |
+| Early warning | about 6.5 hours before | X59 / X71 candidates | schedule, earlier-flight statuses, forecasts | historical results; X71 replay passed (X94) |
 | Short term | 2.5 hours before | X56 (saved) | schedule, FAA notices, weather, statuses, usual inbound | saved; refuses without weather and FAA |
 | Reduced source | any US airport, status only | X52 inputs, X84 saved model | origin departure board, usual inbound status | X84 building |
 | Reduced source | six hubs without FAA/weather | X81 | schedule, statuses | running |

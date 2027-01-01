@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Forecast model X71 passed its replay (run 53155887073) and beats X56 on serious delays; research candidate only, no live feed.** [Checkpoint](./2027-01-01/2027-01-01T16-39-55-271Z-a56de6329f77.md).
+
 **X96 recalibration not adopted (helps Sep-Dec only); forecast replay rerun (run 53155887073) still pending.** [Checkpoint](./2027-01-01/2027-01-01T15-35-00-813Z-6f0e60b6cf3b.md).
 
 **X96 recalibration experiment launched; forecast replay rerun (run 53155887073) still pending.** [Checkpoint](./2027-01-01/2027-01-01T15-22-55-608Z-9b6c06ea4ad0.md).
