@@ -72,6 +72,30 @@ export function inconsistentNestedRiskHeads(s) {
     typeof s[k]==='number'&&Number.isFinite(s[k])&&s[k]>=0&&s[k]<=1) &&
     (s.cancel>s.material+1e-10 || s.cancel>s.dot+1e-10));
 }
+/**
+ * Jan 1 2027: per-horizon "15+ min late" (dot) alert lines, OFF unless LIVE_ALERT_DOT_LINES is set.
+ * The shared dot lines (watch 0.6, act 0.8) suit 2 h; calibrated 24 h probabilities rarely reach 0.6
+ * (Dec 30 live run: 2 of 26 late flights flagged at 24 h, though the riskiest tenth was 64% late).
+ * Format "24:0.35/0.5,6:0.5/0.7" = horizon:watch/act. Other heads and horizons keep THRESHOLDS.
+ */
+export function parseDotLines(text) {
+  if (text === undefined || text === null || text === '') return null;
+  const out = {};
+  for (const part of String(text).split(',')) {
+    const m = /^\s*(2|6|24):(0?\.\d+|1)\/(0?\.\d+|1)\s*$/.exec(part);
+    if (!m) throw Error('LIVE_ALERT_DOT_LINES must look like 24:0.35/0.5');
+    const watch = Number(m[2]), act = Number(m[3]);
+    if (!(watch > 0 && watch <= act && act <= 1)) throw Error('LIVE_ALERT_DOT_LINES needs 0 < watch <= act <= 1');
+    out[m[1]] = { watch, act };
+  }
+  return out;
+}
+export function thresholdsFor(horizon, lines = parseDotLines(process.env.LIVE_ALERT_DOT_LINES)) {
+  const l = lines?.[String(horizon)];
+  if (!l) return THRESHOLDS;
+  return { ...THRESHOLDS, act: { ...THRESHOLDS.act, dot: l.act }, watch: { ...THRESHOLDS.watch, dot: l.watch } };
+}
+
 export function levelOf(s, th = THRESHOLDS) {
   // A missing, NaN, invalid or logically contradictory trained probability
   // must never masquerade as ordinary low risk or a credible alert.
@@ -236,7 +260,7 @@ export function advisorReadbackCard(alert, at = Date.now()) {
  * trip: booking-index trip ({id, flights}); flightIndex: which flight of the trip.
  */
 export function buildAlert({ trip, flightIndex, leg, score, input, missing, scoredAt, frozen }) {
-  const level = levelOf(score);
+  const level = levelOf(score, thresholdsFor(score?.horizonHours));
   // The previous single DOT-head fraction could hide sparse cancellation/material
   // model inputs. Use the least-complete head when the full saved-model audit is present.
   const shares=score?.coverageByHead ? ['dot','cancel','material'].map(h=>score.coverageByHead[h]?.share) : null;
