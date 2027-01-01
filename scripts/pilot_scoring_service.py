@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 import pandas as pd
 import pilot_live_features as live
+import pilot_portable_features as portable
 MAX_BODY=2_000_000
 MAX_SNAPSHOT_AGE=30   # X48/X56: status two hours older loses the proven gain; 30 minutes is a caution, not a measurement
 def no_score(reason):return {"status":"NO_SCORE","reason":reason}
@@ -36,11 +37,15 @@ def score(candidates,request):
         flight=request["flight"];base=dict(request["base"]);departure=live.utc(flight["schedDep"]);as_of=live.utc(request["asOf"])
         if departure is None or as_of is None:return no_score("schedDep and asOf are required")
         fields=next(iter(candidates.values())).m["categoricalFields"]
+        kinds={m.m.get("featureSet","SIX_HUB") for m in candidates.values()}
+        if len(kinds)!=1:return no_score("models with different inputs cannot be served together")
+        is_portable=kinds=={"PORTABLE"}
+        if is_portable:base=portable.base_fields(flight)   # derived here so the training encoding is always used
         missing=[k for k in fields if base.get(k) in (None,"")]
         if missing:return no_score("missing schedule fields: "+", ".join(missing))
         if any(str(base[k])!=str(flight[k]) for k in ("carrier","origin","dest")) or base["route"]!=f"{flight['origin']}-{flight['dest']}":
             return no_score("schedule fields do not match the flight")
-        if flight["origin"] not in live.HUBS:return no_score("origin is outside the six hubs the model was built on")
+        if not is_portable and flight["origin"] not in live.HUBS:return no_score("origin is outside the six hubs the model was built on")
         if as_of>=departure:return no_score("flight is at or past scheduled departure")
         snapshot=request.get("snapshot") or [];pulled=live.utc(request.get("snapshotAt"));why=None;stale_table=False
         if not snapshot:why="no status snapshot"
@@ -49,9 +54,12 @@ def score(candidates,request):
         elif pulled<departure-timedelta(minutes=live.CUTOFF):why="snapshot was pulled too early for this flight"
         elif as_of-pulled>timedelta(minutes=MAX_SNAPSHOT_AGE):why="snapshot is stale"
         if why is None:
-            base.update(live.same_day(flight,snapshot));usual=request.get("usualInbound") or {}
+            usual=request.get("usualInbound") or {}
             if usual and not live.table_is_current(usual.get("historyThrough"),departure):usual={};stale_table=True
-            base.update(live.usual_inbound(flight,snapshot,usual.get("name"),usual.get("share",float("nan"))))
+            if is_portable:base.update(portable.features(flight,snapshot,usual))
+            else:
+                base.update(live.same_day(flight,snapshot))
+                base.update(live.usual_inbound(flight,snapshot,usual.get("name"),usual.get("share",float("nan"))))
         elif any(k.startswith(("today_","usual_")) for k in base):return no_score("live status inputs may not be supplied directly")
         row=pd.DataFrame([base])
         for model in candidates.values():

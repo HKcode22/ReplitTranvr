@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**X52: a schedule-plus-status model passes at all US airports including Hawaii; X84 saving it, and the service computes its inputs with parity tests.** [Checkpoint](./2027-01-01/2027-01-01T12-11-11-676Z-b751c13b3aba.md).
+
 **X63 reliability good overall with a time-of-day bias; X50 and X73 bring no adopted change; trial runbook drafted; X81 now tests a time-of-day correction.** [Checkpoint](./2027-01-01/2027-01-01T12-08-47-435Z-760900c304c7.md).
 
 **Demo found inflated scores without weather/FAA; service now refuses; X81 runnable model launched; X65 connection risk passes at 45-90 minutes; X56 files saved in repo.** [Checkpoint](./2027-01-01/2027-01-01T11-58-22-904Z-ee52b2aef8db.md).

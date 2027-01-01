@@ -76,6 +76,13 @@ guesses. Not connected to any live data source. The caller must still supply sch
 | Advisor screen for the model | Not built |
 | Cancellation prediction improvement | Not achieved |
 
+## The most deployable result (X52)
+
+A model using only the schedule and flight status works at every US airport, including Hawaii flights: serious
+disruptions caught at 10% daily review rose from 1,502 to 2,550 (Jul-Aug) and from 1,823 to 3,412 (Sep-Dec) against
+a schedule-only baseline, on a 1-in-20 sample. It needs a live departure board and inbound flight status; no weather
+or FAA feed. Historical data only.
+
 ## Running
 
 X52 all airports and more history, X63 candidate review and tuning, X71 saved candidate with forecasts.

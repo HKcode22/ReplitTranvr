@@ -4,6 +4,7 @@ on:
     branches: [pilot]
     paths:
       - 'scripts/pilot_live_features.py'
+      - 'scripts/pilot_portable_features.py'
       - 'scripts/pilot_demo.py'
       - 'models/candidates/pilot-x56-material60/**'
       - 'scripts/pilot_shortlist_page.py'
@@ -34,4 +35,4 @@ jobs:
       - name: Parity, refusal and fallback tests
         run: |
           python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
-          PYTHONPATH=scripts python -m unittest -v test_pilot_live_features test_pilot_scoring_service test_pilot_score_reasons test_pilot_shadow_log test_pilot_shortlist_page test_pilot_x56_census_candidate
+          PYTHONPATH=scripts python -m unittest -v test_pilot_live_features test_pilot_scoring_service test_pilot_x84_portable_model test_pilot_score_reasons test_pilot_shadow_log test_pilot_shortlist_page test_pilot_x56_census_candidate

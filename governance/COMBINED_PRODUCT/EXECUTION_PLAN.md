@@ -525,7 +525,7 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [x] **PASS (scoped; run 53124077522) — X48 feed failure and staleness**: each input alone, no live status, status 2 hours older.
 - [x] **PASS (scoped; run 53124077522) — X49 serving checks**: reload parity, fallback to reference, changed-file refusal, speed.
 - [ ] **X50 tuning and seed stability** of the candidate.
-- [ ] **IN PROGRESS — X51 more history:** fit on 2024 plus early 2025 and test the same periods.
+- [x] **PASS (scoped; run 53133537969; helps serious and 30-minute delays and late arrival, not cancellation) — X51 more history:** fit on 2024 plus early 2025 and test the same periods.
 - [ ] **X52 all major airports, not six:** does the candidate hold outside the six hubs?
 - [x] **PASS (CI serving tests on dcde3a859) — X53 serving service** ([service](../../scripts/pilot_scoring_service.py), [tests](../../scripts/test_pilot_scoring_service.py)): loopback-only scoring endpoint, refuses instead of guessing, reference model before T-150. Schedule, FAA and weather values must still be supplied by the caller (X57).
 - [x] **PASS (CI serving tests on dcde3a859) — X54 live feature builder** ([module](../../scripts/pilot_live_features.py), [tests](../../scripts/test_pilot_live_features.py)): same-day shares and usual-inbound inputs match the research code on synthetic cases. Not connected to a status provider.
@@ -548,9 +548,9 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 
 ### 12.17 Next experiment round (January 1)
 - [ ] **X51 more history:** fit on all of 2024 plus January–April 2025; same 2025 test periods.
-- [ ] **IN PROGRESS — X52 every US airport, including Hawaii:** does the live-status gain hold outside the six hubs?
-- [ ] **IN PROGRESS — X62 30-minute threshold:** delays of 30+ minutes or cancellation.
-- [ ] **IN PROGRESS — X64 late arrival (connection risk):** arrival 45+ minutes late, diversion or cancellation.
+- [x] **PASS (scoped; run 53133537969) — X52 every US airport, including Hawaii:** does the live-status gain hold outside the six hubs?
+- [x] **PASS (scoped; run 53133537969) — X62 30-minute threshold:** delays of 30+ minutes or cancellation.
+- [x] **PASS (scoped; run 53133537969) — X64 late arrival (connection risk):** arrival 45+ minutes late, diversion or cancellation.
 - [x] **PASS (scoped descriptive; run 53133537994) — X63 candidate alert table, reliability and slices** on the saved X56 model.
 - [x] **PASS (no change adopted; run 53133537994) — X50 tuning and seed stability**, chosen on May–June only.
 - [x] **PASS LOCALLY, CI PENDING — X58 usual-inbound table for the service**: built from 14 days of flown legs; ignored and reported if more than 3 days old.
@@ -581,6 +581,17 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 **X63 result ([run 53133537994](https://github.com/HKcode22/ReplitTranvr/actions/runs/53133537994)), serious disruption:** reviewing the top 10% per 100 flights, Jul–Aug 4.2 caught, 5.9 false alarms, 9.3 missed (42% of flags real); Sep–Dec 2.7, 7.3, 6.4 (27% real). Top 2%: 57% and 42% real. Stated and observed rates agree closely up to 0.4 and under-state above it (0.49 said, 0.52–0.56 happened). Morning flights are over-stated (about 9% said, 5% happened) and evening flights under-stated (17% said, 21–25% happened) in Jul–Aug.
 **X50 result:** seeds move captures by about 1%; the setting chosen on May–June (depth 8) does not beat the saved model in both periods for serious disruption. It did for cancellation (372→386, 546→558); not adopted without a fresh period.
 **X73 result ([run 53134464982](https://github.com/HKcode22/ReplitTranvr/actions/runs/53134464982)):** previous days' cancellation shares do not meet the rule for either target.
+- [ ] **IN PROGRESS — X84 save the portable all-airport model** ([script](../../scripts/pilot_x84_portable_model.py), [workflow](../../.github/workflows/pilot-x84-portable-model.yml)): schedule and flight status only.
+- [x] **PASS LOCALLY, CI PENDING — X85 service inputs for the portable model** ([module](../../scripts/pilot_portable_features.py)): match the training code on synthetic cases; any airport.
+- [ ] **X86 feed requirement for the portable model:** the origin airport's departure board plus the usual inbound flight's status.
+
+**X52/X51/X62/X64 result ([run 53133537969](https://github.com/HKcode22/ReplitTranvr/actions/runs/53133537969)):** 1-in-20 sample of all US flights; schedule and live status only. Disruptions captured at 10% daily review, schedule only → with live status → with live status and 2024 history, Jul–Aug and Sep–Dec:
+- 60-minute delay or cancellation: 1502→2450→2550 and 1823→3292→3412.
+- 30-minute delay or cancellation: 2363→3551→3617 and 3076→5155→5257.
+- Arrival 45+ minutes late, diverted or cancelled: 2027→2857→2945 and 2333→3923→3960.
+- Cancellation: 231→404→394 and 253→527→547.
+
+Live status meets the Brier rule for all four targets; the extra year for all but cancellation. Brier also improves at six-hub, other, small and Hawaii airports (Hawaii cancellation counts are too small to read).
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 
