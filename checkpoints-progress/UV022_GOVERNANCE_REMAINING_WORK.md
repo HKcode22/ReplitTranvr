@@ -1,6 +1,6 @@
 # UV022: production operation and remaining work
 
-Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **194 items: 111 done, 83 open.** Before launch: 0. After launch: 46. Before Cycle 3: 8. Later: 29. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **194 items: 112 done, 82 open.** Before launch: 0. After launch: 46. Before Cycle 3: 8. Later: 28. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -307,10 +307,11 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       10:00 AM PT and from 2:15 PM PT, with weather present and the margin before each cutoff.
       Jan 1: record sessions are 30 minutes from release e70f04b6, so a slow wake leaves no gap.
       Jan 1: also read origin and destination weather and FAA counts (checkpoint 348, FAA timing fixed).
-- [ ] 166. **Private packets reach their deadline before the sweep deletes them.** *Added Dec 31, 7:10 PM PT.*
+- [x] 166. **Private packets reach their deadline before the sweep deletes them.** *Added Dec 31, 7:10 PM PT.*
       Cause found at 7:30 PM (F069): the database did not recognise a lane readback that names a derived input,
       and counted each one as a missed deadline. No provider original was past due. Fixed in code as V0133
       (release 139); deleting ahead of the deadline is not needed. Closes with item 173.
+      Jan 1: closed with item 173; the deletion run after V0133 reports no missed deadline.
 - [ ] 167. **One definition behind every count.** *Added Dec 31, 7:10 PM PT.* Scope yield, extra-input and
       coverage counts to the active cycle, print the time and cutoff range, and separate not yet due, overdue,
       verified and unknown. Fixed in release 137: an unreadable feature count is reported, and the kept and
@@ -335,18 +336,22 @@ These independently testable sub-items extend the linked existing work; parent i
 
 - [ ] 176. **[P0] Per-task disposition for the 22 overdue records.** Related items: 164, 159, 162.
       Production report 53099659958: 51 enrolled, 29 preserved, 22 overdue; recent watch 53099659782 kept 6/16. Read-only reconciliation by original task, horizon, cutoff, state, proof/receipt and acknowledgment. Distinguish verified, expired unfulfilled, unresolved and quarantined. Reconcile totals; never replay an uncertain purchase or backdate a PRE record.
+      Jan 1: the disposition report now runs in the daily audit (checkpoint 349).
 
 - [ ] 177. **[P0] Actual worker-session and queue coverage.** Related items: 170, 161, 26.
       Producer 53099659818 cancelled; later PREPARE/PRE/attestation pending. Mode concurrency may replace a pending run even when cancel-in-progress is false. Candidate sessions last up to 30 minutes but exit after five failures. Measure actual first/last tick, uncovered seconds and queue delays, verify each due cutoff with disposable failure/overlap tests and live receipt evidence; no overlapping unsafe writes.
       Jan 1, 5:30-9:30 UTC: relay wakes every 10 minutes with no late one; record workers uncovered at most
       14 minutes, all inside releases. Left: the failure and overlap tests.
+      Jan 1: a session no longer ends on repeated failure; it slows to one tick every 2 minutes (test pins it).
 
 - [ ] 178. **[P0] Narrow report-reader receipt access and 204 readback.** Related items: 175.
       Production watch shows boardsEmpty UNREADABLE; report had SQLSTATE 42501 on clean.phase5_http_non200_receipt_v39. Reviewed candidate grants only source_reservation_sha256 and http_status. Verify restricted reader has both columns and no unnecessary rights, test 204 vs non-204 and no receipt, confirm live report. Coordinate with items 173/174; do not run broad grants.
       Jan 1: granted and read live (run 53118986801). Left: the 204, non-204 and no-receipt test.
+      Jan 1: database test added (tests/uv022-empty-answers-pg.mjs, in CI). Tick when CI runs it green.
 
 - [ ] 179. **[P1] Bounded alarm census pagination.** Related items: 168.
       Prepared 45d853e6: first-page-only alarm lookup and incomplete heartbeat scan can hide failures. Test second and terminal pages, saturation, malformed/duplicate IDs, changing totals and job pagination; exact integrated CI and owner alarm readback required.
+      Jan 1: released with page, duplicate and job tests. Left: one due live alarm check after 1:00 AM.
 
 - [ ] 180. **[P1] Completed monitoring heartbeat.** Related items: 168.
       Prepared 7e700f79: queued, cancelled, stale, malformed, future and empty history cannot establish a healthy monitor. Verify completed job timestamp provenance, actual delivery and explicit trusted activation grace; a failed monitor is a heartbeat only, not a health success.
@@ -445,6 +450,7 @@ Needed for collection to carry on after Cycle 2.
 - [ ] 171. **Every caught error says where and why.** *Added Dec 31, 7:10 PM PT.* Go through the running catch
       blocks and give each a fixed stage and reason code, never error text. Releases 136 and 137 did the PRE
       readback, held shards and the pre-purchase read.
+      Jan 1: the record workers refuse with fixed codes; the rest of the sweep is open.
 
 ## D. Later improvements, not needed for launch
 
