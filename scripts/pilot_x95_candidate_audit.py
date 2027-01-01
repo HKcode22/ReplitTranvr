@@ -31,17 +31,20 @@ def card(c,model,probabilities):
 def headline(name,target,result):
     for period,v in result["periods"].items():
         print("X95_CARD",name,target,period,json.dumps({k:x for k,x in v.items() if k!="groups" and k!="groupsOffByMoreThanAQuarter"}),"gaps",len(v["groupsOffByMoreThanAQuarter"]),flush=True)
-def run(matrix,out):
+def load(matrix):
+    """The audited bank matrix with today and usual-inbound status inputs, plus the download ledger."""
     man=json.loads((matrix/"manifest.json").read_text())
     if sha_file(matrix/"matrix.parquet")!=man["sha256"]:raise ValueError("X95_REFUSED: matrix bytes")
-    m=pd.read_parquet(matrix/"matrix.parquet");out.mkdir();ledger=[];census=[]
+    m=pd.read_parquet(matrix/"matrix.parquet");ledger=[];census=[]
     def months():
         for month in range(1,13):
             with tempfile.TemporaryDirectory() as td:
                 entry=fetch(2025,month,Path(td));raw=pd.read_csv(Path(td)/entry["csv_file"],usecols=x46.RAW,low_memory=False)
-            ledger.append({"month":f"2025-{month:02d}","rows":len(raw),**entry});census.append(x56.census_rows(raw));yield raw
+            ledger.append({**entry,"rows":len(raw)});census.append(x56.census_rows(raw));yield raw
     usual=x46.join(m,x46.build(months()));today=x56.census_features(pd.concat(census,ignore_index=True),m)
-    full=pd.concat([m,today,usual],axis=1);cards={}
+    return man,pd.concat([m,today,usual],axis=1),ledger
+def run(matrix,out):
+    man,full,ledger=load(matrix);out.mkdir();cards={}
     for name,target in SIX_HUB:
         model=scorer.Candidate(MODELS/name);c=be.Ctx(full,man["groups"],target)
         cards[name]=card(c,model,{p:model.score(full.loc[r]).probability.to_numpy() for p,r in c.periods.items()});headline(name,target,cards[name])
