@@ -9,10 +9,12 @@
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadModel, score } from '../server/live/scoring.mjs';
-import { levelOf } from '../server/live/alerts.mjs';
+import { levelOf, thresholdsFor, parseDotLines } from '../server/live/alerts.mjs';
 
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const out = arg('--out') || 'explain-out';
+// Jan 1 2027: --dot-lines "24:0.35/0.5" grades with per-horizon alert lines (as LIVE_ALERT_DOT_LINES); default: the shared lines.
+const dotLines = parseDotLines(arg('--dot-lines') ?? '');
 
 export async function readRun({ dir, prefix, includeChainHead = false }) {
   const files = {}; let chainHead = null;
@@ -59,9 +61,11 @@ export function drivers(bundle, row, top = 6) {
 
 export function verdict(level, outcome) {
   if (!outcome) return { kind: 'not graded yet' };
-  const disrupted = outcome.material === 1 || outcome.cancel === 1, late15 = outcome.dot === 1;
+  // Jan 1 2027: operated flights carry material=null (no gate-out time), so 60+ min late is read from arrival.
+  const late60 = outcome.material === 1 || (outcome.material == null && Number.isFinite(outcome.arrDelayMin) && outcome.arrDelayMin >= 60);
+  const disrupted = late60 || outcome.cancel === 1, late15 = outcome.dot === 1;
   if (level === 'unscored') return { kind: 'unscored' };
-  if (disrupted) return { kind: level === 'act' ? 'caught' : level === 'watch' ? 'flagged (watch)' : 'missed', event: outcome.cancel === 1 ? 'cancelled' : '60+ min late' };
+  if (disrupted) return { kind: level === 'act' ? 'caught' : level === 'watch' ? 'flagged (watch)' : 'missed', event: outcome.cancel === 1 ? 'cancelled' : outcome.material === 1 ? '60+ min late' : '60+ min late at arrival' };
   if (late15) return { kind: level === 'normal' ? 'minor delay, not flagged' : 'minor delay, flagged', event: '15-59 min late' };
   return { kind: level === 'act' ? 'false alarm' : level === 'watch' ? 'watch, on time' : 'quiet, on time', event: 'on time' };
 }
@@ -80,11 +84,11 @@ export function cause(row, v, drv) {
   return notes;
 }
 
-export function explain(bundle, scores, grades) {
+export function explain(bundle, scores, grades, lines = null) {
   const byHash = new Map(grades.map(g => [g.hash, g]));
   return scores.map(r => {
     const g = byHash.get(r.hash) ?? null;
-    const level = levelOf(r.score);
+    const level = levelOf(r.score, thresholdsFor(r.horizon, lines));
     const v = verdict(level, g?.outcome ?? null);
     let drv = [];
     try { drv = drivers(bundle, r); } catch (e) { drv = [{ error: e.message }]; }
@@ -115,7 +119,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const dir = arg('--dir'), prefix = arg('--prefix');
   if (!dir && !prefix) { console.error('Usage: node scripts/live-explain.mjs --prefix PREFIX | --dir DIR [--out DIR]'); process.exit(2); }
   const { scores, grades } = await readRun({ dir, prefix });
-  const ex = explain(loadModel(), scores, grades);
+  const ex = explain(loadModel(), scores, grades, dotLines);
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, 'explanations.json'), JSON.stringify(ex, null, 1) + '\n');
   writeFileSync(join(out, 'explanations.md'), markdown(ex) + '\n');
