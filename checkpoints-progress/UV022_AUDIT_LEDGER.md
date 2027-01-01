@@ -107,3 +107,4 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 80 | the one failed run between release 126 and 127 (wake 52913536014, 06:08 UTC Dec 31) | one lane, attestation, got no dispatch reply | red by design, never re-sent blindly; 1 of 70 runs since 05:40 UTC; next wake asks again | no change |
 | 81 | Jan 1 2:10 AM audit pasted by the owner | pin failures, weather scope, 22 overdue, 30th fragment, hidden losses, alarm delivery | mostly release straddles; alarm delivery proven; hidden-losses point right | checkpoint 350
 | 82 | every failed run to 2:40 AM Jan 1, both repositories | live label, clock audit, wake | one test assumption, audit behind the relay, one real alarm | fixed (pull 61); do not re-read
+| 83 | 3:39 AM Jan 1 re-audit | backoff too long; release overlap; 29 of 51 preserved | both right and repaired; figures match | checkpoint 351

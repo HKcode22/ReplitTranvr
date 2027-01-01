@@ -52,24 +52,24 @@ test("a group is complete only when every member was verified",()=>{
  assert.deepEqual(why.memberReasons,["SQL_53300"]);assert.doesNotMatch(JSON.stringify(why),/secret/);
 });
 const clock=()=>{let t=0;return {now:()=>t,wait:async ms=>{t+=ms}}};
-test("a session keeps watching while collecting, ticks once otherwise, and slows on repeated failure",async()=>{
+test("a session keeps watching while collecting, ticks once otherwise, and keeps its pace through failures",async()=>{
  const timing={sessionSeconds:720,tickSeconds:30,maxConsecutiveFailures:5};
  assert.equal((await runSession({tick:()=>0,timing,active:true,...clock()})).ticks,24);
  assert.equal((await runSession({tick:()=>0,timing,active:false,...clock()})).ticks,1);
  const bad=await runSession({tick:()=>2,timing,active:true,...clock()});
- // 5 quick ticks, then one every two minutes to the end of the session.
- assert.deepEqual([bad.ticks,bad.failed,bad.exitCode],[9,9,2]);
+ // Every tick at the normal pace until the handover at 11 minutes.
+ assert.deepEqual([bad.ticks,bad.failed,bad.exitCode],[23,23,2]);
  const at=clock(),seen=[];
  await runSession({tick:()=>(seen.push(at.now()),2),timing,active:true,...at});
  const gaps=seen.slice(1).map((x,i)=>x-seen[i]);
- assert(Math.max(...gaps)<180000,"a gap as long as the writing window loses records");
+ assert.equal(Math.max(...gaps),30000,"a failing session slowed down");
  // A session that only fails hands over soon after one wake interval.
  const long=clock();
  const only=await runSession({tick:()=>2,timing:{...timing,sessionSeconds:1800},active:true,...long});
- assert(only.ticks>5&&long.now()>=11*60000&&long.now()<=14*60000,String(long.now()));
- // Work that succeeds again goes back to the normal pace.
+ assert.deepEqual([long.now(),only.ticks],[11*60000,23]);
+ // Work that succeeds again ends the run of failures.
  let k=0;const back=await runSession({tick:()=>(++k<=5?2:0),timing,active:true,...clock()});
- assert.deepEqual([back.failed,back.ticks],[5,21]);
+ assert.deepEqual([back.failed,back.ticks],[5,24]);
  let n=0;const one=await runSession({tick:()=>(++n===3?2:0),timing,active:true,...clock()});
  assert.deepEqual([one.ticks,one.failed,one.exitCode],[24,1,2]);
 });

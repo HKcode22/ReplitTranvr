@@ -355,6 +355,8 @@ These independently testable sub-items extend the linked existing work; parent i
       Jan 1: a session no longer ends on repeated failure; it slows to one tick every 2 minutes (test pins it).
       Jan 1, 2:50 AM PT: a session that only fails (outdated approvals after a release) now hands over after
       11 minutes (checkpoint 350).
+      Jan 1, 3:55 AM PT: the 2-minute pause after failures could use most of a 3-minute window; removed
+      (checkpoint 351). Attempts take about 5 seconds.
 
 - [x] 178. **[P0] Narrow report-reader receipt access and 204 readback.** Related items: 175.
       Production watch shows boardsEmpty UNREADABLE; report had SQLSTATE 42501 on clean.phase5_http_non200_receipt_v39. Reviewed candidate grants only source_reservation_sha256 and http_status. Verify restricted reader has both columns and no unnecessary rights, test 204 vs non-204 and no receipt, confirm live report. Coordinate with items 173/174; do not run broad grants.
@@ -403,6 +405,8 @@ These independently testable sub-items extend the linked existing work; parent i
 
 - [ ] 191. **[P0] Prevent release-transition worker approval drift.** Related items: 177, 189, 35.
       Dec 31 10:47–10:49 PM PT: attestation run 53101765534, job 164438691396, five consecutive UV022_PRE_ATTEST_UNMET V39_P5_POST_APPROVED_CODE_SHA refusals, then session stopped. Exact approval refusal is correct; coordinate draining/settling old signed sessions, all PRE/POST and relay pins, no-provider verified handoff and next-wake readback. No loosened SHA checks or replay. Verify exact current head and protected run, and reconcile any affected due attestations. Root cause of pin mismatch beyond overlap is not yet verified.
+      Jan 1, 3:55 AM PT: cause found: releases moved the POST approval before 20 minutes of checks. It now
+      moves with the relay pin, and queued old-version runs are cancelled. Tick after a release with no refusal.
 
 - [ ] 192. **[P1] Exact original response attribution for study-day counts.** Related items: 164, 167, 176.
       Existing cohort query joined tasks only by population query ID, potentially duplicating or misattributing tasks when different original responses map to different cohorts. Candidate joins exact immutable source_response_sha256 to response_hash and collapses only unambiguous source mappings. Ambiguous or missing matches remain in unknown cohort. Verify real PG two-response and ambiguous-source fixtures plus total task reconciliation; no inference of actual production duplicates.
@@ -462,6 +466,7 @@ Needed for collection to carry on after Cycle 2.
       Dec 31, 10:35 PM PT: wakes slowed to every 20 to 30 minutes from about 2 PM to 7 PM PT while sessions
       lasted 12, so records due in the gaps were missed. Sessions are now 30 minutes (job limit 45). Left:
       the 3-minute window itself, and why the wake slows.
+      Jan 1: measured idle attempt about 5 seconds, 35 seconds apart.
 - [ ] 171. **Every caught error says where and why.** *Added Dec 31, 7:10 PM PT.* Go through the running catch
       blocks and give each a fixed stage and reason code, never error text. Releases 136 and 137 did the PRE
       readback, held shards and the pre-purchase read.
