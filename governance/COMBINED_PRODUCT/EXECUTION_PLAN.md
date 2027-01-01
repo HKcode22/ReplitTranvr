@@ -495,7 +495,7 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [ ] **X37 forecast plus same-day together**, after X30 is read.
 
 **Models and decisions**
-- [ ] **X31 warning ladder:** under one daily review budget across 24 h, 6 h and 150 min looks, how many serious disruptions are flagged before the 2-hour window?
+- [ ] **IN PROGRESS — X31 warning ladder** ([script](../../scripts/pilot_x31_warning_ladder.py), [workflow](../../.github/workflows/pilot-x31-warning-ladder.yml)): under one daily review budget across 24 h, 6 h and 150 min looks, how many serious disruptions are flagged before the 2-hour window?
 - [ ] **X38 cancellation-only weak spot:** November spike and low-visibility under-prediction; recalibrate on earlier folds only.
 - [ ] **IN PROGRESS — X39 alert threshold table** (same run): false alarms and misses per 100 flights at several review budgets, in advisor language.
 

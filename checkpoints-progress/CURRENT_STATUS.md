@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**X31 warning-ladder study launched (early flags before the 2-hour window).** [Checkpoint](./2027-01-01/2027-01-01T09-35-01-866Z-6ea805c02dcb.md).
+
 **TravelPlex call scenarios 7/7 (synthetic); finding: no stored airline waiver is active in 2027.** [Checkpoint](./2027-01-01/2027-01-01T09-34-30-138Z-c53e33f386a5.md).
 
 **X33-X35 data-truth audit and X36/X39 alert-table runs launched; stale science links fixed.** [Checkpoint](./2027-01-01/2027-01-01T09-33-41-954Z-ad4408c5d4a8.md).
