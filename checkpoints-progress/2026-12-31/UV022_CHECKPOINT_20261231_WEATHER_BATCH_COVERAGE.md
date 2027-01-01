@@ -1,0 +1,11 @@
+# UV022 checkpoint — December 31 Pacific: weather batch coverage before skipping collection
+
+Parent d127732e671b3262fe4b39cd3afb0996e44c765a. Canonical e70f04b61dd34f082592aadf0cced1e1c378f1b6, existing candidate branch c01b10e5 at observation. Canonical wake 53103813793 succeeded; source 53103867950, day publish 53103867897, draw 53103867873, POST lifecycle 53103868029, retention 53103867914 succeeded. PRE/PREPARE/attestation running; later producer pending. Successful jobs do not establish actual feature or label yield.
+
+## Defect and implementation
+
+scripts/uv022-weather.mjs previously skipped before reading upcoming airports whenever the branch commit was under 25 minutes old. Future commit timestamps also counted as recent. A successful partial batch or newly relevant airport could therefore suppress the next collection. New weather-snapshot-coverage.mjs requires valid nonfuture commit age and, for every upcoming ICAO, recent fetched metadata for both METAR and TAF, expected schema/product/file/digest shape. Collection reads upcoming airports before deciding whether to skip. Missing or malformed metadata follows existing optional collection; no new scheduled wake or paid provider call. A successful batch index can still contain an empty response; this is not a guarantee of useful weather values or authenticated content readback. Active-manifest scope of the airport selector and usable observation coverage remain open.
+
+## Executed tests
+
+Node v22.16.0, node --test: 12 passed, 0 failed, on the exact standalone helper and matching fixtures (only test import path differs in repository). Full coverage, new airport, missing TAF/METAR, future commit/fetch, age boundary, stale fetch in recent commit, malformed digest/file, duplicate airport and invalid input. No network or database call. Integrated repository/production verification remains outstanding. Item 194 added; 194 total, 108 done, 86 open. Keep current scratch database CI 53103241904 intact while running; no new branch, no pin or canonical ref change. Prior detached candidates remain ancestors of this commit.

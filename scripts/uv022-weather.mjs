@@ -15,10 +15,9 @@ import {collectWeather,createStoredWeatherReader,WEATHER_BRANCH,WEATHER_REVIEW} 
 const need=(v,c)=>{if(!v)throw Error("UV022_WEATHER_"+c)};
 const hash=b=>createHash("sha256").update(b).digest("hex");
 
-// Often enough for hourly reports; no more, so the history stays small.
-export const SNAPSHOT_EVERY_MS=25*60000;
-export const snapshotIsRecent=(latest,now=Date.now())=>
- Boolean(latest)&&now-Date.parse(latest.committedAtUtc)<SNAPSHOT_EVERY_MS;
+// A fresh commit alone is not evidence that every upcoming airport was fetched.
+import {snapshotCoversAirports} from "../server/collection/weather-snapshot-coverage.mjs";
+export {snapshotIsRecent,SNAPSHOT_EVERY_MS} from "../server/collection/weather-snapshot-coverage.mjs";
 
 // Windows whose flights can reach a cutoff soon. A 24-hour record's cutoff is 24 hours
 // before its window starts, so the look-ahead must reach past 24 hours. With 9 hours the
@@ -97,9 +96,9 @@ async function main(env){
  const [mode,dir]=process.argv.slice(2);
  need(["collect","publish"].includes(mode)&&dir,"ARGUMENTS");
  if(mode==="collect"){
-  if(snapshotIsRecent(await branchSnapshot({maxAgeMs:0})()))
-   return console.log(JSON.stringify({status:"WEATHER_RECENT"}));
   const airports=await upcomingAirports(env);
+  if(snapshotCoversAirports(await branchSnapshot({maxAgeMs:0})(),airports))
+   return console.log(JSON.stringify({status:"WEATHER_RECENT",airports:airports.length}));
   const {index,files,failed}=await collectWeather(airports);
   mkdirSync(dir,{recursive:true});
   for(const [file,bytes] of files)writeFileSync(join(dir,file),bytes);

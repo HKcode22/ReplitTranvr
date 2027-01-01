@@ -1,6 +1,6 @@
 # UV022: production operation and remaining work
 
-Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **193 items: 108 done, 85 open.** Before launch: 0. After launch: 45. Before Cycle 3: 8. Later: 32. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **194 items: 108 done, 86 open.** Before launch: 0. After launch: 46. Before Cycle 3: 8. Later: 32. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -383,6 +383,9 @@ These independently testable sub-items extend the linked existing work; parent i
 
 - [ ] 193. **[P0] Destination weather availability must precede the actual prediction cutoff.** Related items: 17, 60, 92, 158, 190.
       Confirmed source defect: destination-weather.mjs recorded request start rather than completed retrieval, then admitted Math.abs(anchor-cacheTime)<=30 minutes (including future retrieval). Candidate timestamps completed batches and rejects later, stale, nonfinite or reversed clocks; existing observation/forecast issue checks retained. Eleven isolated Node tests executed and passed, plus integration test added for a request crossing the cutoff. Verify actual integrated tests and prospective production coverage. Audit any previously stored destination weather for as-of eligibility; if evidence cannot establish pre-cutoff availability, exclude affected inputs from qualified Phase 7B training rather than silently backdate or delete durable records. No demonstrated historical contamination; no extra provider requests. [Checkpoint](2026-12-31/UV022_CHECKPOINT_20261231_DESTINATION_WEATHER_ASOF.md).
+
+- [ ] 194. **[P1] Weather collection skip requires actual upcoming-airport batch coverage.** Related items: 17, 92, 158, 188, 193.
+      Previously the weather collector skipped based solely on the most recent branch commit, regardless of airport/product coverage, stale fetches or a future clock. Candidate reads upcoming airports first, then skips only if the fresh index has fresh METAR and TAF batch metadata for each requested airport; missing/invalid metadata falls through to the existing optional NOAA collection at the normal wake cadence. A batch response is not proof of a usable observation. Twelve isolated Node tests actually executed and passed. Exact integrated CI, observed weather readback and active-manifest airport selection remain open; verify that partial responses and new airport draws no longer silently suppress collection. No extra paid source scope or automatic new wake. [Checkpoint](2026-12-31/UV022_CHECKPOINT_20261231_WEATHER_BATCH_COVERAGE.md).
 
 ## C. Before Cycle 3 (by February 14)
 
