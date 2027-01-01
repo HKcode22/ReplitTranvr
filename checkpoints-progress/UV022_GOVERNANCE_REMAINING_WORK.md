@@ -1,6 +1,6 @@
 # UV022: production operation and remaining work
 
-Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **194 items: 112 done, 82 open.** Before launch: 0. After launch: 46. Before Cycle 3: 8. Later: 28. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **194 items: 112 done, 82 open.** Before launch: 0. After launch: 45. Before Cycle 3: 8. Later: 29. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
