@@ -4,7 +4,9 @@
 // looked up in memory, so it cannot delay or fail a record.
 import {loadAirportReference,weatherFeatures,forecastFeatures} from "./extended-features.mjs";
 
-const FRESH_MS=30*60000,REREAD_MS=10*60000,CHUNK=400,LARGE=3;
+import {destinationWeatherAvailable,destinationWeatherCompletion} from "./weather-availability.mjs";
+
+const REREAD_MS=10*60000,CHUNK=400,LARGE=3;
 let held=null,reading=null,asked=0;
 
 /** The large airports of the reference table; which of them a flight goes to is
@@ -21,7 +23,7 @@ const newest=(rows,field)=>{
 };
 
 /** Starts a read when the last one is old. Returns nothing to wait for. */
-export function refreshDestinationWeather(env=process.env,now=Date.now(),get=fetch,airports=null){
+export function refreshDestinationWeather(env=process.env,now=Date.now(),get=fetch,airports=null,completedNow=Date.now){
  if(env.UV022_DESTINATION_WEATHER!=="1"||reading||now-asked<REREAD_MS)return reading;
  asked=now;
  reading=Promise.resolve().then(async()=>{
@@ -33,7 +35,8 @@ export function refreshDestinationWeather(env=process.env,now=Date.now(),get=fet
     if(r.status===200)rows[product].push(...JSON.parse((await r.text()).slice(0,4194304)));
    }catch{/* that part stays missing */}
   })));
-  if(rows.metar.length||rows.taf.length)held={at:now,metar:newest(rows.metar,"obsTime"),taf:newest(rows.taf,"issueTime")};
+  const at=destinationWeatherCompletion(now,completedNow());
+  if(at!==null&&(rows.metar.length||rows.taf.length))held={at,metar:newest(rows.metar,"obsTime"),taf:newest(rows.taf,"issueTime")};
  }).catch(()=>{}).finally(()=>{reading=null});
  return reading;
 }
@@ -45,7 +48,7 @@ const prefixed=values=>Object.fromEntries(Object.entries(values).map(([name,v])=
 
 /** Only reports published before the record, from a recent read. */
 export function destinationWeatherFeatures(destinationIcao,arrivalMs,anchorMs,report=held){
- if(!report||!Number.isFinite(anchorMs)||Math.abs(anchorMs-report.at)>FRESH_MS)return {};
+ if(!destinationWeatherAvailable(report,anchorMs))return {};
  const metar=report.metar.get(destinationIcao),taf=report.taf.get(destinationIcao);
  const seen=metar&&metar.obsTime*1000<=anchorMs?metar:null;
  const issued=taf&&Date.parse(taf.issueTime)<=anchorMs?taf:null;
