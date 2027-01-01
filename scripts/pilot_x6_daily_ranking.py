@@ -48,6 +48,7 @@ def encoded(frame,cat,categories):
         q[k]=q[k].astype(str) if cat else pd.Categorical(q[k],categories=categories[k])
     return q
 def scores(model,frame,cat,rank):
+    if cat and rank:return np.asarray(model.predict(frame,thread_count=2),dtype=float)  # CatBoostRanker.predict has no prediction_type; it returns raw scores
     if cat:return np.asarray(model.predict(frame,prediction_type="RawFormulaVal",thread_count=2),dtype=float)
     if isinstance(model,Booster):return np.asarray(model.predict(frame,raw_score=True,num_threads=2),dtype=float)
     return np.asarray(model.predict(frame,raw_score=True),dtype=float)

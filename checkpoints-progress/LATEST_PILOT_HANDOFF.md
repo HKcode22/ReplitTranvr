@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**X6 first CI run failed (CatBoostRanker scoring bug); repaired with native-reload regression, rerun launched; X6/X7 independent readback and TravelPlex delivery package added.** Local offline 1295/1295. No X6 result claimed. [Checkpoint](./2027-01-01/2027-01-01T04-39-11-799Z-7ade19885eff.md).
+
 **Dec 31 Pacific — X8 internal native prototype package verified, scoped checkbox closed.** Four native weights, 48 synthetic pairs, zero incoherent fixtures, artifact 18380667734; all four exact workflows green. X5/X6/X7 active. No customer GO. [Checkpoint](./2027-01-01/2027-01-01T04-28-31-000Z-b4a79432511f.md).
 
 **Dec 31 Pacific — X5 fictional touchless booking contract implemented; X6/X7 four target jobs active and X8 package CI running.** Existing booking validation, explicit synthetic-only human-review routing, unknown clock preservation, no live Concur integration. New CI pending; no customer GO. [Checkpoint](./2027-01-01/2027-01-01T04-27-11-000Z-8265f23dd6bd.md).
