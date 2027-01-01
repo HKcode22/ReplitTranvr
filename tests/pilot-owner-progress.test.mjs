@@ -16,7 +16,11 @@ test('owner progress is bound to the actual pilot head and separates repository 
  assert.equal(p.readiness.deliveryStatus,'LIVE_CUSTOMER_HOLD');
  assert.equal(p.readiness.internalRegressionEvidence,'HISTORICAL_ONLY_NOT_CUSTOMER_DELIVERABLE');
  assert.equal(p.readiness.liveGithubReadbackPerformed,false);
- assert.equal(p.readiness.deadlines.hardDeliveryUtc,'2026-12-29T07:59:00Z');
+ assert.deepEqual(p.readiness.deadlines,{
+  scienceFreezeUtc:'2027-01-05T02:00:00Z',
+  codeEvidenceFreezeUtc:'2027-01-06T04:00:00Z',
+  hardDeliveryUtc:'2027-01-06T07:59:00Z'
+ });
  assert.equal(p.localEvidence,null);
  assert.ok(p.readiness.tracks.some(x=>x.status==='OWNER_PARTNER_REQUIRED'));
  const md=progressMarkdown(p);

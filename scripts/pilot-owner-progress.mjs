@@ -171,7 +171,7 @@ export function buildProgress({root=ROOT,at=new Date(),includeLocalEvidence=fals
    deliveryStatus:'LIVE_CUSTOMER_HOLD',customerReady:false,liveCustomerHold:true,
    internalRegressionEvidence:'HISTORICAL_ONLY_NOT_CUSTOMER_DELIVERABLE',
    repositoryVerification:verification,liveGithubReadbackPerformed:false,
-   deadlines:{scienceFreezeUtc:'2026-12-28T02:00:00Z',codeEvidenceFreezeUtc:'2026-12-29T04:00:00Z',hardDeliveryUtc:'2026-12-29T07:59:00Z'},
+   deadlines:{scienceFreezeUtc:'2027-01-05T02:00:00Z',codeEvidenceFreezeUtc:'2027-01-06T04:00:00Z',hardDeliveryUtc:'2027-01-06T07:59:00Z'},
    tracks:[
     {track:'Engineering and internal regression',status:verification,scope:'Checked-in exact-head CI catalog only, not live GitHub verification or customer acceptance'},
     {track:'Historical ML research',status:'VERIFIED_RESEARCH_ONLY',scope:'BTS/FAA/weather retrospective studies, preserved V1/V2/V3 heads and negative challenger decisions'},

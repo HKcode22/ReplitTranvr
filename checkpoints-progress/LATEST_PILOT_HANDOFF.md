@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Dec 31 Pacific — owner report deadline repair and E04 census reconciliation.** The progress command now shows Jan 4 science freeze and Jan 5 code freeze/delivery (Pacific); focused regression 3/3. The original 15-month BTS six-origin identity census is verified at 1,892,037, while authentic source clocks, cross-provider population and prospective rights stay HOLD. Full suite and new exact-head CI pending. No fits, release or paid calls. [Checkpoint](./2027-01-01/2027-01-01T03-08-50-473Z-1c46af55dcdc.md).
+
 **LAMP matched reduced-candidate replay verified (CI 52881383175, zero fits); plan gains experiment register and owner-action queue.** Local offline 1283/1283 on `b367f8b5`; five parent workflows green. L0 ready, L1 HOLD on partner authorization, L2 not started. No promotion. [Checkpoint](./2026-12-31/2026-12-31T14-19-34-821Z-b367f8b5f564.md).
 
 **E07 individual specialists independently verified; E08 frozen nested-probability replay implemented.** 22 recent independently verified native fits, 32 maps (not lifetime unique weights), exact parent 1254/1254. New replay intended zero fits/maps, pending. [Checkpoint](./2026-12-30/2026-12-30T08-45-00-000Z-f92ab39d2315.md).
