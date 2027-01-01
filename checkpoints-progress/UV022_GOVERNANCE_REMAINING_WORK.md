@@ -728,6 +728,8 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       accepts the old or the new function, so there is no gap), and you run
       `migrations/staged/V0133__phase6_private_derived_proof_metadata_class_v39.sql` in Replit. It replaces one
       status function and refuses to run twice.
+      Jan 1, 1:05 AM PT: item 174 is finished, the variable is set, and a branch deletion passed under it
+      (run 53116313093). **Your step now:** V0133 and the report grant (checkpoint 347).
 - [x] 174. **Stop main.** *Added Dec 31, 7:45 PM PT.* In order: (a) release 139, setting
       `UV022_BRANCH_RETENTION_APPROVED_CODE_SHA` at this and every release and
       `UV022_BRANCH_RETENTION_APPLY_ENABLED=1`; (b) read branch runs of both deletion jobs that removed what
