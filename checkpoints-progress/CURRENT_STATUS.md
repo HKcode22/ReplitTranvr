@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Reduced-source models pass the replay; the service can now build weather forecast inputs and the X71 model is saved (not yet replayed).** [Checkpoint](./2027-01-01/2027-01-01T13-43-01-471Z-3494dcb15ac1.md).
+
 **Replay through the scoring service passed for X56; monthly retraining and forecasts improve delay capture; X92 replaying the reduced-source models.** [Checkpoint](./2027-01-01/2027-01-01T13-06-42-744Z-bec2c88d12ae.md).
 
 **X84 (clean of April 2024) passes all four targets at all US airports; the clean tuning repeat is not adopted.** [Checkpoint](./2027-01-01/2027-01-01T12-49-32-919Z-45170121c5c0.md).

@@ -33,17 +33,17 @@ Different rows of flights are used by X52, so its counts cannot be compared with
 ## What went wrong
 - My all-airport run read April 2024, a month the data standard seals. Its "with 2024 history" numbers are marked
   unusable. The loader now refuses that month. Whether to reconcile the seal is the owner's decision.
-- The replay through the real service failed twice before passing. The pass covers X56 on historical data; the
-  reduced-source models are being replayed now (X92).
+- The replay through the real service failed twice before passing. The pass covers X56 and the X81
+  reduced-source models on historical data (runs 53138886794 and 53142692273), not X71 or any live feed.
 - The demo had scored a flight to Cancun. Unseen airports and airlines are now refused.
 - My CI runs share a queue with the live UV022 study. I cancelled runs I did not need.
 
 ## Newest results
 - Monthly retraining helps serious delays: captured 2,238 to 2,368 (Jul-Aug), 2,853 to 2,945 (Sep-Dec).
-- Forecasts added to statuses (X71) capture 2,325 and 2,943, a little above X56. The service cannot yet take forecasts.
+- Forecasts added to statuses (X71) capture 2,325 and 2,943, a little above X56. The service can now build the forecast inputs and X71 material-60 is saved; it has not been replayed (X94).
 
 ## Still open
-X92 replay; a live status source; authenticated weather and FAA timestamps; forecast inputs in the service; tested
+X94 replay of the forecast model; a live status source; authenticated weather and FAA timestamps; tested
 models for each input combination; cancellation accuracy; the V3.1 comparison; the per-candidate run record and
 subgroup audit the data standard asks for; booking, policy and waiver integration of the predictions.
 

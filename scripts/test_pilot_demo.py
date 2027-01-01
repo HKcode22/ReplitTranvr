@@ -5,7 +5,7 @@ from pilot_connection_risk import load_table
 class DemoTests(unittest.TestCase):
     def test_synthetic_itinerary_is_scored_by_the_saved_models_without_weather(self):
         itinerary=json.loads((Path(__file__).resolve().parent.parent/"docs/pilot-synthetic-itinerary.json").read_text())
-        sets=svc.load_sets([demo.MODELS/f for f in demo.FOLDERS]);self.assertEqual([n for n,_ in sets],["SIX_HUB","SIX_HUB_STATUS"])
+        sets=svc.load_sets([demo.MODELS/f for f in demo.FOLDERS]);self.assertEqual([n for n,_ in sets],["SIX_HUB_FORECAST","SIX_HUB","SIX_HUB_STATUS"])
         with tempfile.TemporaryDirectory() as t:
             log=Path(t)/"l.jsonl";results,connections=demo.run(itinerary,sets,log,load_table(demo.MODELS/"pilot-x65-connection"/"table.json"))
             page=demo.page(itinerary,results,connections,shadow.read(log))

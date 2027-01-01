@@ -5,6 +5,7 @@ POST /score  {"asOf": ISO time, "flight": {carrier, flight, origin, dest, schedD
               "base": {the nine schedule categories plus any FAA/weather values the caller has},
               "snapshotAt": ISO time the status was pulled, "snapshot": [flight status records, see pilot_live_features],
               "statusCoverage": [airports whose flights the snapshot lists completely],
+              "taf": {airport: forecast CSV text} (only for models trained with forecasts),
               "usualInbound": {"name","share","historyThrough"}}   (see pilot_live_features.usual_table)
 It refuses to score (status NO_SCORE with a reason) rather than guess. Live status inputs are used only when the
 snapshot was pulled no earlier than 150 minutes before departure (the point the model was built for) and is at most
@@ -16,6 +17,7 @@ from pathlib import Path
 import pandas as pd
 import pilot_live_features as live
 import pilot_portable_features as portable
+import pilot_forecast_features as forecasts
 MAX_BODY=2_000_000
 MAX_SNAPSHOT_AGE=30   # X48/X56: status two hours older loses the proven gain; 30 minutes is a caution, not a measurement
 def no_score(reason):return {"status":"NO_SCORE","reason":reason}
@@ -65,6 +67,10 @@ def score(candidates,request):
                 base.update(live.same_day(flight,snapshot,covered))
                 base.update(live.usual_inbound(flight,snapshot,usual.get("name"),usual.get("share",float("nan")),covered))
         elif any(k.startswith(("today_","usual_")) for k in base):return no_score("live status inputs may not be supplied directly")
+        if any("_full_taf_" in k for k in base):return no_score("forecast inputs may not be supplied directly")
+        if any(forecasts.uses_forecasts(m) for m in candidates.values()):
+            base.update(forecasts.features(flight,request.get("taf") or {},as_of))
+            if base["origin_full_taf_available"]!=1.:return no_score("no usable origin airport forecast; this model has not been tested without one")
         seen=next(iter(candidates.values())).m["categories"]
         unseen=[k for k in ("carrier","origin","dest") if str(base[k]) not in seen[k]]   # international airports are not in BTS data
         if unseen:return no_score("never seen in training: "+", ".join(f"{k} {base[k]}" for k in unseen))
@@ -98,8 +104,13 @@ def score_routed(sets,request):
     scored=[(n,r) for n,r in results if r["status"]=="SCORED"]
     refused={n:r["reason"] for n,r in results if r["status"]!="SCORED"}
     if not scored:return {**no_score("no model set can score this flight"),"refusedBy":refused}
-    name,out=next(((n,r) for n,r in scored if r["liveStatusUsed"]),scored[0])
-    return {**out,"modelSet":name,"refusedBy":refused}
+    ranked=sorted(scored,key=lambda nr:not nr[1]["liveStatusUsed"])   # stable: keeps the richest-first order
+    name,first=ranked[0];out={**first,"targets":{},"models":{},"modelSet":name,"refusedBy":refused}
+    for n,r in ranked:
+        for target,value in r.get("targets",{}).items():
+            if target not in out["targets"]:
+                out["targets"][target]={**value,"modelSet":n};out["models"][target]=r.get("models",{}).get(target)
+    return out
 def handler(candidates):
     class Handler(BaseHTTPRequestHandler):
         timeout=10   # a slow or silent client cannot hold a thread open
@@ -124,7 +135,8 @@ def load_sets(folders):
     sets={}
     for f in folders:
         model=Candidate(f);sets.setdefault(model.m.get("featureSet","SIX_HUB"),{})[model.m["target"]]=model
-    return sorted(sets.items(),key=lambda kv:(kv[0]=="PORTABLE",kv[0]))
+    order=("SIX_HUB_FORECAST","SIX_HUB","SIX_HUB_STATUS","PORTABLE")   # richest inputs first
+    return sorted(sets.items(),key=lambda kv:order.index(kv[0]) if kv[0] in order else len(order))
 def serve(folders,port=0):
     sets=load_sets(folders)
     return ThreadingHTTPServer(("127.0.0.1",port),handler(sets if len(sets)>1 else sets[0][1]))

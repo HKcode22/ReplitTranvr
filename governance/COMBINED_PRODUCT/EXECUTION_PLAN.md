@@ -629,14 +629,17 @@ Data standard gaps for the new candidates (sections 3-5 and 14)
 **X81 result ([run 53136332423](https://github.com/HKcode22/ReplitTranvr/actions/runs/53136332423)):** schedule, earlier-flight statuses and usual inbound only, against schedule only. Captures at 10% daily review, Jul-Aug and Sep-Dec: 60-minute delay or cancellation 1,326->1,982 and 1,713->2,771; cancellation 140->288 and 227->510. Brier interval below zero in both periods for both. The time-of-day correction (X83) was not adopted. X56 with its weather and FAA inputs is still better (2,248 and 2,899).
 
 **X84 result ([run 53137367010](https://github.com/HKcode22/ReplitTranvr/actions/runs/53137367010), April 2024 excluded):** all US airports, 1-in-20 sample, schedule and status only, fit on 2024 plus January-April 2025. Captures at 10% daily review, schedule only -> with status, Jul-Aug and Sep-Dec: 60-minute delay or cancellation 1,697->2,552 and 1,823->3,382; 30-minute 2,472->3,638 and 3,089->5,198; arrival 45+ late 1,998->2,958 and 2,246->3,938; cancellation 118->404 and 194->550. All four meet the Brier rule.
-- [ ] **X91 forecast inputs in the service**, then save the X71 candidate (it captures more than X56 in both periods).
-- [ ] **IN PROGRESS — X92 replay the saved X81 models** through the service (same fixed rule as X75).
+- [x] **DONE LOCALLY, CI PENDING — X91 forecast inputs in the service** ([module](../../scripts/pilot_forecast_features.py)): built by the training code from raw forecast rows; X71 material-60 saved.
+- [ ] **X94 replay X71 through the service** with real weather, FAA and forecast inputs; compare X71 and X56 head to head.
+- [x] **PASS (run 53142692273, historical BTS) — X92 replay the saved X81 models** through the service (same fixed rule as X75).
 - [ ] **X93 cancellation after a policy shock:** November 2025 cancellations were far above what any model said, then December was over-predicted by the monthly retrain.
 
 **Results, January 1**
 - X75 ([run 53138886794](https://github.com/HKcode22/ReplitTranvr/actions/runs/53138886794)): 1,999 of 2,000 chosen flights scored; every score within 0.01 of research on all five days, both targets.
 - X89 ([run 53137476698](https://github.com/HKcode22/ReplitTranvr/actions/runs/53137476698)): monthly retraining raises 60-minute captures from 2,238 to 2,368 (Jul-Aug) and 2,853 to 2,945 (Sep-Dec), Brier below zero in both. Cancellation does not meet the rule. November cancellations: 3.1% happened, 1.2% predicted; December: 1.4% happened, 3.2% predicted. Assumes the previous month's outcomes are available.
 - X71 ([run 53133537968](https://github.com/HKcode22/ReplitTranvr/actions/runs/53133537968)): forecasts plus statuses at 2.5 hours capture 2,325 and 2,943 (reference 1,879 and 2,208); at 6.5 hours 1,604 and 2,219 (1,375 and 1,868). Cancellation misses the rule in Jul-Aug.
+
+**X92 result ([run 53142692273](https://github.com/HKcode22/ReplitTranvr/actions/runs/53142692273)):** the saved X81 models scored 396-399 of 400 chosen flights on each of five days; at least 99.7% of scores within 0.01 of research. X56 passed again in the same run.
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 

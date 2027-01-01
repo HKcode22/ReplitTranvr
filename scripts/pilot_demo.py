@@ -12,7 +12,7 @@ import pilot_scoring_service as svc
 import pilot_shadow_log as shadow
 import pilot_shortlist_page as shortlist_page
 MODELS=Path(__file__).resolve().parent.parent/"models/candidates"
-FOLDERS=("pilot-x56-material60","pilot-x81-runnable-material60","pilot-x81-runnable-cancellation")   # richest first; the service routes
+FOLDERS=("pilot-x71-forecast-material60","pilot-x56-material60","pilot-x81-runnable-material60","pilot-x81-runnable-cancellation")   # richest first; the service routes
 def base_fields(f):
     """Same encoding as the training schedule tokens: month 1-12, Sunday=0, hour of local scheduled departure."""
     local=datetime.fromisoformat(f["localDep"]);hour=local.hour;miles=f.get("miles")
