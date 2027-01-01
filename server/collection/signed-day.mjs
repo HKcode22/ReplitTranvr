@@ -25,6 +25,10 @@ const path=x=>typeof x==="string"&&/^data-collection\/phase5\/frozen\/[A-Za-z0-9
 const exact=(x,keys)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 import {createDetachedPreSweepFence,DETACHED_PRE_WALK,DETACHED_PRE_ATTESTATION_HORIZONS,walkLaterPreInputPages} from "./detached-pre-walk.mjs";
 const need=(ok,why)=>{if(!ok)throw Error("UV022_SIGNED_DAY_"+why)};
+// A held shard is counted, never explained, unless its fixed code is kept.
+// Only this module's own codes pass; other error text is never carried.
+const heldShardCode=e=>/^UV022_SIGNED_DAY_([A-Z0-9_]{1,40})$/.exec(e?.message??"")?.[1]??"UNEXPECTED";
+const heldCodes=set=>set.size?{heldShardCodes:Object.freeze([...set].sort())}:{};
 const utc=x=>{const n=typeof x==="string"?Date.parse(x):NaN;need(Number.isFinite(n)&&new Date(n).toISOString()===x,"UTC");return n};
 const db=x=>{need(x instanceof Date&&Number.isFinite(x.getTime()),"DB_CLOCK");return x.getTime()};
 const one=x=>{need(x?.rowCount===1&&x.rows?.length===1,"ROW_COUNT");return x.rows[0]};
@@ -400,12 +404,12 @@ export async function readDetachedSettlementTieSeed(c,{packetTable,prefix,trust,
   need(Array.isArray(rows.rows)&&rows.rowCount===rows.rows.length&&rows.rows.length<=routes.length,"LATER_REGISTRY_COUNT");
   const byPath=new Map(),routePaths=new Set(routes.map(e=>e.filePath));
   for(const r of rows.rows){need(routePaths.has(r.logical_path)&&!byPath.has(r.logical_path),"LATER_FOREIGN_ROW");byPath.set(r.logical_path,r);}
-  const inspected=[],seen=new Map(),conflicts=new Set();let heldShards=0;
+  const inspected=[],seen=new Map(),conflicts=new Set(),codes=new Set();let heldShards=0;
   const sourceRoutes=new Map(index.entries.filter(e=>e.lane==="SOURCE").map(e=>[e.filePath,e]));
   for(const route of routes){
    const linked=sourceRoutes.get(route.sourceRegistryFilePath),source=linked?.fileSha256===route.sourceRegistrySha256?linked:undefined;
    let registry;
-   try{need(source&&sourceReg.test(source.filePath)&&laterPath(route.filePath),"LATER_SOURCE_LINK");registry=inspectLaterRegistry(byPath.get(route.filePath),t,route,source,now);}catch{heldShards++;continue;}
+   try{need(source&&sourceReg.test(source.filePath)&&laterPath(route.filePath),"LATER_SOURCE_LINK");registry=inspectLaterRegistry(byPath.get(route.filePath),t,route,source,now);}catch(e){heldShards++;codes.add(heldShardCode(e));continue;}
    for(const m of registry.members){
     if(seen.has(m.key)&&seen.get(m.key)!==m.entry.expectedPacketSha256)conflicts.add(m.key);
     else seen.set(m.key,m.entry.expectedPacketSha256);
@@ -418,10 +422,10 @@ export async function readDetachedSettlementTieSeed(c,{packetTable,prefix,trust,
    if(cutoffs.length)eligible.push({...item,deadline:Math.min(...cutoffs)});
   }
   eligible.sort((a,b)=>a.deadline-b.deadline||a.route.shardIndex-b.route.shardIndex);
-  if(!eligible.length)return empty({heldShards,conflictingMembers:conflicts.size});
+  if(!eligible.length)return empty({heldShards,conflictingMembers:conflicts.size,...heldCodes(codes)});
   const chosen=selectNextEligibleShard(eligible,selector.afterShardIndex,now);
   selector.onSelectedShard?.(index.runDayIndex,chosen.route.shardIndex);
-  const extra={shardIndex:chosen.route.shardIndex,heldShards,deferredShards:eligible.length-1,conflictingMembers:conflicts.size};
+  const extra={shardIndex:chosen.route.shardIndex,heldShards,deferredShards:eligible.length-1,conflictingMembers:conflicts.size,...heldCodes(codes)};
   try{
    const selected=await readLaterRoster(c,t,index,signed,{...selector,shardIndex:chosen.route.shardIndex,registry:chosen.registry,conflicts},now);
    return {...selected,...extra};
@@ -429,7 +433,7 @@ export async function readDetachedSettlementTieSeed(c,{packetTable,prefix,trust,
    // Only known semantic/custody refusals advance the nonpaid scan.
    // A SQL/connection error remains an unknown read, not empty work.
    if(typeof e?.message!=="string"||!e.message.startsWith("UV022_SIGNED_DAY_"))throw e;
-   return empty({...extra,heldShards:heldShards+1});
+   return empty({...extra,heldShards:heldShards+1,...heldCodes(codes.add(heldShardCode(e)))});
   }
  }
  async function readLaterRoster(c,t,index,signed,selector,now){
@@ -496,7 +500,7 @@ export async function readDetachedSettlementTieSeed(c,{packetTable,prefix,trust,
   if(result.status!=="SIGNED_DAY_INDEX_VERIFIED_NO_GO")return result;
   const roster=result.privateLater,at=utc(result.observedDbClockUtc);
   const ready=roster.candidates.filter(x=>at+2000<Math.min(x.cutoff,x.notAfter)).sort((a,b)=>a.cutoff-b.cutoff||a.packetSha256.localeCompare(b.packetSha256));
-  const out={status:"SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO",runDayIndex,shardIndex:automatic?roster.shardIndex:shardIndex,revision:result.revision,selected:ready.length,reviewed:roster.total,rejected:roster.rejected,heldShards:roster.heldShards??0,deferredShards:roster.deferredShards??0,conflictingMembers:roster.conflictingMembers??0,elapsedOrExpired:roster.elapsed+roster.candidates.length-ready.length,observedDbClockUtc:result.observedDbClockUtc,providerCalls:0,databaseWrites:0,paidGo:false};
+  const out={status:"SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO",runDayIndex,shardIndex:automatic?roster.shardIndex:shardIndex,revision:result.revision,selected:ready.length,reviewed:roster.total,rejected:roster.rejected,heldShards:roster.heldShards??0,deferredShards:roster.deferredShards??0,conflictingMembers:roster.conflictingMembers??0,...(roster.heldShardCodes?{heldShardCodes:roster.heldShardCodes}:{}),elapsedOrExpired:roster.elapsed+roster.candidates.length-ready.length,observedDbClockUtc:result.observedDbClockUtc,providerCalls:0,databaseWrites:0,paidGo:false};
   // Private bytes stay only in the bounded selected roster. The authority
   // lifetime is passed to the existing SQL claim and execution fences.
   Object.defineProperty(out,"privateEntries",{get:()=>ready.map(e=>({bytes:Buffer.from(e.bytes),packetSha256:e.packetSha256,notAfter:e.notAfter})),enumerable:false});
@@ -598,11 +602,11 @@ async function readT24Roster(c,t,index,signed,selector,now){
  need(int(budget.n,0,1024)&&Number.isSafeInteger(Number(budget.bytes))&&Number(budget.bytes)>=0&&Number(budget.bytes)<=33554432,"T24_REGISTRY_BYTE_BOUND");
  const rows=await c.query(packetSql.replace("logical_path=$1 AND kind=$2","kind='T24_PRE_DAY_REGISTRY' AND run_day_index=$1 AND manifest_sha256=$2 AND retention_not_after_utc>$4::timestamptz ORDER BY shard_index LIMIT 1025"),[params[0],params[1],250000,params[2]]);
  need(Array.isArray(rows.rows)&&rows.rowCount===budget.n&&rows.rows.length===budget.n,"T24_REGISTRY_COUNT");
- const inspected=[],seen=new Set(),conflicts=new Set(),shards=new Set(),cache=new Map();let heldShards=0,elapsed=0;
- const empty=(extra={})=>({candidates:[],shardIndex:null,total:0,rejected:0,heldShards,conflictingMembers:conflicts.size,deferredShards:0,elapsed,...extra});
+ const inspected=[],seen=new Set(),conflicts=new Set(),shards=new Set(),cache=new Map(),codes=new Set();let heldShards=0,elapsed=0;
+ const empty=(extra={})=>({candidates:[],shardIndex:null,total:0,rejected:0,heldShards,conflictingMembers:conflicts.size,deferredShards:0,elapsed,...heldCodes(codes),...extra});
  for(const row of rows.rows){
   let item;
-  try{item=await inspectT24Registry(c,t,index,signed,q,row,now,cache)}catch(e){if(typeof e?.message!=="string"||!e.message.startsWith("UV022_SIGNED_DAY_"))throw e;heldShards++;continue;}
+  try{item=await inspectT24Registry(c,t,index,signed,q,row,now,cache)}catch(e){if(typeof e?.message!=="string"||!e.message.startsWith("UV022_SIGNED_DAY_"))throw e;heldShards++;codes.add(heldShardCode(e));continue;}
   need(!shards.has(item.route.shardIndex),"T24_DUPLICATE_SHARD");shards.add(item.route.shardIndex);
   for(const m of item.members){const id=m.entry.flightInstanceId;if(seen.has(id))conflicts.add(id);seen.add(id);}
   inspected.push(item);
@@ -648,7 +652,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
  const result=await readSignedDay({pool,trust,runDayIndex},null,null,null,{policy,selectionPurpose,shardIndex,afterShardIndex,onSelectedShard,scope:structuredClone(scope),executionProfile:bindProspectiveExecutionProfile(prospectiveTiming,scope)});
  if(result.status!=="SIGNED_DAY_INDEX_VERIFIED_NO_GO")return result;
  const z=result.privateT24,at=utc(result.observedDbClockUtc),ready=z.candidates.filter(x=>at+2000<Math.min(x.cutoff,x.notAfter)).sort((a,b)=>a.cutoff-b.cutoff||a.packetSha256.localeCompare(b.packetSha256));
- const out={status:"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO",runDayIndex,shardIndex:z.shardIndex,revision:result.revision,selected:ready.length,reviewed:z.total,rejected:z.rejected,heldShards:z.heldShards,deferredShards:z.deferredShards,conflictingMembers:z.conflictingMembers,elapsedOrExpired:z.elapsed+z.candidates.length-ready.length,observedDbClockUtc:result.observedDbClockUtc,providerCalls:0,databaseWrites:0,paidGo:false};
+ const out={status:"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO",runDayIndex,shardIndex:z.shardIndex,revision:result.revision,selected:ready.length,reviewed:z.total,rejected:z.rejected,heldShards:z.heldShards,deferredShards:z.deferredShards,conflictingMembers:z.conflictingMembers,...(z.heldShardCodes?{heldShardCodes:z.heldShardCodes}:{}),elapsedOrExpired:z.elapsed+z.candidates.length-ready.length,observedDbClockUtc:result.observedDbClockUtc,providerCalls:0,databaseWrites:0,paidGo:false};
  Object.defineProperty(out,"privateEntries",{get:()=>ready.map(e=>({bytes:Buffer.from(e.bytes),packetSha256:e.packetSha256,notAfter:e.notAfter})),enumerable:false});return Object.freeze(out);
 }
 
@@ -755,7 +759,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
       if(r.shardIndex!==null&&r.shardIndex!==undefined)previousShards.set(day,r.shardIndex);
      }else r=await readRoster({pool,...stable});
      // Never expose private paths or packet digests in worker reporting.
-     lastSelection=Object.freeze({status:r.status,runDayIndex:r.runDayIndex,shardIndex:r.shardIndex??null,activeDays,deferredDays,selected:r.selected??0,rejected:r.rejected??0,heldShards:r.heldShards??0,deferredShards:r.deferredShards??0,conflictingMembers:r.conflictingMembers??0,elapsedOrExpired:r.elapsedOrExpired??0});
+     lastSelection=Object.freeze({status:r.status,runDayIndex:r.runDayIndex,shardIndex:r.shardIndex??null,activeDays,deferredDays,selected:r.selected??0,rejected:r.rejected??0,heldShards:r.heldShards??0,deferredShards:r.deferredShards??0,conflictingMembers:r.conflictingMembers??0,...(r.heldShardCodes?{heldShardCodes:r.heldShardCodes}:{}),elapsedOrExpired:r.elapsedOrExpired??0});
      need(r.status===successStatus&&int(r.selected,0,96),"LATER_ROSTER_UNAVAILABLE_OR_TOO_LARGE");
      need(!automatic||r.selected>0||r.heldShards===0&&r.conflictingMembers===0,"LATER_ROSTER_HELD");
      if(signal.aborted)return [];

@@ -199,16 +199,28 @@ async function inspectSourcePrearm(c,p,now){
 // V0080 mutation and a fresh read-only checkout. No provider, new table,
 // grant, calendar or independently issued authority. The protected caller
 // must have authenticated the signed input and real GitHub run first.
-export async function prearmProductionSourceOnce({binding:p,pool,assertCommissioned,liveAdmission,reviewNotAfterMs=null}){
+// Why a read before any write or spend failed: a fixed code or SQLSTATE only.
+const preflightReason=e=>/^UV022_PRODUCTION_([A-Z0-9_]{1,40})$/.exec(e?.message??"")?.[1]??
+ (/^[0-9A-Z]{5}$/.test(e?.code??"")?"SQL_"+e.code:/timeout/i.test(String(e?.message??""))?"TIMEOUT":"UNEXPECTED");
+export const PREFLIGHT_READ_ATTEMPTS=3;
+export async function prearmProductionSourceOnce({binding:p,pool,assertCommissioned,liveAdmission,reviewNotAfterMs=null,readRetryMs=3000}){
  if(!bindings.has(p)||p.kind!=="SOURCE"||typeof pool?.connect!=="function"||typeof assertCommissioned!=="function"||typeof liveAdmission!=="function"||!validReviewEnd(reviewNotAfterMs))fail("PREARM_SCOPE");
- const hold=status=>({status,providerCalls:0,prearmVerified:false});
+ const hold=(status,reason)=>({status,providerCalls:0,prearmVerified:false,...(reason?{reason}:{})});
  const finish=(a,ack,attempted)=>({status:"SOURCE_PREARM_VERIFIED",prearmVerified:true,prearmedAtUtc:new Date(a.at).toISOString(),providerCalls:0,writeAttempted:attempted,commitAcknowledged:ack});
  // No mutation is attempted during commissioning or the initial exact read.
+ // These are reads only, so a failed connection or statement is tried again:
+ // giving up at once loses the board for good when its window is closing.
  let before;
- try{
-  if(await assertCommissioned(p,pool)!==true||await liveAdmission(p)!==true)return hold("HOLD_SCOPE_OR_STOP");
-  before=await transaction(pool,p,true,(c,now)=>inspectSourcePrearm(c,p,now));
- }catch{return hold("SOURCE_PREFLIGHT_UNAVAILABLE")}
+ for(let attempt=1;;attempt++){
+  try{
+   if(await assertCommissioned(p,pool)!==true||await liveAdmission(p)!==true)return hold("HOLD_SCOPE_OR_STOP");
+   before=await transaction(pool,p,true,(c,now)=>inspectSourcePrearm(c,p,now));
+   break;
+  }catch(e){
+   if(attempt>=PREFLIGHT_READ_ATTEMPTS)return hold("SOURCE_PREFLIGHT_UNAVAILABLE",preflightReason(e));
+   await sleep(readRetryMs);
+  }
+ }
  if(before.state==="HOLD_NO_REPLAY")return hold("HOLD_NO_REPLAY");
  if(!reviewLive(reviewNotAfterMs,before.now))return hold("HOLD_SCOPE_OR_STOP");
  if(before.state==="BOUND")return finish(before,false,false);
@@ -233,10 +245,10 @@ export async function prearmProductionSourceOnce({binding:p,pool,assertCommissio
   if(result.state==="OUTSIDE")return hold("OUTSIDE_ORIGINAL_PREARM_WINDOW");
   if(result.state==="REVIEW_EXPIRED")return hold("HOLD_SCOPE_OR_STOP");
   if(result.state==="WRITTEN")ack=true;
- }catch{
+ }catch(e){
   // If the SQL may have run, only exact immutable readback can resolve it.
   // No second call to the mutation, including after a lost COMMIT.
-  if(!attempted)return hold("SOURCE_PREFLIGHT_UNAVAILABLE");
+  if(!attempted)return hold("SOURCE_PREFLIGHT_UNAVAILABLE",preflightReason(e));
  }
  try{
   const read=await transaction(pool,p,true,(c,now)=>inspectSourcePrearm(c,p,now));
@@ -975,11 +987,11 @@ export async function runProductionSourceChild({binding:p,pool,credential,assert
  if(!signal||typeof signal.aborted!=="boolean"||typeof prearmAdmission!=="function"||!validReviewEnd(reviewNotAfterMs)||typeof waitForDispatch!=="boolean")fail("SOURCE_CHILD_SCOPE");
  const target=sourcePacingTargetMs(p,maxResponseAndPersistSeconds,pacingHeadroomSeconds);
  const port=createProductionSourcePort({binding:p,pool,credential,assertCommissioned,liveAdmission,recordOutcomeOnce,requestImpl,reviewNotAfterMs});
- const hold=status=>({status,originalVerified:false,scientificPreVerified:false});
+ const hold=(status,reason)=>({status,originalVerified:false,scientificPreVerified:false,...(reason?{reason}:{})});
  if(signal.aborted)return hold("SOURCE_CHILD_STOPPED");
  let arm;
  try{arm=await prearmProductionSourceOnce({binding:p,pool,assertCommissioned,liveAdmission:prearmAdmission,reviewNotAfterMs})}catch{return hold("SOURCE_PREARM_UNVERIFIED_NO_REPLAY")}
- if(arm.prearmVerified!==true)return hold(arm.status);
+ if(arm.prearmVerified!==true)return hold(arm.status,arm.reason);
  let last=Date.parse(arm.prearmedAtUtc);
  // Exact adopted early-prearm horizon and DB clock polling. Never keep a
  // checked-out transaction or privileged session open while sleeping.

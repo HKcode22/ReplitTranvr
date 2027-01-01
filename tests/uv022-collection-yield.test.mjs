@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {assessYield,assessPartialLoss,yieldAlarmSettings,collectionYield,plannedByDate,plannedTimes} from "../scripts/uv022-collection-yield.mjs";
 
 const root=process.cwd();
-const full={published:4,requested:4,stored:4,enrolled:9,preserved:7};
+const full={published:4,requested:4,stored:4,enrolled:9,preserved:8};
 const rows=(sql,c)=>sql.includes("GROUP BY q.airport_icao")?[{airport:"WSSS",published:c.published,requested:c.requested,stored:c.stored}]
  :sql.includes("GROUP BY horizon")?[{horizon:"T-6h",enrolled:c.enrolled,preserved:c.preserved,missed:0,quarantined:0}]:[c];
 const client=(on,counts)=>({query:async sql=>({rows:sql.includes("adb_phase6_authorization")?(on?[{manifest_sha256:"a".repeat(64)}]:[]):rows(sql,counts)})});
@@ -63,7 +63,7 @@ test("an input that has quietly stopped arriving raises the alarm",async()=>{
  assert.deepEqual(assessFeatureFill(fill,features),[{problem:"FEATURE_MOSTLY_MISSING",feature:"wind_bin",held:3,of:40}]);
  assert.deepEqual(assessFeatureFill({wind_bin:{records:5,held:0}},features),[],"too few records to judge");
  assert.equal(await readFeatureFill({query:async()=>{throw Error("denied")}}),null);
- assert.deepEqual(assessFeatureFill(null,features),[]);
+ assert.deepEqual(assessFeatureFill(null,features),[{problem:"FEATURES_UNREADABLE"}],"unread is not healthy");
 });
 
 test("records without their extra inputs raise the alarm",async()=>{

@@ -48,6 +48,8 @@ test("a group is complete only when every member was verified",()=>{
  const partly=summarizeSourceGroup([ok,{status:"rejected",reason:Error("secret")}]);
  assert.equal(partly.originalVerified,false);assert.equal(partly.verified,1);
  assert.doesNotMatch(JSON.stringify(partly),/secret/);
+ const why=summarizeSourceGroup([ok,{status:"fulfilled",value:{status:"SOURCE_PREFLIGHT_UNAVAILABLE",reason:"SQL_53300"}},{status:"fulfilled",value:{status:"SOURCE_PREFLIGHT_UNAVAILABLE",reason:"password=secret"}}]);
+ assert.deepEqual(why.memberReasons,["SQL_53300"]);assert.doesNotMatch(JSON.stringify(why),/secret/);
 });
 const clock=()=>{let t=0;return {now:()=>t,wait:async ms=>{t+=ms}}};
 test("a session keeps watching while collecting, ticks once otherwise, and stops on repeated failure",async()=>{
@@ -62,4 +64,18 @@ test("a session keeps watching while collecting, ticks once otherwise, and stops
 test("collecting means a planned request within the last day or the next hour",()=>{
  assert.equal(collectionActive(0,[3600000]),true);
  assert.equal(collectionActive(90000000,[0]),false);
+});
+test("a held signed shard is named by a fixed code in the worker's report",async()=>{
+ const {mergeRosterReconciliationCodes,validatedRosterReconciliationCodes}=await import("../server/collection/receipt.mjs");
+ const codes=mergeRosterReconciliationCodes("",{heldShards:1,heldShardCodes:["SOURCE_PACKET_CLOCK","not a code: secret"]});
+ assert.equal(codes,"HELD_SHARDS|SHARD_SOURCE_PACKET_CLOCK");
+ assert.equal(validatedRosterReconciliationCodes(codes),codes);
+ assert.equal(validatedRosterReconciliationCodes("SHARD_password=1"),undefined);
+});
+test("an unreadable feature count is reported, and losing four records in ten raises the alarm",async()=>{
+ const {assessFeatureFill,yieldAlarmSettings}=await import("../scripts/uv022-collection-yield.mjs");
+ const settings=yieldAlarmSettings(process.cwd());
+ assert.deepEqual(assessFeatureFill(null,settings.features),[{problem:"FEATURES_UNREADABLE"}]);
+ assert.deepEqual(assessFeatureFill(null,{}),[]);
+ assert(14<24*settings.minimumShare.preserved,"the 14-of-24 seen on 2026-12-31 must alarm");
 });

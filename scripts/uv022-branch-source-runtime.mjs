@@ -305,7 +305,9 @@ export async function runProtectedBranchSignedSourceOnce(env=process.env){
 export function summarizeSourceGroup(settled){
  const members=settled.map(x=>x.status==="fulfilled"?x.value.status:"MEMBER_HELD_NO_REPLAY");
  const verified=settled.filter(x=>x.status==="fulfilled"&&x.value.originalVerified===true).length;
- return Object.freeze({status:verified===settled.length&&verified>0?"SOURCE_GROUP_COMPLETE":"SOURCE_GROUP_INCOMPLETE",
+ // Fixed codes only; a rejected member's error is never read.
+ const reasons=[...new Set(settled.map(x=>x.status==="fulfilled"?x.value.reason:undefined).filter(x=>/^[A-Z0-9_]{1,40}$/.test(x??"")))].sort();
+ return Object.freeze({...(reasons.length?{memberReasons:Object.freeze(reasons)}:{}),status:verified===settled.length&&verified>0?"SOURCE_GROUP_COMPLETE":"SOURCE_GROUP_INCOMPLETE",
   originalVerified:verified===settled.length&&verified>0,selected:settled.length,verified,
   memberStatuses:Object.freeze(members),phase6PaidGoCertifiedHere:false});
 }

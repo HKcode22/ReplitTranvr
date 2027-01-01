@@ -1,6 +1,6 @@
 # UV022: production operation and remaining work
 
-Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **160 items: 106 done, 54 open.** Before launch: 0. After launch: 20. Before Cycle 3: 6. Later: 28. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **172 items: 106 done, 66 open.** Before launch: 0. After launch: 29. Before Cycle 3: 8. Later: 29. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -277,6 +277,38 @@ Nothing to build. Each ticks when real flights or a scheduled date show it. **Th
       final state needs the owner queries 02 and 03 (checkpoint 340). *Tick when the verified-task count equals the kept-record
       count, or the difference is explained by a named record.*
 
+- [ ] 161. **The clock relay skipped wakes while a worker ran.** *Added Dec 31, 7:10 PM PT.* Workers are runs of
+      the dispatcher's workflow, so a 12-minute worker made the relay answer ACTIVE_DEFERRED; records are written
+      in a 3-minute window. At the 6:18 PM watch 14 of 24 due records were kept. Fixed and merged 6:55 PM PT
+      (TravnrClockRelay pull 58, relay pin `d23b2e3`). *written, tested.* *Tick when live wakes dispatch while a worker
+      is running and a day's kept share is read back.*
+- [ ] 162. **Signed roster shards held, failing PREPARE and PRE ticks.** *Added Dec 31, 7:10 PM PT.* Runs
+      53072627351 and 53072627829 (5:58 PM), 53077100857 and 53077101058 (6:38 PM): HELD_DOMAIN and HELD_SHARDS.
+      The cause is not known: the code counted held shards without saying why. Release 137 reports a fixed
+      SHARD_ code. *Tick when the code is read from production and the cause is fixed or shown harmless.*
+- [ ] 163. **Boards dropped by one failed read before purchase.** *Added Dec 31, 7:10 PM PT.* Run 53077133222
+      (6:39 PM): 2 of 4 members SOURCE_PREFLIGHT_UNAVAILABLE. Release 137 tries the read-only check three times
+      and reports why. *Tick when production shows no such member, or the named reason is fixed. Also read
+      whether those two boards were bought by a later wake.*
+- [ ] 164. **Account for every due record of Day 1.** *Added Dec 31, 7:10 PM PT.* Per horizon: due, verified,
+      missed, quarantined, never claimed. Includes the records behind the watch's 14 of 24 and the one
+      unverified write (item 159).
+- [ ] 165. **First 6-hour and 90-minute records read in production.** *Added Dec 31, 7:10 PM PT.* Due Jan 1
+      10:00 AM PT and from 2:15 PM PT, with weather present and the margin before each cutoff.
+- [ ] 166. **Private packets reach their deadline before the sweep deletes them.** *Added Dec 31, 7:10 PM PT.*
+      Retention runs 53070443564 and 53072610029 on main failed for this; the next sweeps cleared them. No
+      provider original was past due. A fix needs deletion ahead of the deadline: a database function change,
+      which needs **your yes**, or an earlier date written at publication.
+- [ ] 167. **One definition behind every count.** *Added Dec 31, 7:10 PM PT.* Scope yield, extra-input and
+      coverage counts to the active cycle, print the time and cutoff range, and separate not yet due, overdue,
+      verified and unknown. Fixed in release 137: an unreadable feature count is reported, and the kept and
+      attested alarm floor is 0.8 instead of 0.5.
+- [ ] 168. **Test the monitoring itself.** *Added Dec 31, 7:10 PM PT.* In a disposable database, plant missing,
+      late, duplicated and uncertain records and require the right alarm; alert if the hourly watch itself
+      stops running.
+- [ ] 169. **Counts hidden in public logs.** *Added Dec 31, 7:10 PM PT.* Some on/off flags are stored as GitHub
+      secrets holding 0 or 1, so GitHub masks those digits in every count. Store the flags as variables.
+
 ## C. Before Cycle 3 (by February 14)
 
 Needed for collection to carry on after Cycle 2.
@@ -314,6 +346,13 @@ Needed for collection to carry on after Cycle 2.
       are no longer cut inside a repeated hour. Checked on the dates the generator gives (Feb 27 to Apr 11),
       all time zones: no 4-hour or 6-hour window ends in a repeated hour. Only a split window in Chile on run
       day 25 would, and none of the 20 airports either cycle can draw is in Chile (test). *written*
+
+- [ ] 170. **Review the 3-minute writing window.** *Added Dec 31, 7:10 PM PT.* Start-up time, session coverage,
+      task lease, proof validity and measured margins. Preparation may move earlier; changing what counts as
+      known at the cutoff needs a protocol review first.
+- [ ] 171. **Every caught error says where and why.** *Added Dec 31, 7:10 PM PT.* Go through the running catch
+      blocks and give each a fixed stage and reason code, never error text. Releases 136 and 137 did the PRE
+      readback, held shards and the pre-purchase read.
 
 ## D. Later improvements, not needed for launch
 
@@ -583,6 +622,9 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
       which.
 - [ ] 160. **Weather for the Dec 31 24-hour records from a public archive.** The records are valid without it. An archive
       source, an as-of rule (the report that existed at the cutoff) and a review are needed; nothing is built. **Owner decision.** Later.
+- [ ] 172. **Names that outlive a version.** *Added Dec 31, 7:10 PM PT.* Plan a permanent branch such as
+      `phase6b/data-collection` and list every place that fixes the branch name in code, workflows, approvals
+      and the relay, so it can be set in one place. **Your decision** when; not while a cycle is collecting. Later.
 
 # Finished items and notes, by subject
 - [x] 151. **History of earlier days as an input: built. This item was wrong when added.** Records get the
@@ -986,6 +1028,33 @@ No new numbered items.
 | Weather, history, ADS-B, airport reference, FAA and BTS | 18, 47, 58, 59, 60, 63, 64, 69 | As in section 10. Airport reference: ten inputs from OurAirports, approved by you Dec 29 |
 | Source access must cover the new calendar | 3 | Done Dec 29: it ended Feb 14, four days early. Moved to Feb 18, and the release check now refuses that |
 | Final exact-release acceptance | 33, 52 | The calendar is on. The record is still to be written |
+
+## 12. Your file uv022-5.txt, point by point (read Dec 31, 7 PM PT)
+
+| Point in the file | Where it is now |
+|---|---|
+| Stay on UV022; no new branch for monitoring | followed; monitoring is repaired in this branch |
+| Relay defers while workers run | item 161, F063 |
+| New PREPARE and PRE roster failures | item 162, F066 |
+| PRE readback failure and its record | items 159, 164, F065 |
+| Weather airport selection | item 158, F064 |
+| Private metadata past its deadline | item 166, F069 |
+| Alarms too lenient; unreadable read as healthy | item 167, F068 |
+| Different populations and denominators | item 167 |
+| Six unverified of 14 due; account for enrollments | item 164 |
+| Structured errors and safe correlation | item 171 |
+| Monitoring self-tests and heartbeat | item 168 |
+| 3-minute window and timing | item 170 |
+| T-6h and T-90m in production | item 165 |
+| Weather already missed, from a public archive | item 160 |
+| All extra inputs counted per record | item 92 |
+| Outcomes, real delay labels, schedule revision kept apart | items 84, 100, 116 |
+| Packet B precision and the licensed store | items 68, 72, 107 |
+| History, BTS, FAA, ADS-B, arrivals, aircraft | items 18, 62, 63, 64, 65, 94, 148 |
+| Phase 7B export, eligibility and identities | items 106, 108, 132 |
+| Cycle 3 package, budget and approval | items 34, 80, 125, 126, 127 |
+| Old failure families | item 135 |
+| Version names, permanent branch, hard-coded names | item 172 |
 
 ## Done
 

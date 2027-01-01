@@ -2807,3 +2807,18 @@ Owner installed the exact six-alias plan and relay pin; SOURCE batch readback re
 
 ### 2026-12-22 Pacific S101 — live PREPARE repaired; exact direct Phase7 reader incompatible with native PRE queue (F026/F034/F048, C009)
 S098 exact CI #51241821005 passed 4/4; protected audit #51245698484 SOURCE and PRE configured catalog MATCH, automatic root #51245832566 ACK 3/3. PREPARE #51245882126 returned NO_DUE_WORK; SOURCE #51245882103 no due/no GET. PRE #51245882081 refused UNCLASSIFIED_REDACTED. Existing protected role contract and productionActors explicitly require direct Phase7 login phase7_pre_reader_prod20261120; native PRE queue constructor rejected that exact login, a deterministic incompatibility even with no due work. Accept only the existing direct identity on distinct port, retain live actor/login/transaction/role flags, exact readback, cutoff and no-replay. Add direct-login real PG16 readback regression and safe refusal code. [S101 checkpoint](../../checkpoints-progress/2026-12-22_S101_DIRECT_PRE_FRAGMENT_READER_RUNTIME_REPAIR.md). Exact candidate CI pending, no live preservation claim; existing F closures unchanged.
+
+
+## 2026-12-31 Pacific — Cycle 2 first day: failure families F063 to F069
+
+Observed in production on the first day of collection. Times are Pacific. A fix that is only written is not closed.
+
+| ID | First seen | Failure | Cause | State | Checklist |
+| --- | --- | --- | --- | --- | --- |
+| F063 | Dec 31, 4:58 PM | The clock relay skipped about every other wake while a worker session ran, leaving 3-minute writing windows unattended | Confirmed in code: the active check counted worker runs of the dispatcher's own workflow | Fixed and merged 6:55 PM (relay pull 58); live effect not yet read back | 161 |
+| F064 | Dec 31, 4:46 PM | 24-hour records written without wind, visibility, METAR or TAF | Confirmed in code: the weather job looked 9 hours ahead | Fixed in release 136, not yet released | 158, 160 |
+| F065 | Dec 31, 4:40 PM | One preservation readback unverified after an acknowledged write (run 53063528715) | Unknown; reason codes added | Open; record state unproven | 159, 164 |
+| F066 | Dec 31, 5:58 PM | PREPARE and PRE ticks fail with held signed roster shards (runs 53072627351, 53072627829, 53077100857, 53077101058) | Unknown; reason codes added in release 137 | Open | 162 |
+| F067 | Dec 31, 6:39 PM | Two boards skipped: the read before purchase failed once and gave up (run 53077133222) | The single attempt is confirmed in code; why the read failed is unknown | Retry and reason added in release 137 | 163 |
+| F068 | Dec 31, 6:18 PM | Monitoring reported clear while 10 of 24 due records were not kept; an unreadable feature count reported no problem | Confirmed in code: alarm floor 0.5; a failed read returned no problems | Fixed in release 137, not yet released | 167, 168 |
+| F069 | Dec 31, 5:38 PM | Private packets were at their hard deadline when the sweep deleted them (main runs 53070443564, 53072610029) | The sweep deletes only what is already due | Open; needs a database change or an earlier publication date | 166 |

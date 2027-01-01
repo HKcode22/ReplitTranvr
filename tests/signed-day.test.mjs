@@ -386,6 +386,8 @@ test("S024/W076/F033: signed prospective lead reaches the actual conditional T24
  }
  const configured=await read(600000);assert.equal(configured.selected,1,JSON.stringify(configured));assert.equal(configured.rejected,0);assert.equal(configured.providerCalls,0);assert.equal(configured.databaseWrites,0);
  const exactBoundary=await read(299000);assert.equal(exactBoundary.selected,0);assert.equal(exactBoundary.heldShards,1);
+ assert.equal(exactBoundary.heldShardCodes.length,1);assert.match(exactBoundary.heldShardCodes[0],/^[A-Z0-9_]+$/);assert.equal(configured.heldShardCodes,undefined);
+ console.log("HELD_CODE",exactBoundary.heldShardCodes[0]);
  const legacyFloor=await read(600000,false);assert.equal(legacyFloor.selected,0);assert.equal(legacyFloor.heldShards,1);
 });
 

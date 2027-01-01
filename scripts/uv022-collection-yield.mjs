@@ -177,6 +177,8 @@ export function assessSourceFill(fill,{minimumRecords,minimumShare}={}){
 // An input the settings expect, held by too few of the records that have a place
 // for it. Judged only once there are enough records to mean something.
 export function assessFeatureFill(fill,{minimumRecords,minimumShare}={}){
+ // A count that could not be read is unknown, never healthy.
+ if(minimumShare&&!fill)return [{problem:"FEATURES_UNREADABLE"}];
  return Object.entries(minimumShare??{}).flatMap(([feature,share])=>{
   const count=fill?.[feature];
   return count&&count.records>=minimumRecords&&count.held<count.records*share?[{problem:"FEATURE_MOSTLY_MISSING",feature,held:count.held,of:count.records}]:[];

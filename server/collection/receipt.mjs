@@ -10,10 +10,13 @@ const rosterReadCodes=Object.freeze({
 });
 const rosterCounterCodes=Object.freeze({rejected:"REJECTED_MEMBERS",heldShards:"HELD_SHARDS",conflictingMembers:"CONFLICTING_MEMBERS",unavailableDays:"UNAVAILABLE_DAY"});
 const rosterCodeSet=new Set([...Object.values(rosterReadCodes),...Object.values(rosterCounterCodes),"HELD_DOMAIN"]);
+// SHARD_<code> says why a signed shard was held; the codes are fixed strings
+// from the signed reader, never error text or record values.
+const shardCode=/^SHARD_[A-Z0-9_]{1,40}$/;
 export function validatedRosterReconciliationCodes(value){
  if(typeof value!=="string"||value.length>384||!value)return undefined;
  const codes=value.split("|");
- return codes.every(c=>rosterCodeSet.has(c))&&new Set(codes).size===codes.length&&codes.join("|")===[...codes].sort().join("|")?value:undefined;
+ return codes.every(c=>rosterCodeSet.has(c)||shardCode.test(c))&&new Set(codes).size===codes.length&&codes.join("|")===[...codes].sort().join("|")?value:undefined;
 }
 export function mergeRosterReconciliationCodes(prior,selection){
  const codes=new Set((validatedRosterReconciliationCodes(prior)||"").split("|").filter(Boolean));
@@ -22,6 +25,7 @@ export function mergeRosterReconciliationCodes(prior,selection){
  if(status)codes.add(status);
  for(const [k,c] of Object.entries(rosterCounterCodes))if(Number.isSafeInteger(selection?.[k])&&selection[k]>0)codes.add(c);
  if(Array.isArray(selection?.heldDomains)&&selection.heldDomains.length)codes.add("HELD_DOMAIN");
+ if(Array.isArray(selection?.heldShardCodes))for(const c of selection.heldShardCodes.slice(0,8))if(shardCode.test("SHARD_"+c))codes.add("SHARD_"+c);
  return [...codes].sort().join("|");
 }
 

@@ -1892,3 +1892,11 @@ Real-flight rehearsal results part 2 (T-24h repeat passed, T-90m passed), extra-
 ## Release 136 (2026-12-31): weather look-ahead, PRE readback reason codes
 
 The weather job now looks 27 hours ahead (was 9) so 24-hour records get weather; an unverified PRE readback returns one of four fixed reason codes, counted in the tick outcomes. Checkpoint 340; checklist items 158 to 160. No signed value, schedule, record format or database object changes.
+
+## Release 137 (2026-12-31 Pacific): held-shard reasons, pre-purchase read retry, stricter alarms
+
+Failure families F063 to F069 added to the recovery register; checklist items 161 to 172. Relay fix for F063
+merged separately (TravnrClockRelay pull 58). Held signed shards now report a fixed SHARD_ code; the read-only
+check before a purchase is tried three times and reports a fixed reason; an unreadable feature count is
+reported; the kept and attested alarm floor is 0.8. No paid request, write or rights rule changed. Evidence:
+checkpoint 341. Production effect not yet read.
