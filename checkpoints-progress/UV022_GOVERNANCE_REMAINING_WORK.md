@@ -676,6 +676,11 @@ Cycle 3 inputs, the 24-hour path, another plan, and model work after Cycle 2.
 
 See [independent checkpoint](2026-12-31/UV022_CHECKPOINT_20261231_2224_INDEPENDENT_ALARM_CENSUS.md). No checkbox changed; preserve existing numbered work and counts.
 
+
+### December 31, approximately 10:30 PM PT — further F071 and execution coverage repair (168, 170, 171)
+
+Candidate follow-up to 45d853e6: require a recent completed watch with valid chronological timestamps, not a dispatch or an empty run history. In an expected collection window a missing or cancelled watch now alarms; a completed failed watch remains a heartbeat only, never scientific clearance. Twelve isolated Node tests passed. Full CI and deployment pending. Trusted startup grace and late-completion failure search remain open. Live later-producer 53099659818 cancelled; next wave 53100694868 started, while PREPARE/PRE/attestation were pending. GitHub concurrency can replace pending runs even with cancel-in-progress false; do not assume this caused all losses. The 30-minute session candidate still stops on five consecutive failures. Measure actual uncovered seconds and per-cutoff dispositions, and test full session coverage under queue and failure pressure. See [checkpoint](2026-12-31/UV022_CHECKPOINT_20261231_2230_MONITOR_HEARTBEAT_AND_SESSION_GAPS.md). No checkbox changes.
+
 # Finished items and notes, by subject
 
 - [x] 151. **History of earlier days as an input: built. This item was wrong when added.** Records get the

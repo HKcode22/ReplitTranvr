@@ -2830,3 +2830,7 @@ Observed in production on the first day of collection. Times are Pacific. A fix 
 
 ### Dec 31, 10:24 PM PT — F071 follow-up and F065/F066/F072 evidence
 [#1174](https://github.com/HKcode22/ReplitTranvr/issues/1174): candidate bounded alarm run/job census rejects incomplete results; nine isolated tests passed, integrated CI pending. PREPARE 53098610535 success; 22 overdue records remain unresolved; watch 53099659782 empty count UNREADABLE. [Checkpoint](../../checkpoints-progress/2026-12-31/UV022_CHECKPOINT_20261231_2224_INDEPENDENT_ALARM_CENSUS.md). No binary closure.
+
+
+### Dec 31, approximately 10:30 PM PT — F071 heartbeat follow-up; F063 session coverage
+A named pending/cancelled watch and an empty history could be mistaken for a healthy monitor. Candidate requires completed success/failure with a recent valid run clock; 12 isolated tests passed. No current production incident attributed to this defect. Existing 168, 170, 171 stay open. Later producer 53099659818 cancelled; next wave 53100694868 started, and three other modes were pending. Investigate queue coverage and five-failure early exit before changing custody behavior. [Checkpoint](../../checkpoints-progress/2026-12-31/UV022_CHECKPOINT_20261231_2230_MONITOR_HEARTBEAT_AND_SESSION_GAPS.md).

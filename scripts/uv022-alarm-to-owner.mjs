@@ -44,13 +44,22 @@ export async function readAlarmPages(get, urlForPage, key, maxPages=5){
  throw Error("UV022_ALARM_CHECK_UNREADABLE");
 }
 
-// The watch itself going quiet is an alarm too. Judged only once named runs are
-// older than the silence allowed, so a new release does not raise it.
+// A queued/cancelled watch is not evidence that the monitor ran. During an
+// expected collection window no startup grace is inferred from run names.
+export function completedWatchMissing(runs,now){
+ const cutoff=now-150*60000;
+ return !runs.some(r=>{
+  if(r?.display_title!=="UV022 UV022_HOURLY_WATCH_NO_PROVIDER"||r.status!=="completed"||!["success","failure"].includes(r.conclusion))return false;
+  const started=Date.parse(r.run_started_at),finished=Date.parse(r.updated_at);
+  return Number.isFinite(started)&&Number.isFinite(finished)&&started<=finished&&finished<=now&&finished>cutoff;
+ });
+}
+
+// The watch itself going quiet is an alarm during an expected collection window.
 export async function watchStopped({token,now,fetcher=fetch}){
  const get=reader(token,fetcher);
  const runs=await readAlarmPages(get,page=>runsUrl(now-SILENT_MS-60*60000,page),"workflow_runs");
- if(runs.some(r=>r.display_title===WATCH_RUN&&now-Date.parse(r.created_at)<SILENT_MS))return false;
- return runs.some(r=>r.display_title?.startsWith("UV022 UV022_")&&now-Date.parse(r.created_at)>=SILENT_MS);
+ return completedWatchMissing(runs,now);
 }
 
 export async function findRaisedAlarms({token,now,fetcher=fetch}){
