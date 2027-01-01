@@ -6,7 +6,9 @@ const root=process.cwd();
 const full={published:4,requested:4,stored:4,enrolled:9,preserved:8};
 const rows=(sql,c)=>sql.includes("AS empty_readable")?[{empty_readable:true}]:sql.includes("GROUP BY q.airport_icao")?[{airport:"WSSS",published:c.published,requested:c.requested,stored:c.stored,empty:c.empty??0}]
  :sql.includes("GROUP BY horizon")?[{horizon:"T-6h",enrolled:c.enrolled,preserved:c.preserved,missed:0,quarantined:0}]:[c];
-const client=(on,counts)=>({query:async sql=>({rows:sql.includes("adb_phase6_authorization")?(on?[{manifest_sha256:"a".repeat(64)}]:[]):rows(sql,counts)})});
+const client=(on,counts)=>({query:async (sql,args)=>({rows:sql.includes("adb_phase6_authorization")?(on?[{manifest_sha256:"a".repeat(64)}]:[])
+ :sql.includes("WITH cohort AS")?(args?.[0]??[]).map(feature=>({feature,records:0,held:0}))
+ :sql.includes("::int records")?[{records:0,held:0}]:rows(sql,counts)})});
 const at=text=>Date.parse(text);
 
 test("a finished day that kept nothing is named with the first empty step",()=>{
@@ -129,4 +131,20 @@ test("malformed present feature and source counts cannot clear monitoring",async
  }
  assert.equal(validFillCount({records:0,held:0}),true);
  assert.equal(validFillCount({records:4,held:4}),true);
+});
+
+test("expected feature absent from every eligible row is counted, not dropped",async()=>{
+ const {readFeatureFill,FEATURE_FILL_SQL,assessFeatureFill}=await import("../scripts/uv022-collection-yield.mjs");
+ const fill=await readFeatureFill({query:async(sql,args)=>{
+  assert.equal(sql,FEATURE_FILL_SQL);assert.deepEqual(args,[["wind_bin"]]);
+  assert.match(sql,/LEFT JOIN cohort c ON true/);assert.match(sql,/SELECT unnest\(\$1::text\[\]\)/);
+  return {rows:[{feature:"wind_bin",records:40,held:0}]};
+ }},["wind_bin"]);
+ assert.deepEqual(assessFeatureFill(fill,{minimumRecords:20,minimumShare:{wind_bin:0.5}}),[{problem:"FEATURE_MOSTLY_MISSING",feature:"wind_bin",held:0,of:40}]);
+ const ask=rows=>readFeatureFill({query:async()=>({rows})},["wind_bin"]);
+ assert.deepEqual(await ask([{feature:"wind_bin",records:0,held:0}]),{wind_bin:{records:0,held:0}});
+ assert.equal(await ask([]),null);
+ assert.equal(await ask([{feature:"wind_bin",records:40,held:3},{feature:"wind_bin",records:40,held:3}]),null);
+ assert.equal(await ask([{feature:"wind_bin",records:40,held:3},{feature:"visibility_bin",records:4,held:3}]),null);
+ assert.equal(await ask([{feature:"wind_bin",records:4,held:5}]),null);
 });
