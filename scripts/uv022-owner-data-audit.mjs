@@ -122,6 +122,6 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   console.log("4. Every extra input in this cycle");
   for(const c of out.census)console.log([c.input,c.source,c.filled+"/"+c.of,"distinct "+c.distinct,c.filled?c.min+" to "+c.max:"empty"].join("  |  "));
   console.log("UV022_OWNER_DATA_AUDIT_DONE");
- }catch(e){console.error("UV022_OWNER_DATA_AUDIT_FAILED",/^[0-9A-Z]{5}$/.test(e?.code??"")?e.code:/^UV022_[A-Z0-9_]+$/.test(e?.message??"")?e.message:"UNKNOWN");process.exitCode=1}
+ }catch(e){console.error("UV022_OWNER_DATA_AUDIT_FAILED",/^([0-9A-Z]{5}|E[A-Z]{3,20})$/.test(e?.code??"")?e.code:/^UV022_[A-Z0-9_]+$/.test(e?.message??"")?e.message:"UNKNOWN");process.exitCode=1}
  finally{await client.end().catch(()=>{})}
 }

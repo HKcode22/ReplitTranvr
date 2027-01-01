@@ -108,3 +108,4 @@ A source marked "partly" has only the named parts read. Long lines were read to 
 | 81 | Jan 1 2:10 AM audit pasted by the owner | pin failures, weather scope, 22 overdue, 30th fragment, hidden losses, alarm delivery | mostly release straddles; alarm delivery proven; hidden-losses point right | checkpoint 350
 | 82 | every failed run to 2:40 AM Jan 1, both repositories | live label, clock audit, wake | one test assumption, audit behind the relay, one real alarm | fixed (pull 61); do not re-read
 | 83 | 3:39 AM Jan 1 re-audit | backoff too long; release overlap; 29 of 51 preserved | both right and repaired; figures match | checkpoint 351
+| 84 | owner's four read-only queries and the re-audit, Jan 1 about 4 AM | 29 records possibly not real; old versions kept nothing | all 51 tasks hold a stored response; 346 records in all, so about 316 predate this cycle; the audit's query 2 cannot separate cycles (shared expiry) | data audit script and data map; owner runs it
