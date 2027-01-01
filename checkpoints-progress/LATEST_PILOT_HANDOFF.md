@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**X56 full-count model passes (+20% and +31% serious disruptions caught); scoring service now rejects stale status; X59 still running.** [Checkpoint](./2027-01-01/2027-01-01T11-07-30-448Z-a0ca8bc48767.md).
+
 **X47 saved combined model passes for serious disruption (captures +17% and +27% historical); X56 full-count and X59 early-warning runs launched.** [Checkpoint](./2027-01-01/2027-01-01T10-39-33-769Z-dcde3a859866.md).
 
 **X54 live input calculator and X53 scoring service pass locally (CI pending); X56 full-count retraining written, not yet launched.** [Checkpoint](./2027-01-01/2027-01-01T10-25-59-659Z-a7d29b26089f.md).

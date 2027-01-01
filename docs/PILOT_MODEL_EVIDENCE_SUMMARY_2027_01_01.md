@@ -26,6 +26,7 @@ prospective, customer-validated or promoted result. The official V3.1 shadow mod
 | X46 | Usual incoming flight's status | 1,879 to 2,222 / 2,208 to 2,682 | Yes |
 | X30 | Weather forecast, 6.5 hours ahead | 1,375 to 1,516 / 1,868 to 2,043 | Yes (6.5 h only) |
 | X47 | Saved combined model | 1,879 to 2,204 / 2,208 to 2,802 | Yes |
+| X56 | Same model, same-day counts over every flight (matches live use) | 1,879 to 2,248 / 2,208 to 2,899 | Yes |
 
 X47 depends on fresh status: with status two hours older, Jul-Aug shows no proven gain. Cancellations do not pass in
 both periods. All of this is historical; no live data source is connected.

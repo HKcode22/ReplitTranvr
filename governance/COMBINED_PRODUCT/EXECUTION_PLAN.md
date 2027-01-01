@@ -495,7 +495,7 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [ ] **IN PROGRESS — X37 forecast plus same-day together** (run inside X59).
 
 **Models and decisions**
-- [ ] **IN PROGRESS — X31 warning ladder** ([script](../../scripts/pilot_x31_warning_ladder.py), [workflow](../../.github/workflows/pilot-x31-warning-ladder.yml)): under one daily review budget across 24 h, 6 h and 150 min looks, how many serious disruptions are flagged before the 2-hour window?
+- [x] **PASS (scoped; run 53120087694) — X31 warning ladder** ([script](../../scripts/pilot_x31_warning_ladder.py), [workflow](../../.github/workflows/pilot-x31-warning-ladder.yml)): under one daily review budget across 24 h, 6 h and 150 min looks, how many serious disruptions are flagged before the 2-hour window?
 - [x] **PASS (scoped; run 53120156709; fixed rule not met, not adopted) — X38 cancellation-only weak spot** ([script](../../scripts/pilot_x38_rolling_recalibration.py), [workflow](../../.github/workflows/pilot-x38-recalibration.yml); rolling 7/14/30-day shift, needs recent outcomes): November spike and low-visibility under-prediction; recalibrate on earlier folds only.
 - [x] **PASS (scoped; run 53119943851) — X39 alert threshold table** (same run): false alarms and misses per 100 flights at several review budgets, in advisor language.
 
@@ -527,10 +527,10 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 - [ ] **X50 tuning and seed stability** of the candidate.
 - [ ] **X51 more history:** fit on 2024 plus early 2025 and test the same periods.
 - [ ] **X52 all major airports, not six:** does the candidate hold outside the six hubs?
-- [x] **PASS LOCALLY, CI PENDING — X53 serving service** ([service](../../scripts/pilot_scoring_service.py), [tests](../../scripts/test_pilot_scoring_service.py)): loopback-only scoring endpoint, refuses instead of guessing, reference model before T-150. Schedule, FAA and weather values must still be supplied by the caller (X57).
-- [x] **PASS LOCALLY, CI PENDING — X54 live feature builder** ([module](../../scripts/pilot_live_features.py), [tests](../../scripts/test_pilot_live_features.py)): same-day shares and usual-inbound inputs match the research code on synthetic cases. Not connected to a status provider.
+- [x] **PASS (CI serving tests on dcde3a859) — X53 serving service** ([service](../../scripts/pilot_scoring_service.py), [tests](../../scripts/test_pilot_scoring_service.py)): loopback-only scoring endpoint, refuses instead of guessing, reference model before T-150. Schedule, FAA and weather values must still be supplied by the caller (X57).
+- [x] **PASS (CI serving tests on dcde3a859) — X54 live feature builder** ([module](../../scripts/pilot_live_features.py), [tests](../../scripts/test_pilot_live_features.py)): same-day shares and usual-inbound inputs match the research code on synthetic cases. Not connected to a status provider.
 - [ ] **X55 monitoring:** drift and rolling calibration report from scored flights and outcomes.
-- [ ] **IN PROGRESS — X56 same-day inputs from all flights** ([script](../../scripts/pilot_x56_census_candidate.py)): X47 counted earlier flights inside a ~20% sample; a live feed counts all of them. Retrain on full counts before any live use. Launch when fewer pilot runs are going.
+- [x] **PASS (scoped research candidate; run 53126862741) — X56 same-day inputs from all flights** ([script](../../scripts/pilot_x56_census_candidate.py)): X47 counted earlier flights inside a ~20% sample; a live feed counts all of them. Retrain on full counts before any live use. Launch when fewer pilot runs are going.
 - [ ] **X57 live schedule, FAA and weather inputs:** build the reference-model inputs at request time, with parity against the research matrix.
 - [ ] **X58 usual-inbound table:** publish the recent connection history the service needs, with its age, and refuse a stale one.
 - [ ] **IN PROGRESS — X59 early warning with forecasts and live inputs** ([script](../../scripts/pilot_x59_early_warning.py), [tests](../../scripts/test_pilot_x59_early_warning.py), [workflow](../../.github/workflows/pilot-x59-early-warning.yml)): 2.5 and 6.5 hours ahead.
@@ -538,7 +538,11 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 **X30 result ([run 53119534711](https://github.com/HKcode22/ReplitTranvr/actions/runs/53119534711)):** origin forecast found for about 100% of flights at T-150 and T-390, 95% at T-1470; destination about 10%. Serious disruption captured at 10% review, observed only → observed plus forecast: T-390 1375→1516 and 1868→2043. The fixed rule is met at T-390, not at T-150 or T-1470. Forecast issue time is used, not our receipt time.
 
 **X47–X49 result ([run 53124077522](https://github.com/HKcode22/ReplitTranvr/actions/runs/53124077522)):** serious disruption, saved candidate versus schedule+FAA+weather: Brier 0.10616→0.10035 and 0.07527→0.07055; AUC 0.703→0.743 and 0.715→0.760; captures at 10% 1879→2204 (+17%) and 2208→2802 (+27%). Rule met. Status two hours older loses most of the gain (rule met only Sep–Dec). Connection history without live status adds nothing. Cancellation: candidate better in Sep–Dec only; rule not met. Reloaded model gives identical output; about 0.1 s per 1,000 flights.
-- [ ] **X60 fallback behaviour by feed age:** decide the maximum status age the service accepts, using the X48 result.
+- [x] **PASS LOCALLY, CI PENDING — X60 fallback behaviour by feed age:** the service uses live status only if pulled no earlier than T-150 and at most 30 minutes before the request; otherwise the reference model answers with the reason. 30 minutes is a caution chosen here; X61 measures it.
+- [ ] **X61 measure the status-age limit:** score with status 15, 30, 60 and 90 minutes older.
+
+**X56 result ([run 53126862741](https://github.com/HKcode22/ReplitTranvr/actions/runs/53126862741)):** with same-day inputs counted over every six-hub departure, serious disruption captured at 10% review 1879→2248 (+20%) and 2208→2899 (+31%); Brier 0.10616→0.09962 and 0.07527→0.07007; rule met. Cancellation still not met Jul–Aug. This is the candidate to use for any live trial, not the X47 file.
+**X31 result ([run 53120087694](https://github.com/HKcode22/ReplitTranvr/actions/runs/53120087694); first attempt failed on a BTS download):** splitting a 10% review budget across warning times (1% a day ahead, 2% at 6.5 h, 7% at 2.5 h) caught 1844 vs 1879 and 2179 vs 2208 serious disruptions, with 471 and 643 of them flagged early. A 3/3/4 split flags about half early and catches 5–7% fewer.
 
 ## 13. Readiness scoreboard and owner-action queue (Dec 31, 2026 06:30 PST snapshot)
 

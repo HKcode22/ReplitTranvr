@@ -3,10 +3,11 @@
 
 POST /score  {"asOf": ISO time, "flight": {carrier, flight, origin, dest, schedDep, schedArr},
               "base": {the nine schedule categories plus any FAA/weather values the caller has},
-              "snapshot": [flight status records, see pilot_live_features], "usualInbound": {"name","share"}}
+              "snapshotAt": ISO time the status was pulled, "snapshot": [flight status records, see pilot_live_features],
+              "usualInbound": {"name","share"}}
 It refuses to score (status NO_SCORE with a reason) rather than guess. Live status inputs are used only when the
-request is made no earlier than 150 minutes before departure, the point the model was built for; before that, or
-with no snapshot, the reference model answers. Nothing is sent to a traveler and nothing is stored."""
+snapshot was pulled no earlier than 150 minutes before departure (the point the model was built for) and is at most
+MAX_SNAPSHOT_AGE minutes old at asOf; otherwise the reference model answers and says why. Nothing is sent to a traveler and nothing is stored."""
 import argparse,json
 from datetime import timedelta
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
@@ -14,6 +15,7 @@ from pathlib import Path
 import pandas as pd
 import pilot_live_features as live
 MAX_BODY=2_000_000
+MAX_SNAPSHOT_AGE=30   # X48/X56: status two hours older loses the proven gain; 30 minutes is a caution, not a measurement
 def no_score(reason):return {"status":"NO_SCORE","reason":reason}
 def score(candidates,request):
     try:
@@ -26,12 +28,17 @@ def score(candidates,request):
             return no_score("schedule fields do not match the flight")
         if flight["origin"] not in live.HUBS:return no_score("origin is outside the six hubs the model was built on")
         if as_of>=departure:return no_score("flight is at or past scheduled departure")
-        on_time=as_of>=departure-timedelta(minutes=live.CUTOFF);snapshot=request.get("snapshot") or []
-        if on_time and snapshot:
+        snapshot=request.get("snapshot") or [];pulled=live.utc(request.get("snapshotAt"));why=None
+        if not snapshot:why="no status snapshot"
+        elif pulled is None:why="snapshot has no pull time"
+        elif pulled>as_of:why="snapshot is dated after asOf"
+        elif pulled<departure-timedelta(minutes=live.CUTOFF):why="snapshot was pulled too early for this flight"
+        elif as_of-pulled>timedelta(minutes=MAX_SNAPSHOT_AGE):why="snapshot is stale"
+        if why is None:
             base.update(live.same_day(flight,snapshot));usual=request.get("usualInbound") or {}
             base.update(live.usual_inbound(flight,snapshot,usual.get("name"),usual.get("share",float("nan"))))
         elif any(k.startswith(("today_","usual_")) for k in base):return no_score("live status inputs may not be supplied directly")
-        row=pd.DataFrame([base]);out={"status":"SCORED","asOf":request["asOf"],"liveStatusUsed":False,"unknownCategories":[],"targets":{},
+        row=pd.DataFrame([base]);out={"status":"SCORED","asOf":request["asOf"],"liveStatusUsed":False,"liveStatusSkipped":why,"unknownCategories":[],"targets":{},
             "researchOnly":True,"customerAlert":False}
         for target,model in candidates.items():
             r=model.score(row).iloc[0];used=r.model=="CANDIDATE";out["liveStatusUsed"]|=bool(used)

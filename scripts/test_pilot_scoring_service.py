@@ -26,12 +26,17 @@ class ServiceTests(unittest.TestCase):
     def request(self,as_of="2025-09-02T13:00:00Z",**extra):
         flight={"carrier":self.base["carrier"],"flight":20,"origin":"ORD","dest":"ATL","schedDep":"2025-09-02T15:00:00Z","schedArr":"2025-09-02T17:00:00Z"}
         status={"carrier":self.base["carrier"],"flight":9,"origin":"ORD","dest":"DEN","schedDep":"2025-09-02T09:00:00Z","schedArr":"2025-09-02T11:00:00Z","actualDep":"2025-09-02T10:30:00Z","actualArr":""}
-        return {"asOf":as_of,"flight":flight,"base":dict(self.base),"snapshot":[status],**extra}
+        return {"asOf":as_of,"snapshotAt":as_of,"flight":flight,"base":dict(self.base),"snapshot":[status],**extra}
     def test_scores_with_live_status_and_falls_back_without_it(self):
         code,out=self.post(self.request());self.assertEqual((code,out["status"],out["liveStatusUsed"]),(200,"SCORED",True))
         self.assertTrue(0<=out["targets"]["material_60"]["probability"]<=1);self.assertFalse(out["customerAlert"])
         early=self.post(self.request("2025-09-02T06:00:00Z"))[1];self.assertFalse(early["liveStatusUsed"])
         empty=self.request();empty["snapshot"]=[];self.assertEqual(self.post(empty)[1]["targets"]["material_60"]["model"],"REFERENCE_NO_LIVE_STATUS")
+    def test_old_or_undated_status_is_not_used(self):
+        for change,why in (({"snapshotAt":"2025-09-02T12:31:00Z","asOf":"2025-09-02T13:02:00Z"},"stale"),({"snapshotAt":""},"no pull time"),
+                           ({"snapshotAt":"2025-09-02T12:00:00Z"},"too early"),({"snapshotAt":"2025-09-02T14:00:00Z"},"after asOf")):
+            out=self.post({**self.request(),**change})[1]
+            self.assertFalse(out["liveStatusUsed"],why);self.assertIn(why,out["liveStatusSkipped"])
     def test_refuses_instead_of_guessing(self):
         late=self.post(self.request("2025-09-02T15:00:00Z"))[1];self.assertEqual(late["status"],"NO_SCORE")
         outside=self.request();outside["flight"]["origin"]="JFK";outside["base"].update(origin="JFK",route="JFK-ATL")

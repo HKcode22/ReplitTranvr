@@ -19,7 +19,8 @@ Delivery is January 5, 23:59 Pacific. Science freeze January 4 18:00; code and e
 | A CatBoost and LightGBM average is slightly better calibrated | Not proven by the fixed rule |
 | The usual incoming flight's status (no hindsight): long delays or cancellations caught at 10% review rose 1879 to 2222 and 2208 to 2682 | Held in both periods; needs live status (X46) |
 | Airport weather forecasts help about 6.5 hours ahead: caught 1375 to 1516 and 1868 to 2043 | Fixed rule met at 6.5 hours only (X30) |
-| **Saved combined model: serious disruptions caught at 10% review rose 1879 to 2204 and 2208 to 2802** | Held in both periods; needs fresh live status (X47) |
+| **Saved combined model: serious disruptions caught at 10% review rose 1879 to 2248 and 2208 to 2899** | Held in both periods; needs fresh live status (X56, counting every flight) |
+| Splitting alerts across a day ahead, 6.5 h and 2.5 h flags a quarter of catches early for about 2% fewer caught | Measured on the earlier, simpler model (X31) |
 | Labels match the raw government files on 313,932 flights; the sample resembles the full files | Checked (X33, X34) |
 | Observed weather alone gives little warning a day ahead | Measured |
 
@@ -61,5 +62,4 @@ guesses. Not connected to any live data source. The caller must still supply sch
 
 ## Running
 
-X56 full-count retraining, X59 early warning with forecasts and live inputs, X31 warning ladder (rerun after a
-download failure).
+X59 early warning with forecasts and live inputs.
