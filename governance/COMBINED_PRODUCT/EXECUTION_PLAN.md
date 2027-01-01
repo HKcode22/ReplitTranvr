@@ -485,19 +485,19 @@ Gap found on review: X6–X13 used FAA features only, although E04 showed FAA+ME
 [Requirement map](../../docs/PILOT_TRAVELPLEX_REQUIREMENT_MAP_2027_01_01.md), from the December 15 call notes and pilot deck. An X is one experiment (a question); a model is the thing that predicts.
 
 **Data and labels**
-- [ ] **X33 label check:** recompute cancellation and 60-minute labels from raw BTS for a sample and compare with the cohort; count diversions.
-- [ ] **X34 sampling check:** does the capped national sample distort rates by hub, carrier, month or hour against the full monthly files?
-- [ ] **X35 route coverage:** share of likely TravelPlex routes (STL origin; Hawaii and Mexico trips) outside the six-hub model.
+- [ ] **IN PROGRESS — X33 label check** ([script](../../scripts/pilot_x33_data_truth.py), [workflow](../../.github/workflows/pilot-x33-data-truth.yml)): recompute cancellation and 60-minute labels from raw BTS for a sample and compare with the cohort; count diversions.
+- [ ] **IN PROGRESS — X34 sampling check** (same run): does the capped national sample distort rates by hub, carrier, month or hour against the full monthly files?
+- [ ] **IN PROGRESS — X35 route coverage** (same run): share of likely TravelPlex routes (STL origin; Hawaii and Mexico trips) outside the six-hub model.
 
 **Inputs**
 - [ ] **IN PROGRESS — X23 inbound aircraft, upper bound** ([script](../../scripts/pilot_x23_inbound_aircraft.py), [workflow](../../.github/workflows/pilot-x23-inbound.yml)): operated flights only, actual (hindsight) tail; only what is observable 150 minutes ahead. Fixed rule in the script.
-- [ ] **X36 where same-day status helps:** X28 gain by hour, hub, carrier and month.
+- [ ] **IN PROGRESS — X36 where same-day status helps** ([script](../../scripts/pilot_x36_alert_table.py), [workflow](../../.github/workflows/pilot-x36-alert-table.yml)): X28 gain by hour, hub, carrier and month.
 - [ ] **X37 forecast plus same-day together**, after X30 is read.
 
 **Models and decisions**
 - [ ] **X31 warning ladder:** under one daily review budget across 24 h, 6 h and 150 min looks, how many serious disruptions are flagged before the 2-hour window?
 - [ ] **X38 cancellation-only weak spot:** November spike and low-visibility under-prediction; recalibrate on earlier folds only.
-- [ ] **X39 alert threshold table:** false alarms and misses per 100 flights at several review budgets, in advisor language.
+- [ ] **IN PROGRESS — X39 alert threshold table** (same run): false alarms and misses per 100 flights at several review budgets, in advisor language.
 
 **Product**
 - [ ] **X40 rules scenarios from the call:** waiver present/absent, other airline, fare difference, client policy, time of day, traveler type.
