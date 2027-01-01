@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Readiness report published; X38 rolling recalibration launched.** [Checkpoint](./2027-01-01/2027-01-01T09-35-38-856Z-f72ce7603c48.md).
+
 **X31 warning-ladder study launched (early flags before the 2-hour window).** [Checkpoint](./2027-01-01/2027-01-01T09-35-01-866Z-6ea805c02dcb.md).
 
 **TravelPlex call scenarios 7/7 (synthetic); finding: no stored airline waiver is active in 2027.** [Checkpoint](./2027-01-01/2027-01-01T09-34-30-138Z-c53e33f386a5.md).
