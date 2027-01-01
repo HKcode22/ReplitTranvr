@@ -33,19 +33,13 @@ These used FAA inputs only, without weather. The runs below fix that.
 | Does weather help? (X14) | Yes for long delays or cancellations; unclear for cancellations alone |
 | Can we warn earlier? (X17) | Accuracy fades fast. At 10% review, serious disruptions caught: 26% at 2.5 hours, 19% at 6 hours, 18% at 24 hours, about what the timetable alone gives |
 | Does more data help? (X16) | Not more of the same data |
+| Would a different kind of model help? (X18–X21) | Not clearly. Nothing beat the current one by the rule set beforehand |
+| Do delays earlier in the day help? (X26, X28) | Yes, for long delays or cancellations, even if the status news is 4 hours old. It needs a live flight-status feed we do not have yet. My first version (X26) accidentally used some future information for cancellations; X28 removed it |
 
 ## Running now
 | Experiment | Question |
 |---|---|
-| D1 | Is the data good: duplicates, gaps, impossible values, changes over the year? |
-| D2 | Is the model cheating? It is trained on scrambled answers and should then do no better than chance |
-| X14 | Does weather help, on top of schedule and FAA information? |
-| X16 | Does more, or newer, training data help? |
-| X17 | How much accuracy is lost when warning 6 or 24 hours ahead instead of about 2.5? |
-| X18 | Do other kinds of model do better? |
-| X19 | Do other settings do better, including extra weight on rare disruptions? |
-| X20 | Do airport traffic and a route's past disruption record help? |
-| X21 (and X15) | Are the percentages honest, and where is the model weakest (airport, airline, weather)? |
+| X22 | Do airport weather forecasts bring back early warning? |
 
 ## What none of this can tell us yet
 It is all history. We do not know when each weather or FAA message would really have reached us, we have no real
