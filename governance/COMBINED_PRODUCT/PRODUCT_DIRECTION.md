@@ -313,3 +313,7 @@ Compare native classification with daily ranking training for cancellation and M
 ### X7 balanced source-mask robustness prototypes (Dec 31 PST)
 
 New experimental native models learn each original fit flight under four simulated FAA-source regimes, with total unit weight per original identity. Existing early model weights are replayed as frozen controls, not retrained; compare matched probability accuracy and all-scheduled reviewer capture. Source proxy only, not actual outage or serving approval. [Protocol](EXECUTION_PLAN.md#127-x7-balanced-mask-native-robustness-prototypes-dec-31-pst).
+
+### X8 internal offline model prototype (Dec 31 PST)
+
+Package the four verified early CatBoost native models and associated Platt/beta maps with exact provenance and a deterministic synthetic-only replay. Refuse inconsistent paired probabilities rather than silently adjusting them; do not present these as real booked-flight scores, operational T-minus forecasts or a selected model. Internal CI package only. [Protocol](EXECUTION_PLAN.md#128-x8-internal-native-prototype-packaging-dec-31-pst).
