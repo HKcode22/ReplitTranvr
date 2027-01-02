@@ -37,7 +37,7 @@ The owner said on January 1 that the deadline may move because the work is not r
 
 ### A. Better predictions
 - [ ] **T2** Compare X71 with the official V3.1 on the same July-September 2025 flights (A7). It needs V3.1's ~230 inputs rebuilt with its original scripts, in this order:
-  - [ ] T2a Keep the base feature code (on branch `claude/trained-disruption-model-v2-old`) in pilot, with its fingerprint.
+  - [x] T2a Base feature code kept in pilot, with fingerprints ([folder](../../scripts/official-base/README.md)).
   - [ ] T2b Flight history inputs and aircraft registry, June-September 2025.
   - [ ] T2c Weather reports and forecasts.
   - [ ] T2d FAA notices and storm warnings.
