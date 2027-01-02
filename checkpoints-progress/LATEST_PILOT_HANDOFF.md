@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**T2d with real NWS: 402,533 hub departures have history, registry, FAA and NWS inputs rebuilt.** [Checkpoint](./2027-01-02/2027-01-02T05-37-07-172Z-7ba01feeca30.md).
+
 **T2d re-run with real six-hub NWS/SPC data.** [Checkpoint](./2027-01-02/2027-01-02T05-28-49-887Z-a5b74335161e.md).
 
 **T2d done: FAA notice inputs rebuilt; NWS columns are zero-filled, not real.** [Checkpoint](./2027-01-02/2027-01-02T05-25-13-440Z-714432657a3c.md).
