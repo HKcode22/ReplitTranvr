@@ -35,7 +35,7 @@ jobs:
       - name: Forecast selection and no-future tests
         run: |
           python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
-          PYTHONPATH=scripts python -m unittest -v test_pilot_v31_comparison
+          PYTHONPATH=scripts python -m unittest -v test_pilot_v31_comparison test_pilot_t2f_official_features
       - name: Build six-hub forecast cohort and fit
         run: PYTHONPATH=scripts python scripts/pilot_v31_comparison.py out --official
       - uses: actions/upload-artifact@v4
