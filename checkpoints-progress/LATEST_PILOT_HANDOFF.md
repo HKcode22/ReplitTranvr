@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**X102 launched: two-step cancellation at 6.5 hours** [Checkpoint](./2027-01-02/2027-01-02T10-37-22-505Z-094fefffab9b.md).
+
 **V3.1 comparison read (lower bound); X101 read; X75/X94/X100 rerun** [Checkpoint](./2027-01-02/2027-01-02T10-31-11-293Z-75ad7ead77ea.md).
 
 **Fix the X99 row in the experiments guide.** [Checkpoint](./2027-01-02/2027-01-02T06-00-42-557Z-0344964051b3.md).
