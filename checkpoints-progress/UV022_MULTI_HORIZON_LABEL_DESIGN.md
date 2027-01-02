@@ -31,8 +31,8 @@ The current T-6h target is a schedule-revision target (the `reviewLeadHours:12, 
 - Budget grows to roughly 3× for the outcome line; rights stay as today.
 - Matches the current design semantics but is costly. Only take this if the schedule-revision target is scientifically required.
 
-### Option C — T6 labelled, T24 and T90 used as auxiliary inputs
-- Keep T6 as the only labelled target. Use T24 and T90 records as features of the same flight (what was being said earlier) or for unsupervised and self-supervised work.
+### Option C — T6 labelled, T24 and T90 used as auxiliary data
+- Keep T6 as the only labelled target. Use T24 and T90 records for unsupervised and self-supervised work (learning what feature patterns look like), never as inputs to a T6 prediction (see the causality rule below).
 - No rights, budget or policy change. Matches Cycle 2 as it stands.
 
 ## What is needed to pick an option (owner-only)
@@ -40,6 +40,17 @@ The current T-6h target is a schedule-revision target (the `reviewLeadHours:12, 
 - Cycle 3 budget line for outcomes (× number of flights × horizons).
 - Provider rights check for the chosen outcome source: does the agreement allow one paid outcome to label three scientific records?
 - Updated association policy that states the horizon rule (one-to-one vs one-to-many).
+
+## Causality rule (added Jan 1, 9:30 PM PT, from the 9:22 PM audit)
+A prediction may only use what was known at its own cutoff. The order in time is T24 (earliest), then T6, then T90 (closest to departure).
+- A **T6** model may use T24 observations of the same flight. It must **never** use T90 observations: they are recorded after the T6 prediction time, which leaks future information.
+- A **T90** model may use T24 and T6 observations of the same flight.
+- A **T24** model may use neither.
+- Splits stay by study day, so the three horizon records of one flight never straddle train, validation and test.
+Any multi-horizon model, supervised or not, must pass a test that fails if a later-horizon field reaches an earlier-horizon input.
+
+## Using unlabelled records without weakening the labelled target
+Unlabelled records are not thrown away. Under the causality rule they can: (1) train unsupervised and self-supervised representations on T24, T6 and T90 rows from training days only; (2) feed self-training, with guesses reported but never stored as labels; (3) under Option A, inherit a real physical-outcome label from the same flight, which turns unlabelled T24 and T90 rows into labelled ones. Excluded and sealed-test rows never enter any of these.
 
 ## What **not** to do
 - Do not change the signed Cycle 2 target retroactively.
