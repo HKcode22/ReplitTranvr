@@ -27,3 +27,18 @@ test("sealed test rows are not read, and too few rows give no weights",()=>{
  assert.equal(out.weights.size,0);
  assert.equal(out.report.bounds.train.records,5);
 });
+
+import {labelGapReasons} from "../scripts/uv022-phase7b-missing-labels.mjs";
+test("each row without a label gets a reason the row can show, and sealed rows are not read",()=>{
+ const r=(horizon,split,label,excluded)=>({horizon,split,label,excluded});
+ const got=labelGapReasons([
+  r("T-6h","train",1),r("T-6h","train",null),r("T-24h","train",null),r("T-90m","validation",null),
+  r("T-6h","test",1),r("T-6h","train",null,true)]);
+ assert.deepEqual(got,{
+  "T-24h|train|DESIGN_HORIZON_NOT_LABELLED":1,
+  "T-6h|test|SEALED_TEST_NOT_READ":1,
+  "T-6h|train|INVALID_EVIDENCE":1,
+  "T-6h|train|LABELLED":1,
+  "T-6h|train|NO_OUTCOME_STORED_CAUSE_NEEDS_OUTCOME_TABLES":1,
+  "T-90m|validation|DESIGN_HORIZON_NOT_LABELLED":1});
+});

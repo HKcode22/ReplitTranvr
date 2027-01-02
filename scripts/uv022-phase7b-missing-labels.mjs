@@ -83,7 +83,26 @@ export function missingLabelReport(rows){
   weighting="INVERSE_PROBABILITY_STABILISED_CLIPPED";
  }
  const largest=differences(train,columns);
- return {weights,report:{bounds,weighting,effectiveSampleSize,
+ return {weights,report:{bounds,labelGaps:labelGapReasons(rows),weighting,effectiveSampleSize,
   // Above 0.1 is the usual sign that the groups differ.
   inputsThatDiffer:largest.filter(x=>x.standardisedDifference>0.1).slice(0,15)}};
+}
+
+/**
+ * Why each row has no label, by horizon and split. Only reasons the row itself
+ * can show are named; a 6-hour row with no label stays one group, because
+ * "outcome not bought", "window elapsed" and "not yet due" need the outcome
+ * tables (checklist item 211). Sealed test rows are counted, never read.
+ */
+export function labelGapReasons(rows){
+ const out={};
+ for(const r of rows){
+  const reason=r.excluded?"INVALID_EVIDENCE"
+   :r.split==="test"?"SEALED_TEST_NOT_READ"
+   :r.horizon!=="T-6h"?"DESIGN_HORIZON_NOT_LABELLED"
+   :known(r)?"LABELLED":"NO_OUTCOME_STORED_CAUSE_NEEDS_OUTCOME_TABLES";
+  const key=`${r.horizon}|${r.split}|${reason}`;
+  out[key]=(out[key]??0)+1;
+ }
+ return Object.fromEntries(Object.entries(out).sort(([a],[b])=>a<b?-1:1));
 }
