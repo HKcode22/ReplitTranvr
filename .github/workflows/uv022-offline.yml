@@ -6,7 +6,7 @@ on:
   # the Actions UI. The explicit push-path trigger remains usable without
   # changing main, and ordinary engineering commits queue no hosted jobs.
   push:
-    branches: [phase6b/data-collection]
+    branches: [uv022-scratch/ci-check]
     paths:
       - '.github/uv022-run-batch.trigger'
   workflow_dispatch:
