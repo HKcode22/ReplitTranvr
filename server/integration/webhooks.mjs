@@ -10,7 +10,7 @@
 import { createHmac, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { readPrivateJson, updatePrivateJson, canonicalUtc, plainObject } from './private-file.mjs';
 import { validAgencyId } from './api-keys.mjs';
-import { readBookings } from './bookings.mjs';
+import { readBookings, watchedFlight } from './bookings.mjs';
 import { readJson, readJsonl } from '../live/store.mjs';
 
 export const EVENT_TYPES = ['booking.created', 'booking.updated', 'booking.cancelled', 'alert.level_changed'];
@@ -167,6 +167,15 @@ export function releaseHeld({ queuePath }, now = new Date()) {
 
 const dayList = (from, to) => { const out = []; for (let d = new Date(from + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= to; d = new Date(d.getTime() + 86_400_000)) out.push(d.toISOString().slice(0, 10)); return out; };
 
+// The feed's flight key is "<carrier><number>|<origin>|<date>". The carrier may be
+// the operating airline found by the feed, so number, origin and date are compared.
+function sameFlight(key, segment) {
+  const [flight, origin, date] = key.split('|');
+  if (origin === undefined) return true;
+  const w = watchedFlight(segment);
+  return flight.replace(/^[A-Z0-9]{2}/, '').replace(/^0+/, '') === w.flightNumber && origin === w.origin && date === w.date;
+}
+
 /**
  * Reads the live feed's advisor level changes (alerts/log/<day>.jsonl, as written
  * by server/live/feed.mjs) since the last run and turns those on API bookings into
@@ -186,9 +195,12 @@ export async function alertEvents({ store, bookingsPath, cursorPath }, { now = n
     const rows = await readJsonl(store, `alerts/log/${day}.jsonl`);
     const from = day === cursor.day ? cursor.line : 0;
     rows.slice(from).forEach((row, k) => {
-      const [tripId, idx] = String(row.id ?? '').split(':');
+      const [tripId, idx, ...rest] = String(row.id ?? '').split(':');
       const b = byTrip.get(tripId), flightIndex = Number(idx);
-      if (!b || !Number.isSafeInteger(flightIndex) || !b.segments[flightIndex]) { skipped++; return; }
+      // A cancelled booking gets no alerts, and an alert logged before an
+      // itinerary change must not be attached to the flight now at that position.
+      if (!b || b.status !== 'confirmed' || !Number.isSafeInteger(flightIndex) || !b.segments[flightIndex] ||
+          !sameFlight(rest.join(':'), b.segments[flightIndex])) { skipped++; return; }
       const card = cards[`${tripId}:${flightIndex}`];
       const seg = b.segments[flightIndex];
       events.push({ id: eventId(['alert.level_changed', row.id, String(row.at), String(row.from), String(row.to)]),

@@ -5,7 +5,7 @@ _Generated 2027-01-02 03:20 UTC. Captures mean: of all serious delays or cancell
 1. [Models by goal](MODELS.md): what predicts what, how good, how they combine.
 2. [Every experiment](EXPERIMENTS.md): question, result, decision, number of runs.
 3. [Code and data map](CODE_AND_DATA_MAP.md): `server/` versus `scripts/`, data sources.
-4. Daily progress: [Dec 28](progress/2026-12-28.md), [Dec 29](progress/2026-12-29.md), [Dec 30](progress/2026-12-30.md), [Dec 31](progress/2026-12-31.md), [Jan 1](progress/2027-01-01.md).
+4. [Daily progress reports](../../checkpoints-progress/daily-reports/README.md).
 5. [The plan and checklist](../../governance/COMBINED_PRODUCT/EXECUTION_PLAN.md): open work first.
 
 ## In five lines
@@ -16,4 +16,4 @@ _Generated 2027-01-02 03:20 UTC. Captures mean: of all serious delays or cancell
 - So: **not customer ready.**
 
 ## How these files stay current
-Each time work advances, the day's report gets a timestamped entry saying what was built, what was run, what it showed and what is next.
+Each time work advances, the day's report in `checkpoints-progress/daily-reports/` gets a timestamped entry saying what was built, what was run, what it showed and what is next.

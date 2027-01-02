@@ -160,7 +160,7 @@ export function createBookingApi({ env = process.env, paths = integrationPaths(e
             if (held) input.source = held.source;
           } else input = parseJson(raw);
           const args = {agencyId:who.agencyId,idKey,input,now:now()};
-          receipt = commitBookingRequest(paths.bookingsPath,args,{key:replayKey,fingerprint});
+          receipt = commitBookingRequest(paths.bookingsPath,args,{key:replayKey,fingerprint,anonymous:!idem});
           if (receipt.fingerprint !== fingerprint) return {status:409,body:{error:'IDEMPOTENCY_CONFLICT'}};
           result = receipt.result;
         } else result = receipt.result;

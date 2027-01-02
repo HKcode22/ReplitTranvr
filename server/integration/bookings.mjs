@@ -261,7 +261,7 @@ export function readBookingRequest(path, key, agencyId) {
   if (r && r.agencyId !== agencyId) throw Error('Booking receipt agency mismatch');
   return r ?? null;
 }
-export function commitBookingRequest(path, args, {key, fingerprint}) {
+export function commitBookingRequest(path, args, {key, fingerprint, anonymous = false}) {
   if (!digest(key) || !digest(fingerprint)) throw Error('Invalid booking receipt digest');
   return updatePrivateJson(path, EMPTY, checkStore, data => {
     const receipts = checkRequests(data), prior = receipts.find(r => r.key === key);
@@ -269,10 +269,17 @@ export function commitBookingRequest(path, args, {key, fingerprint}) {
       if (prior.agencyId !== args.agencyId) throw Error('Booking receipt agency mismatch');
       return {result: prior};
     }
-    if (receipts.length >= MAX_REQUEST_RECEIPTS) throw Error('BOOKING_RECEIPT_CAPACITY: review retention before accepting more');
+    // When full, make room by dropping the oldest FINISHED request that had no
+    // Idempotency-Key: nobody can ever replay it. Keyed receipts are never dropped.
+    let kept = receipts;
+    if (kept.length >= MAX_REQUEST_RECEIPTS) {
+      const spare = kept.findIndex(r => r.anonymous && r.response !== null);
+      if (spare >= 0) kept = kept.filter((_, i) => i !== spare);
+    }
+    if (kept.length >= MAX_REQUEST_RECEIPTS) throw Error('BOOKING_RECEIPT_CAPACITY: review retention before accepting more');
     const tx = changeBooking(data, args);
-    const receipt = {key, fingerprint, agencyId: args.agencyId, at: args.now.toISOString(), result: tx.result, response: null};
-    return {next: {...(tx.next ?? data), requestReceipts: [...receipts, receipt]}, result: receipt};
+    const receipt = {key, fingerprint, agencyId: args.agencyId, at: args.now.toISOString(), result: tx.result, response: null, ...(anonymous ? {anonymous: true} : {})};
+    return {next: {...(tx.next ?? data), requestReceipts: [...kept, receipt]}, result: receipt};
   });
 }
 export function completeBookingRequest(path, {key, fingerprint, agencyId, response}) {

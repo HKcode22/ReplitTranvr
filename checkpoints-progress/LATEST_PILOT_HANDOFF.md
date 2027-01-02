@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Booking API no longer stops after 128 writes; no alerts for cancelled or replaced flights. Daily reports moved.** [Checkpoint](./2027-01-02/2027-01-02T04-51-31-426Z-0125e00bbf89.md).
+
 **X99 launched: model without observed weather, compared with X71 and replayed. Result pending.** [Checkpoint](./2027-01-02/2027-01-02T04-23-11-517Z-a53ba451ed6c.md).
 
 **X98 done: flight status, usual inbound, forecasts and FAA notices matter; observed weather does not.** [Checkpoint](./2027-01-02/2027-01-02T04-22-33-037Z-73d7d58bc4c0.md).
