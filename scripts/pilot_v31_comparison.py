@@ -59,7 +59,9 @@ def run(out):
     t2b.main(out/"t2b");t2d.main(out/"t2d")
     hist=pd.read_parquet(out/"t2b/zx_hist_2h.parquet");live=pd.read_parquet(out/"t2d/zx_live_2h.parquet")
     keys,full=v31_matrix(hist,live,meta)
-    (out/"matrix.json").write_text(json.dumps({"features":meta["features"],"rows":[[None if pd.isna(v) else float(v) for v in r] for r in full.to_numpy()]}))
+    with (out/"matrix.json").open("w") as f:
+        f.write(json.dumps({"features":meta["features"]})+"\n")
+        for r in full.to_numpy():f.write(json.dumps([None if v!=v else float(v) for v in r])+"\n")
     subprocess.run(["node",str(ROOT/"scripts/pilot-v31-score.mjs"),str(out/"matrix.json"),str(out/"v31.json")],check=True)
     keys["v31"]=json.loads((out/"v31.json").read_text())
     tables,_,_=x100.build(out,("T150",));m=tables["T150"]

@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**V3.1 comparison failed once on file size; fixed by streaming rows and relaunched.** [Checkpoint](./2027-01-02/2027-01-02T05-50-12-622Z-40c037bec28f.md).
+
 **V3.1 comparison launched in CI as a labelled lower bound for V3.1.** [Checkpoint](./2027-01-02/2027-01-02T05-40-19-641Z-c05aa007d275.md).
 
 **T2d with real NWS: 402,533 hub departures have history, registry, FAA and NWS inputs rebuilt.** [Checkpoint](./2027-01-02/2027-01-02T05-37-07-172Z-7ba01feeca30.md).
