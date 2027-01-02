@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**X98 launched: which live sources the best model actually needs. Result pending.** [Checkpoint](./2027-01-02/2027-01-02T03-18-24-608Z-a1f32ef7a203.md).
+
 **X97 not adopted: recent cancellation rates did not improve cancellation prediction.** [Checkpoint](./2027-01-01/2027-01-01T17-11-01-355Z-b47e891573e3.md).
 
 **X97 launched: do recent cancellation rates help predict cancellations? Result pending.** [Checkpoint](./2027-01-01/2027-01-01T16-40-41-804Z-87c4dc448e67.md).
