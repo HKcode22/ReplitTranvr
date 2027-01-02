@@ -40,7 +40,7 @@ The owner said on January 1 that the deadline may move because the work is not r
   - [x] T2a Base feature code kept in pilot, with fingerprints ([folder](../../scripts/official-base/README.md)).
   - [ ] T2b Flight history inputs and aircraft registry, June-September 2025. Partly done: CI run 53251744389 rebuilt flight-history and aircraft-registry inputs for 1.8 million flights, Jul-Sep 2025 (91 of the official model's history inputs). The FAA ground-stop and delay notices, NWS weather and inbound-plane inputs are NOT built yet, so the V3.1 comparison (T2c to T2e) cannot run.
   - [ ] T2c Weather reports and forecasts.
-  - [ ] T2d FAA notices and storm warnings.
+  - [ ] T2d FAA notices and storm warnings. Running in CI: `scripts/pilot_t2d_faa_inputs.py` (uses the pilot's FAA event and plan parquets, original builder unchanged).
   - [ ] T2e Check input coverage against what the model was trained with, then score both on identical flights.
 - [ ] **T3** Save and replay the 6.5-hour early-warning model. **In progress: X100**; the service now handles both horizons.
 - [ ] **T8** Choose advisor alert lines on May-June and check them on later months (**in progress: X100**).
