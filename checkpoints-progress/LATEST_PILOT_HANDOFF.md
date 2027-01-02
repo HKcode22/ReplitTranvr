@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**V3.1 comparison read (lower bound); X101 read; X75/X94/X100 rerun** [Checkpoint](./2027-01-02/2027-01-02T10-31-11-293Z-75ad7ead77ea.md).
+
 **Fix the X99 row in the experiments guide.** [Checkpoint](./2027-01-02/2027-01-02T06-00-42-557Z-0344964051b3.md).
 
 **X99 recorded: no observed-weather model is not measurably worse and replays cleanly.** [Checkpoint](./2027-01-02/2027-01-02T06-00-34-632Z-6730edb70f08.md).
