@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np,pandas as pd
 import pilot_t2b_history_inputs as t2b
 import pilot_t2d_faa_inputs as t2d
+import pilot_t2f_official_features as t2f
 import pilot_candidate_scorer as scorer
 import pilot_x100_serving_variants as x100
 import pilot_x94_forecast_replay as x94
@@ -43,6 +44,20 @@ def v31_matrix(hist,live,meta):
     keys=pd.DataFrame({"date":date.dt.strftime("%Y-%m-%d"),"origin":z.origin,"dest":z.dest,"carrier":z.carrier,"minute":z.dep_min})
     return keys,full
 
+def official_v31(out,meta,hist,live):
+    """Official feature code (T2f) for everything it can build, plus the z_ inputs from T2b/T2d."""
+    t2f.main(out/"t2f");m=pd.read_parquet(out/"t2f/official_matrix.parquet")
+    keys=m[["date","origin","dest","carrier","minute","flight_num"]].copy()
+    full=m[[c for c in m.columns if c.startswith("f_")]].rename(columns=lambda c:c[2:])
+    z=hist.merge(live,on=["flight_date","carrier","flight_num","origin","dest","dep_min"],how="inner",suffixes=("","_live"))
+    z=z.drop_duplicates(["flight_date","carrier","flight_num","origin","dest","dep_min"],keep=False)
+    z=z.assign(date=z.flight_date.dt.strftime("%Y-%m-%d"),minute=z.dep_min.astype(int))
+    zc=[c for c in z.columns if c.startswith("z_") and c in meta["features"]]
+    k=["date","carrier","flight_num","origin","dest","minute"]
+    joined=keys.assign(_i=np.arange(len(keys))).merge(z[k+zc],on=k,how="left").sort_values("_i")
+    for c in zc:full[c]=joined[c].to_numpy()
+    return keys.drop(columns="flight_num"),full.reindex(columns=meta["features"])
+
 def brier(p,y):return float(np.mean((p-y)**2))
 def capture(p,y,dates,share=.10):
     """Mean over days of the share of that day's serious delays inside the day's top `share` of scores."""
@@ -53,12 +68,12 @@ def capture(p,y,dates,share=.10):
         k=max(1,int(round(share*len(i))));top=i[np.argsort(-p[i],kind="stable")[:k]];out.append(y[top].sum()/y[i].sum())
     return float(np.mean(out))
 
-def run(out):
+def run(out,official=False):
     out.mkdir(parents=True,exist_ok=True)
     meta=json.load(gzip.open(ROOT/"models/combined/v3/h2_material_c2v3.meta.json.gz","rt"))
     t2b.main(out/"t2b");t2d.main(out/"t2d")
     hist=pd.read_parquet(out/"t2b/zx_hist_2h.parquet");live=pd.read_parquet(out/"t2d/zx_live_2h.parquet")
-    keys,full=v31_matrix(hist,live,meta)
+    keys,full=official_v31(out,meta,hist,live) if official else v31_matrix(hist,live,meta)
     with (out/"matrix.jsonl").open("w") as f:
         f.write(json.dumps({"features":meta["features"]})+"\n")
         for r in full.to_numpy():f.write(json.dumps([None if v!=v else float(v) for v in r])+"\n")
@@ -70,7 +85,7 @@ def run(out):
     m=m[m.date.str[:7].isin(MONTHS)]
     left=m[["date","origin","dest","carrier","minute","x71","material_60"]].drop_duplicates(KEY,keep=False)
     joined=left.merge(keys.drop_duplicates(KEY,keep=False),on=KEY,how="inner").dropna(subset=["material_60"])
-    report={"schema":"travnr-v31-comparison-v1","lowerBoundForV31":True,"promotionAllowed":False,"matchedFlights":int(len(joined)),
+    report={"schema":"travnr-v31-comparison-v1","lowerBoundForV31":True,"officialFeatureCode":official,"promotionAllowed":False,"matchedFlights":int(len(joined)),
             "x71Flights":int(len(m)),"v31Rows":int(len(keys)),"inputsRebuilt":int(full.notna().any().sum()),"inputsInModel":len(meta["features"]),"periods":{}}
     y_all=joined.material_60.to_numpy();dates=joined.date.to_numpy()
     for name,months in (("Jul-Aug",MONTHS[:2]),("Sep",MONTHS[2:]),("Jul-Sep",MONTHS)):
@@ -83,4 +98,4 @@ def run(out):
         print("V31_PERIOD",name,json.dumps({k:v for k,v in report["periods"][name].items() if k!="x71MinusV31"}),ci["interval95"],flush=True)
     (out/"report.json").write_text(json.dumps(report,indent=2))
     print("V31_RESULT",json.dumps({k:report[k] for k in ("matchedFlights","inputsRebuilt","inputsInModel")}),flush=True)
-if __name__=="__main__":run(Path(sys.argv[1]))
+if __name__=="__main__":run(Path(sys.argv[1]),official="--official" in sys.argv)

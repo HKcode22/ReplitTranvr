@@ -1,10 +1,12 @@
-name: Pilot V3.1 comparison
+name: Pilot V3.1 comparison (official feature code)
 on:
   push:
     branches: [pilot]
     paths:
       - 'scripts/pilot_v31_comparison.py'
       - 'scripts/pilot-v31-score.mjs'
+      - 'scripts/pilot_t2f_official_features.py'
+      - 'scripts/test_pilot_t2f_official_features.py'
       - 'scripts/test_pilot_v31_comparison.py'
       - '.github/workflows/pilot-v31-comparison.yml'
   workflow_dispatch:
@@ -35,7 +37,7 @@ jobs:
           python -m pip install -r scripts/requirements-research.txt pyarrow==18.1.0
           PYTHONPATH=scripts python -m unittest -v test_pilot_v31_comparison
       - name: Build six-hub forecast cohort and fit
-        run: PYTHONPATH=scripts python scripts/pilot_v31_comparison.py out
+        run: PYTHONPATH=scripts python scripts/pilot_v31_comparison.py out --official
       - uses: actions/upload-artifact@v4
         if: always()
         with:
