@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**X99 saved as a candidate model set** [Checkpoint](./2027-01-02/2027-01-02T10-49-47-213Z-696434b2f519.md).
+
 **T2f: workflow tests and report entry** [Checkpoint](./2027-01-02/2027-01-02T10-44-29-858Z-ac7513814551.md).
 
 **T2f: official feature code for V3.1 inputs; comparison rerun launched** [Checkpoint](./2027-01-02/2027-01-02T10-44-21-823Z-6e75fa57369c.md).
