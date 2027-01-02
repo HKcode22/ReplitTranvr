@@ -38,7 +38,7 @@ The owner said on January 1 that the deadline may move because the work is not r
 - [ ] **T2** Compare X71 with the official V3.1 on the same July-September 2025 flights (A7).
 - [ ] **T3** Save and replay the 6.5-hour early-warning model.
 - [ ] **T4** Cancellation: find information known in advance (schedule cuts, ground stops); study the November 2025 shock (A6, X93).
-- [ ] **T5** One model for each combination of available sources, guided by T1 (A3b). First candidate: drop observed weather reports (one less live feed), then save and replay it.
+- [ ] **T5** One model for each combination of available sources, guided by T1 (A3b). First candidate: drop observed weather reports (one less live feed), then save and replay it. **In progress: X99** ([script](../../scripts/pilot_x99_no_observed_weather.py)).
 - [ ] **T6** Put the all-airport model (X84) into the service and replay it (X86).
 - [ ] **T7** Finish the scorecards: by route, missing inputs, refused requests (S1-S3).
 

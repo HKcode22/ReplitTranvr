@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**X99 launched: model without observed weather, compared with X71 and replayed. Result pending.** [Checkpoint](./2027-01-02/2027-01-02T04-23-11-517Z-a53ba451ed6c.md).
+
 **X98 done: flight status, usual inbound, forecasts and FAA notices matter; observed weather does not.** [Checkpoint](./2027-01-02/2027-01-02T04-22-33-037Z-73d7d58bc4c0.md).
 
 **Plan reorganized (nothing removed), plain-language guides and daily reports added, deadline move to Jan 12 proposed; X98 running.** [Checkpoint](./2027-01-02/2027-01-02T03-21-54-606Z-fbbb021cf76b.md).
