@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Email parser now reads quoted-printable itineraries with non-ASCII characters.** [Checkpoint](./2027-01-02/2027-01-02T05-01-02-910Z-20bf0160e351.md).
+
 **Booking API follow-ups and alert-setting fixes done; 1319 JavaScript tests pass locally. X100 and X101 running.** [Checkpoint](./2027-01-02/2027-01-02T05-00-43-602Z-80338f6d8921.md).
 
 **Service handles 2.5 and 6.5 hour models. X100 (early and no-FAA models, alert lines) and X101 (cancellation designs) launched.** [Checkpoint](./2027-01-02/2027-01-02T04-59-22-990Z-fb0ae84a6df0.md).

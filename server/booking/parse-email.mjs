@@ -3,7 +3,15 @@
 // No names, PNRs, emails, message IDs, body text or passenger details are returned.
 import {createHmac} from 'node:crypto';
 const MAX=512*1024;
-function lineDecode(x){return x.replace(/=\r?\n/g,'').replace(/=([0-9a-fA-F]{2})/g,(_,b)=>String.fromCharCode(parseInt(b,16)));}
+// Quoted-printable encodes BYTES. Collect them all, then decode as UTF-8, so a
+// dash or an accented letter survives instead of turning into several characters.
+function lineDecode(x){
+ const joined=x.replace(/=\r?\n/g,'');
+ const parts=joined.split(/=([0-9a-fA-F]{2})/);
+ const out=Buffer.concat(parts.map((p,i)=>i%2?Buffer.from([parseInt(p,16)]):Buffer.from(p,'utf8'))).toString('utf8');
+ if(out.includes('\uFFFD'))throw Error('Invalid UTF-8');
+ return out;
+}
 function unfold(s){return s.replace(/\r?\n[ \t]+/g,' ');}
 function splitHeader(raw){
  const match=/\r?\n\r?\n/.exec(raw);
