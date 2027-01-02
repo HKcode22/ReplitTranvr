@@ -26,6 +26,7 @@ def run(itinerary,sets,log,table=None):
             "snapshot":itinerary.get("snapshot") or [],"statusCoverage":itinerary.get("statusCoverage") or [],"usualInbound":f.get("usualInbound")}
         out=svc.score_routed(sets,request)
         if out["status"]=="SCORED":shadow.record_prediction(log,flight,out,itinerary["asOf"])
+        else:shadow.record_refusal(log,flight,out,itinerary["asOf"])
         results.append({"flight":f"{f['carrier']} {f['flight']} {f['origin']}-{f['dest']}","score":out})
     connections=[]
     for a,b in zip(itinerary["flights"],itinerary["flights"][1:]):

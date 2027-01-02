@@ -21,4 +21,9 @@ class ScorecardTests(unittest.TestCase):
             (Path(d)/"shadow-a.jsonl").write_text(json.dumps({"kind":"prediction","id":"AA|1|ORD|CMH|t","probabilities":{"material_60":.1}}))
             r=sc.build(d,"material_60")
         self.assertEqual(r["flights"],0);self.assertEqual(r["unmatchedPredictions"],1)
+    def test_refusals_are_counted_by_reason(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d)/"shadow-a.jsonl").write_text("\n".join(json.dumps({"kind":"refusal","id":str(i),"reason":"no FAA"}) for i in range(3)))
+            r=sc.build(d,"material_60")
+        self.assertEqual(r["refusedRequests"],{"count":3,"byReason":{"no FAA":3}})
 if __name__=="__main__":unittest.main()

@@ -31,4 +31,13 @@ class ShadowTests(unittest.TestCase):
             log.record_prediction(path,flight(2),scored(.3),when);self.assertEqual(len(log.read(path)),3);self.assertTrue(log.verify(path,saved))
             path.write_text(path.read_text().splitlines(True)[0])
             with self.assertRaises(ValueError):log.verify(path,saved)
+class RefusalTests(unittest.TestCase):
+    def test_refusal_is_recorded_once_and_never_as_a_prediction(self):
+        with tempfile.TemporaryDirectory() as t:
+            path=Path(t)/"log.jsonl";no={"status":"NO_SCORE","reason":"missing schedule fields: carrier","refusedBy":{"set-a":"no FAA"}}
+            self.assertTrue(log.record_refusal(path,flight(1),no,"2027-01-03T10:00:00Z"))
+            self.assertFalse(log.record_refusal(path,flight(1),no,"2027-01-03T10:00:00Z"))
+            with self.assertRaises(ValueError):log.record_refusal(path,flight(1),scored(.1),"2027-01-03T10:00:00Z")
+            rows=log.read(path);self.assertEqual([r["kind"] for r in rows],["refusal"]);self.assertNotIn("probabilities",rows[0])
+            self.assertEqual(rows[0]["refusedBy"],{"set-a":"no FAA"})
 if __name__=="__main__":unittest.main()

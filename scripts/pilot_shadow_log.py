@@ -62,6 +62,14 @@ def record_prediction(path,flight,scored,made_at):
                 if r["probabilities"]!=body["probabilities"]:raise ValueError("SHADOW_REFUSED: a frozen forecast cannot be replaced")
                 return False
     return append(path,body,once)
+def record_refusal(path,flight,scored,made_at):
+    """S3: a request the service refused is kept too, so scorecards can show how often and why. No probabilities are stored."""
+    if scored.get("status")=="SCORED":raise ValueError("a scored result is a prediction, not a refusal")
+    body={"kind":"refusal","id":flight_id(flight),"madeAt":made_at,"schedDep":flight.get("schedDep"),"reason":str(scored.get("reason","")),
+        "refusedBy":{str(k):str(v) for k,v in (scored.get("refusedBy") or {}).items()}}
+    def once(rows):
+        return not any(r["kind"]=="refusal" and (r["id"],r["madeAt"],r["reason"])==(body["id"],made_at,body["reason"]) for r in rows)
+    return append(path,body,once)
 def record_outcome(path,flight,known_at,cancelled,departure_delay_minutes=None):
     if moment(known_at)<moment(flight["schedDep"]) and not cancelled:raise ValueError("SHADOW_REFUSED: outcome before departure")
     if not cancelled and departure_delay_minutes is None:raise ValueError("a flown flight needs its departure delay")
