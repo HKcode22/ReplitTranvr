@@ -90,7 +90,19 @@ export function parseDotLines(text) {
   }
   return out;
 }
-export function thresholdsFor(horizon, lines = parseDotLines(process.env.LIVE_ALERT_DOT_LINES)) {
+// A mistyped setting must not stop every alert: warn once and use the shared lines.
+let warnedDotLines = null;
+function configuredDotLines() {
+  try { return parseDotLines(process.env.LIVE_ALERT_DOT_LINES); }
+  catch (e) {
+    if (warnedDotLines !== process.env.LIVE_ALERT_DOT_LINES) {
+      warnedDotLines = process.env.LIVE_ALERT_DOT_LINES;
+      console.error(`[alerts] ${e.message}. Using the shared alert lines.`);
+    }
+    return null;
+  }
+}
+export function thresholdsFor(horizon, lines = configuredDotLines()) {
   const l = lines?.[String(horizon)];
   if (!l) return THRESHOLDS;
   return { ...THRESHOLDS, act: { ...THRESHOLDS.act, dot: l.act }, watch: { ...THRESHOLDS.watch, dot: l.watch } };

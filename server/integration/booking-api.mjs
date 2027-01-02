@@ -96,17 +96,30 @@ export function recoverPendingBookingRequests(paths,{now=()=>new Date()}={}) {
   return withBookingIndexWrite(paths.requestLockPath??paths.bookingsPath+'.requests',()=>drainLocked(paths,now));
 }
 
+// Checking a key is deliberately slow, so guesses are counted per address and
+// refused before that work once there are too many in a minute.
+function failureLimiter(perMinute = 20) {
+  const fails = new Map();
+  const slot = (ip, now) => { const w = Math.floor(now / 60_000); let f = fails.get(ip);
+    if (!f || f.w !== w) { if (fails.size > 10_000) fails.clear(); f = { w, n: 0 }; fails.set(ip, f); } return f; };
+  return { blocked: (ip, now) => slot(ip, now).n >= perMinute, record: (ip, now) => { slot(ip, now).n++; } };
+}
+
 export function createBookingApi({ env = process.env, paths = integrationPaths(env), now = () => new Date() } = {}) {
   const idKey = env.PILOT_INTEGRATION_ID_KEY;
   if (typeof idKey !== 'string' || idKey.length < 32) throw Error('Set PILOT_INTEGRATION_ID_KEY (32+ random characters) in Secrets');
   const allow = rateLimiter();
+  const guesses = failureLimiter();
 
   return createServer({headersTimeout:15000,requestTimeout:20000,keepAliveTimeout:5000,maxHeaderSize:8192},async (req, res) => {
     try {
       const url = new URL(req.url, 'http://local');
       if (req.method === 'GET' && url.pathname === '/v1/health') return send(res, 200, { ok: true });
+      const ip = req.socket.remoteAddress ?? '';
+      if (guesses.blocked(ip, now().getTime())) return send(res, 429, { error: 'RATE_LIMITED' }, { 'retry-after': '60' });
       const auth = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '');
       const who = auth ? verifyApiKey(paths.keysPath, auth[1]) : null;
+      if (!who && auth) guesses.record(ip, now().getTime());
       if (!who) return send(res, 401, { error: 'UNAUTHORIZED' }, { 'www-authenticate': 'Bearer' });
       if (!allow(who.keyId, now().getTime())) return send(res, 429, { error: 'RATE_LIMITED' }, { 'retry-after': '60' });
       const m = /^\/v1\/bookings(?:\/([^/]+)(\/cancel)?)?$/.exec(url.pathname);

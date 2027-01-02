@@ -144,6 +144,20 @@ export function tripIdFor(idKey, agencyId, bookingId) {
   return createHmac('sha256', idKey).update(`travnr-agency-booking-v1\n${agencyId}\n${bookingId}`).digest('hex').slice(0, 24);
 }
 
+// Re-deriving every segment on every read grows with the store. A stored segment
+// that has already passed is recognised by its exact content; any change rechecks.
+const verifiedSegments = new Set();
+const MAX_VERIFIED = 50_000;
+function segmentIsCanonical(seg) {
+  const key = JSON.stringify(seg);
+  if (verifiedSegments.has(key)) return true;
+  if (Object.keys(seg).length !== STORED_FIELDS.length ||
+      JSON.stringify(checkSegment(inputOf(seg))) !== JSON.stringify(Object.fromEntries(STORED_FIELDS.map(k => [k, seg[k]])))) return false;
+  if (verifiedSegments.size >= MAX_VERIFIED) verifiedSegments.clear();
+  verifiedSegments.add(key);
+  return true;
+}
+
 function checkStore(data) {
   if (!plainObject(data) || data.schema !== 'travnr-agency-bookings-v2' || !Array.isArray(data.bookings) || data.bookings.length > MAX_BOOKINGS)
     throw Error('Unsupported agency bookings file');
@@ -153,8 +167,7 @@ function checkStore(data) {
         !canonicalUtc(b.receivedUtc) || !canonicalUtc(b.updatedUtc) || !Array.isArray(b.segments) || !Array.isArray(b.history))
       throw Error('Malformed agency booking record');
     for (const seg of b.segments) {
-      if (!plainObject(seg) || Object.keys(seg).length !== STORED_FIELDS.length ||
-          JSON.stringify(checkSegment(inputOf(seg))) !== JSON.stringify(Object.fromEntries(STORED_FIELDS.map(k => [k, seg[k]]))))
+      if (!plainObject(seg) || !segmentIsCanonical(seg))
         throw Error('Malformed agency booking segment');
     }
   }
@@ -226,6 +239,8 @@ export function upsertBooking(path, args) {
 // committed in the SAME private file replacement. No raw request or API key is
 // retained. Pending effects can be retried using the stored original result.
 const MAX_REQUEST_RECEIPTS = 128;
+// A client retries a request within minutes or hours, not days.
+const RECEIPT_RETRY_HOURS = 72;
 const digest = v => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
 function checkRequests(data) {
   const rows = data.requestReceipts ?? [];
@@ -270,10 +285,12 @@ export function commitBookingRequest(path, args, {key, fingerprint, anonymous = 
       return {result: prior};
     }
     // When full, make room by dropping the oldest FINISHED request that had no
-    // Idempotency-Key: nobody can ever replay it. Keyed receipts are never dropped.
+    // Idempotency-Key (nobody can ever replay it) or whose retry window has passed.
+    // Unfinished requests and recent keyed receipts are never dropped.
     let kept = receipts;
     if (kept.length >= MAX_REQUEST_RECEIPTS) {
-      const spare = kept.findIndex(r => r.anonymous && r.response !== null);
+      const expired = args.now.getTime() - RECEIPT_RETRY_HOURS * 3_600_000;
+      const spare = kept.findIndex(r => r.response !== null && (r.anonymous || Date.parse(r.at) < expired));
       if (spare >= 0) kept = kept.filter((_, i) => i !== spare);
     }
     if (kept.length >= MAX_REQUEST_RECEIPTS) throw Error('BOOKING_RECEIPT_CAPACITY: review retention before accepting more');

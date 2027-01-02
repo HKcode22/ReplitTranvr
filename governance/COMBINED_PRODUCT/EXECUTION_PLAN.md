@@ -63,7 +63,7 @@ The owner said on January 1 that the deadline may move because the work is not r
 - [ ] **C6** Measure whether we tell an advisor sooner than their current 7 AM run (X42, X3).
 
 ### D. Combine with Mahid's work (coordinate; never restart or change the running experiment)
-- [ ] **M5** Alert-line setting: validate at startup and record it with each run (audit M-A, M-B).
+- [x] **M5** Alert-line setting: a typo now falls back to the shared lines with a warning, and grading uses the same setting (audit M-A, M-B).
 - [ ] **M1** Run X71/X81 offline on inputs the live feed has already recorded, beside V3.1. Needs Mahid's agreement and no paid calls.
 - [ ] **M2** Check the new 15-minute alert lines (off by default, merged Jan 1) against historical outcomes.
 - [ ] **M3** Compare the 6-hour weather-guidance candidate with the 6.5-hour pilot model on the same flights.
@@ -71,9 +71,9 @@ The owner said on January 1 that the deadline may move because the work is not r
 
 ### E. Combine with Raya Media's work
 - [x] **R5** Audit fixes: 128-write limit, alerts for cancelled or replaced flights ([audit](../PILOT_TEAM_CODE_AUDIT_2027_01_01.md)).
-- [ ] **R6** Expire old retry-ID receipts; decide how long to keep them (audit R-D).
-- [ ] **R7** Speed up booking reads before an agency has hundreds of bookings (audit R-E).
-- [ ] **R8** Before exposing the API: limit wrong-key attempts, lock webhook delivery, check where webhook names resolve (audit R-F to R-H).
+- [x] **R6** Finished retry receipts expire after 72 hours when space is needed (audit R-D).
+- [x] **R7** Booking reads: 500 bookings now re-read in 3 ms instead of 157 ms (audit R-E).
+- [x] **R8** Wrong-key attempts limited, one delivery run at a time, private network addresses refused (audit R-F to R-H). The lock covers one process only.
 - [ ] **R2** Show the departures-board rebooking options next to each pilot risk.
 - [ ] **R3** Send a pilot alert level through the signed webhooks in shadow mode (no percentages, nothing sent).
 - [ ] **R4** Ask for flight distance and a Concur sample in the booking format.

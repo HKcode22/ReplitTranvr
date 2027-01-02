@@ -10,6 +10,8 @@
 import { createHmac, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { readPrivateJson, updatePrivateJson, canonicalUtc, plainObject } from './private-file.mjs';
 import { validAgencyId } from './api-keys.mjs';
+import { lookup as dnsLookup } from 'node:dns/promises';
+import { BlockList, isIP } from 'node:net';
 import { readBookings, watchedFlight } from './bookings.mjs';
 import { readJson, readJsonl } from '../live/store.mjs';
 
@@ -27,6 +29,17 @@ export function checkEndpointUrl(url) {
       /^(localhost|.*\.local|.*\.internal)$/i.test(u.hostname) || /^[0-9.]+$/.test(u.hostname) || u.hostname.startsWith('['))
     throw Error('Webhook URL must be a public https address with a host name and no password');
   return u.toString();
+}
+
+// Addresses a webhook must never reach: this machine, private and link-local networks.
+const privateNets = new BlockList();
+for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]])
+  privateNets.addSubnet(a, n, 'ipv4');
+for (const [a, n] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) privateNets.addSubnet(a, n, 'ipv6');
+export function isPrivateAddress(address) {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  const ip = mapped ? mapped[1] : address;
+  return !isIP(ip) || privateNets.check(ip, isIP(ip) === 4 ? 'ipv4' : 'ipv6');
 }
 
 function checkHooks(d) {
@@ -120,7 +133,14 @@ export function queueEvent({ hooksPath, queuePath }, event, now = new Date()) {
  * due delivery with a 10 second limit and retries failures after 1, 5, 30, 120 and
  * 360 minutes. Returns counts. fetchImpl is injectable for tests.
  */
-export async function deliverDue({ hooksPath, queuePath }, { mode = 'shadow', env = process.env, fetchImpl = globalThis.fetch, now = () => new Date() } = {}) {
+const delivering = new Set(); // one worker per queue in this process
+export async function deliverDue(paths, options = {}) {
+  if (delivering.has(paths.queuePath)) throw Error('Webhook delivery is already running');
+  delivering.add(paths.queuePath);
+  try { return await workQueue(paths, options); } finally { delivering.delete(paths.queuePath); }
+}
+async function workQueue({ hooksPath, queuePath }, { mode = 'shadow', env = process.env, fetchImpl = globalThis.fetch, now = () => new Date(),
+  lookup = fetchImpl === globalThis.fetch ? dnsLookup : null } = {}) {
   if (mode === 'send' && env.PILOT_WEBHOOK_SEND_AUTHORIZED !== 'YES')
     throw Error('Webhook sending is not authorized: set PILOT_WEBHOOK_SEND_AUTHORIZED=YES only after the agency and team approve it');
   const hooks = new Map(checkHooks(readPrivateJson(hooksPath, EMPTY_HOOKS)).endpoints.map(e => [e.id, e]));
@@ -135,11 +155,13 @@ export async function deliverDue({ hooksPath, queuePath }, { mode = 'shadow', en
     const body = JSON.stringify({ ...q.event, crm: crmActivity(q.event) });
     let status = null, error = null;
     try {
+      // A public-looking name can point inside the network. Checked at send time.
+      if (lookup && (await lookup(new URL(e.url).hostname, { all: true })).some(a => isPrivateAddress(a.address))) throw Error('PRIVATE_ADDRESS');
       const res = await fetchImpl(e.url, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10_000),
         headers: { 'content-type': 'application/json', 'user-agent': 'travnr-webhooks/1', 'travnr-event-id': q.eventId,
           'travnr-event-type': q.event.type, 'travnr-signature': signPayload(e.secret, body, Math.floor(now().getTime() / 1000)) }, body });
       status = res.status;
-    } catch (err) { error = err?.name === 'TimeoutError' ? 'TIMEOUT' : 'NETWORK'; }
+    } catch (err) { error = err?.message === 'PRIVATE_ADDRESS' ? 'PRIVATE_ADDRESS' : err?.name === 'TimeoutError' ? 'TIMEOUT' : 'NETWORK'; }
     const attempts = q.attempts + 1;
     if (status !== null && status >= 200 && status < 300) {
       outcome.set(q.eventId + q.endpointId, { status: 'delivered', attempts, lastStatus: status, lastError: null }); counts.delivered++;

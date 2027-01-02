@@ -13,8 +13,9 @@ import { levelOf, thresholdsFor, parseDotLines } from '../server/live/alerts.mjs
 
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const out = arg('--out') || 'explain-out';
-// Jan 1 2027: --dot-lines "24:0.35/0.5" grades with per-horizon alert lines (as LIVE_ALERT_DOT_LINES); default: the shared lines.
-const dotLines = parseDotLines(arg('--dot-lines') ?? '');
+// Jan 1 2027: --dot-lines "24:0.35/0.5" grades with per-horizon alert lines (as LIVE_ALERT_DOT_LINES); default: LIVE_ALERT_DOT_LINES, else the shared lines.
+// Default to the setting the alerts were sent with, so grading matches them.
+const dotLines = parseDotLines(arg('--dot-lines') ?? process.env.LIVE_ALERT_DOT_LINES ?? '');
 
 export async function readRun({ dir, prefix, includeChainHead = false }) {
   const files = {}; let chainHead = null;
