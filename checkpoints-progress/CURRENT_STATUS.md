@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Service handles 2.5 and 6.5 hour models. X100 (early and no-FAA models, alert lines) and X101 (cancellation designs) launched.** [Checkpoint](./2027-01-02/2027-01-02T04-59-22-990Z-fb0ae84a6df0.md).
+
 **Official model base feature code kept on pilot (comparison stage T2a). X99 still running.** [Checkpoint](./2027-01-02/2027-01-02T04-54-00-965Z-81337da1ef1f.md).
 
 **Team code audit recorded; checklist updated with Mahid and Raya items and the stages of the V3.1 comparison.** [Checkpoint](./2027-01-02/2027-01-02T04-53-19-218Z-5b6ac2f8f46f.md).

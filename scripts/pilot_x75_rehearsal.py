@@ -51,7 +51,7 @@ def as_of_view(legs,when):
 def accept(day,targets):
     """Never pass on nothing: every target needs enough scored flights and close enough scores."""
     return all(t in day["parity"] and day["flights"]>0 and day["parity"][t]["scored"]>=.95*day["flights"] and day["parity"][t]["within001"]>=.99 for t in targets)
-def replay_day(day,rows,legs,table,candidates,research,log,research_inputs=None,mismatches=None,taf=None):
+def replay_day(day,rows,legs,table,candidates,research,log,research_inputs=None,mismatches=None,taf=None,minutes=live.CUTOFF):
     """rows: matrix rows of one date with the flight number. research: {target: Series of research probabilities}."""
     today=[r for r in legs if r["date"]==day];index={};diffs={t:[] for t in candidates};skipped=0
     for r in today:
@@ -62,7 +62,7 @@ def replay_day(day,rows,legs,table,candidates,research,log,research_inputs=None,
     for i,row in rows.iterrows():
         leg=index.get((row.carrier,row.origin,row.dest,int(row.localMinute)))
         if leg is None:skipped+=1;continue
-        decision=live.utc(leg["schedDep"])-timedelta(minutes=live.CUTOFF);key=f"{leg['carrier']}{leg['flight']}|{leg['origin']}|{leg['dest']}"
+        decision=live.utc(leg["schedDep"])-timedelta(minutes=minutes);key=f"{leg['carrier']}{leg['flight']}|{leg['origin']}|{leg['dest']}"
         usual=table["table"].get(key) or {}
         flight={k:leg[k] for k in ("date","carrier","flight","origin","dest","schedDep","schedArr")}
         request={"asOf":decision.isoformat(),"snapshotAt":decision.isoformat(),"flight":flight,"base":{k:(None if pd.isna(row[k]) else row[k]) for k in fields if "_full_taf_" not in k},   # the service builds forecasts itself
@@ -77,8 +77,8 @@ def replay_day(day,rows,legs,table,candidates,research,log,research_inputs=None,
         if leg["cancelled"] or leg["depDelay"] is not None:
             shadow.record_outcome(log,flight,(live.utc(leg["schedDep"])+timedelta(days=2)).isoformat(),leg["cancelled"],leg["depDelay"])
         if mismatches is not None:
-            seen=as_of_view(nearby,decision);got={**live.same_day(flight,seen,live.HUBS),**live.usual_inbound(flight,seen,usual.get("name"),usual.get("share",float("nan")),live.HUBS)}
-            if taf:got.update(forecast.features(flight,taf,decision))
+            seen=as_of_view(nearby,decision);got={**live.same_day(flight,seen,live.HUBS,minutes),**live.usual_inbound(flight,seen,usual.get("name"),usual.get("share",float("nan")),live.HUBS,minutes)}
+            if taf:got.update(forecast.features(flight,taf,decision,minutes))
             for k,v in got.items():
                 w=float(research_inputs.loc[i,k]);same=(pd.isna(v) and pd.isna(w)) or abs(v-w)<1e-6
                 mismatches[k]=mismatches.get(k,0)+int(not same)

@@ -15,6 +15,7 @@ from datetime import datetime,timedelta,timezone
 HISTORY_DAYS=14;MIN_SEEN=3;MAX_TABLE_AGE_DAYS=3
 HUBS=("STL","ORD","ATL","DEN","DFW","LAX")
 CUTOFF=150;LEAD=210;WINDOW=720
+HORIZONS={"T150":150,"T390":390}   # minutes before departure each model horizon reads status up to
 SCOPES=("origin","carrier_origin","carrier","dest_departures")
 def utc(value):
     if value in (None,""):return None
@@ -46,13 +47,13 @@ def late_at(record,sched,cutoff):
     left=utc(record.get("actualDep"))
     if left is not None:return (left-sched)>=timedelta(minutes=60) if left<=cutoff else True
     return True if record.get("cancelled") or record.get("notDeparted") else None
-def same_day(flight,snapshot,covered=()):
-    departure=utc(flight["schedDep"]);cutoff=departure-timedelta(minutes=CUTOFF)
+def same_day(flight,snapshot,covered=(),minutes=CUTOFF):
+    departure=utc(flight["schedDep"]);cutoff=departure-timedelta(minutes=minutes);lead=minutes+LEAD-CUTOFF
     found={s:[0,0] for s in SCOPES}
     for r in snapshot:
         if r["origin"] not in HUBS:continue
         sched=utc(r["schedDep"]);gap=(departure-sched).total_seconds()/60
-        if not LEAD<=gap<=LEAD+WINDOW:continue
+        if not lead<=gap<=lead+WINDOW:continue
         bad=late_at(r,sched,cutoff)
         if bad is None:continue
         for scope,hit in (("origin",r["origin"]==flight["origin"]),("carrier_origin",r["origin"]==flight["origin"] and r["carrier"]==flight["carrier"]),
@@ -65,10 +66,10 @@ def same_day(flight,snapshot,covered=()):
         known_zero=complete[s] and not n
         out[f"today_{s}_material_60_share"]=bad/n if n else math.nan;out[f"today_{s}_n"]=float(n) if n or known_zero else math.nan
     return out
-def usual_inbound(flight,snapshot,usual_name,usual_share,covered=()):
+def usual_inbound(flight,snapshot,usual_name,usual_share,covered=(),minutes=CUTOFF):
     """usual_name: 'AA123' learned from previous days (None if unknown)."""
     out={"usual_found":0. if flight["origin"] in covered else math.nan,"usual_share":math.nan,"usual_turn_min":math.nan,"usual_known_delay":math.nan,"usual_slack_min":math.nan,"usual_state":math.nan}
-    departure=utc(flight["schedDep"]);cutoff=departure-timedelta(minutes=CUTOFF)
+    departure=utc(flight["schedDep"]);cutoff=departure-timedelta(minutes=minutes)
     options=[r for r in snapshot if usual_name and r["carrier"]+str(r["flight"])==usual_name and r["dest"]==flight["origin"]
              and timedelta(minutes=20)<=departure-utc(r["schedArr"])<=timedelta(hours=18)
              # The research rule looks only at arrivals of the same local service date, when both records say it.

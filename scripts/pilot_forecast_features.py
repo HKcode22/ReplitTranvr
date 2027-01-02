@@ -8,8 +8,8 @@ import math
 import pandas as pd
 import pilot_live_features as live
 import pilot_x30_full_forecast as x30
-def features(flight,taf,as_of):
-    departure=live.utc(flight["schedDep"]);cutoff=max(float(live.CUTOFF),(departure-as_of).total_seconds()/60);row={}
+def features(flight,taf,as_of,minutes=live.CUTOFF):
+    departure=live.utc(flight["schedDep"]);cutoff=max(float(minutes),(departure-as_of).total_seconds()/60);row={}
     for side,airport in (("origin",flight["origin"]),("dest",flight["dest"])):
         values=[math.nan]*13+[0.]
         if airport in live.HUBS and taf.get(airport):

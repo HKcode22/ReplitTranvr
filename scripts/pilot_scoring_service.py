@@ -43,6 +43,10 @@ def score(candidates,request):
         kinds={m.m.get("featureSet","SIX_HUB") for m in candidates.values()}
         if len(kinds)!=1:return no_score("models with different inputs cannot be served together")
         is_portable=kinds=={"PORTABLE"}
+        horizons={m.m.get("horizon","T150") for m in candidates.values()}
+        if len(horizons)!=1:return no_score("models with different horizons cannot be served together")
+        minutes=live.HORIZONS[next(iter(horizons))]
+        if is_portable and minutes!=live.CUTOFF:return no_score("the all-airport inputs exist only for the 150 minute horizon")
         if is_portable:base=portable.base_fields(flight)   # derived here so the training encoding is always used
         missing=[k for k in fields if base.get(k) in (None,"")]
         if missing:return no_score("missing schedule fields: "+", ".join(missing))
@@ -54,7 +58,7 @@ def score(candidates,request):
         if not snapshot:why="no status snapshot"
         elif pulled is None:why="snapshot has no pull time"
         elif pulled>as_of:why="snapshot is dated after asOf"
-        elif pulled<departure-timedelta(minutes=live.CUTOFF):why="snapshot was pulled too early for this flight"
+        elif pulled<departure-timedelta(minutes=minutes):why="snapshot was pulled too early for this flight"
         elif as_of-pulled>timedelta(minutes=MAX_SNAPSHOT_AGE):why="snapshot is stale"
         if why is None:
             covered=[str(a) for a in (request.get("statusCoverage") or [])]
@@ -64,12 +68,12 @@ def score(candidates,request):
             if usual and not live.table_is_current(usual.get("historyThrough"),departure):usual={};stale_table=True
             if is_portable:base.update(portable.features(flight,snapshot,usual,covered))
             else:
-                base.update(live.same_day(flight,snapshot,covered))
-                base.update(live.usual_inbound(flight,snapshot,usual.get("name"),usual.get("share",float("nan")),covered))
+                base.update(live.same_day(flight,snapshot,covered,minutes))
+                base.update(live.usual_inbound(flight,snapshot,usual.get("name"),usual.get("share",float("nan")),covered,minutes))
         elif any(k.startswith(("today_","usual_")) for k in base):return no_score("live status inputs may not be supplied directly")
         if any("_full_taf_" in k for k in base):return no_score("forecast inputs may not be supplied directly")
         if any(forecasts.uses_forecasts(m) for m in candidates.values()):
-            base.update(forecasts.features(flight,request.get("taf") or {},as_of))
+            base.update(forecasts.features(flight,request.get("taf") or {},as_of,minutes))
             if base["origin_full_taf_available"]!=1.:return no_score("no usable origin airport forecast; this model has not been tested without one")
         seen=next(iter(candidates.values())).m["categories"]
         unseen=[k for k in ("carrier","origin","dest") if str(base[k]) not in seen[k]]   # international airports are not in BTS data
@@ -85,6 +89,7 @@ def score(candidates,request):
             "provenance":{"horizonMinutes":round((departure-as_of).total_seconds()/60,1),"snapshotAt":request.get("snapshotAt") if why is None else None,
                 "snapshotSha256":hashlib.sha256(json.dumps(snapshot,sort_keys=True,default=str).encode()).hexdigest() if why is None else None,
                 "statusCoverage":sorted(str(a) for a in (request.get("statusCoverage") or [])),"usualInboundThrough":(request.get("usualInbound") or {}).get("historyThrough")},
+            "modelHorizonMinutes":minutes,
             "models":{t:getattr(m,"fingerprint",None) for t,m in candidates.items()}}
         for target,model in candidates.items():
             r=model.score(row).iloc[0];used=r.model=="CANDIDATE";out["liveStatusUsed"]|=bool(used)
@@ -136,9 +141,13 @@ def load_sets(folders):
     from pilot_candidate_scorer import Candidate
     sets={}
     for f in folders:
-        model=Candidate(f);sets.setdefault(model.m.get("featureSet","SIX_HUB"),{})[model.m["target"]]=model
-    order=("SIX_HUB_FORECAST","SIX_HUB","SIX_HUB_STATUS","PORTABLE")   # richest inputs first
-    return sorted(sets.items(),key=lambda kv:order.index(kv[0]) if kv[0] in order else len(order))
+        model=Candidate(f);name=model.m.get("featureSet","SIX_HUB");horizon=model.m.get("horizon","T150")
+        sets.setdefault(name if horizon=="T150" else f"{name}_{horizon}",{})[model.m["target"]]=model
+    order=("SIX_HUB_FORECAST","SIX_HUB","SIX_HUB_NO_FAA","SIX_HUB_STATUS","PORTABLE")   # richest inputs first
+    def rank(item):
+        name=item[0];early=name.endswith("_T390");name=name.removesuffix("_T390")   # the later look ranks before the early one
+        return (early,order.index(name) if name in order else len(order))
+    return sorted(sets.items(),key=rank)
 def serve(folders,port=0):
     sets=load_sets(folders)
     return ThreadingHTTPServer(("127.0.0.1",port),handler(sets if len(sets)>1 else sets[0][1]))

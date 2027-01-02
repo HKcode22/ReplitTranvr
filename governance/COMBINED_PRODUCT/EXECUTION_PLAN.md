@@ -42,8 +42,10 @@ The owner said on January 1 that the deadline may move because the work is not r
   - [ ] T2c Weather reports and forecasts.
   - [ ] T2d FAA notices and storm warnings.
   - [ ] T2e Check input coverage against what the model was trained with, then score both on identical flights.
-- [ ] **T3** Save and replay the 6.5-hour early-warning model.
-- [ ] **T4** Cancellation: find information known in advance (schedule cuts, ground stops); study the November 2025 shock (A6, X93).
+- [ ] **T3** Save and replay the 6.5-hour early-warning model. **In progress: X100**; the service now handles both horizons.
+- [ ] **T8** Choose advisor alert lines on May-June and check them on later months (**in progress: X100**).
+- [ ] **T9** A no-FAA version of the best model, for when no live FAA source is on (**in progress: X100**).
+- [ ] **T4** Cancellation: find information known in advance (schedule cuts, ground stops); study the November 2025 shock (A6, X93). **In progress: X101** tries three different designs.
 - [ ] **T5** One model for each combination of available sources, guided by T1 (A3b). First candidate: drop observed weather reports (one less live feed), then save and replay it. **In progress: X99** ([script](../../scripts/pilot_x99_no_observed_weather.py)).
 - [ ] **T6** Put the all-airport model (X84) into the service and replay it (X86).
 - [ ] **T7** Finish the scorecards: by route, missing inputs, refused requests (S1-S3).
