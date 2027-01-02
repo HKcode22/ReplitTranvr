@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Stage T2b launched: rebuilding official V3.1 history and registry inputs for Jul-Sep 2025 in CI.** [Checkpoint](./2027-01-02/2027-01-02T05-03-44-471Z-24b962416726.md).
+
 **Combined advisor case built from pilot scores, agency bookings, saved boards and webhooks (made-up data).** [Checkpoint](./2027-01-02/2027-01-02T05-01-55-592Z-b37b1266fefa.md).
 
 **Email parser now reads quoted-printable itineraries with non-ASCII characters.** [Checkpoint](./2027-01-02/2027-01-02T05-01-02-910Z-20bf0160e351.md).
