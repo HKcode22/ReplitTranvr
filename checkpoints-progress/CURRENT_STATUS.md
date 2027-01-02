@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**T2b ran: 91 of the official model's history inputs rebuilt for Jul-Sep 2025; FAA notice, weather and inbound inputs still missing.** [Checkpoint](./2027-01-02/2027-01-02T05-11-00-892Z-4167c2113963.md).
+
 **Stage T2b launched: rebuilding official V3.1 history and registry inputs for Jul-Sep 2025 in CI.** [Checkpoint](./2027-01-02/2027-01-02T05-03-44-471Z-24b962416726.md).
 
 **Combined advisor case built from pilot scores, agency bookings, saved boards and webhooks (made-up data).** [Checkpoint](./2027-01-02/2027-01-02T05-01-55-592Z-b37b1266fefa.md).

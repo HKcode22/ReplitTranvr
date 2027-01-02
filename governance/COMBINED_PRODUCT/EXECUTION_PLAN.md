@@ -38,7 +38,7 @@ The owner said on January 1 that the deadline may move because the work is not r
 ### A. Better predictions
 - [ ] **T2** Compare X71 with the official V3.1 on the same July-September 2025 flights (A7). It needs V3.1's ~230 inputs rebuilt with its original scripts, in this order:
   - [x] T2a Base feature code kept in pilot, with fingerprints ([folder](../../scripts/official-base/README.md)).
-  - [ ] T2b Flight history inputs and aircraft registry, June-September 2025. Running in CI: `scripts/pilot_t2b_history_inputs.py`.
+  - [ ] T2b Flight history inputs and aircraft registry, June-September 2025. Partly done: CI run 53251744389 rebuilt flight-history and aircraft-registry inputs for 1.8 million flights, Jul-Sep 2025 (91 of the official model's history inputs). The FAA ground-stop and delay notices, NWS weather and inbound-plane inputs are NOT built yet, so the V3.1 comparison (T2c to T2e) cannot run.
   - [ ] T2c Weather reports and forecasts.
   - [ ] T2d FAA notices and storm warnings.
   - [ ] T2e Check input coverage against what the model was trained with, then score both on identical flights.
