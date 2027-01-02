@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Fix the X99 row in the experiments guide.** [Checkpoint](./2027-01-02/2027-01-02T06-00-42-557Z-0344964051b3.md).
+
 **X99 recorded: no observed-weather model is not measurably worse and replays cleanly.** [Checkpoint](./2027-01-02/2027-01-02T06-00-34-632Z-6730edb70f08.md).
 
 **Node scorer file repaired and tested; V3.1 comparison relaunched.** [Checkpoint](./2027-01-02/2027-01-02T05-50-23-854Z-5e9dd2344ac7.md).
