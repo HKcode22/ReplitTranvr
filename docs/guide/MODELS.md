@@ -33,6 +33,20 @@ Inside each candidate there is also a simpler **reference** model used when no f
 
 Out of 7,214 (Jul-Aug) and 9,750 (Sep-Dec) serious delays. So even the best catches about one third in the reviewed 10%. Most flagged flights still leave roughly on time.
 
+## Which live sources does the best model need? (X98)
+Each row refits the model without one source. Serious delays caught, Jul-Aug / Sep-Dec; with everything: 2,325 / 2,900 (CatBoost half only, so slightly below X71's 2,943).
+
+| Removed | Caught | Needed? |
+|---|---|---|
+| Usual inbound flight | 2,078 / 2,546 | yes, matters most |
+| Same-day flight status | 2,225 / 2,764 | yes |
+| FAA notices | 2,186 / 2,858 | yes |
+| Airport forecasts | 2,238 / 2,853 | yes |
+| Observed weather reports | 2,352 / 2,922 | no measurable loss |
+| FAA notices and observed weather | 2,085 / 2,887 | yes |
+
+"Needed" means removing it made the percentages measurably worse in at least one period ([run 53241077292](https://github.com/HKcode22/ReplitTranvr/actions/runs/53241077292)). Historical data only.
+
 ## Earlier warning (about 6.5 hours)
 X71's 6.5-hour variant: 1,375 -> 1,604 / 1,868 -> 2,219. Results exist; that variant is **not saved or replayed** (open).
 

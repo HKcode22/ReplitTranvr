@@ -72,5 +72,5 @@ _Generated 2027-01-02 03:20 UTC. Captures mean: of all serious delays or cancell
 | X95 | 2027-01-01 | Scorecard for each saved model | Delay percentages close to reality; cancellation weak | Cancellation = ranking only | 2 (2 ok) | [53158185067](https://github.com/HKcode22/ReplitTranvr/actions/runs/53158185067) | [code](../../scripts/pilot_x95_candidate_audit.py) |
 | X96 | 2027-01-01 | Re-adjust percentages on recent months | Helps one period only | Not adopted | 1 (1 ok) | [53158185234](https://github.com/HKcode22/ReplitTranvr/actions/runs/53158185234) | [code](../../scripts/pilot_x96_recalibration.py) |
 | X97 | 2027-01-01 | Recent cancellation rates (largely repeated X73) | No gain for cancellation | Not adopted | 1 (1 ok) | [53167511560](https://github.com/HKcode22/ReplitTranvr/actions/runs/53167511560) | [code](../../scripts/pilot_x97_recent_cancellations.py) |
-| X98 | — | Which live sources are really needed? | Running | Pending | — | — | [code](../../scripts/pilot_x98_source_requirements.py) |
+| X98 | 2027-01-01 | Which live sources are really needed? | Status, usual inbound, forecasts and FAA notices matter; observed weather does not | Try a model without observed weather | 1 (1 ok) | [53241077292](https://github.com/HKcode22/ReplitTranvr/actions/runs/53241077292) | [code](../../scripts/pilot_x98_source_requirements.py) |
 

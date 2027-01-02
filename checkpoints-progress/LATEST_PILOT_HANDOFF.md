@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**X98 done: flight status, usual inbound, forecasts and FAA notices matter; observed weather does not.** [Checkpoint](./2027-01-02/2027-01-02T04-22-33-037Z-73d7d58bc4c0.md).
+
 **Plan reorganized (nothing removed), plain-language guides and daily reports added, deadline move to Jan 12 proposed; X98 running.** [Checkpoint](./2027-01-02/2027-01-02T03-21-54-606Z-fbbb021cf76b.md).
 
 **X98 launched: which live sources the best model actually needs. Result pending.** [Checkpoint](./2027-01-02/2027-01-02T03-18-24-608Z-a1f32ef7a203.md).
