@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Team code audit recorded; checklist updated with Mahid and Raya items and the stages of the V3.1 comparison.** [Checkpoint](./2027-01-02/2027-01-02T04-53-19-218Z-5b6ac2f8f46f.md).
+
 **Booking API no longer stops after 128 writes; no alerts for cancelled or replaced flights. Daily reports moved.** [Checkpoint](./2027-01-02/2027-01-02T04-51-31-426Z-0125e00bbf89.md).
 
 **X99 launched: model without observed weather, compared with X71 and replayed. Result pending.** [Checkpoint](./2027-01-02/2027-01-02T04-23-11-517Z-a53ba451ed6c.md).

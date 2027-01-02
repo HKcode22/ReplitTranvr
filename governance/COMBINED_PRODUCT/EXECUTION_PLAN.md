@@ -5,6 +5,8 @@
 
 New here? Read [the plain-language guide](../../docs/guide/README.md) first.
 
+Reviews: [independent technical audit](../PILOT_INDEPENDENT_TECHNICAL_AUDIT_2027_01_01.md), [team code audit](../PILOT_TEAM_CODE_AUDIT_2027_01_01.md). Any hour countdown further down is historical.
+
 **How this file is ordered:** 1) where we are, 2) what to do next, 3) what waits on someone else, 4) every open item, 5) completed work, 6) rules and history. Nothing was removed when it was reorganized on January 1.
 
 ## Where we are
@@ -16,7 +18,7 @@ New here? Read [the plain-language guide](../../docs/guide/README.md) first.
 | Serious delay, 6.5 hours ahead | X71 early variant | Measured, not saved |
 | Cancellation | X81 | Weak; ranking only |
 | Connection risk | X65 table | Rough guide for 45-90 minute layovers |
-| Live flight status | none | Not connected |
+| Live flight status | none for pilot models | Official model has a live feed in Mahid's experiment |
 | Booking to prediction | adapter (new) | Made-up bookings only |
 | Advisor screen | static list and demo | Prototype |
 | Real TravelPlex trial | none | Waits on partner items |
@@ -34,8 +36,12 @@ The owner said on January 1 that the deadline may move because the work is not r
 ## To do next
 
 ### A. Better predictions
-- [x] **T1** Which live sources the best model needs (X98, [run 53241077292](https://github.com/HKcode22/ReplitTranvr/actions/runs/53241077292)): flight status, usual inbound flight, forecasts and FAA notices matter; observed weather reports add nothing measurable.
-- [ ] **T2** Compare X71 with the official V3.1 on the same July-September 2025 flights (A7).
+- [ ] **T2** Compare X71 with the official V3.1 on the same July-September 2025 flights (A7). It needs V3.1's ~230 inputs rebuilt with its original scripts, in this order:
+  - [ ] T2a Keep the base feature code (on branch `claude/trained-disruption-model-v2-old`) in pilot, with its fingerprint.
+  - [ ] T2b Flight history inputs and aircraft registry, June-September 2025.
+  - [ ] T2c Weather reports and forecasts.
+  - [ ] T2d FAA notices and storm warnings.
+  - [ ] T2e Check input coverage against what the model was trained with, then score both on identical flights.
 - [ ] **T3** Save and replay the 6.5-hour early-warning model.
 - [ ] **T4** Cancellation: find information known in advance (schedule cuts, ground stops); study the November 2025 shock (A6, X93).
 - [ ] **T5** One model for each combination of available sources, guided by T1 (A3b). First candidate: drop observed weather reports (one less live feed), then save and replay it. **In progress: X99** ([script](../../scripts/pilot_x99_no_observed_weather.py)).
@@ -48,7 +54,6 @@ The owner said on January 1 that the deadline may move because the work is not r
 - [ ] **L3** Keep an outside copy of the prediction log fingerprints (A4) and monitor drift (X55).
 
 ### C. What the advisor gets
-- [x] **C1** Booking format to predictions, on made-up bookings ([adapter](../../scripts/pilot_booking_adapter.py)).
 - [ ] **C2** One screen with risk, reasons, freshness, connection, rebooking options and rule checks (A9).
 - [ ] **C3** Refresh waiver data; all 34 bundled waivers are expired.
 - [ ] **C4** Decide how an unknown corporate client is priced (rules-engine finding).
@@ -56,13 +61,17 @@ The owner said on January 1 that the deadline may move because the work is not r
 - [ ] **C6** Measure whether we tell an advisor sooner than their current 7 AM run (X42, X3).
 
 ### D. Combine with Mahid's work (coordinate; never restart or change the running experiment)
+- [ ] **M5** Alert-line setting: validate at startup and record it with each run (audit M-A, M-B).
 - [ ] **M1** Run X71/X81 offline on inputs the live feed has already recorded, beside V3.1. Needs Mahid's agreement and no paid calls.
 - [ ] **M2** Check the new 15-minute alert lines (off by default, merged Jan 1) against historical outcomes.
 - [ ] **M3** Compare the 6-hour weather-guidance candidate with the 6.5-hour pilot model on the same flights.
 - [ ] **M4** Review live grading and alerts together with the pilot prediction log so there is one record, not two.
 
 ### E. Combine with Raya Media's work
-- [x] **R1** Booking API format read by the pilot adapter (codeshare operating flight, time zones, cancelled bookings).
+- [x] **R5** Audit fixes: 128-write limit, alerts for cancelled or replaced flights ([audit](../PILOT_TEAM_CODE_AUDIT_2027_01_01.md)).
+- [ ] **R6** Expire old retry-ID receipts; decide how long to keep them (audit R-D).
+- [ ] **R7** Speed up booking reads before an agency has hundreds of bookings (audit R-E).
+- [ ] **R8** Before exposing the API: limit wrong-key attempts, lock webhook delivery, check where webhook names resolve (audit R-F to R-H).
 - [ ] **R2** Show the departures-board rebooking options next to each pilot risk.
 - [ ] **R3** Send a pilot alert level through the signed webhooks in shadow mode (no percentages, nothing sent).
 - [ ] **R4** Ask for flight distance and a Concur sample in the booking format.
@@ -236,6 +245,11 @@ Moved here unchanged from the sections named. Many are broad and overlap the sho
 ## Completed (210)
 
 Moved here unchanged. "PASS (scoped…)" means that piece passed its own check, not that the product is ready.
+
+### Finished from the to-do list (January 1)
+- [x] **T1** Which live sources the best model needs (X98, [run 53241077292](https://github.com/HKcode22/ReplitTranvr/actions/runs/53241077292)): flight status, usual inbound flight, forecasts and FAA notices matter; observed weather reports add nothing measurable.
+- [x] **C1** Booking format to predictions, on made-up bookings ([adapter](../../scripts/pilot_booking_adapter.py)).
+- [x] **R1** Booking API format read by the pilot adapter (codeshare operating flight, time zones, cancelled bookings).
 
 ### 2. Begin here — highest-value actions now
 
