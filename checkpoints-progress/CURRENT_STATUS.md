@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**Plan reorganized (nothing removed), plain-language guides and daily reports added, deadline move to Jan 12 proposed; X98 running.** [Checkpoint](./2027-01-02/2027-01-02T03-21-54-606Z-fbbb021cf76b.md).
+
 **X98 launched: which live sources the best model actually needs. Result pending.** [Checkpoint](./2027-01-02/2027-01-02T03-18-24-608Z-a1f32ef7a203.md).
 
 **X97 not adopted: recent cancellation rates did not improve cancellation prediction.** [Checkpoint](./2027-01-01/2027-01-01T17-11-01-355Z-b47e891573e3.md).
