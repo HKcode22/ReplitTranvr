@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**T7 scorecards started; first X99 cards** [Checkpoint](./2027-01-02/2027-01-02T10-50-33-165Z-97f8cc6bda17.md).
+
 **X99 saved as a candidate model set** [Checkpoint](./2027-01-02/2027-01-02T10-49-47-213Z-696434b2f519.md).
 
 **T2f: workflow tests and report entry** [Checkpoint](./2027-01-02/2027-01-02T10-44-29-858Z-ac7513814551.md).
