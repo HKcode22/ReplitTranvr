@@ -1,6 +1,6 @@
 # UV022: production operation and remaining work
 
-Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **203 items: 119 done, 84 open.** Before launch: 0. After launch: 47. Before Cycle 3: 8. Later: 29. The launch requirements are the table below the dates.
+Updated 2026-12-31 UTC. **UV022 is deployed and Cycle 2 is switched on. None of the open items below blocks deployment.** **205 items: 119 done, 86 open.** Before launch: 0. After launch: 49. Before Cycle 3: 8. Later: 29. The launch requirements are the table below the dates.
 
 | Term | When (Pacific) |
 |---|---|
@@ -447,6 +447,15 @@ These independently testable sub-items extend the linked existing work; parent i
 - [ ] 203. **[P1] Private cleanup runs after its deadline.** Items become deletable only at their deadline and the
       cleanup runs every 10 minutes, so it is often late (20 at once at 6:48 PM Jan 1, then removed). Needs a
       database change (delete ahead of the deadline) or earlier internal expiry stamps.
+- [ ] 204. **[P1] Use the unlabelled records honestly in Phase 7B.** Only 6-hour records are labelled by design;
+      24-hour and 90-minute records never are. Day 1's 6-hour records lost their labels to item 198. The export
+      keeps them with an empty label, and training now reports whether confident guesses from unlabelled
+      **training-day** records improve the validation score (report only; the chosen model never changes, no guess
+      is stored as a label, validation and test stay real). *written, tested.* It needs real labels to run.
+      Tick after it runs on a real dataset.
+- [ ] 205. **[P0] Say why a source read was held.** Two of four requests in one group ended
+      `SOURCE_PREFLIGHT_UNAVAILABLE` (6:28 PM Jan 1, run 53235951887). The reason code was found and then dropped.
+      Fixed so it prints. *written.* Left: read the reason in production and repair the cause.
 
 - [ ] 192. **[P1] Exact original response attribution for study-day counts.** Related items: 164, 167, 176.
       Existing cohort query joined tasks only by population query ID, potentially duplicating or misattributing tasks when different original responses map to different cohorts. Candidate joins exact immutable source_response_sha256 to response_hash and collapses only unambiguous source mappings. Ambiguous or missing matches remain in unknown cohort. Verify real PG two-response and ambiguous-source fixtures plus total task reconciliation; no inference of actual production duplicates.

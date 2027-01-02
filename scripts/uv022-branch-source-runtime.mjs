@@ -278,6 +278,8 @@ export async function runProtectedBranchSignedSourceOnce(env=process.env){
   const noContent=isAcknowledgedSourceNoContent(result);
   return Object.freeze({
    status,originalVerified:result?.originalVerified===true,
+   // The fixed code for a held read; without it the group report cannot say why.
+   ...(/^[A-Z0-9_]{1,40}$/.test(result?.reason??"")?{reason:result.reason}:{}),
    sourceNoContentAcknowledged:noContent,
    missingOriginal:result?.originalVerified!==true,
    physicalSourceResultReadbackNotScientificAcceptance:true,

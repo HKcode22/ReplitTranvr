@@ -137,6 +137,15 @@ class Train(unittest.TestCase):
             kept = T.load(path)
         self.assertEqual({r["releaseRowId"] for r in kept}, {r["releaseRowId"] for r in rows} - bad)
 
+    def test_unlabelled_records_are_tried_but_never_change_the_choice(self):
+        rows, _ = dataset(per_day=60, unlabelled=0.4)
+        report, frozen = T.develop(rows, {})
+        found = report["self_training"]
+        self.assertEqual(found["status"], "REPORTED_ONLY")
+        self.assertEqual(found["unlabelled"], sum(r["split"] == "train" and r["label"] is None for r in rows))
+        self.assertEqual(frozen["model"], report["chosen"]["model"])
+        self.assertTrue(all(r["label"] is None for r in rows if r["split"] == "train" and r["label"] not in (0, 1)))
+
     def test_noise_is_not_called_usable(self):
         rows, sealed = dataset(signal=0.0, seed=3)
         report, frozen = T.develop(rows, {})

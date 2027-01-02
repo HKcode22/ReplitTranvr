@@ -414,6 +414,20 @@ def shape_check(name, names, known, shapes, weighted):
     return out
 
 
+def self_training(name, names, train, val, unlabelled):
+    """What unlabelled training records would add: guess the labels the model is
+    sure of, refit with them at low weight, and score on validation. Reported
+    only; it never changes the chosen model, and no guess is kept as a label."""
+    if not unlabelled:
+        return {"status": "NO_UNLABELLED_TRAINING_RECORDS"}
+    p = make(name, names).fit(train, *arrays(train, False)[:2]).predict(unlabelled)
+    sure = [{**r, "label": int(q >= 0.5), "labelWeight": 0.3} for r, q in zip(unlabelled, p) if q >= 0.9 or q <= 0.1]
+    base = fit_score(name, names, train, val)[2]["brier"]
+    more = fit_score(name, names, [{**r, "labelWeight": 1.0} for r in train] + sure, val, True)[2]["brier"]
+    return {"status": "REPORTED_ONLY", "unlabelled": len(unlabelled), "guessed": len(sure),
+            "brier_labelled_only": base, "brier_with_guesses": more, "helped": bool(more < base)}
+
+
 def develop(rows, registry, shapes=None):
     six = [r for r in rows if r["horizon"] == HORIZON and r["split"] != "test"]
     known = [r for r in six if r["label"] in (0, 1)]
@@ -472,6 +486,8 @@ def develop(rows, registry, shapes=None):
         model = make(best, names).fit(train, *arrays(train, weighted)[:2])
         q = np.concatenate([p, model.predict(missing)])
         report["missing_label_bounds"] = {k: float(np.mean((q - np.concatenate([yv, np.full(len(missing), v)])) ** 2)) for k, v in (("brier_if_all_no", 0.0), ("brier_if_all_yes", 1.0))}
+    report["self_training"] = self_training(best, names, train, val,
+                                            [r for r in six if r["split"] == "train" and r["label"] not in (0, 1)])
     frozen = {"schema": "uv022.phase7b.frozen-choice.v1", "model": best, "missing_label_weights": weighted, "inputs": names, "seed": SEED}
     return {**report, "status": "DEVELOPMENT_COMPLETE"}, frozen
 
