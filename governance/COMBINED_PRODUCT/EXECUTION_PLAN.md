@@ -56,7 +56,7 @@ The owner said on January 1 that the deadline may move because the work is not r
 - [ ] **L3** Keep an outside copy of the prediction log fingerprints (A4) and monitor drift (X55).
 
 ### C. What the advisor gets
-- [ ] **C2** One screen with risk, reasons, freshness, connection, rebooking options and rule checks (A9).
+- [ ] **C2** One screen with risk, reasons, freshness, connection, rebooking options and rule checks (A9). First version built; ticket, waiver rules and freshness times are still missing.
 - [ ] **C3** Refresh waiver data; all 34 bundled waivers are expired.
 - [ ] **C4** Decide how an unknown corporate client is priced (rules-engine finding).
 - [ ] **C5** 30-minute watch test with sources failing (X43) and option freshness (X44).
@@ -74,8 +74,8 @@ The owner said on January 1 that the deadline may move because the work is not r
 - [x] **R6** Finished retry receipts expire after 72 hours when space is needed (audit R-D).
 - [x] **R7** Booking reads: 500 bookings now re-read in 3 ms instead of 157 ms (audit R-E).
 - [x] **R8** Wrong-key attempts limited, one delivery run at a time, private network addresses refused (audit R-F to R-H). The lock covers one process only.
-- [ ] **R2** Show the departures-board rebooking options next to each pilot risk.
-- [ ] **R3** Send a pilot alert level through the signed webhooks in shadow mode (no percentages, nothing sent).
+- [x] **R2** Departures-board rebooking options shown next to each pilot risk ([advisor case](../../server/integration/pilot-advisor-case.mjs), made-up data; no real boards yet).
+- [ ] **R3** Pilot alert levels can be turned into webhook events with no scores (built and tested). Needs alert lines (T8) and a wired-up shadow queue.
 - [ ] **R4** Ask for flight distance and a Concur sample in the booking format.
 
 Mahid and Raya follow their own plans. These items are how our work connects to theirs, not assignments to them.

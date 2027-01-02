@@ -39,4 +39,4 @@ if __name__=="__main__":
         log=Path(t)/"log.jsonl"
         plan,results,connections,left=score(json.loads(x.booking.read_text()),x.as_of,svc.load_sets([demo.MODELS/f for f in demo.FOLDERS]),log,load_table(demo.MODELS/"pilot-x65-connection"/"table.json"))
         if plan["flights"]:x.out.write_text(demo.page(plan,results,connections,shadow.read(log)))
-    print(json.dumps({"results":results,"notScorable":left},indent=2))
+    print(json.dumps({"asOf":x.as_of,"results":results,"connections":connections,"notScorable":left},indent=2))

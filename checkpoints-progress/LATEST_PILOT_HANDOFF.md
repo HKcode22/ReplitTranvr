@@ -1,5 +1,7 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+**Combined advisor case built from pilot scores, agency bookings, saved boards and webhooks (made-up data).** [Checkpoint](./2027-01-02/2027-01-02T05-01-55-592Z-b37b1266fefa.md).
+
 **Email parser now reads quoted-printable itineraries with non-ASCII characters.** [Checkpoint](./2027-01-02/2027-01-02T05-01-02-910Z-20bf0160e351.md).
 
 **Booking API follow-ups and alert-setting fixes done; 1319 JavaScript tests pass locally. X100 and X101 running.** [Checkpoint](./2027-01-02/2027-01-02T05-00-43-602Z-80338f6d8921.md).
