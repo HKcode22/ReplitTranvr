@@ -1,5 +1,7 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+**T2d done: FAA notice inputs rebuilt; NWS columns are zero-filled, not real.** [Checkpoint](./2027-01-02/2027-01-02T05-25-13-440Z-714432657a3c.md).
+
 **T2d launched in CI; T2c decided (weather off both sides); T2e merge script ready.** [Checkpoint](./2027-01-02/2027-01-02T05-20-21-239Z-845ee199633a.md).
 
 **T2b ran: 91 of the official model's history inputs rebuilt for Jul-Sep 2025; FAA notice, weather and inbound inputs still missing.** [Checkpoint](./2027-01-02/2027-01-02T05-11-00-892Z-4167c2113963.md).
