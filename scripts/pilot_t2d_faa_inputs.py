@@ -13,6 +13,7 @@ import pandas as pd
 
 ROOT=Path(__file__).resolve().parent.parent
 MONTHS=("2025-07","2025-08","2025-09")
+HUBS={"ATL":(33.6407,-84.4277),"DEN":(39.8561,-104.6737),"DFW":(32.8998,-97.0403),"LAX":(33.9416,-118.4085),"ORD":(41.9742,-87.9073),"STL":(38.7487,-90.37)}
 
 # Six-hub time zones are enough for the horizon-T comparison; additional airports show NaN and that's fine.
 TZ_MAP={"ATL":"America/New_York","DEN":"America/Denver","DFW":"America/Chicago","LAX":"America/Los_Angeles",
@@ -60,11 +61,16 @@ def main(out):
                 w.writerow([apt,TZ_MAP.get(apt,"UTC")])
         for src in ("faa_events.parquet","faa_plans.parquet"):
             (work/"data"/src).write_bytes((ROOT/"data"/src).read_bytes())
+        # Real NWS/SPC products for the six hubs only (Iowa Environmental Mesonet public archive, no key).
+        (work/"data/ref").mkdir();(work/"data/ref/coords.json").write_text(json.dumps({k:list(v) for k,v in HUBS.items()}))
+        subprocess.run([sys.executable,str(ROOT/"scripts/combined-round2/nws_fetch.py")],cwd=work,check=True)
+        print("T2D_NWS",sorted(p.name for p in (work/"data/nws").glob("*.json")),flush=True)
         subprocess.run([sys.executable,str(ROOT/"scripts/combined-round2/build_extra_live.py"),"2","feat/zx_live_2h.parquet"],cwd=work,check=True)
         table=pd.read_parquet(work/"feat/zx_live_2h.parquet")
+        table=table[table.origin.isin(HUBS)&table.dest.isin(HUBS)|table.origin.isin(HUBS)]   # real NWS only where a file exists: hub origins
     wanted=[f for f in model_inputs() if f.startswith("z_") and any(s in f for s in ("_gs","_gdp","_dly","_prog","_plan","_nws","_spc","nas_"))]
     result={"schema":"travnr-pilot-t2d-v1","months":list(MONTHS),**coverage(table,wanted),"scored":False,
-            "note":"FAA inputs rebuilt from pilot parquets; NWS/SPC inputs are zero without data/nws (T2c)."}
+            "note":"Rows are flights leaving the six hubs. NWS/SPC inputs are real for hub origins; destination NWS is real only for hub destinations, zero elsewhere."}
     table.to_parquet(out/"zx_live_2h.parquet",index=False)
     (out/"report.json").write_text(json.dumps(result,indent=2))
     print("T2D_COVERAGE",json.dumps(result["built"]),flush=True)
