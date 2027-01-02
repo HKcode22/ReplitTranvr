@@ -51,7 +51,9 @@ def load(path):
             fail("SPLIT_DOES_NOT_MATCH_DAY")
         if r["split"] == "test" and (r["label"] is not None or not r["labelSealed"]):
             fail("TEST_LABELS_NOT_SEALED")
-    return rows
+    # A record that was never confirmed as saved in time is not fitted, tuned on
+    # or tested, even if a label for it is supplied from outside.
+    return [r for r in rows if not r.get("excluded")]
 
 
 def value(row, name):

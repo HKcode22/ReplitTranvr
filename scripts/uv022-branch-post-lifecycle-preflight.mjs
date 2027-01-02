@@ -1,6 +1,7 @@
 import {resolveReviewedPostInventory,usesApprovedPostDraft} from "./uv022-post-supply-consumer.mjs";
 // AUTO nonpaid selection: independent signed inventory + exact original
 // ledger census. No provider, reservation, publisher or signing credential.
+import {heldReason} from "./uv022-held-reason.mjs";
 import {appendFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
@@ -71,4 +72,4 @@ async function run(){
  }finally{clearTimeout(timer);process.removeListener("SIGINT",abort);process.removeListener("SIGTERM",abort);await ports.close()}
 }
 import {pathToFileURL} from "node:url";
-if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)run().catch(()=>{console.error("UV022_POST_LIFECYCLE_PREFLIGHT_HELD_NO_PROVIDER_NO_REPLAY");process.exitCode=2});
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)run().catch(error=>{console.log(JSON.stringify(heldReason(error)));console.error("UV022_POST_LIFECYCLE_PREFLIGHT_HELD_NO_PROVIDER_NO_REPLAY");process.exitCode=2});

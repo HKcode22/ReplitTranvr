@@ -128,6 +128,15 @@ class Train(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "DOES_NOT_MATCH_ITS_MANIFEST"):
                 T.main(["develop", data, out])
 
+    def test_an_excluded_record_is_never_fitted_or_tested(self):
+        rows, _ = dataset()
+        bad = {r["releaseRowId"] for r in rows[::7]}
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "d.jsonl")
+            lines(path, [{**r, "excluded": "CUTOFF_NOT_VERIFIED"} if r["releaseRowId"] in bad else r for r in rows])
+            kept = T.load(path)
+        self.assertEqual({r["releaseRowId"] for r in kept}, {r["releaseRowId"] for r in rows} - bad)
+
     def test_noise_is_not_called_usable(self):
         rows, sealed = dataset(signal=0.0, seed=3)
         report, frozen = T.develop(rows, {})

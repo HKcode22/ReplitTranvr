@@ -1622,9 +1622,9 @@ export function projectAuthenticatedDetachedPostRouteRows(rows,selectedSize){
 const supplyKind="DETACHED_POST_PROSPECTIVE_SUPPLY";
 export function compileDetachedPostSupply({trust,draftBytes,expectedDraftSha256,postReviewerTrust,githubRunId,prospectiveOnly=false}){
  const t=structuredClone(trust);publicDayKey(t);
- need(Buffer.isBuffer(draftBytes)&&draftBytes.length>=128&&draftBytes.length<=36000&&realReviewSha(expectedDraftSha256)&&hash(draftBytes)===expectedDraftSha256&&postRun(githubRunId),"POST_SUPPLY_DRAFT");
- const d=json(draftBytes,128,36000),z=postReviewerTrust;
- need(exact(d,["schema","entries"])&&d.schema==="v39.uv022.detached-post-route-draft-inventory.v1"&&Array.isArray(d.entries)&&int(d.entries.length,1,12),"POST_SUPPLY_DRAFT_SCOPE");
+ need(Buffer.isBuffer(draftBytes)&&draftBytes.length>=128&&draftBytes.length<=80000&&realReviewSha(expectedDraftSha256)&&hash(draftBytes)===expectedDraftSha256&&postRun(githubRunId),"POST_SUPPLY_DRAFT");
+ const d=json(draftBytes,128,80000),z=postReviewerTrust;
+ need(exact(d,["schema","entries"])&&d.schema==="v39.uv022.detached-post-route-draft-inventory.v1"&&Array.isArray(d.entries)&&int(d.entries.length,1,20),"POST_SUPPLY_DRAFT_SCOPE");
  need(exact(z,["independentPostReviewerPinsApproved","postReviewerFingerprintSha256","postReviewerPublicKeyPem"])&&z.independentPostReviewerPinsApproved===true&&realReviewSha(z.postReviewerFingerprintSha256)&&![t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256].includes(z.postReviewerFingerprintSha256)&&typeof z.postReviewerPublicKeyPem==="string"&&z.postReviewerPublicKeyPem.startsWith("-----BEGIN PUBLIC KEY-----")&&z.postReviewerPublicKeyPem.length<=4096,"POST_SUPPLY_REVIEWER");
  const pub=createPublicKey(z.postReviewerPublicKeyPem);
  need(pub.asymmetricKeyType==="ed25519"&&hash(pub.export({format:"der",type:"spki"}))===z.postReviewerFingerprintSha256,"POST_SUPPLY_KEY");

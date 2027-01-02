@@ -1,4 +1,5 @@
 import {RELEASE_REF} from "./uv022-release-branch.mjs";
+import {heldReason} from "./uv022-held-reason.mjs";
 import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Protected independent POST settlement of ALREADY signed temporary review
 // and retained derived PRE fragments. No provider, source/POST acquire role,
@@ -216,4 +217,4 @@ async function main(){
  process.exitCode=postSettlementExitCode(r);
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)
- main().catch(()=>{console.error("UV022_BRANCH_POST_SETTLEMENT_HELD_NO_REPLAY");process.exitCode=2});
+ main().catch(error=>{console.log(JSON.stringify(heldReason(error)));console.error("UV022_BRANCH_POST_SETTLEMENT_HELD_NO_REPLAY");process.exitCode=2});

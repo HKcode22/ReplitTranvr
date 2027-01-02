@@ -10,11 +10,12 @@ import {readPreDisposition} from "./uv022-pre-disposition.mjs";
 // The frozen chronological split, by study day.
 export const splitOf=day=>day<=20?"train":day<=25?"validation":"test";
 
+// A binding is written with the answer it names and outlives it, so an answer
+// deleted on time still counts as stored.
 export const REQUESTS_SQL=
  "SELECT q.run_day_index AS day,q.airport_icao airport,q.slot_id slot,q.horizon,count(*)::int planned,"+
  "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 a WHERE a.query_digest=q.query_digest))::int requested,"+
- "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b JOIN clean.fids_query_response r "+
- "ON r.population_query_id=b.population_query_id AND r.response_hash=b.response_hash WHERE b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256))::int stored "+
+ "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b WHERE b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256))::int stored "+
  "FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 GROUP BY 1,2,3,4 ORDER BY 1,3,4";
 // A record belongs to the day of the request whose response it was read from.
 export const RECORDS_SQL=

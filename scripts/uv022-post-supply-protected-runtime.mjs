@@ -1,6 +1,7 @@
 // Protected nonpaid supply: signer and restricted publisher execute as
 // distinct steps; the existing route binding is interpreted as an approved
 // draft only by this explicit producer. Existing acquisition stays unchanged.
+import {heldReason} from "./uv022-held-reason.mjs";
 import {RELEASE_REF} from "./uv022-release-branch.mjs";
 import {createHash,createPrivateKey,createPublicKey} from "node:crypto";
 import {openSync,closeSync,writeFileSync,readFileSync,fstatSync,constants} from "node:fs";
@@ -92,4 +93,4 @@ async function run(){
   console.log(JSON.stringify({status:"POST_SUPPLY_PUBLISHED_READBACK_VERIFIED_NO_GO",verified,inventoryUnverified:out.unverified,providerCalls:0,paidGo:false,scientificAcceptance:false}));
  }finally{clearTimeout(timer);await ports.close()}
 }
-if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)run().catch(()=>{console.error("UV022_POST_SUPPLY_HELD_NO_PROVIDER_NO_REPLAY");process.exitCode=2});
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)run().catch(error=>{console.log(JSON.stringify(heldReason(error)));console.error("UV022_POST_SUPPLY_HELD_NO_PROVIDER_NO_REPLAY");process.exitCode=2});

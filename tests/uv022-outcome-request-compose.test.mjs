@@ -7,6 +7,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {composeOutcomeDraft,dispatchWindow,outcomeReviewSha256,outcomeSettings,selectOutcomeDay,OUTCOME_REVIEW_APPROVAL,OUTCOME_SETTINGS_PATH,stagedBudgetSha256} from "../scripts/uv022-outcome-request-compose.mjs";
 import {issueApprovedDetachedPostInventory} from "../scripts/uv022-post-draft-issuer.mjs";
+import {compileDetachedPostSupply} from "../server/collection/signed-day.mjs";
 
 const h=x=>createHash("sha256").update(x).digest("hex"),iso=x=>new Date(x).toISOString();
 const code="a".repeat(40),keys=generateKeyPairSync("ed25519");
@@ -132,4 +133,24 @@ test("no signed request is ever valid for more than a day",()=>{
  mkdirSync(join(root,"config/phase6b"),{recursive:true});
  writeFileSync(join(root,OUTCOME_SETTINGS_PATH),JSON.stringify({...outcomeSettings(),reviewLeadHours:18}));
  assert.throws(()=>outcomeSettings(root),/SETTINGS/);
+});
+
+// On the first outcome day the signer took 16 requests and the publisher and
+// purchase check took at most 12, so nothing was ever bought.
+test("every request a day can draft is accepted by the publisher and the purchase check, not only the signer",()=>{
+ for(const [draft,count] of [[composeOutcomeDraft(base()),16],[composeOutcomeDraft(base({rows:longDay})),20]]){
+  const signed=issueApprovedDetachedPostInventory({draftBytes:draft.draftBytes,expectedDraftSha256:draft.draftSha256,sourceTrust:trust,
+   postReviewerTrust:reviewerTrust,postReviewerKey:keys.privateKey,reviewedCodeSha:code,githubRunId:"123456789",observedAtUtc:iso(day)});
+  const dayKeys=generateKeyPairSync("ed25519");
+  const dayTrust={...trust,expectedReaderSessionLogin:"phase6_private_reader_login_compose",expectedPublisherSessionLogin:"phase6_private_publisher_login_compose",calendarSha256:h("calendar"),releaseSha256:h("release"),
+   dayReviewerPublicKeyPem:dayKeys.publicKey.export({type:"spki",format:"pem"}).toString(),
+   dayReviewerFingerprintSha256:h(dayKeys.publicKey.export({type:"spki",format:"der"}))};
+  const supply=compileDetachedPostSupply({trust:dayTrust,draftBytes:draft.draftBytes,expectedDraftSha256:draft.draftSha256,
+   postReviewerTrust:reviewerTrust,githubRunId:"123456789",prospectiveOnly:true});
+  assert.equal(supply.entries.length,count);
+  const wires=JSON.parse(signed.privateInventoryBytes).entries,byId=new Map(supply.entries.map(x=>[x.requestSha256,x]));
+  assert.equal(wires.length,count);
+  assert.ok(signed.privateInventoryBytes.length<=80000,String(signed.privateInventoryBytes.length));
+  for(const w of wires)supply.authenticate("DETACHED_POST_PROSPECTIVE_SUPPLY",byId.get(w.route.requestSha256),w,day);
+ }
 });

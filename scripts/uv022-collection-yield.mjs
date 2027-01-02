@@ -57,11 +57,11 @@ export async function emptyAnswerColumn(client){
 // One row per airport, all counted over the same requests: those planned for that
 // UTC day of this cycle. "stored" follows each request to its own response, so
 // another cycle's responses are never counted.
+// The binding is written with its answer and outlives the answer's deletion.
 const REQUESTS_BY_AIRPORT=empty=>
  "SELECT q.airport_icao airport,count(*)::int published,"+
  "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 a WHERE a.query_digest=q.query_digest))::int requested,"+
- "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b JOIN clean.fids_query_response r "+
- "ON r.population_query_id=b.population_query_id AND r.response_hash=b.response_hash WHERE b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256))::int stored,"+
+ "count(*) FILTER (WHERE EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b WHERE b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256))::int stored,"+
  empty+
  " FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 AND q.planned_dispatch_utc>=$2 AND q.planned_dispatch_utc<$3 AND NOT (q.horizon=ANY($4::text[])) GROUP BY q.airport_icao ORDER BY 1";
 // Records are counted by the UTC day of their cutoff.
