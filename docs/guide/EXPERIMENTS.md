@@ -73,4 +73,4 @@ _Generated 2027-01-02 03:20 UTC. Captures mean: of all serious delays or cancell
 | X96 | 2027-01-01 | Re-adjust percentages on recent months | Helps one period only | Not adopted | 1 (1 ok) | [53158185234](https://github.com/HKcode22/ReplitTranvr/actions/runs/53158185234) | [code](../../scripts/pilot_x96_recalibration.py) |
 | X97 | 2027-01-01 | Recent cancellation rates (largely repeated X73) | No gain for cancellation | Not adopted | 1 (1 ok) | [53167511560](https://github.com/HKcode22/ReplitTranvr/actions/runs/53167511560) | [code](../../scripts/pilot_x97_recent_cancellations.py) |
 | X98 | 2027-01-01 | Which live sources are really needed? | Status, usual inbound, forecasts and FAA notices matter; observed weather does not | Try a model without observed weather | 1 (1 ok) | [53241077292](https://github.com/HKcode22/ReplitTranvr/actions/runs/53241077292) | [code](../../scripts/pilot_x98_source_requirements.py) |
-
+| X99 | Drop observed weather | Run 53247714925. Not measurably worse than X71 in TEST or LATER; replay passes (5 days). May stand in for X71 without a weather feed. Research only. |

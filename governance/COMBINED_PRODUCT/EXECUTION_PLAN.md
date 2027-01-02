@@ -46,7 +46,7 @@ The owner said on January 1 that the deadline may move because the work is not r
 - [ ] **T8** Choose advisor alert lines on May-June and check them on later months (**in progress: X100**).
 - [ ] **T9** A no-FAA version of the best model, for when no live FAA source is on (**in progress: X100**).
 - [ ] **T4** Cancellation: find information known in advance (schedule cuts, ground stops); study the November 2025 shock (A6, X93). **In progress: X101** tries three different designs.
-- [ ] **T5** One model for each combination of available sources, guided by T1 (A3b). First candidate: drop observed weather reports (one less live feed), then save and replay it. **In progress: X99** ([script](../../scripts/pilot_x99_no_observed_weather.py)).
+- [ ] **T5** One model for each combination of available sources, guided by T1 (A3b). First candidate: drop observed weather reports (one less live feed), then save and replay it. **X99 result (run 53247714925, success): the model without observed weather is NOT measurably worse than X71 in either period (paired intervals [-0.00015, 0.00057] and [-0.00012, 0.00022] straddle zero) and it passes the replay rule on all 5 days (>=99% within 0.01). Under the preregistered rule it may stand in for X71 when no observed-weather feed exists. Research only, not promoted; not yet saved as a service model set.** ([script](../../scripts/pilot_x99_no_observed_weather.py)).
 - [ ] **T6** Put the all-airport model (X84) into the service and replay it (X86).
 - [ ] **T7** Finish the scorecards: by route, missing inputs, refused requests (S1-S3).
 
